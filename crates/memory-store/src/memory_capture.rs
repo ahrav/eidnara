@@ -454,6 +454,8 @@ pub enum CaptureEnqueue {
     Accepted {
         job_id: String,
         replayed: bool,
+        /// Whether this call's scan changed the text it was handed, whatever the job's row holds.
+        masked: bool,
     },
     Full,
     /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
@@ -1244,6 +1246,7 @@ impl MemoryStore {
         write.identity("session_id", source.session_id)?;
         write.identity("message_id", source.message_id)?;
         let text = write.content_fragment("text", source.text, beside)?;
+        let masked = text != source.text;
         let (domain, alone) = if beside.is_empty() {
             (JOB_ID_DOMAIN, None)
         } else {
@@ -1262,7 +1265,7 @@ impl MemoryStore {
             for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
                 if exists {
-                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
+                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true, masked })));
                 }
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
@@ -1285,7 +1288,7 @@ impl MemoryStore {
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
-            Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
+            Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false, masked })))
         })?;
         if let Some(pruned) = &pruned {
             self.tell_of_pruned_captures(pruned, now_ms);
@@ -2367,7 +2370,8 @@ mod tests {
                 .unwrap(),
             CaptureEnqueue::Accepted {
                 job_id: id,
-                replayed: true
+                replayed: true,
+                masked: false,
             }
         );
         assert!(
@@ -3145,7 +3149,8 @@ mod tests {
             store.enqueue_memory_capture(source(raw), 2).unwrap(),
             CaptureEnqueue::Accepted {
                 job_id: id,
-                replayed: true
+                replayed: true,
+                masked: true,
             }
         );
     }
@@ -3294,7 +3299,8 @@ mod tests {
                     store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                     CaptureEnqueue::Accepted {
                         job_id: earlier.clone(),
-                        replayed: true
+                        replayed: true,
+                        masked: true,
                     },
                     "{stored_now}"
                 );
@@ -3325,7 +3331,8 @@ mod tests {
                 store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                 CaptureEnqueue::Accepted {
                     job_id: id.clone(),
-                    replayed: false
+                    replayed: false,
+                    masked: true,
                 }
             );
             assert_eq!(job_rows(&store), [before, (id, stored_now.clone())]);
@@ -3350,7 +3357,8 @@ mod tests {
                 store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                 CaptureEnqueue::Accepted {
                     job_id: earlier,
-                    replayed: true
+                    replayed: true,
+                    masked: true,
                 }
             );
             assert_eq!(job_rows(&store).len(), 1);
@@ -3382,7 +3390,8 @@ mod tests {
                 store.enqueue_memory_capture(source(text), 3).unwrap(),
                 CaptureEnqueue::Accepted {
                     job_id: job.clone(),
-                    replayed: true
+                    replayed: true,
+                    masked: text == &original,
                 },
                 "{text}"
             );
@@ -3411,7 +3420,8 @@ mod tests {
                     &source(&edited),
                     &sentence("<GITLAB_TOKEN_REDACTED>")
                 ),
-                replayed: false
+                replayed: false,
+                masked: true,
             }
         );
         let rows = job_rows(&store);
@@ -3658,7 +3668,8 @@ mod tests {
                 .unwrap(),
             CaptureEnqueue::Accepted {
                 job_id: id,
-                replayed: true
+                replayed: true,
+                masked: false,
             }
         );
         assert_eq!(
@@ -5415,7 +5426,8 @@ mod tests {
                 .unwrap(),
             CaptureEnqueue::Accepted {
                 job_id: completed.clone(),
-                replayed: true
+                replayed: true,
+                masked: false,
             }
         );
         assert_eq!(
@@ -5443,7 +5455,8 @@ mod tests {
                 .unwrap(),
             CaptureEnqueue::Accepted {
                 job_id: completed,
-                replayed: false
+                replayed: false,
+                masked: false,
             },
             "a pruned identity is captured again"
         );
@@ -5587,7 +5600,8 @@ mod tests {
             offer("old", expired_at),
             CaptureEnqueue::Accepted {
                 job_id: old.clone(),
-                replayed: true
+                replayed: true,
+                masked: false,
             },
             "the enqueue that drops a source replays its identity and queues no text again"
         );
@@ -5822,7 +5836,8 @@ mod tests {
             offer("/project", "pi", "unread"),
             CaptureEnqueue::Accepted {
                 job_id: unread.clone(),
-                replayed: true
+                replayed: true,
+                masked: false,
             },
             "a message that is offered again does not wait again"
         );
@@ -7090,6 +7105,7 @@ mod tests {
         let again = CaptureEnqueue::Accepted {
             job_id: first,
             replayed: true,
+            masked: false,
         };
         assert_eq!(offer("Run the linter before each commit."), again);
         let new = offer("Run the tests before each commit.");

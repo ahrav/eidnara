@@ -2917,9 +2917,13 @@ impl HandlerCore {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
+            let mut masked_entries = 0;
             for offered in &offered {
                 match offered.enqueue(&store) {
-                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    Ok(CaptureEnqueue::Accepted { job_id, masked, .. }) => {
+                        accepted.push(job_id);
+                        masked_entries += usize::from(masked);
+                    }
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
@@ -2934,6 +2938,9 @@ impl HandlerCore {
             let mut answer = json!({"state":"accepted","jobs":accepted});
             if let Some(since_ms) = read_from.untold_since() {
                 answer["came_on_ms"] = json!(since_ms);
+            }
+            if masked_entries > 0 {
+                answer["masked"] = json!(masked_entries);
             }
             respond(answer)
         })

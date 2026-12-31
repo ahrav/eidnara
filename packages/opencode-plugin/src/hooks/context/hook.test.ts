@@ -51,6 +51,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
+    MASKED_TEXT_NOTICE,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     NativeCaptureError,
     openCodeCaptureMessages,
@@ -4878,6 +4879,122 @@ describe("eidnara hook", () => {
             for (const send of [client.session.prompt, client.session.promptAsync])
                 expect(send).not.toHaveBeenCalled();
             __resetNotificationStateForTests();
+        });
+
+        it("tells the session's own terminal once that the scan masked its text, and no other one", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-masked-");
+            const told = globalThis as Record<symbol, unknown>;
+            const MASKED_TOLD = Symbol.for("eidnara.masked-text-told");
+            delete told[MASKED_TOLD];
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture" ? { state: "accepted", masked: 1 } : { state: "ready" },
+            );
+            const transcript: unknown[] = [];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            const { move, said } = screenHeld(client);
+            __setAnswerWaitForTests(1);
+            const logged = everyLogCall(spyOn);
+            const value = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].join("");
+            const seen: [string, unknown][] = [];
+            const connect = (sessionId: string) =>
+                registerNotificationSink({
+                    sessionId,
+                    protocol: 2,
+                    send: ({ id, payload }) => {
+                        seen.push([sessionId, payload.message]);
+                        setTimeout(() =>
+                            acknowledgeNotifications([id], { sessionId, protocol: 2 }),
+                        );
+                    },
+                });
+            const turn = async () => {
+                const id = `answer-${transcript.length}`;
+                const text = `The bot signs in with ${value}.`;
+                transcript.push(assistantMessage(id, [{ type: "text", text }]));
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await move(60_000);
+                await Bun.sleep(20);
+            };
+            const disconnects = [connect("ses-beside")];
+            try {
+                await turn();
+                expect(seen).toEqual([]);
+                // One that waited on would be shown behind the next one, to a terminal that opens the session.
+                expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+                disconnects.push(connect(SESSION));
+                await turn();
+                await turn();
+            } finally {
+                logged.restore();
+                for (const disconnect of disconnects) disconnect();
+                delete told[MASKED_TOLD];
+                __resetNotificationStateForTests();
+            }
+            const offers = fake.calls.filter(({ method }) => method === "memory.capture");
+            expect(offers).toHaveLength(3);
+            expect(JSON.stringify(offers)).toContain(value);
+            const digest = createHash("sha256").update(value).digest("hex");
+            for (const text of [value, digest]) expect(logged.text()).not.toContain(text);
+            expect(seen).toEqual([[SESSION, MASKED_TEXT_NOTICE]]);
+            expect(said()).toEqual([]);
+            expect(logged.calls.filter(([said]) => said === MASKED_TEXT_NOTICE)).toEqual([
+                [MASKED_TEXT_NOTICE],
+            ]);
+        });
+
+        it.each([
+            ["the session is deleted", 0],
+            ["the instance ends, and tells it by the next one", 1],
+        ])("tells of no masked text while its notice waits and %s", async (_, times) => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-masked-waits-");
+            const told = globalThis as Record<symbol, unknown>;
+            const MASKED_TOLD = Symbol.for("eidnara.masked-text-told");
+            delete told[MASKED_TOLD];
+            const seen: unknown[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION,
+                protocol: 2,
+                send: ({ payload }) => void seen.push(payload.message),
+            });
+            const start = () =>
+                createCaptureHook(
+                    createFakeModuleClient(({ method }) =>
+                        method === "memory.capture"
+                            ? { state: "accepted", masked: 1 }
+                            : { state: "ready" },
+                    ),
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                );
+            const idle = async ({ hook }: ReturnType<typeof start>) => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            try {
+                const first = start();
+                const { leave } = screenHeld(first.client);
+                await idle(first);
+                if (times === 0)
+                    await first.hook.event({
+                        event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                    });
+                else endTurns(first.client);
+                await leave();
+                expect(seen).toEqual([]);
+                if (times > 0) await idle(start());
+                await Bun.sleep(0);
+                expect(seen).toEqual(Array(times).fill(MASKED_TEXT_NOTICE));
+            } finally {
+                disconnect();
+                delete told[MASKED_TOLD];
+                __resetNotificationStateForTests();
+            }
         });
 
         it("tells of no correction in a session that is deleted while the notice waits for its turn", async () => {

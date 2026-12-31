@@ -364,6 +364,74 @@ describe("capture that came on again behind the user's no", () => {
     });
 });
 
+describe("text that the daemon's scan masked", () => {
+    const NOTICE =
+        "Eidnara's scan masked a value that looks like a secret in a message of yours that was offered for memory. Your harness's transcript and the model still have the value. If a rule held it, state the rule again without the value.";
+    const MASKED = { state: "accepted", jobs: ["job"], masked: 2 };
+    const offer = (sessionId: string) =>
+        ({ sessionId, projectRoot: "/project", method: "memory.capture", body: {} }) as const;
+
+    beforeEach(() => {
+        delete (globalThis as Record<symbol, unknown>)[Symbol.for("eidnara.masked-text-told")];
+    });
+
+    it("is told once in each session of the process, and again where it could not be shown", async () => {
+        const seen = [false, "gone", true, true];
+        const shown: [string | undefined, string, boolean][] = [];
+        const clients = [0, 1].map(() =>
+            tellingOfTheSwitch(
+                { call: async () => MASKED },
+                {},
+                (notice, isFirst, _, sessionId) => {
+                    shown.push([sessionId, notice(), isFirst]);
+                    const next = seen.shift();
+                    if (next === "gone") throw new Error("the interface is gone");
+                    return next === true;
+                },
+            ),
+        );
+        for (const sessionId of ["masked-1", "masked-1", "masked-1", "masked-1", "masked-2"]) {
+            for (const client of clients) {
+                expect(await client.call(offer(sessionId))).toBe(MASKED);
+                await Bun.sleep(0);
+            }
+        }
+        expect(shown).toEqual([
+            ["masked-1", NOTICE, true],
+            ["masked-1", NOTICE, false],
+            ["masked-1", NOTICE, false],
+            ["masked-2", NOTICE, true],
+        ]);
+    });
+
+    it("is not told twice while the first notice waits, nor for an answer that counts nothing", async () => {
+        const waiting = Promise.withResolvers<boolean>();
+        const shown: (string | undefined)[] = [];
+        const none = [undefined, 0, -1, 0.5, "1", null].map((masked) => ({ ...MASKED, masked }));
+        const queue: unknown[] = [...none, MASKED, MASKED];
+        const client = tellingOfTheSwitch({ call: async () => queue.shift() }, {}, (...given) => {
+            shown.push(given[3]);
+            return waiting.promise;
+        });
+        for (const _ of none) await client.call(offer("masked-3"));
+        expect(shown).toEqual([]);
+        while (queue.length > 0) await client.call(offer("masked-3"));
+        expect(shown).toEqual(["masked-3"]);
+        waiting.resolve(true);
+    });
+
+    it("leaves the answer as accepted for a checkpoint with no way to show it", async () => {
+        const client = tellingOfTheSwitch({ call: async () => MASKED }, {}, () => false);
+        const checkpoint = createMemoryCaptureCheckpoint(client);
+        const input = { ...scope, sessionId: "masked-4", messages: [message] };
+        expect(await checkpoint(input)).toEqual(
+            await createMemoryCaptureCheckpoint({
+                call: async () => ({ state: "accepted", jobs: ["job"] }),
+            })(input),
+        );
+    });
+});
+
 describe("memory extraction notice", () => {
     const admitted = { status: "admitted" } as const;
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {

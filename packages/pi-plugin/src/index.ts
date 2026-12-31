@@ -1563,11 +1563,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
     let captureContext: ExtensionContext | undefined;
-    const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst) => {
+    const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst, _, asked) => {
         const words = notice();
         if (isFirst) warn(words);
-        if (!captureContext?.hasUI) return false;
-        captureContext.ui.notify(words, "warning");
+        // What is one session's alone is shown where that session is on the screen.
+        const ctx = asked === undefined ? captureContext : contextInUse;
+        if (!ctx?.hasUI) return false;
+        if (asked !== undefined && sessionIdFromContext(ctx) !== asked) return false;
+        ctx.ui.notify(words, "warning");
         return true;
     });
     /** Aborts at the deadline of this runtime's end. No capture waits for the daemon behind it; a start of the daemon

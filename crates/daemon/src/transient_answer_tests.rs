@@ -1878,9 +1878,13 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     let elsewhere = dir.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     let offer = async |route: u16, session: &str| {
-        let request = json!({ "method": "memory.capture", "session_id": session, "messages": [assistant("m0", "say")] });
-        let answer = handler.handle_memory_capture(test_route(route), &request);
-        assert_eq!(tool_body(answer.await)["jobs"], json!([]));
+        let request = json!({ "method": "memory.capture", "session_id": session, "messages": [assistant("m0", &made_up_token())] });
+        let answer = tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &request)
+                .await,
+        );
+        assert_eq!(answer, json!({ "state": "accepted", "jobs": [] }));
     };
     let routes = [
         (8, &project, "other", None),

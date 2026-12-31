@@ -221,6 +221,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             corrected: corrected.notice,
             "corrected elsewhere": corrected.elsewhere,
             foreign: capture.foreignSessionNotice("start a new session"),
+            masked: capture.MASKED_TEXT_NOTICE,
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),

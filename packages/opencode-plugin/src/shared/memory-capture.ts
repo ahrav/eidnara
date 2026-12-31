@@ -1373,12 +1373,26 @@ export function likelyUserFile(): string {
  * a session that was opened with capture off or a file that did not answer in time. */
 const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
 
-/** `client` for the calls of capture, which gives `show` what the daemon's answers say of the user's switch.
+/** By a symbol, for the reason of {@link UNREAD_NOTICE_SHOWN}: the sessions that heard, or hear just now, that the scan
+ * masked text of theirs. */
+const MASKED_TOLD = Symbol.for("eidnara.masked-text-told");
+
+/** What a session is told once where the daemon's scan masked text that it offered. It says nothing of what is stored,
+ * since a row that an earlier build queued can still hold the value. */
+export const MASKED_TEXT_NOTICE =
+    "Eidnara's scan masked a value that looks like a secret in a message of yours that was offered for memory. " +
+    "Your harness's transcript and the model still have the value. " +
+    "If a rule held it, state the rule again without the value.";
+
+/** `client` for the calls of capture, which gives `show` what the daemon's answers say of the user's switch, and that the
+ * scan masked text.
  *
  * - The daemon cannot read the file. It answers `disabled` then as behind the user's own no, and `unread` tells the two
  *   apart. The notice comes once, and once more where the file was read in between.
  * - Capture came on again behind a no, at `came_on_ms`. The daemon says so to each harness until one of them has told its
  *   user, which this client says then.
+ * - The scan masked text of the call's messages. `show` gets the `sessionId` of the call then, and shows the notice there
+ *   and in no other session, once in this process.
  *
  * A notice that `show` fails on, or answers `false` for since nobody was shown it, comes again with the next answer, and
  * `isFirst` is false then. A `show` that takes its time asks `holds` first, and only then for the words: the file can be
@@ -1391,21 +1405,25 @@ export function tellingOfTheSwitch(
         notice: () => string,
         isFirst: boolean,
         holds: () => boolean,
+        sessionId?: string,
     ) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
     let cameOn: { isTold: boolean; atMs: number } | undefined;
     /** Whether capture is off, by the latest answer that says so or that it came on. The others say nothing of it. */
     let isOff = false;
+    const shared = globalThis as { [MASKED_TOLD]?: Map<string, { isTold: boolean }> };
+    const maskedTold = (shared[MASKED_TOLD] ??= new Map());
     const tell = async (
         told: { isTold: boolean },
         notice: () => string,
         isFirst: boolean,
         holds: () => boolean,
+        sessionId?: string,
     ) => {
         told.isTold = true;
         try {
-            told.isTold = await show(notice, isFirst, holds);
+            told.isTold = await show(notice, isFirst, holds, sessionId);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;
@@ -1438,6 +1456,14 @@ export function tellingOfTheSwitch(
             if (stateOf(answer) === "disabled") isOff = true;
             else if (typeof cameOnMs === "number") isOff = false;
             if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
+            if (boundedInteger(record(answer)?.masked, Number.MAX_SAFE_INTEGER)) {
+                const { sessionId } = request;
+                const earlier = maskedTold.get(sessionId);
+                const told = earlier ?? { isTold: false };
+                maskedTold.set(sessionId, told);
+                const notice = () => MASKED_TEXT_NOTICE;
+                if (!told.isTold) void tell(told, notice, !earlier, () => true, sessionId);
+            }
             if (record(answer)?.unread !== true) {
                 if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
             } else if (!stretch?.isTold) {

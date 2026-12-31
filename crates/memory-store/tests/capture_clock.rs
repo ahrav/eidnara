@@ -36,6 +36,7 @@ fn queued(store: &MemoryStore, message_id: &str, text: &str, now_ms: i64) -> Str
         CaptureEnqueue::Accepted {
             job_id,
             replayed: false,
+            masked: false,
         } => job_id,
         other => panic!("{message_id} was not queued anew: {other:?}"),
     }
@@ -153,7 +154,8 @@ fn a_clock_that_was_ahead_at_one_enqueue_sends_no_completed_turn_to_the_model_ag
             .unwrap(),
         CaptureEnqueue::Accepted {
             job_id: completed,
-            replayed: true
+            replayed: true,
+            masked: false,
         },
         "the completed turn, offered again two minutes of real time after its capture"
     );
@@ -192,7 +194,8 @@ fn assert_offered(store: &MemoryStore, finished: &[(&str, String)], now_ms: i64,
             offer(store, message_id, now_ms),
             CaptureEnqueue::Accepted {
                 job_id: id.clone(),
-                replayed
+                replayed,
+                masked: false,
             },
             "{message_id} at {now_ms}"
         );
@@ -362,7 +365,9 @@ fn offered_by_a_host(
         ..source(message_id, "Use tabs in Makefiles.")
     };
     match store.enqueue_memory_capture(offered, now_ms).unwrap() {
-        CaptureEnqueue::Accepted { job_id, replayed } => (job_id, replayed),
+        CaptureEnqueue::Accepted {
+            job_id, replayed, ..
+        } => (job_id, replayed),
         other => panic!("{message_id} at {now_ms}: {other:?}"),
     }
 }

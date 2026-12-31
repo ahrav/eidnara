@@ -44,6 +44,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
+    MASKED_TEXT_NOTICE,
     MEMORY_EXTRACTION_OFF_STATUS,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -1604,6 +1605,61 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             logged.restore();
             call.mockRestore();
+        }
+    });
+
+    it("tells once that the scan masked text, in the session that offered it", async () => {
+        const told = globalThis as Record<symbol, unknown>;
+        const MASKED_TOLD = Symbol.for("eidnara.masked-text-told");
+        delete told[MASKED_TOLD];
+        const reply = Promise.withResolvers<unknown>();
+        const masked = { state: "accepted", masked: 1 };
+        const replies: unknown[] = [reply.promise];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method }) =>
+                method === "memory.capture" ? (replies.shift() ?? masked) : { state: "ready" },
+        );
+        const logged = everyLogCall(spyOn);
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const branch: unknown[] = [];
+            const value = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].join("");
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const type = () => {
+                const id = `source-${branch.length}`;
+                const message = { role: "user", content: `Production uses ${id}, ${value}.` };
+                branch.push({ type: "message", id, message });
+            };
+            await sessionStart({ reason: "startup" }, ctx);
+            type();
+            const ended = agentEnd({}, ctx);
+            const another = captureContext({ model: { provider: "openai", id: "test" } });
+            another.sessionManager.getSessionId = () => "another-session";
+            await sessionStart({ reason: "resume" }, another);
+            reply.resolve(masked);
+            await ended;
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+            expect(another.ui.notify).not.toHaveBeenCalled();
+
+            await sessionStart({ reason: "resume" }, ctx);
+            for (let turn = 0; turn < 2; turn++) {
+                type();
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+            }
+            expect(JSON.stringify(call.mock.calls)).toContain(value);
+            const digest = createHash("sha256").update(value).digest("hex");
+            for (const text of [value, digest]) expect(logged.text()).not.toContain(text);
+            const shown = ctx.ui.notify.mock.calls as unknown[];
+            expect(shown).toEqual([[MASKED_TEXT_NOTICE, "warning"]]);
+            const line = `[eidnara][pi] WARN ${MASKED_TEXT_NOTICE}`;
+            expect(logged.calls.filter(([said]) => said === line)).toHaveLength(1);
+        } finally {
+            logged.restore();
+            call.mockRestore();
+            delete told[MASKED_TOLD];
         }
     });
 

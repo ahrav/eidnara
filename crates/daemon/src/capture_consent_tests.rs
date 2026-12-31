@@ -1802,3 +1802,128 @@ async fn a_statement_reading_whose_model_is_taken_out_is_asked_of_the_chain() {
         assert_eq!(next["model"], model, "{next}");
     }
 }
+
+async fn masked_of(handler: &HandlerCore, messages: Value) -> Option<u64> {
+    let reply = answer(handler, "memory.capture", json!({ "messages": messages })).await;
+    assert_eq!(reply["state"], "accepted", "{reply}");
+    assert!(!reply.to_string().contains(&made_up_token()[4..]));
+    reply.get("masked").map(|count| count.as_u64().unwrap())
+}
+
+/// The count is of this call's scan: a replay counts again, and a placeholder that was typed counts nothing. It rejects a
+/// count of new rows, one of the values, one that looks for a placeholder in the text, and a member of zero.
+#[tokio::test]
+async fn an_accepted_answer_counts_the_entries_whose_text_this_calls_scan_masked() {
+    let (handler, store, _dir, project) = capturing().await;
+    let entry = |id: &str, text: &str| json!({"id": id, "role": "user", "text": text});
+    let holds = entry(
+        "m1",
+        &format!("The deploy bot signs in with {}.", made_up_token()),
+    );
+    let plain = entry("m2", "Use port 4321 for staging.");
+    for _ in 0..2 {
+        let both = json!([holds.clone(), plain.clone()]);
+        assert_eq!(masked_of(&handler, both).await, Some(1));
+    }
+    assert_eq!(masked_of(&handler, json!([plain])).await, None);
+
+    let typed = [
+        "<GITHUB_TOKEN_REDACTED>",
+        "<REDACTED:password>",
+        "Use password: <REDACTED:password> for staging.",
+        "Use api_key=<AWS_ACCESS_KEY_ID_REDACTED> for staging.",
+    ];
+    for text in typed {
+        assert_eq!(
+            masked_of(&handler, json!([entry(text, text)])).await,
+            None,
+            "{text}"
+        );
+        let beside = format!("{text} Or sign in with {}.", made_up_token());
+        let id = format!("beside {text}");
+        assert_eq!(
+            masked_of(&handler, json!([entry(&id, &beside)])).await,
+            Some(1),
+            "{text}"
+        );
+    }
+    let queued = queued_texts(&store, &capture_key(&project));
+    assert!(
+        typed
+            .iter()
+            .all(|text| queued.iter().any(|held| held == text)),
+        "{queued:?}"
+    );
+
+    // The scan cannot follow this value to an end, so it takes the whole text.
+    let lines = "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0Jf5Gs8\n".repeat(1_100);
+    let endless = ["-----BEGIN ", "PRIVATE KEY-----\n", &lines].concat();
+    let mut said_by_the_agent = entry("m4", &made_up_token());
+    said_by_the_agent["role"] = json!("assistant");
+    let whole = json!([entry("m3", &endless), said_by_the_agent]);
+    assert_eq!(masked_of(&handler, whole).await, Some(2));
+    let queued = queued_texts(&store, &capture_key(&project));
+    let last = &queued[queued.len() - 2..];
+    assert_eq!(last, ["<REDACTED:secret>", "<GITHUB_TOKEN_REDACTED>"]);
+
+    let (text, _) = text_with_a_token_at_the_first_cut();
+    let (left, right) = text.split_at(16 * 1024);
+    let id = |offset: usize| format!("{}:{offset}", "5e".repeat(32));
+    let parts = json!([
+        {"id": id(0), "role": "user", "text": left, "tail": right},
+        {"id": id(16_384), "role": "user", "text": right, "lead": left},
+    ]);
+    assert_eq!(masked_of(&handler, parts).await, Some(2));
+}
+
+/// An entry from ahead of the user's change of the file, a harness's word that it told, a full queue and a deleted session
+/// count nothing. A batch that the queue refused counts once it is offered again.
+#[tokio::test]
+async fn an_answer_counts_no_entry_that_it_did_not_take_and_no_other_state_counts() {
+    let (handler, store, _dir, project) = capturing().await;
+    let holds = |id: &str, at: i64| {
+        let text = format!("The deploy bot signs in with {}.", made_up_token());
+        json!({"id": id, "role": "user", "text": text, "created_at_ms": at})
+    };
+    let changed = now_ms();
+    handler.capture_changed_ms.store(changed, SeqCst);
+    let passed_over = json!([holds("ahead", changed - 1)]);
+    assert_eq!(masked_of(&handler, passed_over).await, None);
+    let told = answer(&handler, "memory.capture", json!({"told_ms": 1_020})).await;
+    assert_eq!(told, json!({"state": "accepted", "jobs": []}));
+
+    let later = changed + 60_000;
+    let key = capture_key(&project);
+    let room = memory_store::memory_capture::MAX_PENDING_CAPTURE_PER_PROJECT;
+    for index in 1..room {
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &key,
+            harness: "pi",
+            session_id: "ses",
+            message_id: &format!("filler-{index}"),
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        store.enqueue_memory_capture(source, now_ms()).unwrap();
+    }
+    let batch = json!({"messages": [holds("fits", later), holds("does-not", later)]});
+    let full = answer(&handler, "memory.capture", batch).await;
+    assert_eq!(full["state"], "queue_full", "{full}");
+    assert_eq!(full["accepted"].as_array().map(Vec::len), Some(1), "{full}");
+    assert_eq!(full.get("masked"), None, "{full}");
+    assert_eq!(
+        masked_of(&handler, json!([holds("fits", later)])).await,
+        Some(1)
+    );
+
+    let request = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(7), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    assert_eq!(
+        masked_of(&handler, json!([holds("fits", later)])).await,
+        None
+    );
+}
