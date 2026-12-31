@@ -1,0 +1,27 @@
+{
+  "name": "two workspaces that each hold a record of the same category and texts each find and read their own, the one that wrote second as the one that wrote first",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "first"}},
+    {"workspace": {"name": "second"}},
+    {"put": {"memory": "theirs", "workspace": "first", "category": "DECISION", "summary": "the mill wheel is greased in spring", "rationale": "the axle seizes in a dry summer", "writer": "assistant", "lineage": "equal-bytes"}},
+    {"put": {"memory": "mine", "workspace": "second", "category": "DECISION", "summary": "the mill wheel is greased in spring", "rationale": "the axle seizes in a dry summer", "writer": "assistant", "lineage": "equal-bytes"}},
+    {"bind": {"gateway": "g", "workspace": "second", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "mill", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["mine"],
+      "excludes": ["theirs"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "mine"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "mine"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "h", "workspace": "first", "principal": "q", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "mill", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["theirs"],
+      "excludes": ["mine"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "theirs"}}}
+  ]
+}

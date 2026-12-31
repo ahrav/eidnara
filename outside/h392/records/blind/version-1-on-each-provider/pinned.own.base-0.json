@@ -1,0 +1,26 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "outside-h392",
+  "cases": [
+    {
+      "name": "a binding allows each operation that its Bind lists, at whatever place of the list the word stands",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces that each hold a record of the same category and texts each find and read their own, the one that wrote second as the one that wrote first",
+      "result": "pass"
+    },
+    {
+      "name": "a query of letters and spaces finds by the runs of its letters, whatever spaces stand ahead of them, between them and behind them",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

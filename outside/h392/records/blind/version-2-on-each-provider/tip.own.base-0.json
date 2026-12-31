@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1",
+  "host_revision": "outside-h392",
+  "cases": [
+    {
+      "name": "two workspaces of which one id is the opening of the other each find and read their own memory alone, on bindings of version 2",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

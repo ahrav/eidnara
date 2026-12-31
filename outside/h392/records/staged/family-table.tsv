@@ -1,0 +1,29 @@
+change	scripted.release	pinned.release	tip.release	scripted-write.version-2	tip.version-2
+control	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned
+rename workspace	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned
+rename principal	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned
+rename hostsession	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned
+rename directory	3 r, 21 applied, 0 refused, 0 turned	3 r, 21 applied, 0 refused, 0 turned	3 r, 21 applied, 0 refused, 0 turned	3 r, 24 applied, 0 refused, 0 turned	3 r, 24 applied, 0 refused, 0 turned
+rename gateway	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 153 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned	3 r, 216 applied, 0 refused, 0 turned
+rename alias	3 r, 0 applied, 0 refused, 0 turned	3 r, 0 applied, 0 refused, 0 turned	3 r, 0 applied, 0 refused, 0 turned	3 r, 60 applied, 0 refused, 0 turned	3 r, 60 applied, 0 refused, 0 turned
+rename writeid	3 r, 0 applied, 0 refused, 0 turned	3 r, 0 applied, 0 refused, 0 turned	3 r, 0 applied, 0 refused, 0 turned	3 r, 75 applied, 0 refused, 0 turned	3 r, 75 applied, 0 refused, 0 turned
+rename memory	3 r, 150 applied, 0 refused, 0 turned	3 r, 150 applied, 0 refused, 0 turned	3 r, 150 applied, 0 refused, 0 turned	3 r, 192 applied, 0 refused, 0 turned	3 r, 192 applied, 0 refused, 0 turned
+rename call	3 r, 60 applied, 0 refused, 0 turned	3 r, 60 applied, 0 refused, 0 turned	3 r, 60 applied, 0 refused, 0 turned	3 r, 135 applied, 0 refused, 0 turned	3 r, 135 applied, 0 refused, 0 turned
+frame	3 r, 143 applied, 5 refused, 0 turned	3 r, 143 applied, 5 refused, 0 turned	3 r, 143 applied, 5 refused, 0 turned	3 r, 206 applied, 4 refused, 0 turned	3 r, 206 applied, 4 refused, 0 turned
+twin	3 r, 143 applied, 3 refused, 0 turned	3 r, 143 applied, 3 refused, 0 turned	3 r, 143 applied, 3 refused, 0 turned	3 r, 169 applied, 0 refused, 0 turned	3 r, 169 applied, 0 refused, 0 turned
+swap	24 r, 129 applied, 0 refused, 0 turned	24 r, 129 applied, 0 refused, 0 turned	24 r, 129 applied, 0 refused, 0 turned	20 r, 219 applied, 0 refused, 0 turned	20 r, 219 applied, 0 refused, 0 turned
+stutter-same	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 71 applied, 0 refused, 0 turned	1 r, 71 applied, 0 refused, 0 turned
+stutter-equal	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 69 applied, 0 refused, 1 turned	1 r, 69 applied, 0 refused, 0 turned
+rebind	24 r, 331 applied, 0 refused, 0 turned	24 r, 331 applied, 0 refused, 0 turned	24 r, 331 applied, 0 refused, 0 turned	16 r, 94 applied, 0 refused, 0 turned	16 r, 94 applied, 0 refused, 0 turned
+restart	24 r, 337 applied, 0 refused, 0 turned	24 r, 337 applied, 0 refused, 0 turned	24 r, 337 applied, 0 refused, 0 turned	16 r, 94 applied, 0 refused, 0 turned	16 r, 94 applied, 0 refused, 0 turned
+bind-order	1 r, 41 applied, 0 refused, 0 turned	1 r, 41 applied, 0 refused, 0 turned	1 r, 41 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned
+find-order	1 r, 5 applied, 0 refused, 0 turned	1 r, 5 applied, 0 refused, 0 turned	1 r, 5 applied, 0 refused, 0 turned	1 r, 0 applied, 0 refused, 0 turned	1 r, 0 applied, 0 refused, 0 turned
+deadlines	1 r, 46 applied, 0 refused, 0 turned	1 r, 46 applied, 0 refused, 0 turned	1 r, 46 applied, 0 refused, 0 turned	1 r, 71 applied, 0 refused, 0 turned	1 r, 71 applied, 0 refused, 0 turned
+query-case	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned
+query-spaces	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned
+query-repeat	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned	1 r, 70 applied, 0 refused, 0 turned
+query-words	1 r, 14 applied, 0 refused, 0 turned	1 r, 14 applied, 0 refused, 0 turned	1 r, 14 applied, 0 refused, 0 turned	1 r, 5 applied, 0 refused, 0 turned	1 r, 5 applied, 0 refused, 0 turned
+text-case	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 49 applied, 0 refused, 0 turned	1 r, 55 applied, 0 refused, 0 turned	1 r, 55 applied, 0 refused, 0 turned
+reversed	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 51 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned	1 r, 72 applied, 0 refused, 0 turned
+alone	6 r, 6 applied, 0 refused, 0 turned	6 r, 6 applied, 0 refused, 0 turned	6 r, 6 applied, 0 refused, 0 turned	5 r, 5 applied, 0 refused, 0 turned	5 r, 5 applied, 0 refused, 0 turned
+total	123 r, 2438 applied, 8 refused, 0 turned	123 r, 2438 applied, 8 refused, 0 turned	123 r, 2438 applied, 8 refused, 0 turned	102 r, 2834 applied, 4 refused, 1 turned	102 r, 2834 applied, 4 refused, 0 turned

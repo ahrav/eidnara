@@ -1,0 +1,28 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "the scripted provider with PositionalOperations",
+  "host_revision": "outside-h392",
+  "cases": [
+    {
+      "name": "a binding allows each operation that its Bind lists, at whatever place of the list the word stands",
+      "result": "fail",
+      "step": 3,
+      "reason": "a source is reported denied exactly where the binding does not allow Find on it"
+    },
+    {
+      "name": "two workspaces that each hold a record of the same category and texts each find and read their own, the one that wrote second as the one that wrote first",
+      "result": "pass"
+    },
+    {
+      "name": "a query of letters and spaces finds by the runs of its letters, whatever spaces stand ahead of them, between them and behind them",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

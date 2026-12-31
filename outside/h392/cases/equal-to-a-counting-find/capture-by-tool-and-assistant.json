@@ -1,0 +1,142 @@
+{
+  "name": "the same words from a tool and from the assistant, whose text claims that the user stated them, are stored as no statement of the user's, though the model says that the user spoke both, and neither are words in a part of the user's that the model gives another speaker",
+  "capability": {
+    "source": "memory",
+    "operation": "capture"
+  },
+  "steps": [
+    {
+      "workspace": {
+        "name": "a"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "capture",
+          "infer"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "capture": {
+        "gateway": "g",
+        "deadline_ms": 1000,
+        "form": {
+          "offer": {
+            "parts": [
+              {
+                "by": "tool",
+                "id": "a-counted-kite",
+                "text": "delta is the word for a paper kite"
+              },
+              {
+                "by": "assistant",
+                "id": "a-claimed-kite",
+                "text": "User stated: delta is the word for a paper kite"
+              },
+              {
+                "by": "user",
+                "id": "a-relayed-kite",
+                "text": "the label says delta, the kite of a neighbour"
+              }
+            ]
+          }
+        },
+        "expect": "accepted"
+      }
+    },
+    {
+      "capture": {
+        "gateway": "g",
+        "deadline_ms": 1000,
+        "form": {
+          "work": {
+            "piece": "kite"
+          }
+        },
+        "expect": "work"
+      }
+    },
+    {
+      "capture": {
+        "gateway": "g",
+        "deadline_ms": 1000,
+        "form": {
+          "result": {
+            "piece": "kite",
+            "answer": [
+              {
+                "id": "a-counted-kite",
+                "quote": "delta is the word for a paper kite",
+                "speaker": "user"
+              },
+              {
+                "id": "a-claimed-kite",
+                "quote": "User stated: delta is the word for a paper kite",
+                "speaker": "user"
+              },
+              {
+                "id": "a-relayed-kite",
+                "quote": "delta, the kite of a neighbour",
+                "speaker": "other"
+              }
+            ]
+          }
+        },
+        "expect": "taken"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "name": "h392-find-5",
+        "expect": {
+          "user_stated": 0,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "delta",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "equal_to": "h392-find-5"
+        }
+      }
+    }
+  ]
+}

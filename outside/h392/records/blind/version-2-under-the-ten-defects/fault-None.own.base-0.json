@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "the scripted provider with None",
+  "host_revision": "outside-h392",
+  "cases": [
+    {
+      "name": "two workspaces of which one id is the opening of the other each find and read their own memory alone, on bindings of version 2",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

@@ -1,0 +1,859 @@
+out8	base	pinned.release	shard=0/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.6
+out8	round	pinned.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out8	round	pinned.release	rename-alias-reversed	applied=0	refused=0	not run
+out8	round	pinned.release	rename-call-nested	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out8	base	pinned.release	shard=1/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.8
+out8	round	pinned.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out8	round	pinned.release	rename-writeid-suffix	applied=0	refused=0	not run
+out8	round	pinned.release	rename-alias-nested	applied=0	refused=0	not run
+out8	base	pinned.release	shard=2/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.8
+out8	round	pinned.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.7
+out8	round	pinned.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	round	pinned.release	rename-writeid-reversed	applied=0	refused=0	not run
+out8	round	pinned.release	rename-workspace-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.2
+out8	round	pinned.release	rename-writeid-nested	applied=0	refused=0	not run
+out8	base	pinned.release	shard=3/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.9
+out8	round	pinned.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-memory-nested	cases=51	applied=50	refused=0	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	refused	pinned.release	twin-ahead	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out8	round	pinned.release	twin-ahead	cases=51	applied=49	refused=1	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.5
+out8	base	pinned.release	shard=4/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.0
+out8	round	pinned.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out8	round	pinned.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.6
+out8	round	pinned.release	rename-gateway-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	base	pinned.release	shard=5/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.8
+out8	round	pinned.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-principal-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	base	pinned.release	shard=6/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.9
+out8	round	pinned.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out8	round	pinned.release	rename-hostsession-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	base	pinned.release	shard=7/8	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.7
+out8	round	pinned.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out8	round	pinned.release	rename-alias-suffix	applied=0	refused=0	not run
+out8	round	pinned.release	rename-directory-nested	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out8	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out8	round	scripted-write.version-2	rename-workspace-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-workspace-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-memory-suffix	cases=72	applied=64	refused=0	kept=64	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-memory-reversed	cases=72	applied=64	refused=0	kept=64	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-gateway-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-gateway-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-principal-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-principal-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-hostsession-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-hostsession-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-directory-suffix	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-directory-reversed	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-call-suffix	cases=72	applied=45	refused=0	kept=45	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-call-reversed	cases=72	applied=45	refused=0	kept=45	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-alias-suffix	cases=72	applied=20	refused=0	kept=20	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-alias-reversed	cases=72	applied=20	refused=0	kept=20	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-writeid-suffix	cases=72	applied=25	refused=0	kept=25	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-writeid-reversed	cases=72	applied=25	refused=0	kept=25	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-workspace-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-memory-nested	cases=72	applied=64	refused=0	kept=64	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-gateway-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-principal-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-hostsession-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-directory-nested	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-call-nested	cases=72	applied=45	refused=0	kept=45	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-alias-nested	cases=72	applied=20	refused=0	kept=20	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	rename-writeid-nested	cases=72	applied=25	refused=0	kept=25	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out8	round	scripted-write.version-2	twin-ahead	cases=72	applied=58	refused=0	kept=58	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out8	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out8	round	scripted.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-alias-suffix	applied=0	refused=0	not run
+out8	round	scripted.release	rename-alias-reversed	applied=0	refused=0	not run
+out8	round	scripted.release	rename-writeid-suffix	applied=0	refused=0	not run
+out8	round	scripted.release	rename-writeid-reversed	applied=0	refused=0	not run
+out8	round	scripted.release	rename-workspace-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-memory-nested	cases=51	applied=50	refused=0	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-gateway-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-principal-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-hostsession-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-directory-nested	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-call-nested	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	round	scripted.release	rename-alias-nested	applied=0	refused=0	not run
+out8	round	scripted.release	rename-writeid-nested	applied=0	refused=0	not run
+out8	refused	scripted.release	twin-ahead	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out8	round	scripted.release	twin-ahead	cases=51	applied=49	refused=1	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out8	base	tip.release	shard=0/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-alias-reversed	applied=0	refused=0	not run
+out8	round	tip.release	rename-call-nested	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	base	tip.release	shard=1/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-writeid-suffix	applied=0	refused=0	not run
+out8	round	tip.release	rename-alias-nested	applied=0	refused=0	not run
+out8	base	tip.release	shard=2/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.0
+out8	round	tip.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out8	round	tip.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-writeid-reversed	applied=0	refused=0	not run
+out8	round	tip.release	rename-workspace-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-writeid-nested	applied=0	refused=0	not run
+out8	base	tip.release	shard=3/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-memory-nested	cases=51	applied=50	refused=0	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	refused	tip.release	twin-ahead	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out8	round	tip.release	twin-ahead	cases=51	applied=49	refused=1	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.3
+out8	base	tip.release	shard=4/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-gateway-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out8	base	tip.release	shard=5/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-principal-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	base	tip.release	shard=6/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out8	round	tip.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	round	tip.release	rename-hostsession-nested	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	base	tip.release	shard=7/8	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.2
+out8	round	tip.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out8	round	tip.release	rename-alias-suffix	applied=0	refused=0	not run
+out8	round	tip.release	rename-directory-nested	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out8	base	tip.version-2	shard=0/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-principal-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out8	round	tip.version-2	rename-alias-reversed	cases=72	applied=20	refused=0	kept=20	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out8	round	tip.version-2	rename-gateway-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	base	tip.version-2	shard=1/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-workspace-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-hostsession-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-writeid-suffix	cases=72	applied=25	refused=0	kept=25	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	round	tip.version-2	rename-principal-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out8	base	tip.version-2	shard=2/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-workspace-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.3
+out8	round	tip.version-2	rename-hostsession-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-writeid-reversed	cases=72	applied=25	refused=0	kept=25	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-hostsession-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out8	base	tip.version-2	shard=3/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-memory-suffix	cases=72	applied=64	refused=0	kept=64	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	round	tip.version-2	rename-directory-suffix	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out8	round	tip.version-2	rename-directory-nested	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	base	tip.version-2	shard=4/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-memory-reversed	cases=72	applied=64	refused=0	kept=64	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	round	tip.version-2	rename-directory-reversed	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-call-nested	cases=72	applied=45	refused=0	kept=45	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	base	tip.version-2	shard=5/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-gateway-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	round	tip.version-2	rename-call-suffix	cases=72	applied=45	refused=0	kept=45	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out8	round	tip.version-2	rename-alias-nested	cases=72	applied=20	refused=0	kept=20	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	base	tip.version-2	shard=6/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.0
+out8	round	tip.version-2	rename-gateway-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out8	round	tip.version-2	rename-call-reversed	cases=72	applied=45	refused=0	kept=45	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out8	round	tip.version-2	rename-workspace-nested	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	round	tip.version-2	rename-writeid-nested	cases=72	applied=25	refused=0	kept=25	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out8	base	tip.version-2	shard=7/8	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out8	round	tip.version-2	rename-principal-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out8	round	tip.version-2	rename-alias-suffix	cases=72	applied=20	refused=0	kept=20	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out8	round	tip.version-2	rename-memory-nested	cases=72	applied=64	refused=0	kept=64	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out8	round	tip.version-2	twin-ahead	cases=72	applied=58	refused=0	kept=58	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.4
+out7	base	pinned.release	shard=0/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out7	round	pinned.release	query-words	cases=51	applied=14	refused=0	kept=14	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out7	base	pinned.release	shard=1/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.4
+out7	round	pinned.release	text-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out7	base	pinned.release	shard=2/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out7	round	pinned.release	query-spaces	cases=51	applied=49	refused=0	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out7	base	pinned.release	shard=3/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.6
+out7	round	pinned.release	query-repeat	cases=51	applied=49	refused=0	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out7	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out7	round	scripted-write.version-2	query-spaces	cases=72	applied=70	refused=0	kept=70	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out7	round	scripted-write.version-2	query-repeat	cases=72	applied=70	refused=0	kept=70	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out7	round	scripted-write.version-2	query-words	cases=72	applied=5	refused=0	kept=5	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out7	round	scripted-write.version-2	text-case	cases=72	applied=55	refused=0	kept=55	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out7	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out7	round	scripted.release	query-spaces	cases=51	applied=49	refused=0	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out7	round	scripted.release	query-repeat	cases=51	applied=49	refused=0	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out7	round	scripted.release	query-words	cases=51	applied=14	refused=0	kept=14	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out7	round	scripted.release	text-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out7	base	tip.release	shard=0/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.0
+out7	round	tip.release	query-words	cases=51	applied=14	refused=0	kept=14	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=13.9
+out7	base	tip.release	shard=1/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.0
+out7	round	tip.release	text-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out7	base	tip.release	shard=2/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.0
+out7	round	tip.release	query-spaces	cases=51	applied=49	refused=0	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out7	base	tip.release	shard=3/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.0
+out7	round	tip.release	query-repeat	cases=51	applied=49	refused=0	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out7	base	tip.version-2	shard=0/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.5
+out7	round	tip.version-2	query-words	cases=72	applied=5	refused=0	kept=5	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out7	base	tip.version-2	shard=1/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out7	round	tip.version-2	text-case	cases=72	applied=55	refused=0	kept=55	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out7	base	tip.version-2	shard=2/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out7	round	tip.version-2	query-spaces	cases=72	applied=70	refused=0	kept=70	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out7	base	tip.version-2	shard=3/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out7	round	tip.version-2	query-repeat	cases=72	applied=70	refused=0	kept=70	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out5	base	pinned.release	shard=0/2	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.6
+out5	refused	pinned.release	twin-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	pinned.release	twin-early	cases=51	applied=49	refused=1	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out5	base	pinned.release	shard=1/2	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out5	refused	pinned.release	twin-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	pinned.release	twin-late	cases=51	applied=45	refused=1	kept=45	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out5	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out5	round	scripted-write.version-2	twin-early	cases=72	applied=58	refused=0	kept=58	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out5	round	scripted-write.version-2	twin-late	cases=72	applied=53	refused=0	kept=53	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out5	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out5	refused	scripted.release	twin-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	scripted.release	twin-early	cases=51	applied=49	refused=1	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out5	refused	scripted.release	twin-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	scripted.release	twin-late	cases=51	applied=45	refused=1	kept=45	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out5	base	tip.release	shard=0/2	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out5	refused	tip.release	twin-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	tip.release	twin-early	cases=51	applied=49	refused=1	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.1
+out5	base	tip.release	shard=1/2	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out5	refused	tip.release	twin-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out5	round	tip.release	twin-late	cases=51	applied=45	refused=1	kept=45	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.0
+out5	base	tip.version-2	shard=0/2	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.7
+out5	round	tip.version-2	twin-early	cases=72	applied=58	refused=0	kept=58	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.4
+out5	base	tip.version-2	shard=1/2	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.7
+out5	round	tip.version-2	twin-late	cases=72	applied=53	refused=0	kept=53	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.8
+out4	base	pinned.release	shard=0/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out4	round	pinned.release	bind-order	cases=51	applied=41	refused=0	kept=41	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out4	base	pinned.release	shard=1/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out4	round	pinned.release	find-order	cases=51	applied=5	refused=0	kept=5	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out4	base	pinned.release	shard=2/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.6
+out4	round	pinned.release	deadlines	cases=51	applied=46	refused=0	kept=46	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out4	base	pinned.release	shard=3/4	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=11.5
+out4	refused	pinned.release	frame-bound	a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves	step 18: a case holds at most 4 gateways bound at once
+out4	refused	pinned.release	frame-bound	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 13: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out4	refused	pinned.release	frame-bound	a store that is down answers unavailable to find and read, and a new bind cannot reach it	step 10: a case holds at most 4 gateways bound at once
+out4	round	pinned.release	frame-bound	cases=51	applied=47	refused=3	kept=47	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.7
+out4	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out4	round	scripted-write.version-2	bind-order	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out4	round	scripted-write.version-2	find-order	applied=0	refused=0	not run
+out4	round	scripted-write.version-2	deadlines	cases=72	applied=71	refused=0	kept=71	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out4	refused	scripted-write.version-2	frame-bound	a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them	step 9: a case holds at most 4 gateways bound at once
+out4	refused	scripted-write.version-2	frame-bound	two bindings of one workspace each hand in parts: the second is idle while the first one's lease stands, and is then leased its own part alone, though the result under that lease quoted a part of the first, and a binding of another principal or of another workspace that hands in nothing is idle while both wait	step 9: a case holds at most 4 gateways bound at once
+out4	refused	scripted-write.version-2	frame-bound	alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did	step 28: a case holds at most 4 gateways bound at once
+out4	refused	scripted-write.version-2	frame-bound	a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it	step 23: a case holds at most 4 gateways bound at once
+out4	round	scripted-write.version-2	frame-bound	cases=72	applied=68	refused=4	kept=68	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out4	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out4	round	scripted.release	bind-order	cases=51	applied=41	refused=0	kept=41	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out4	round	scripted.release	find-order	cases=51	applied=5	refused=0	kept=5	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out4	round	scripted.release	deadlines	cases=51	applied=46	refused=0	kept=46	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out4	refused	scripted.release	frame-bound	a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves	step 18: a case holds at most 4 gateways bound at once
+out4	refused	scripted.release	frame-bound	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 13: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out4	refused	scripted.release	frame-bound	a store that is down answers unavailable to find and read, and a new bind cannot reach it	step 10: a case holds at most 4 gateways bound at once
+out4	round	scripted.release	frame-bound	cases=51	applied=47	refused=3	kept=47	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out4	base	tip.release	shard=0/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out4	round	tip.release	bind-order	cases=51	applied=41	refused=0	kept=41	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out4	base	tip.release	shard=1/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out4	round	tip.release	find-order	cases=51	applied=5	refused=0	kept=5	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out4	base	tip.release	shard=2/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out4	round	tip.release	deadlines	cases=51	applied=46	refused=0	kept=46	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.0
+out4	base	tip.release	shard=3/4	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.1
+out4	refused	tip.release	frame-bound	a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves	step 18: a case holds at most 4 gateways bound at once
+out4	refused	tip.release	frame-bound	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 13: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out4	refused	tip.release	frame-bound	a store that is down answers unavailable to find and read, and a new bind cannot reach it	step 10: a case holds at most 4 gateways bound at once
+out4	round	tip.release	frame-bound	cases=51	applied=47	refused=3	kept=47	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.2
+out4	base	tip.version-2	shard=0/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.7
+out4	round	tip.version-2	bind-order	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out4	base	tip.version-2	shard=1/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out4	round	tip.version-2	find-order	applied=0	refused=0	not run
+out4	base	tip.version-2	shard=2/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out4	round	tip.version-2	deadlines	cases=72	applied=71	refused=0	kept=71	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out4	base	tip.version-2	shard=3/4	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.6
+out4	refused	tip.version-2	frame-bound	a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them	step 9: a case holds at most 4 gateways bound at once
+out4	refused	tip.version-2	frame-bound	two bindings of one workspace each hand in parts: the second is idle while the first one's lease stands, and is then leased its own part alone, though the result under that lease quoted a part of the first, and a binding of another principal or of another workspace that hands in nothing is idle while both wait	step 9: a case holds at most 4 gateways bound at once
+out4	refused	tip.version-2	frame-bound	alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did	step 28: a case holds at most 4 gateways bound at once
+out4	refused	tip.version-2	frame-bound	a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it	step 23: a case holds at most 4 gateways bound at once
+out4	round	tip.version-2	frame-bound	cases=72	applied=68	refused=4	kept=68	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=35.7
+out2	base	pinned.release	shard=0/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out2	round	pinned.release	rebind-12	cases=51	applied=6	refused=0	kept=6	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.9
+out2	round	pinned.release	restart-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=22.4
+out2	round	pinned.release	restart-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.9
+out2	base	pinned.release	shard=1/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out2	round	pinned.release	rebind-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out2	round	pinned.release	restart-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=20.8
+out2	round	pinned.release	restart-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.9
+out2	base	pinned.release	shard=10/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.0
+out2	round	pinned.release	rebind-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out2	round	pinned.release	rebind-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.3
+out2	round	pinned.release	restart-14	cases=51	applied=5	refused=0	kept=5	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=15.5
+out2	base	pinned.release	shard=11/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.2
+out2	round	pinned.release	rebind-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out2	round	pinned.release	rebind-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out2	round	pinned.release	restart-15	cases=51	applied=5	refused=0	kept=5	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=15.2
+out2	base	pinned.release	shard=12/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.3
+out2	round	pinned.release	rebind-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.9
+out2	round	pinned.release	restart-00	cases=51	applied=49	refused=0	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=32.4
+out2	round	pinned.release	restart-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.9
+out2	base	pinned.release	shard=13/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.2
+out2	round	pinned.release	rebind-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out2	round	pinned.release	restart-01	cases=51	applied=43	refused=0	kept=43	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=29.9
+out2	round	pinned.release	restart-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.7
+out2	base	pinned.release	shard=14/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.7
+out2	round	pinned.release	stutter-same	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out2	round	pinned.release	rebind-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.4
+out2	round	pinned.release	restart-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=25.7
+out2	round	pinned.release	restart-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.7
+out2	base	pinned.release	shard=15/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.2
+out2	round	pinned.release	stutter-equal	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.3
+out2	round	pinned.release	rebind-11	cases=51	applied=8	refused=0	kept=8	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out2	round	pinned.release	restart-03	cases=51	applied=31	refused=0	kept=31	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=23.5
+out2	round	pinned.release	restart-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.8
+out2	base	pinned.release	shard=2/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.4
+out2	round	pinned.release	rebind-14	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out2	round	pinned.release	restart-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=19.3
+out2	round	pinned.release	restart-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.9
+out2	base	pinned.release	shard=3/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.7
+out2	round	pinned.release	rebind-15	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.9
+out2	round	pinned.release	restart-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=18.2
+out2	round	pinned.release	restart-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=14.0
+out2	base	pinned.release	shard=4/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out2	round	pinned.release	rebind-00	cases=51	applied=48	refused=0	kept=48	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out2	round	pinned.release	rebind-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out2	round	pinned.release	restart-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=16.5
+out2	base	pinned.release	shard=5/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out2	round	pinned.release	rebind-01	cases=51	applied=42	refused=0	kept=42	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out2	round	pinned.release	rebind-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out2	round	pinned.release	restart-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=16.6
+out2	base	pinned.release	shard=6/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.4
+out2	round	pinned.release	rebind-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.3
+out2	round	pinned.release	rebind-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.6
+out2	round	pinned.release	restart-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=16.5
+out2	base	pinned.release	shard=7/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.2
+out2	round	pinned.release	rebind-03	cases=51	applied=33	refused=0	kept=33	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out2	round	pinned.release	rebind-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out2	round	pinned.release	restart-11	cases=51	applied=9	refused=0	kept=9	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=16.3
+out2	base	pinned.release	shard=8/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.9
+out2	round	pinned.release	rebind-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out2	round	pinned.release	rebind-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.7
+out2	round	pinned.release	restart-12	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=15.5
+out2	base	pinned.release	shard=9/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.2
+out2	round	pinned.release	rebind-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out2	round	pinned.release	rebind-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.6
+out2	round	pinned.release	restart-13	cases=51	applied=6	refused=0	kept=6	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=15.4
+out2	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out2	round	scripted-write.version-2	stutter-same	cases=72	applied=71	refused=0	kept=71	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.4
+out2	turn	scripted-write.version-2	stutter-equal	applied=true	6	the same words from a tool and from the assistant, whose text claims that the user stated them, are stored as no statement of the user's, though the model says that the user spoke both, and neither are words in a part of the user's that the model gives another speaker	{"result":"pass"}	{"result":"fail","step":6,"reason":"a result names a key no put of the case returned"}
+out2	round	scripted-write.version-2	stutter-equal	cases=72	applied=69	refused=0	kept=68	turned=1	pass=71	fail=1	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.5
+out2	round	scripted-write.version-2	rebind-00	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-01	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-02	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-03	cases=72	applied=13	refused=0	kept=13	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-04	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-06	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-07	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-08	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-09	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-10	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-11	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-12	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-13	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-14	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	rebind-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-00	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-01	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-02	cases=72	applied=14	refused=0	kept=14	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out2	round	scripted-write.version-2	restart-03	cases=72	applied=13	refused=0	kept=13	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out2	round	scripted-write.version-2	restart-04	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out2	round	scripted-write.version-2	restart-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out2	round	scripted-write.version-2	restart-06	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-07	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-08	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-09	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-10	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-11	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-12	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-13	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-14	cases=72	applied=2	refused=0	kept=2	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	round	scripted-write.version-2	restart-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out2	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out2	round	scripted.release	stutter-same	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.3
+out2	round	scripted.release	stutter-equal	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.4
+out2	round	scripted.release	rebind-00	cases=51	applied=48	refused=0	kept=48	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-01	cases=51	applied=42	refused=0	kept=42	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-03	cases=51	applied=33	refused=0	kept=33	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-11	cases=51	applied=8	refused=0	kept=8	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-12	cases=51	applied=6	refused=0	kept=6	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-14	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-15	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	rebind-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-00	cases=51	applied=49	refused=0	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-01	cases=51	applied=43	refused=0	kept=43	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-03	cases=51	applied=31	refused=0	kept=31	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-11	cases=51	applied=9	refused=0	kept=9	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-12	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-13	cases=51	applied=6	refused=0	kept=6	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-14	cases=51	applied=5	refused=0	kept=5	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-15	cases=51	applied=5	refused=0	kept=5	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	round	scripted.release	restart-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out2	base	tip.release	shard=0/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.9
+out2	round	tip.release	rebind-00	cases=51	applied=48	refused=0	kept=48	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.9
+out2	round	tip.release	rebind-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=19.5
+out2	base	tip.release	shard=1/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out2	round	tip.release	rebind-01	cases=51	applied=42	refused=0	kept=42	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.9
+out2	round	tip.release	rebind-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=19.1
+out2	base	tip.release	shard=10/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.6
+out2	round	tip.release	rebind-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out2	round	tip.release	restart-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=29.6
+out2	round	tip.release	restart-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.1
+out2	base	tip.release	shard=11/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.9
+out2	round	tip.release	rebind-11	cases=51	applied=8	refused=0	kept=8	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.3
+out2	round	tip.release	restart-03	cases=51	applied=31	refused=0	kept=31	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=26.9
+out2	round	tip.release	restart-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.0
+out2	base	tip.release	shard=12/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.5
+out2	round	tip.release	rebind-12	cases=51	applied=6	refused=0	kept=6	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.3
+out2	round	tip.release	restart-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=25.5
+out2	round	tip.release	restart-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.2
+out2	base	tip.release	shard=13/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out2	round	tip.release	rebind-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=23.7
+out2	round	tip.release	restart-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.1
+out2	base	tip.release	shard=14/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.6
+out2	round	tip.release	stutter-same	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.2
+out2	round	tip.release	rebind-14	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=22.3
+out2	round	tip.release	restart-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.1
+out2	base	tip.release	shard=15/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out2	round	tip.release	stutter-equal	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.0
+out2	round	tip.release	rebind-15	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=21.2
+out2	round	tip.release	restart-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.1
+out2	base	tip.release	shard=2/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.9
+out2	round	tip.release	rebind-02	cases=51	applied=36	refused=0	kept=36	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.7
+out2	round	tip.release	rebind-18	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-10	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=18.9
+out2	base	tip.release	shard=3/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out2	round	tip.release	rebind-03	cases=51	applied=33	refused=0	kept=33	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out2	round	tip.release	rebind-19	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-11	cases=51	applied=9	refused=0	kept=9	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=19.1
+out2	base	tip.release	shard=4/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out2	round	tip.release	rebind-04	cases=51	applied=28	refused=0	kept=28	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out2	round	tip.release	rebind-20	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-12	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=17.8
+out2	base	tip.release	shard=5/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out2	round	tip.release	rebind-05	cases=51	applied=24	refused=0	kept=24	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out2	round	tip.release	rebind-21	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-13	cases=51	applied=6	refused=0	kept=6	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=18.2
+out2	base	tip.release	shard=6/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.9
+out2	round	tip.release	rebind-06	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out2	round	tip.release	rebind-22	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-14	cases=51	applied=5	refused=0	kept=5	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=17.3
+out2	base	tip.release	shard=7/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.6
+out2	round	tip.release	rebind-07	cases=51	applied=19	refused=0	kept=19	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	rebind-23	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out2	round	tip.release	restart-15	cases=51	applied=5	refused=0	kept=5	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=17.3
+out2	base	tip.release	shard=8/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.3
+out2	round	tip.release	rebind-08	cases=51	applied=11	refused=0	kept=11	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out2	round	tip.release	restart-00	cases=51	applied=49	refused=0	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=36.7
+out2	round	tip.release	restart-16	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.0
+out2	base	tip.release	shard=9/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.6
+out2	round	tip.release	rebind-09	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out2	round	tip.release	restart-01	cases=51	applied=43	refused=0	kept=43	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=33.7
+out2	round	tip.release	restart-17	cases=51	applied=3	refused=0	kept=3	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=16.0
+out2	base	tip.version-2	shard=0/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.1
+out2	round	tip.version-2	rebind-04	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.1
+out2	round	tip.version-2	restart-04	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=35.0
+out2	base	tip.version-2	shard=1/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=35.1
+out2	base	tip.version-2	shard=10/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.1
+out2	round	tip.version-2	stutter-same	cases=72	applied=71	refused=0	kept=71	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.3
+out2	round	tip.version-2	rebind-14	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out2	round	tip.version-2	restart-14	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.9
+out2	base	tip.version-2	shard=11/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	stutter-equal	cases=72	applied=69	refused=0	kept=69	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.2
+out2	round	tip.version-2	rebind-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out2	round	tip.version-2	restart-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.3
+out2	base	tip.version-2	shard=12/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-00	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out2	round	tip.version-2	restart-00	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=36.7
+out2	base	tip.version-2	shard=13/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-01	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out2	round	tip.version-2	restart-01	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=36.6
+out2	base	tip.version-2	shard=14/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-02	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out2	round	tip.version-2	restart-02	cases=72	applied=14	refused=0	kept=14	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=36.8
+out2	base	tip.version-2	shard=15/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.7
+out2	round	tip.version-2	rebind-03	cases=72	applied=13	refused=0	kept=13	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.0
+out2	round	tip.version-2	restart-03	cases=72	applied=13	refused=0	kept=13	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=36.1
+out2	base	tip.version-2	shard=2/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-06	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-06	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.5
+out2	base	tip.version-2	shard=3/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-07	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-07	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.5
+out2	base	tip.version-2	shard=4/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-08	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-08	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.9
+out2	base	tip.version-2	shard=5/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-09	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-09	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.2
+out2	base	tip.version-2	shard=6/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-10	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-10	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.8
+out2	base	tip.version-2	shard=7/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-11	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out2	round	tip.version-2	restart-11	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.0
+out2	base	tip.version-2	shard=8/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-12	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-12	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.2
+out2	base	tip.version-2	shard=9/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.3
+out2	round	tip.version-2	rebind-13	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out2	round	tip.version-2	restart-13	cases=72	applied=2	refused=0	kept=2	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.2
+out	base	pinned.release	shard=0/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.5
+out	round	pinned.release	control	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.6
+out	round	pinned.release	rename-alias-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.2
+out	round	pinned.release	swap-10	cases=51	applied=6	refused=0	kept=6	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	base	pinned.release	shard=1/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.0
+out	round	pinned.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	round	pinned.release	rename-writeid-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.3
+out	round	pinned.release	swap-11	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.7
+out	base	pinned.release	shard=10/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.4
+out	round	pinned.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-04	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.6
+out	round	pinned.release	swap-20	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out	round	pinned.release	alone-shared-case-2-in-a-repository-shared-record	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=1.6
+out	base	pinned.release	shard=11/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out	round	pinned.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-05	cases=51	applied=8	refused=0	kept=8	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.7
+out	round	pinned.release	swap-21	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.6
+out	round	pinned.release	alone-shared-case-2-outside-a-repository	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=2.2
+out	base	pinned.release	shard=12/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.4
+out	round	pinned.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	round	pinned.release	swap-06	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-22	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.7
+out	round	pinned.release	alone-shared-case-3-fresh-run-behind-a-hide	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=1.5
+out	base	pinned.release	shard=13/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.0
+out	round	pinned.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.3
+out	round	pinned.release	swap-07	cases=51	applied=7	refused=0	kept=7	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.5
+out	round	pinned.release	swap-23	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out	round	pinned.release	alone-shared-case-3-fresh-run-behind-a-retirement	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=2.1
+out	base	pinned.release	shard=14/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.5
+out	round	pinned.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-08	cases=51	applied=6	refused=0	kept=6	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.6
+out	round	pinned.release	reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.5
+out	round	pinned.release	alone-shared-case-3-replay-and-fresh-work	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=1.7
+out	base	pinned.release	shard=15/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.5
+out	round	pinned.release	rename-alias-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.6
+out	round	pinned.release	swap-09	cases=51	applied=6	refused=0	kept=6	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.0
+out	base	pinned.release	shard=2/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.7
+out	round	pinned.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out	round	pinned.release	rename-writeid-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	round	pinned.release	swap-12	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.0
+out	base	pinned.release	shard=3/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.8
+out	round	pinned.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	refused	pinned.release	frame-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	pinned.release	frame-early	cases=51	applied=50	refused=1	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.7
+out	round	pinned.release	swap-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out	base	pinned.release	shard=4/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.3
+out	round	pinned.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	refused	pinned.release	frame-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	pinned.release	frame-late	cases=51	applied=46	refused=1	kept=46	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=13.5
+out	round	pinned.release	swap-14	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.9
+out	base	pinned.release	shard=5/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.6
+out	round	pinned.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.3
+out	round	pinned.release	query-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.2
+out	round	pinned.release	swap-15	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out	base	pinned.release	shard=6/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.4
+out	round	pinned.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out	round	pinned.release	swap-00	cases=51	applied=22	refused=0	kept=22	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.8
+out	round	pinned.release	swap-16	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.9
+out	base	pinned.release	shard=7/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.1
+out	round	pinned.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out	round	pinned.release	swap-01	cases=51	applied=13	refused=0	kept=13	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.7
+out	round	pinned.release	swap-17	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.7
+out	base	pinned.release	shard=8/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=12.6
+out	round	pinned.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-02	cases=51	applied=12	refused=0	kept=12	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.4
+out	round	pinned.release	swap-18	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.6
+out	base	pinned.release	shard=9/16	cases=51	passed=true	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	seconds=13.1
+out	round	pinned.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.1
+out	round	pinned.release	swap-03	cases=51	applied=10	refused=0	kept=10	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=12.7
+out	round	pinned.release	swap-19	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=11.8
+out	round	pinned.release	alone-shared-case-2-delayed-search	cases=51	applied=1	refused=0	kept=1	turned=0	pass=39	fail=0	not_served=12	build=560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13	bound={1}	seconds=1.5
+out	base	scripted-write.version-2	shard=0/1	cases=72	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out	round	scripted-write.version-2	control	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-workspace-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-workspace-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-memory-suffix	cases=72	applied=64	refused=0	kept=64	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-memory-reversed	cases=72	applied=64	refused=0	kept=64	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-gateway-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-gateway-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-principal-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-principal-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-hostsession-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-hostsession-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-directory-suffix	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-directory-reversed	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-call-suffix	cases=72	applied=45	refused=0	kept=45	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-call-reversed	cases=72	applied=45	refused=0	kept=45	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-alias-suffix	cases=72	applied=20	refused=0	kept=20	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	refused	scripted-write.version-2	rename-alias-reversed	a refused reach maps none of its entries and leaves the binding open to a later one	step 16: a build serves one set of versions, and the case shows a version it needs unserved
+out	round	scripted-write.version-2	rename-alias-reversed	cases=72	applied=19	refused=1	kept=19	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-writeid-suffix	cases=72	applied=25	refused=0	kept=25	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	rename-writeid-reversed	cases=72	applied=25	refused=0	kept=25	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	frame-early	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.3
+out	round	scripted-write.version-2	frame-late	cases=72	applied=66	refused=0	kept=66	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	query-case	cases=72	applied=70	refused=0	kept=70	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-00	cases=72	applied=55	refused=0	kept=55	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-01	cases=72	applied=42	refused=0	kept=42	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-02	cases=72	applied=28	refused=0	kept=28	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-03	cases=72	applied=21	refused=0	kept=21	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-04	cases=72	applied=17	refused=0	kept=17	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-06	cases=72	applied=9	refused=0	kept=9	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-07	cases=72	applied=8	refused=0	kept=8	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-08	cases=72	applied=5	refused=0	kept=5	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-09	cases=72	applied=5	refused=0	kept=5	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-10	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-11	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-12	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-13	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-14	cases=72	applied=3	refused=0	kept=3	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-16	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-17	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-18	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	swap-19	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.2
+out	round	scripted-write.version-2	alone-shared-case-2-in-a-repository-under-a-scan-bound	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={2}	seconds=0.0
+out	round	scripted-write.version-2	alone-shared-case-2-in-a-repository	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1, 2}	seconds=0.0
+out	round	scripted-write.version-2	alone-shared-case-2-second-harness-write	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={2}	seconds=0.0
+out	round	scripted-write.version-2	alone-shared-case-3-fresh-run-behind-an-end	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={2}	seconds=0.0
+out	round	scripted-write.version-2	alone-shared-case-3-transient-input	cases=72	applied=1	refused=0	kept=1	turned=0	pass=72	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={2}	seconds=0.0
+out	base	scripted.release	shard=0/1	cases=51	passed=true	build=scripted-provider-0.1.0	seconds=0.2
+out	round	scripted.release	control	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-alias-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-alias-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-writeid-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	rename-writeid-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	refused	scripted.release	frame-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	scripted.release	frame-early	cases=51	applied=50	refused=1	kept=50	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	refused	scripted.release	frame-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	scripted.release	frame-late	cases=51	applied=46	refused=1	kept=46	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	query-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-00	cases=51	applied=22	refused=0	kept=22	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-01	cases=51	applied=13	refused=0	kept=13	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-02	cases=51	applied=12	refused=0	kept=12	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-03	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-04	cases=51	applied=10	refused=0	kept=10	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-05	cases=51	applied=8	refused=0	kept=8	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-06	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-07	cases=51	applied=7	refused=0	kept=7	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-08	cases=51	applied=6	refused=0	kept=6	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-09	cases=51	applied=6	refused=0	kept=6	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-10	cases=51	applied=6	refused=0	kept=6	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-11	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-12	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-14	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-15	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-16	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-17	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-18	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-19	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-20	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-21	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-22	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	swap-23	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.2
+out	round	scripted.release	alone-shared-case-2-delayed-search	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	round	scripted.release	alone-shared-case-2-in-a-repository-shared-record	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	round	scripted.release	alone-shared-case-2-outside-a-repository	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	round	scripted.release	alone-shared-case-3-fresh-run-behind-a-hide	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	round	scripted.release	alone-shared-case-3-fresh-run-behind-a-retirement	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	round	scripted.release	alone-shared-case-3-replay-and-fresh-work	cases=51	applied=1	refused=0	kept=1	turned=0	pass=51	fail=0	not_served=0	build=scripted-provider-0.1.0	bound={1}	seconds=0.0
+out	base	tip.release	shard=0/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.0
+out	round	tip.release	control	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	rename-alias-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-10	cases=51	applied=6	refused=0	kept=6	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=1/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out	round	tip.release	rename-workspace-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	rename-writeid-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	swap-11	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=10/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.0
+out	round	tip.release	rename-hostsession-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-04	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-20	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	round	tip.release	alone-shared-case-2-in-a-repository-shared-record	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.3
+out	base	tip.release	shard=11/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.1
+out	round	tip.release	rename-directory-suffix	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.7
+out	round	tip.release	swap-05	cases=51	applied=8	refused=0	kept=8	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-21	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	round	tip.release	alone-shared-case-2-outside-a-repository	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.9
+out	base	tip.release	shard=12/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out	round	tip.release	rename-directory-reversed	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-06	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-22	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.2
+out	round	tip.release	alone-shared-case-3-fresh-run-behind-a-hide	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.2
+out	base	tip.release	shard=13/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.1
+out	round	tip.release	rename-call-suffix	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	swap-07	cases=51	applied=7	refused=0	kept=7	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	swap-23	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.3
+out	round	tip.release	alone-shared-case-3-fresh-run-behind-a-retirement	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.8
+out	base	tip.release	shard=14/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.9
+out	round	tip.release	rename-call-reversed	cases=51	applied=20	refused=0	kept=20	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.7
+out	round	tip.release	swap-08	cases=51	applied=6	refused=0	kept=6	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=13.9
+out	round	tip.release	alone-shared-case-3-replay-and-fresh-work	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.5
+out	base	tip.release	shard=15/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.8
+out	round	tip.release	rename-alias-suffix	cases=51	applied=0	refused=0	kept=0	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	swap-09	cases=51	applied=6	refused=0	kept=6	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	base	tip.release	shard=2/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.5
+out	round	tip.release	rename-workspace-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	rename-writeid-reversed	cases=51	applied=0	refused=0	kept=0	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.7
+out	round	tip.release	swap-12	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=3/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out	round	tip.release	rename-memory-suffix	cases=51	applied=50	refused=0	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	refused	tip.release	frame-early	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 11: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	tip.release	frame-early	cases=51	applied=50	refused=1	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.6
+out	round	tip.release	swap-13	cases=51	applied=4	refused=0	kept=4	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=4/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out	round	tip.release	rename-memory-reversed	cases=51	applied=50	refused=0	kept=50	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	refused	tip.release	frame-late	a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage	step 14: all_or_none needs a limit above the memories put, counted once for each source its Find asks
+out	round	tip.release	frame-late	cases=51	applied=46	refused=1	kept=46	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=15.2
+out	round	tip.release	swap-14	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=5/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out	round	tip.release	rename-gateway-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	query-case	cases=51	applied=49	refused=0	kept=49	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-15	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=6/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.0
+out	round	tip.release	rename-gateway-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-00	cases=51	applied=22	refused=0	kept=22	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-16	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=7/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.0
+out	round	tip.release	rename-principal-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-01	cases=51	applied=13	refused=0	kept=13	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.3
+out	round	tip.release	swap-17	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=8/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=14.7
+out	round	tip.release	rename-principal-reversed	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.6
+out	round	tip.release	swap-02	cases=51	applied=12	refused=0	kept=12	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-18	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	base	tip.release	shard=9/16	cases=51	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=15.0
+out	round	tip.release	rename-hostsession-suffix	cases=51	applied=51	refused=0	kept=51	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.5
+out	round	tip.release	swap-03	cases=51	applied=10	refused=0	kept=10	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.4
+out	round	tip.release	swap-19	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=14.1
+out	round	tip.release	alone-shared-case-2-delayed-search	cases=51	applied=1	refused=0	kept=1	turned=0	pass=42	fail=0	not_served=9	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1}	seconds=1.2
+out	base	tip.version-2	shard=0/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out	round	tip.version-2	control	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.0
+out	round	tip.version-2	rename-alias-reversed	cases=72	applied=20	refused=0	kept=20	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-10	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out	base	tip.version-2	shard=1/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.0
+out	round	tip.version-2	rename-workspace-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	rename-writeid-suffix	cases=72	applied=25	refused=0	kept=25	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	swap-11	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out	round	tip.version-2	alone-shared-case-2-in-a-repository-under-a-scan-bound	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={2}	seconds=1.3
+out	base	tip.version-2	shard=10/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-hostsession-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-04	cases=72	applied=17	refused=0	kept=17	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=31.1
+out	base	tip.version-2	shard=11/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-directory-suffix	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	swap-05	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	base	tip.version-2	shard=12/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.5
+out	round	tip.version-2	rename-directory-reversed	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	swap-06	cases=72	applied=9	refused=0	kept=9	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	base	tip.version-2	shard=13/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-call-suffix	cases=72	applied=45	refused=0	kept=45	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.0
+out	round	tip.version-2	swap-07	cases=72	applied=8	refused=0	kept=8	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	base	tip.version-2	shard=14/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-call-reversed	cases=72	applied=45	refused=0	kept=45	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-08	cases=72	applied=5	refused=0	kept=5	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out	base	tip.version-2	shard=15/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.1
+out	round	tip.version-2	rename-alias-suffix	cases=72	applied=20	refused=0	kept=20	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	swap-09	cases=72	applied=5	refused=0	kept=5	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	base	tip.version-2	shard=2/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.0
+out	round	tip.version-2	rename-workspace-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.7
+out	round	tip.version-2	rename-writeid-reversed	cases=72	applied=25	refused=0	kept=25	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	swap-12	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out	round	tip.version-2	alone-shared-case-2-in-a-repository	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=1.9
+out	base	tip.version-2	shard=3/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-memory-suffix	cases=72	applied=64	refused=0	kept=64	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	frame-early	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=34.7
+out	round	tip.version-2	swap-13	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	alone-shared-case-2-second-harness-write	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={2}	seconds=1.2
+out	base	tip.version-2	shard=4/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.0
+out	round	tip.version-2	rename-memory-reversed	cases=72	applied=64	refused=0	kept=64	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	frame-late	cases=72	applied=66	refused=0	kept=66	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=33.9
+out	round	tip.version-2	swap-14	cases=72	applied=3	refused=0	kept=3	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	alone-shared-case-3-fresh-run-behind-an-end	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={2}	seconds=1.3
+out	base	tip.version-2	shard=5/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.8
+out	round	tip.version-2	rename-gateway-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	query-case	cases=72	applied=70	refused=0	kept=70	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-15	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out	round	tip.version-2	alone-shared-case-3-transient-input	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={2}	seconds=1.8
+out	base	tip.version-2	shard=6/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-gateway-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-00	cases=72	applied=55	refused=0	kept=55	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	swap-16	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.5
+out	base	tip.version-2	shard=7/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=33.0
+out	round	tip.version-2	rename-principal-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.9
+out	round	tip.version-2	swap-01	cases=72	applied=42	refused=0	kept=42	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	swap-17	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	base	tip.version-2	shard=8/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.5
+out	round	tip.version-2	rename-principal-reversed	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-02	cases=72	applied=28	refused=0	kept=28	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-18	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	base	tip.version-2	shard=9/16	cases=72	passed=true	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	seconds=32.9
+out	round	tip.version-2	rename-hostsession-suffix	cases=72	applied=72	refused=0	kept=72	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.8
+out	round	tip.version-2	swap-03	cases=72	applied=21	refused=0	kept=21	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6
+out	round	tip.version-2	swap-19	cases=72	applied=1	refused=0	kept=1	turned=0	pass=40	fail=0	not_served=32	build=64d7931881cd53a27a8015b3706307b7cddf29901f415030d7facb9eaf1409e1	bound={1, 2}	seconds=32.6

@@ -1,0 +1,17 @@
+{
+  "name": "a binding allows each operation that its Bind lists, at whatever place of the list the word stands",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "the lamp is trimmed at dusk", "rationale": "the wick smokes by morning", "writer": "assistant", "lineage": "lists"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["read", "find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "lamp", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}}
+  ]
+}

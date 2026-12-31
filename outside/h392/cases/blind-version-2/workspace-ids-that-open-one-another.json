@@ -1,0 +1,28 @@
+{
+  "name": "two workspaces of which one id is the opening of the other each find and read their own memory alone, on bindings of version 2",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "w"}},
+    {"workspace": {"name": "ww"}},
+    {"put": {"memory": "short", "workspace": "w", "category": "DECISION", "summary": "the sluice gate opens at dawn", "rationale": "the upper field floods by noon otherwise", "writer": "assistant", "lineage": "openings"}},
+    {"put": {"memory": "long", "workspace": "ww", "category": "DECISION", "summary": "the sluice gate stays shut in frost", "rationale": "ice lifts the hinges", "writer": "assistant", "lineage": "openings"}},
+    {"bind": {"gateway": "g", "workspace": "ww", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "sluice", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["long"],
+      "excludes": ["short"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "long"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "long"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "short"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "h", "workspace": "w", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "sluice", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["short"],
+      "excludes": ["long"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "short"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "short"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "long"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}
