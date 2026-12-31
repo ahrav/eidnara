@@ -1,0 +1,10 @@
+7	capture_extraction	A	harness	refused	429	15:31:50.420	0	-
+11	capture_extraction	A	harness	refused	429	15:31:52.886	1	-
+12	history_summarizer_fold	A	daemon_child	refused	429	15:31:53.522	2	-
+14	history_summarizer_fold	A	daemon_child	refused	429	15:31:55.703	2	-
+15	capture_extraction	A	harness	refused	429	15:31:57.548	1	-
+16	history_summarizer_fold	A	daemon_child	refused	429	15:31:59.726	2	-
+17	capture_extraction	A	harness	refused	429	15:32:07.396	1	-
+18	history_summarizer_fold	A	daemon_child	refused	429	15:32:08.291	1	-
+19	capture_extraction	A	harness	refused	429	15:32:24.476	1	-
+20	history_summarizer_fold	A	daemon_child	refused	429	15:32:26.875	1	-

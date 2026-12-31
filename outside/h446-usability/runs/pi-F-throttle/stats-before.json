@@ -1,0 +1,1 @@
+{"sessionId":"01a2ccb4-6426-75bf-9b52-f9a95e19963c","userMessages":8,"assistantMessages":8,"toolCalls":0,"toolResults":0,"totalMessages":17,"tokens":{"input":48000,"output":56,"cacheRead":0,"cacheWrite":0,"total":48056},"cost":0.053108,"contextUsage":{"tokens":27007,"contextWindow":30000,"percent":90.02333333333333}}

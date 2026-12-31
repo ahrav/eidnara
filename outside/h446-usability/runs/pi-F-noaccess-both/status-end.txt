@@ -1,0 +1,26 @@
+## Eidnara Status
+
+### Module Cache
+- Usage: 27,000 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: unknown
+- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` was refused, and so is each further one until the cause is gone. The call to `amazon-bedrock/us.anthropic.claude-sonnet-4-6` was refused, and so is each further one until the cause is gone. Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit. Or choose another model with `eidnara setup`.
+- Context: 27k / 22.5k usable (120.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 14 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h446-Mjhon1/t/pi-e2e-1798731855164-ic1e59/work
+- Memories: 0 (unavailable:no_required_consumer)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 18 messages wait to be read for memory, the oldest since Dec 31, 2026, 3:44 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 3:44 PM
+- Summaries of this session: 2 calls, usage not reported.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

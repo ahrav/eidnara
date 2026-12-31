@@ -1,0 +1,21 @@
+0	meter		-	-	listening	15:33:32.495	-	-	-	-	-
+1	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:35.932	3	-	-	3000	7
+2	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:35.967	1	-	-	2908	150
+3	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:37.272	1	-	-	3000	7
+4	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:37.289	1	-	-	2988	143
+5	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:38.587	0	-	-	3000	7
+6	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:38.603	0	-	-	3067	142
+7	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:39.906	1	-	-	3000	7
+8	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:33:39.924	1	-	-	3149	147
+9	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:40.515	1	-	-	0	0
+10	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:40.982	1	-	9	0	0
+11	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:41.820	1	-	9	0	0
+12	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:43.832	1	-	9	0	0
+13	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:44.133	1	-	9	0	0
+14	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:44.510	0	-	9	0	0
+15	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:48.515	1	-	9	0	0
+16	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:48.785	0	-	9	0	0
+17	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:49.280	0	-	9	0	0
+18	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:57.288	1	-	9	0	0
+19	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:57.305	0	-	9	0	0
+20	closure-h2	judging_run_sorting	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:57.387	1	-	9	0	0

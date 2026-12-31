@@ -1,0 +1,4 @@
+2	capture_extraction	A	harness	cut_by_caller_before_answer	200	15:25:04.306	90033	90033
+3	context_researcher	A	harness	cut_by_caller_before_answer	200	15:26:06.378	29193	29193
+4	capture_extraction	B	harness	answered	200	15:26:35.578	0	-
+6	capture_extraction	B	harness	answered	200	15:26:35.611	1	-

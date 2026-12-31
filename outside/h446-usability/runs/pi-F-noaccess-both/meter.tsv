@@ -1,0 +1,23 @@
+0	meter		-	-	listening	15:44:13.782	-	-	-	-	-
+1	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.223	2	-	-	3000	7
+2	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.254	1	-	-	0	0
+3	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.293	0	-	-	3000	7
+4	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.294	0	-	-	0	0
+5	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.312	0	-	-	0	0
+6	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.336	0	-	-	0	0
+7	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.343	0	-	-	3000	7
+8	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.357	1	-	-	0	0
+9	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.396	0	-	-	3000	7
+10	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.412	0	-	-	0	0
+11	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.449	0	-	-	3000	7
+12	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.464	1	-	-	0	0
+13	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.501	1	-	-	3000	7
+14	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.516	0	-	-	0	0
+15	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.553	0	-	-	3000	7
+16	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.568	0	-	-	0	0
+17	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:17.616	1	-	-	27000	7
+18	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:17.631	0	-	-	0	0
+19	closure-h2	history_summarizer_fold	us.anthropic.claude-haiku-4-5-20251001-v1:0	403	refused	15:44:18.247	2	-	-	0	0
+20	closure-h2	history_summarizer_fold	us.anthropic.claude-sonnet-4-6	403	refused	15:44:18.839	1	-	-	0	0
+21	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:44:18.877	0	-	-	500	7
+22	main-h2	capture_extraction	us.anthropic.claude-sonnet-4-6	403	refused	15:44:18.892	0	-	-	0	0

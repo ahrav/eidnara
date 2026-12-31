@@ -1,0 +1,15 @@
+2	capture_extraction	A	harness	refused	403	15:33:35.976	1	-	rules:1
+4	capture_extraction	A	harness	refused	403	15:33:36.013	0	-	rules:
+5	capture_extraction	A	harness	refused	403	15:33:36.033	1	-	rules:
+6	capture_extraction	A	harness	refused	403	15:33:36.053	1	-	rules:
+8	capture_extraction	A	harness	refused	403	15:33:36.075	1	-	rules:
+10	capture_extraction	A	harness	refused	403	15:33:36.130	1	-	rules:
+12	capture_extraction	A	harness	refused	403	15:33:36.180	1	-	rules:
+14	capture_extraction	A	harness	refused	403	15:33:36.229	0	-	rules:
+16	capture_extraction	A	harness	refused	403	15:33:36.277	0	-	rules:
+18	capture_extraction	A	harness	refused	403	15:33:36.338	1	-	rules:
+19	history_summarizer_fold	A	daemon_child	refused	403	15:33:36.955	3	-	rules:
+20	history_summarizer_fold	B	daemon_child	refused	403	15:33:37.543	2	-	rules:
+21	history_summarizer_fold	C	daemon_child	refused	403	15:33:38.132	1	-	rules:
+22	history_summarizer_fold	D	daemon_child	answered	200	15:33:38.722	2	-	rules:
+24	capture_extraction	B	harness	refused	403	15:33:38.792	0	-	rules:1

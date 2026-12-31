@@ -1,0 +1,1 @@
+"type":"tui.toast.show","properties":{"title":"Eidnara Status","message":"/eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor","variant":"info","duration":5000}}}

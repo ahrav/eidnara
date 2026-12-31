@@ -1,0 +1,5 @@
+2	capture_extraction	A	harness	answered	200	15:33:35.959	1	-	rules:1
+4	capture_extraction	A	harness	answered	200	15:33:37.281	0	-	rules:2
+6	capture_extraction	A	harness	answered	200	15:33:38.595	1	-	rules:3
+8	capture_extraction	A	harness	answered	200	15:33:39.920	0	-	rules:4
+9	judging_run_sorting	A	daemon_child	refused	403	15:33:40.511	1	-	rules:

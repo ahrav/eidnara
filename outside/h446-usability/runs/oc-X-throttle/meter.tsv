@@ -1,0 +1,15 @@
+0	meter		-	-	listening	15:31:42.508	-	-	-	-	-
+1	main-h1	harness_title	global.anthropic.claude-haiku-5-5	200	answered	15:31:48.913	3	-	-	709	7
+2	main-h1	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:31:49.341	2	-	-	3000	7
+3	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:31:50.195	1	-	-	0	0
+4	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:31:52.609	1	-	3	0	0
+5	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:31:56.722	0	-	3	0	0
+6	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:32:05.396	1	-	3	0	0
+7	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:32:23.919	0	-	3	0	0
+8	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:33:02.776	1	-	3	0	0
+9	main-h1	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:35:14.422	1	-	-	3000	7
+10	main-h1	capture_extraction	us.anthropic.claude-sonnet-4-6	200	answered	15:35:15.294	1	-	-	2989	67
+11	main-h1	capture_extraction	us.anthropic.claude-sonnet-4-6	200	answered	15:35:15.389	0	-	-	3027	17
+12	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:35:15.482	1	-	-	0	0
+13	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:35:17.796	0	-	12	0	0
+14	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	429	refused	15:35:22.433	0	-	12	0	0

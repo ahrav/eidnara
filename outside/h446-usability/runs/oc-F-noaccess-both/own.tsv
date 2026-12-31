@@ -1,0 +1,6 @@
+8	capture_extraction	A	harness	refused	403	15:44:21.806	1	-	rules:1
+10	capture_extraction	A	harness	refused	403	15:44:21.939	0	-	rules:
+12	capture_extraction	A	harness	refused	403	15:44:22.063	0	-	rules:
+13	history_summarizer_fold	A	daemon_child	refused	403	15:44:25.001	2	-	rules:
+15	capture_extraction	B	harness	refused	403	15:44:26.695	1	-	rules:1
+16	history_summarizer_fold	B	daemon_child	refused	403	15:44:27.205	1	-	rules:
