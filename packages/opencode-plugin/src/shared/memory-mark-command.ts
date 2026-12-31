@@ -289,7 +289,7 @@ export interface MemoryMarkInput {
     /** Separator-free identity of the calling surface: `user:opencode` or `user:pi` for the command, the tool actor for a model dispute. */
     actor: string;
     args: MemoryMarkArgs;
-    /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when the preview reports a visibility change and `args.confirmed` is false. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
+    /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
     confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
@@ -491,7 +491,9 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
             };
         }
         visibilityChanged = preview.visibility_changes;
-        if (preview.visibility_changes && !args.confirmed) {
+        // A mark on a memory of the project's holds for every person's sessions, so a session that names a person is asked about it too where the mark changes no surface's verdict, as a stale mark on a note of the memory tool's.
+        const reachesOthers = wayBack.reach !== undefined;
+        if ((preview.visibility_changes || reachesOthers) && !args.confirmed) {
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
@@ -604,10 +606,15 @@ export function formatMemoryMarkConfirmation(
     listed?: string,
     { noWayBack, reach }: BehindMark = {},
 ): string {
+    const delta = formatVisibilityDelta(preview);
+    const marked = `${preview.event} on ${markableId(preview.object_id)}`;
+    const change = `(${preview.previous_disposition} -> ${preview.disposition})`;
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
-        `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
-        formatVisibilityDelta(preview),
+        // A mark that is asked about for whom it reaches alone changes no surface's verdict.
+        ...(delta === ""
+            ? [`${marked} changes how it is marked ${change}, and no surface that serves it.`]
+            : [`${marked} changes what is served ${change}:`, delta]),
         ...(noWayBack ? ["", NO_WAY_BACK] : []),
         ...(reach === undefined ? [] : [reach]),
     ].join("\n");

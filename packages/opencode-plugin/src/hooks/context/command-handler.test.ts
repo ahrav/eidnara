@@ -1470,6 +1470,39 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, kernel, transport, scopes, showToast, answer };
         }
 
+        // Rejects a stale mark that a named person's line writes on the project's note with no question, a question for a session under no name, and one for a note of the person's own.
+        it("asks a named person first about a stale mark on a note of the project's, which changes no surface's verdict, and asks nobody else", async () => {
+            const note = {
+                summary: "Use tabs.",
+                labeled: true,
+                source_id: "eidnara_memory",
+            };
+            for (const [person, scopeId, asks] of [
+                [undefined, undefined, false],
+                [ALICE, undefined, true],
+                [ALICE, aliceScopeId("/repo/project"), false],
+            ] as const) {
+                const { answer, kernel, transport } = marked(note);
+                transport.person = person;
+                if (scopeId !== undefined) kernel.scopeIds.set(RULE, scopeId);
+                const first = await answer(`mark_stale ${RULE}`);
+                expect(first.startsWith("Eidnara Memory: Confirmation Needed\n"), first).toBe(asks);
+                expect(kernel.receipts.size).toBe(asks ? 0 : 1);
+                if (!asks) {
+                    expect(first).toStartWith("Eidnara Memory: Applied\n");
+                    continue;
+                }
+                // The question says what the mark does, in the place of a list of surfaces that is empty, and whom it reaches.
+                expect(first).toEndWith(
+                    `\nmark_stale on ${RULE} changes how it is marked (active -> stale), and no surface that serves it.\n${ALICE_REACH}`,
+                );
+                expect(await answer(`mark_stale ${RULE} --yes`)).toStartWith(
+                    "Eidnara Memory: Applied\n",
+                );
+                expect(kernel.receipts.size).toBe(1);
+            }
+        });
+
         // Rejects a sentence for every mark, one that a session under no name is shown, and a second commit of the mark.
         it("says under the preview and under the applied mark that a mark on the project's memory holds for every session", async () => {
             const asked = [

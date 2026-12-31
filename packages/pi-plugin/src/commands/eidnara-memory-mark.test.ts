@@ -357,6 +357,43 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(text).toEndWith(`\n${ALICE_REACH}\n${ALICE_BACK}`);
     });
 
+    // Rejects a stale mark that a named person's line writes on the project's note with no dialog, a dialog for a session under no name, and one for a note of the person's own.
+    it("asks a named person through the dialog about a stale mark on a note of the project's, which changes no surface's verdict; a no writes nothing", async () => {
+        for (const [person, scopeId, asks] of [
+            [undefined, undefined, false],
+            [ALICE, undefined, true],
+            [ALICE, aliceScopeId(PROJECT), false],
+        ] as const) {
+            const h = harness();
+            h.transport.person = person;
+            h.kernel.seedDecision({
+                object_id: "mem_note",
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+                labeled: true,
+                source_id: "eidnara_memory",
+            });
+            if (scopeId !== undefined) h.kernel.scopeIds.set("mem_note", scopeId);
+            h.setAnswer(false);
+            const first = await h.run("mark_stale mem_note");
+            expect(h.confirmations).toHaveLength(asks ? 1 : 0);
+            expect(h.kernel.receipts.size).toBe(asks ? 0 : 1);
+            if (!asks) {
+                expect(first.text).toStartWith("## Eidnara Memory: Applied\n");
+                continue;
+            }
+            expect(first.text).toContain("Not Applied");
+            expect(h.confirmations[0]?.message).toEndWith(
+                `\nmark_stale on mem_note changes how it is marked (active -> stale), and no surface that serves it.\n${ALICE_REACH}`,
+            );
+            h.setAnswer(true);
+            expect((await h.run("mark_stale mem_note")).text).toStartWith(
+                "## Eidnara Memory: Applied\n",
+            );
+            expect(h.kernel.objects.get("mem_note")?.disposition).toBe("stale");
+        }
+    });
+
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {
         const h = harness();
         h.kernel.seedDecision({
