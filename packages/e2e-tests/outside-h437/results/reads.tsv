@@ -1,0 +1,15 @@
+run	harness	wait	pace	held	age	turns	calls	bytes	messages_read	once	twice	more	most	reads
+ly3	opencode	settled	0	0	fresh	23	23	304097	23	23	0	0	1	23
+ly3	opencode	settled	0	0	aged	25	25	332170	25	25	0	0	1	25
+ly0	opencode	paced	0	0	fresh	23	11	146984	22	20	2	0	2	24
+ly0	opencode	paced	0	0	aged	25	12	160793	24	24	0	0	1	24
+ly50	opencode	paced	50	0	fresh	23	26	344974	23	21	2	0	2	25
+ly50	opencode	paced	50	0	aged	25	29	389073	25	24	1	0	2	26
+lyd2	opencode	paced	2000	2000	fresh	23	23	304087	23	20	3	0	2	26
+lyd2	opencode	paced	2000	2000	aged	25	25	332157	25	21	4	0	2	29
+piy3	pi	settled	0	0	fresh	23	23	295127	23	23	0	0	1	23
+piy3	pi	settled	0	0	aged	25	25	322420	25	25	0	0	1	25
+piy0	pi	paced	0	0	fresh	23	30	387619	23	23	0	0	1	23
+piy0	pi	paced	0	0	aged	25	31	400326	25	25	0	0	1	25
+piyd05	pi	paced	250	500	fresh	23	15	192633	23	17	6	0	2	29
+piyd05	pi	paced	250	500	aged	25	17	218255	25	18	7	0	2	32
