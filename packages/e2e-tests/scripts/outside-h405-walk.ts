@@ -149,6 +149,19 @@ async function piHomes(project: Project): Promise<Homes> {
                     const shown: string[] = [];
                     let last = 0;
                     const off = pi.onEvent((event) => {
+                        // An applied mark answers with an entry of the session and no request.
+                        const entry =
+                            event.type === "entry_appended"
+                                ? (event.entry as { customType?: string; data?: { text?: string } })
+                                : undefined;
+                        if (
+                            entry?.customType === "eidnara-status" &&
+                            typeof entry.data?.text === "string"
+                        ) {
+                            shown.push(`[entry] ${entry.data.text}`);
+                            last = Date.now();
+                            return;
+                        }
                         if (event.type !== "extension_ui_request") return;
                         // A status line of the footer is no answer to a typed line.
                         if (event.method === "setStatus" || event.method === "setWidget") return;
@@ -433,6 +446,92 @@ async function walk(
         ...more,
     });
 
+    /** Find and Read through the tool mode of `eidnara-host`, one launch a line of `launches`, for every mark. */
+    const toolMode = async (
+        launches: { label: string; versions: number[]; principal: string }[],
+    ) => {
+        for (const { label, versions, principal } of launches) {
+            const bind = {
+                request_id: "launch",
+                versions,
+                workspace: "ws-1",
+                principal,
+                host_session: "tools-1",
+                sources: ["memory"],
+                operations: ["find", "read"],
+                directory: workdir,
+                existing_project: true,
+            };
+            const server = spawn(HOST_BIN, ["gateway", "--tools", JSON.stringify(bind)], {
+                env: { XDG_DATA_HOME: dataDir },
+                stdio: ["pipe", "pipe", "pipe"],
+                timeout: 120_000,
+                killSignal: "SIGKILL",
+            });
+            let log = "";
+            server.stderr.on("data", (chunk: Buffer) => {
+                log = `${log}${chunk}`.slice(-4_000);
+            });
+            server.stdin.on("error", () => undefined);
+            await once(server, "spawn");
+            const lines: string[] = [`eidnara-host gateway --tools '${JSON.stringify(bind)}'`];
+            try {
+                const replies = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+                let id = 0;
+                const send = async (method: string, params: object) => {
+                    id += 1;
+                    server.stdin.write(
+                        `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
+                    );
+                    const { value: line } = await replies.next();
+                    return JSON.parse(String(line)) as {
+                        result?: { structuredContent?: Record<string, unknown> };
+                    };
+                };
+                for (const mark of MARKS) {
+                    const find = await send("tools/call", {
+                        name: "memory_find",
+                        arguments: { query: mark, sources: ["memory"], limit: 8 },
+                    });
+                    const answer =
+                        find.result?.structuredContent ?? (find as Record<string, unknown>);
+                    const results = (Array.isArray(answer.results) ? answer.results : []) as Record<
+                        string,
+                        unknown
+                    >[];
+                    lines.push(
+                        `memory_find {"query":"${mark}"} -> ${results.length} result(s)${results.length === 0 ? `: ${JSON.stringify(answer).slice(0, 300)}` : ""}`,
+                    );
+                    for (const result of results) {
+                        lines.push(`    result: ${JSON.stringify(result)}`);
+                        const read = await send("tools/call", {
+                            name: "memory_read",
+                            arguments: {
+                                source: result.source,
+                                key: result.key,
+                                revision: result.revision,
+                            },
+                        });
+                        const got = (read.result?.structuredContent ?? read) as Record<
+                            string,
+                            unknown
+                        >;
+                        const content = (got.content ?? {}) as { summary?: string };
+                        lines.push(
+                            `    memory_read -> outcome=${String(got.outcome)} summary=${JSON.stringify(content.summary)} provenance=${JSON.stringify(got.provenance)}`,
+                        );
+                    }
+                }
+            } catch (error) {
+                lines.push(`(the walk's call failed: ${String(error)})`);
+            } finally {
+                await stopChild(server);
+            }
+            lines.push(`the launch's line on standard error: ${log.trim().slice(0, 700)}`);
+            verbatim(`tool mode, ${label}`, lines.join("\n"));
+        }
+    };
+
     section("0. A session that names nobody types a rule");
     const zero = await begin("nobody");
     await zero.type(S.typedNobody);
@@ -631,6 +730,13 @@ async function walk(
     await again.command(`/eidnara-memory-mark show ${idOf("noteNameOut")}`);
 
     section(
+        "F. The same notes through the gateway's tool mode under version 2, before anything is hidden",
+    );
+    await toolMode([
+        { label: "versions 1 and 2, principal mirel", versions: [1, 2], principal: "mirel" },
+    ]);
+
+    section(
         "G. tovik looks once more; his agent hides the project's note that mirel's agent wrote; mirel looks",
     );
     const hider = await begin("second");
@@ -653,87 +759,13 @@ async function walk(
     section(
         "I. The same project through the gateway's tool mode, as the README launches it and under version 2",
     );
-    const launches = [
+    await toolMode([
         { label: 'the README\'s line: version 1, principal "me"', versions: [1], principal: "me" },
         { label: "version 1, principal mirel", versions: [1], principal: "mirel" },
         { label: "versions 1 and 2, principal mirel", versions: [1, 2], principal: "mirel" },
         { label: "versions 1 and 2, principal tovik", versions: [1, 2], principal: "tovik" },
         { label: 'versions 1 and 2, principal "me"', versions: [1, 2], principal: "me" },
-    ];
-    for (const { label, versions, principal } of launches) {
-        const bind = {
-            request_id: "launch",
-            versions,
-            workspace: "ws-1",
-            principal,
-            host_session: "tools-1",
-            sources: ["memory"],
-            operations: ["find", "read"],
-            directory: workdir,
-            existing_project: true,
-        };
-        const server = spawn(HOST_BIN, ["gateway", "--tools", JSON.stringify(bind)], {
-            env: { XDG_DATA_HOME: dataDir },
-            stdio: ["pipe", "pipe", "pipe"],
-            timeout: 120_000,
-            killSignal: "SIGKILL",
-        });
-        let log = "";
-        server.stderr.on("data", (chunk: Buffer) => {
-            log = `${log}${chunk}`.slice(-4_000);
-        });
-        server.stdin.on("error", () => undefined);
-        await once(server, "spawn");
-        const lines: string[] = [`eidnara-host gateway --tools '${JSON.stringify(bind)}'`];
-        try {
-            const replies = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
-            let id = 0;
-            const send = async (method: string, params: object) => {
-                id += 1;
-                server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-                const { value: line } = await replies.next();
-                return JSON.parse(String(line)) as {
-                    result?: { structuredContent?: Record<string, unknown> };
-                };
-            };
-            for (const mark of MARKS) {
-                const find = await send("tools/call", {
-                    name: "memory_find",
-                    arguments: { query: mark, sources: ["memory"], limit: 8 },
-                });
-                const answer = find.result?.structuredContent ?? (find as Record<string, unknown>);
-                const results = (Array.isArray(answer.results) ? answer.results : []) as Record<
-                    string,
-                    unknown
-                >[];
-                lines.push(
-                    `memory_find {"query":"${mark}"} -> ${results.length} result(s)${results.length === 0 ? `: ${JSON.stringify(answer).slice(0, 300)}` : ""}`,
-                );
-                for (const result of results) {
-                    lines.push(`    result: ${JSON.stringify(result)}`);
-                    const read = await send("tools/call", {
-                        name: "memory_read",
-                        arguments: {
-                            source: result.source,
-                            key: result.key,
-                            revision: result.revision,
-                        },
-                    });
-                    const got = (read.result?.structuredContent ?? read) as Record<string, unknown>;
-                    const content = (got.content ?? {}) as { summary?: string };
-                    lines.push(
-                        `    memory_read -> outcome=${String(got.outcome)} summary=${JSON.stringify(content.summary)} provenance=${JSON.stringify(got.provenance)}`,
-                    );
-                }
-            }
-        } catch (error) {
-            lines.push(`(the walk's call failed: ${String(error)})`);
-        } finally {
-            await stopChild(server);
-        }
-        lines.push(`the launch's line on standard error: ${log.trim().slice(0, 700)}`);
-        verbatim(`tool mode, ${label}`, lines.join("\n"));
-    }
+    ]);
 
     section(
         "H. What the store holds, as each of the three reads it (kernel.read, explicit_search, ungated)",
