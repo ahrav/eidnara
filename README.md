@@ -871,8 +871,8 @@ What a fresh install does:
   OpenCode, so a project whose sessions you deleted, and one that only a host with tool access wrote to, is named by
   its digest. `eidnara projects --directory <dir>` prints the one line of the project that holds a directory, also then. Moving a project leaves its memories under the
   old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
-  stored, also those that you rejected. A memory that the agent archived is counted apart, as `archived, text kept`, until
-  you erase it. It asks the daemon of the shell's own data home: for a harness that has another
+  stored, also those that you rejected. A memory that was retired with nothing in its place, as the agent's `archive` retires one, is
+  counted apart, as `retired, text kept`, until you erase it. It asks the daemon of the shell's own data home: for a harness that has another
   `XDG_DATA_HOME`, set the same one, and a daemon that `host.connection_file` names is asked only where that daemon has
   this data home. Where it cannot show all, it shows a project that holds a memory or a waiting message ahead of a directory in which a
   session ran and nothing is stored. What waits in projects that are not shown is not told. Of what waits, the count holds what waits under

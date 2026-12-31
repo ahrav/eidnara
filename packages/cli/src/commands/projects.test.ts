@@ -149,7 +149,7 @@ describe("eidnara projects", () => {
 
     // Rejects a line that leaves out what an agent's archive left in the store, one that adds it to the stored count, and
     // one that gives no advice under a gone directory whose only stored text is an archived memory's.
-    test("names the archived memories whose text is kept, apart from the stored count", async () => {
+    test("names the retired memories whose text is kept, apart from the stored count", async () => {
         const projects = [
             {
                 digest: digest("a"),
@@ -178,8 +178,8 @@ describe("eidnara projects", () => {
         const answer = lists({ state: "available", projects, more: 0 });
         const { out } = await run([], answer);
         expect(out[0].split("\n")).toEqual([
-            "/work/a  directory: here  memories stored: 0  archived, text kept: 1  waiting: none",
-            "/work/b  directory: gone  memories stored: 0  archived, text kept: 3  waiting: none",
+            "/work/a  directory: here  memories stored: 0  retired, text kept: 1  waiting: none",
+            "/work/b  directory: gone  memories stored: 0  retired, text kept: 3  waiting: none",
             "An empty directory at that path, with no link on the way to it, reaches these memories again; where a directory above it holds a `.git`, put an empty `.git` into the new one. Making it can need rights that you do not have, as under another person's home.",
             "/work/c  directory: here  memories stored: 4  waiting: none",
         ]);

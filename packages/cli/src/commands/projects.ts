@@ -53,8 +53,9 @@ function projectLines(project: StoredProject, asked?: string): string[] {
             : asked === undefined
               ? `project:${digest}  (no path is kept for it)`
               : `${asked}  (${FOUND})`;
-    // An agent's archive hides a memory from every read and leaves its text in the store until an erase.
-    const archived = retired === undefined ? "" : `  archived, text kept: ${retired}`;
+    // A retirement with nothing in its place, as an agent's archive is, hides a memory from every read and leaves its text
+    // in the store until an erase. A restatement that a correction retired beside its rule is counted here too.
+    const archived = retired === undefined ? "" : `  retired, text kept: ${retired}`;
     const counts = `memories stored: ${memories}${archived}  waiting: ${waits.join(", ") || "none"}`;
     const lines = [escapeControls(`${named}  ${counts}`)];
     if (directory === "absent" && memories + (retired ?? 0) + waits.length > 0) lines.push(GONE);
