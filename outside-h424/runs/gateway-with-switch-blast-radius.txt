@@ -1,0 +1,20 @@
+test outside_h424::outside_h424_a_successor_across_the_two_scopes_under_the_seats_switch ... H424 act | x.1 alice keeps a note for herself | available
+H424 act | x.1 alice writes another note for the workspace | available
+H424 gateway | x.1 | alice-v2 | find complete [x-own@1 scope="principal" author="alice" applies_to="alice"] | read [x-own@1: content "First wording, hers alone qvx23."; x-own@2: changed to x-own@1; x-ours@1: missing; x-ours@2: missing]
+H424 gateway | x.1 | bob-v2 | find complete [] | read [x-own@1: missing; x-own@2: missing; x-ours@1: missing; x-ours@2: missing]
+H424 gateway | x.1 | bob-v1 | find complete [] | read [x-own@1: missing; x-own@2: missing; x-ours@1: missing; x-ours@2: missing]
+H424 act | x.2 alice corrects it with a successor for the workspace | available
+H424 gateway | x.2 | alice-v2 | find complete [x-own@2 scope="workspace" author="alice" applies_to=-] | read [x-own@1: changed to x-own@2; x-own@2: content "Second wording, for the workspace qvx23."; x-ours@1: changed to x-own@2; x-ours@2: changed to x-own@2]
+H424 gateway | x.2 | bob-v2 | find partial gap="read_interrupted" [] | read [x-own@1: missing; x-own@2: missing; x-ours@1: missing; x-ours@2: missing]
+H424 gateway | x.2 | bob-v1 | find partial gap="read_interrupted" [] | read [x-own@1: missing; x-own@2: missing; x-ours@1: missing; x-ours@2: missing]
+H424 gateway | x.2 other words | alice-v2 | find complete [x-other@1 scope="workspace" author="alice" applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."]
+H424 gateway | x.2 other words | bob-v2 | find complete [x-other@1 scope="workspace" author="alice" applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."]
+H424 gateway | x.2 other words | bob-v1 | find complete [x-other@1 scope=- author=- applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."]
+H424 act | x.3 alice writes a third note for the workspace | available
+H424 gateway | x.3 other words | alice-v2 | find complete [x-newer@1 scope="workspace" author="alice" applies_to=-; x-other@1 scope="workspace" author="alice" applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."; x-newer@1: content "A plain note of the workspace zvk23, newer than the move."]
+H424 gateway | x.3 other words | bob-v2 | find complete [x-newer@1 scope="workspace" author="alice" applies_to=-; x-other@1 scope="workspace" author="alice" applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."; x-newer@1: content "A plain note of the workspace zvk23, newer than the move."]
+H424 gateway | x.3 other words | bob-v1 | find complete [x-newer@1 scope=- author=- applies_to=-; x-other@1 scope=- author=- applies_to=-] | read [x-other@1: content "A plain note of the workspace zvk23, older than the move."; x-newer@1: content "A plain note of the workspace zvk23, newer than the move."]
+H424 gateway | x.3 a word of all three | alice-v2 | find complete [x-newer@1 scope="workspace" author="alice" applies_to=-; x-own@2 scope="workspace" author="alice" applies_to=-; x-other@1 scope="workspace" author="alice" applies_to=-] | read []
+H424 gateway | x.3 a word of all three | bob-v2 | find partial gap="read_interrupted" [x-newer@1 scope="workspace" author="alice" applies_to=-; x-other@1 scope="workspace" author="alice" applies_to=-] | read []
+H424 gateway | x.3 a word of all three | bob-v1 | find partial gap="read_interrupted" [x-newer@1 scope=- author=- applies_to=-; x-other@1 scope=- author=- applies_to=-] | read []
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 377 filtered out; finished in 0.63s

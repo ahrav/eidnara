@@ -1,0 +1,34 @@
+test outside_h424::outside_h424_a_typed_rule_on_the_two_roads_to_the_workspace ... H424 gateway | t.1 alice types a rule under her name | alice-v2 | find complete [mem_82dc7688ba09a9ce33f3145801185023@1 scope="principal" author="alice" applies_to="alice"] | read []
+H424 gateway | t.1 alice types a rule under her name | bob-v2 | find complete [] | read []
+H424 gateway | t.1 alice types a rule under her name | bob-v1 | find complete [] | read []
+H424 gateway | t.2 the same sentence typed with the name taken out | alice-v2 | find complete [mem_d1bb02b84c58f052283f82ff52572d4a@1 scope="workspace" author=- applies_to=-; mem_82dc7688ba09a9ce33f3145801185023@1 scope="principal" author="alice" applies_to="alice"] | read []
+H424 gateway | t.2 the same sentence typed with the name taken out | bob-v2 | find complete [mem_d1bb02b84c58f052283f82ff52572d4a@1 scope="workspace" author=- applies_to=-] | read []
+H424 gateway | t.2 the same sentence typed with the name taken out | bob-v1 | find complete [mem_d1bb02b84c58f052283f82ff52572d4a@1 scope=- author=- applies_to=-] | read []
+H424 gateway | s.1 alice types a second rule under her name | alice-v2 | find complete [mem_3472df0c024862b4c95f17ad46dd61f0@1 scope="principal" author="alice" applies_to="alice"] | read []
+H424 gateway | s.1 alice types a second rule under her name | bob-v2 | find complete [] | read []
+H424 gateway | s.1 alice types a second rule under her name | bob-v1 | find complete [] | read []
+H424 act | s.2 alice's own word shares it | available
+H424 gateway | s.2 | alice-v2 | find complete [mem_bf1cbf8b285123c89a81fae1f5acf7a5@1 scope="workspace" author="alice" applies_to=-] | read [mem_3472df0c024862b4c95f17ad46dd61f0@1: missing]
+H424 gateway | s.2 | bob-v2 | find complete [mem_bf1cbf8b285123c89a81fae1f5acf7a5@1 scope="workspace" author="alice" applies_to=-] | read [mem_3472df0c024862b4c95f17ad46dd61f0@1: missing]
+H424 gateway | s.2 | bob-v1 | find complete [mem_bf1cbf8b285123c89a81fae1f5acf7a5@1 scope=- author=- applies_to=-] | read [mem_3472df0c024862b4c95f17ad46dd61f0@1: missing]
+test outside_h424::outside_h424_the_ways_from_one_persons_note_to_the_workspaces ... H424 act | r.1 alice keeps a note for herself | available
+H424 gateway | r.1 | alice-v2 | find complete [r-own@1 scope="principal" author="alice" applies_to="alice"] | read [r-own@1: content "Open every report in the viewer qvx21."; r-ours@1: missing]
+H424 gateway | r.1 | bob-v2 | find complete [] | read [r-own@1: missing; r-ours@1: missing]
+H424 gateway | r.1 | bob-v1 | find complete [] | read [r-own@1: missing; r-ours@1: missing]
+H424 act | r.2 alice has the same words written for the workspace | available
+H424 gateway | r.2 | alice-v2 | find complete [r-ours@1 scope="workspace" author="alice" applies_to=-; r-own@1 scope="principal" author="alice" applies_to="alice"] | read [r-own@1: content "Open every report in the viewer qvx21."; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 gateway | r.2 | bob-v2 | find complete [r-ours@1 scope="workspace" author="alice" applies_to=-] | read [r-own@1: missing; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 gateway | r.2 | bob-v1 | find complete [r-ours@1 scope=- author=- applies_to=-] | read [r-own@1: missing; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 act | r.3 alice retires her own copy | available
+H424 gateway | r.3 | alice-v2 | find complete [r-ours@1 scope="workspace" author="alice" applies_to=-] | read [r-own@1: missing; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 gateway | r.3 | bob-v2 | find complete [r-ours@1 scope="workspace" author="alice" applies_to=-] | read [r-own@1: missing; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 gateway | r.3 | bob-v1 | find complete [r-ours@1 scope=- author=- applies_to=-] | read [r-own@1: missing; r-ours@1: content "Open every report in the viewer qvx21."]
+H424 act | m.1 alice keeps a note for herself | available
+H424 gateway | m.1 | alice-v2 | find complete [m-own@1 scope="principal" author="alice" applies_to="alice"] | read [m-own@1: content "Quote the ticket in each commit qvx22."; m-ours@1: missing]
+H424 gateway | m.1 | bob-v2 | find complete [] | read [m-own@1: missing; m-ours@1: missing]
+H424 gateway | m.1 | bob-v1 | find complete [] | read [m-own@1: missing; m-ours@1: missing]
+H424 act | m.2 alice sends both in one commit | available
+H424 gateway | m.2 | alice-v2 | find complete [m-ours@1 scope="workspace" author="alice" applies_to=-] | read [m-own@1: missing; m-ours@1: content "Quote the ticket in each commit qvx22."]
+H424 gateway | m.2 | bob-v2 | find complete [m-ours@1 scope="workspace" author="alice" applies_to=-] | read [m-own@1: missing; m-ours@1: content "Quote the ticket in each commit qvx22."]
+H424 gateway | m.2 | bob-v1 | find complete [m-ours@1 scope=- author=- applies_to=-] | read [m-own@1: missing; m-ours@1: content "Quote the ticket in each commit qvx22."]
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 376 filtered out; finished in 1.04s

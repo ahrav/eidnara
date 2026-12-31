@@ -1,0 +1,44 @@
+H424 act | s1.1 alice keeps a note for herself | available
+H424 look | s1.1 | alice | s1-own [one-person's]
+H424 look | s1.1 | bob | 
+H424 look | s1.1 | nobody | 
+H424 act | s1.2 alice has the same words written for the project | available
+H424 look | s1.2 | alice | s1-ours [the-project's], s1-own [one-person's]
+H424 look | s1.2 | bob | s1-ours [the-project's]
+H424 look | s1.2 | nobody | s1-ours [the-project's]
+H424 act | s1.3 alice retires her own copy | available
+H424 look | s1.3 | alice | s1-ours [the-project's]
+H424 look | s1.3 | bob | s1-ours [the-project's]
+H424 look | s1.3 | nobody | s1-ours [the-project's]
+H424 stored | s1-ours | author=Some("alice") applies_to=None
+H424 act | s2.1 alice keeps one note for herself and one for the project | available
+H424 act | s2.2 alice corrects her own note with a successor for the project | invalid:invalid_input
+H424 act | s2.3 alice corrects the project's note with a successor for herself | invalid:invalid_input
+H424 act | s3.1 alice keeps a note for herself | available
+H424 act | s3.2 alice sends both in one commit | available
+H424 count | s3.2 | commits written by the move: 1
+H424 look | s3.2 | alice | s3-ours [the-project's], s2-own [one-person's], s2-shared [the-project's], s1-ours [the-project's]
+H424 look | s3.2 | bob | s3-ours [the-project's], s2-shared [the-project's], s1-ours [the-project's]
+H424 look | s3.2 | nobody | s3-ours [the-project's], s2-shared [the-project's], s1-ours [the-project's]
+H424 stored | s3-ours | author=Some("alice") applies_to=None
+H424 act | s3.3 alice sends the same commit again under its key | available
+H424 act | s3.4 alice keeps a note for herself | available
+H424 act | s3.5 alice sends a move whose retirement names no row of hers | invalid:not_found
+H424 look | s3.5 | alice | s3-cut-own [one-person's], s3-ours [the-project's], s2-own [one-person's], s2-shared [the-project's], s1-ours [the-project's]
+H424 look | s3.5 | bob | s3-ours [the-project's], s2-shared [the-project's], s1-ours [the-project's]
+H424 look | s3.5 | nobody | s3-ours [the-project's], s2-shared [the-project's], s1-ours [the-project's]
+H424 act | s4.1 alice takes the project's note back for herself in one commit | available
+H424 look | s4.1 | alice | s4-hers [one-person's], s3-cut-own [one-person's], s3-ours [the-project's], s2-own [one-person's], s1-ours [the-project's]
+H424 look | s4.1 | bob | s3-ours [the-project's], s1-ours [the-project's]
+H424 look | s4.1 | nobody | s3-ours [the-project's], s1-ours [the-project's]
+H424 stored | s4-hers | author=Some("alice") applies_to=Some("alice")
+H424 act | s5.1 alice keeps two notes for herself | available
+H424 act | s5.2 session 1 has the words written for the project | available
+H424 act | s5.2 session 2 has the words written for the project | available
+H424 act | s5.3 session 1 retires the own copy | available
+H424 act | s5.3 session 2 retires the own copy | invalid:not_found
+H424 act | s5.4 session 1 sends both in one commit | available
+H424 act | s5.4 session 2 sends both in one commit | invalid:not_found
+H424 look | s5.4 | bob | s5-moved-1 [the-project's], s5-ours-2 [the-project's], s5-ours-1 [the-project's], s3-ours [the-project's], s1-ours [the-project's]
+H424 count | s5 | notes of the project with the one text: 2 behind the README's road from two sessions, 1 behind the one commit from two sessions
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s

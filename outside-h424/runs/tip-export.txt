@@ -1,0 +1,8 @@
+H424 export | the command's line | {"records":4,"revisions":4,"retired":2,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+H424 export | file | {"form":"eidnara-workspace-memory","version":1}
+H424 export | file | {"object_id":"r-own","decision_id":"dec-r-own","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal","summary":"Open every report in the viewer qvx31.","rationale":"","state":"retired","own":"<alice's term>","author":"<alice's term>"}
+H424 export | file | {"object_id":"r-ours","decision_id":"dec-r-ours","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal","summary":"Open every report in the viewer qvx31.","rationale":"","state":"live","author":"<alice's term>"}
+H424 export | file | {"object_id":"m-own","decision_id":"dec-m-own","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal","summary":"Quote the ticket in each commit qvx32.","rationale":"","state":"retired","own":"<alice's term>","author":"<alice's term>"}
+H424 export | file | {"object_id":"m-ours","decision_id":"dec-m-ours","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal","summary":"Quote the ticket in each commit qvx32.","rationale":"","state":"live","author":"<alice's term>"}
+H424 export | file | {"lines":4,"sha256":"8b0c07180714ab6bc7105fd15a6e42cf1616d6c9f1b7cf3b8a888527530e80fa"}
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out; finished in 0.52s

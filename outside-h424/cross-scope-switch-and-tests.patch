@@ -1,0 +1,587 @@
+diff --git a/crates/daemon/tests/outside_h424_move.rs b/crates/daemon/tests/outside_h424_move.rs
+new file mode 100644
+index 0000000000..99b81c11cc
+--- /dev/null
++++ b/crates/daemon/tests/outside_h424_move.rs
+@@ -0,0 +1,302 @@
++//! Seat h424's measurement (outside seat, explore, statement O2.5), kept on its own branch and in no tree that a ticket
++//! lands: the ways from "kept for one person" to "the project's" and back on the daemon's routes at the default
++//! branch's tip, and what each reader of the project is answered behind each step. The readers are a route that names
++//! alice, one that names bob and one that names nobody.
++//!
++//! Run it as `cargo test --locked -p daemon --test outside_h424_move -- --nocapture`. Each line that begins `H424`
++//! is a cell of the seat's table.
++
++mod support;
++
++use std::path::Path;
++
++use daemon::kernel_route_fixtures::route_identity;
++use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
++use serde_json::{Value, json};
++use support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
++
++/// A route of one session on one project, with the principal it names.
++struct Reader<'a> {
++    name: &'static str,
++    daemon: &'a KernelDaemon,
++    route: RouteHandle,
++    root: &'a Path,
++    session: &'a str,
++}
++
++impl<'a> Reader<'a> {
++    async fn open(
++        daemon: &'a KernelDaemon,
++        channel: u16,
++        session: &'a str,
++        principal: Option<&'static str>,
++    ) -> Self {
++        let route = RouteHandle { channel, epoch: 1 };
++        let mut identity = route_identity(daemon.project(), "test", session);
++        identity.principal = principal.map(str::to_owned);
++        let bound = daemon.handler().bind(route, identity).await;
++        assert!(matches!(bound, BindOutcome::Accept));
++        Self {
++            name: principal.unwrap_or("nobody"),
++            daemon,
++            route,
++            root: daemon.project(),
++            session,
++        }
++    }
++
++    async fn call(&self, method: &str, mut request: Value) -> Value {
++        request["method"] = json!(method);
++        request["session_id"] = json!(self.session);
++        request["project_root"] = json!(self.root);
++        self.daemon.call_on(self.route, request).await
++    }
++
++    /// A commit from the agent of the session, and the daemon's whole answer.
++    async fn commit(&self, key: &str, operations: Vec<Value>) -> Value {
++        let mut request = commit_request(self.root, key, key, operations);
++        request["session_id"] = json!(self.session);
++        self.daemon.call_on(self.route, request).await
++    }
++
++    /// The rows of the explicit search surface, each as `id scope "summary"`, in the page's order.
++    async fn rows(&self) -> Vec<String> {
++        let page = self
++            .call(
++                "kernel.read",
++                json!({"surface": "explicit_search", "gated": false}),
++            )
++            .await;
++        let rows = page["rows"].as_array().expect("a page of rows");
++        rows.iter().map(|row| cell(self.daemon, row)).collect()
++    }
++}
++
++/// One row of a page as the table shows it: its id, whose scope it stands under, and its summary.
++fn cell(daemon: &KernelDaemon, row: &Value) -> String {
++    let id = row["object"]["object_id"].as_str().unwrap_or("?");
++    let scope = row["scope_id"].as_str().unwrap_or("?");
++    let project = format!("project:{}", daemon.project_digest());
++    let scope = match scope.strip_prefix(&project) {
++        Some("") => "the-project's",
++        Some(_) => "one-person's",
++        None => "another-scope",
++    };
++    format!("{id} [{scope}]")
++}
++
++fn row(id: &str, revision: i64, summary: &str) -> Value {
++    json!({
++        "decision_id": format!("d-{id}"), "object_id": id, "domain_id": "memory",
++        "decision_kind": "PROJECT_RULES", "payload": {"summary": summary, "rationale": "as stated"},
++        "source_id": "eidnara_memory", "source_revision": revision,
++    })
++}
++
++fn insert(spec: Value) -> Value {
++    json!({"op": "insert_decision", "spec": spec})
++}
++
++fn supersede(replaced: &str, spec: Value) -> Value {
++    json!({"op": "supersede_decision", "replaced_object_id": replaced, "spec": spec})
++}
++
++/// `spec` for the route's principal alone.
++fn alone(mut spec: Value) -> Value {
++    spec["principal_only"] = json!(true);
++    spec
++}
++
++/// The state of a commit's answer in one word, with its reason where it has one.
++fn word(answer: &Value) -> String {
++    let state = &answer["state"];
++    match state["reason"].as_str() {
++        Some(reason) => format!("{}:{reason}", state["kind"].as_str().unwrap_or("?")),
++        None => state["kind"].as_str().unwrap_or("?").to_owned(),
++    }
++}
++
++/// Prints what each reader's page holds behind `step`.
++async fn look(step: &str, readers: &[&Reader<'_>]) -> Vec<Vec<String>> {
++    let mut seen = Vec::new();
++    for reader in readers {
++        let rows = reader.rows().await;
++        println!("H424 look | {step} | {} | {}", reader.name, rows.join(", "));
++        seen.push(rows);
++    }
++    seen
++}
++
++/// Who wrote the row `id` and whom it applies to, as the store holds them at its tip.
++fn stored(daemon: &KernelDaemon, id: &str) -> String {
++    let rows = daemon
++        .store()
++        .decisions_for_objects_as_of(&[id.to_owned()], daemon.tip());
++    match rows.unwrap().first() {
++        Some(row) => format!(
++            "author={:?} applies_to={:?}",
++            row.attribution.author, row.attribution.applies_to
++        ),
++        None => "no live row".to_owned(),
++    }
++}
++
++/// The four ways at the default branch's tip. The README's road is two commits, between which the person holds the
++/// note twice. One supersede is refused by the kernel in either direction. One commit of two operations is taken
++/// whole or not at all, and a route that names nobody is served the note behind it.
++#[tokio::test]
++async fn the_ways_between_one_persons_note_and_the_projects() {
++    let daemon = KernelDaemon::start().await;
++    let alice = Reader::open(&daemon, 21, "a", Some("alice")).await;
++    let bob = Reader::open(&daemon, 22, "b", Some("bob")).await;
++    let nobody = Reader::open(&daemon, 23, "n", None).await;
++    let readers = [&alice, &bob, &nobody];
++    let act = |step: &str, answer: &Value| println!("H424 act | {step} | {}", word(answer));
++
++    // S1, the README's road: a second note for the project, then the retirement of the own one.
++    let text = "Open every report in the viewer qvx01.";
++    let own = insert(alone(row("s1-own", 1, text)));
++    act("s1.1 alice keeps a note for herself", &alice.commit("s1-own", vec![own]).await);
++    let seen = look("s1.1", &readers).await;
++    assert_eq!(seen, [vec!["s1-own [one-person's]"], vec![], vec![]]);
++    let copy = insert(row("s1-ours", 1, text));
++    act("s1.2 alice has the same words written for the project", &alice.commit("s1-copy", vec![copy]).await);
++    let seen = look("s1.2", &readers).await;
++    assert_eq!(seen[0].len(), 2, "between the two commits the person holds the note twice");
++    assert_eq!(seen[1], ["s1-ours [the-project's]"]);
++    let retire = vec![retire_decision("s1-own")];
++    act("s1.3 alice retires her own copy", &alice.commit("s1-retire", retire).await);
++    let seen = look("s1.3", &readers).await;
++    assert!(seen.iter().all(|rows| rows == &["s1-ours [the-project's]"]));
++    println!("H424 stored | s1-ours | {}", stored(&daemon, "s1-ours"));
++
++    // S2, one supersede: the kernel takes no successor under another scope than its predecessor's.
++    let own = insert(alone(row("s2-own", 1, "Sort every table by date qvx02.")));
++    let shared = insert(row("s2-shared", 1, "Name each branch after its ticket qvx03."));
++    act("s2.1 alice keeps one note for herself and one for the project", &alice.commit("s2-rows", vec![own, shared]).await);
++    let tip = daemon.tip();
++    let wider = supersede("s2-own", row("s2-ours", 2, "Sort every table by date qvx02."));
++    let answer = alice.commit("s2-widen", vec![wider]).await;
++    act("s2.2 alice corrects her own note with a successor for the project", &answer);
++    assert_eq!(word(&answer), "invalid:invalid_input");
++    let narrower = supersede("s2-shared", alone(row("s2-hers", 2, "Name each branch after its ticket qvx03.")));
++    let answer = alice.commit("s2-narrow", vec![narrower]).await;
++    act("s2.3 alice corrects the project's note with a successor for herself", &answer);
++    assert_eq!(word(&answer), "invalid:invalid_input");
++    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
++
++    // S3, one commit of two operations: the note for the project and the retirement of the own one.
++    let own = insert(alone(row("s3-own", 1, "Quote the ticket in each commit qvx04.")));
++    act("s3.1 alice keeps a note for herself", &alice.commit("s3-own", vec![own]).await);
++    let moved = vec![
++        insert(row("s3-ours", 1, "Quote the ticket in each commit qvx04.")),
++        retire_decision("s3-own"),
++    ];
++    let before = daemon.tip();
++    let answer = alice.commit("s3-move", moved.clone()).await;
++    act("s3.2 alice sends both in one commit", &answer);
++    assert_eq!(word(&answer), "available");
++    let commits = daemon.tip() - before;
++    println!("H424 count | s3.2 | commits written by the move: {commits}");
++    let seen = look("s3.2", &readers).await;
++    for rows in &seen {
++        assert!(rows.contains(&"s3-ours [the-project's]".to_owned()));
++        assert!(!rows.iter().any(|row| row.starts_with("s3-own")));
++    }
++    println!("H424 stored | s3-ours | {}", stored(&daemon, "s3-ours"));
++    let tip = daemon.tip();
++    let again = alice.commit("s3-move", moved).await;
++    act("s3.3 alice sends the same commit again under its key", &again);
++    assert_eq!(daemon.tip(), tip, "the commit sent again writes nothing");
++
++    // S3, cut: where the second operation cannot be taken, the first is not written either.
++    let own = insert(alone(row("s3-cut-own", 1, "Keep each answer to ten lines qvx05.")));
++    act("s3.4 alice keeps a note for herself", &alice.commit("s3-cut-own", vec![own]).await);
++    let tip = daemon.tip();
++    let cut = vec![
++        insert(row("s3-cut-ours", 1, "Keep each answer to ten lines qvx05.")),
++        retire_decision("s3-cut-never-written"),
++    ];
++    let answer = alice.commit("s3-cut", cut).await;
++    act("s3.5 alice sends a move whose retirement names no row of hers", &answer);
++    assert_eq!(daemon.tip(), tip, "a move that is refused writes neither half");
++    let seen = look("s3.5", &readers).await;
++    assert!(!seen.concat().iter().any(|row| row.starts_with("s3-cut-ours")));
++
++    // S4, the way back in one commit: a note of her own and the retirement of the project's.
++    let back = vec![
++        insert(alone(row("s4-hers", 1, "Name each branch after its ticket qvx03."))),
++        retire_decision("s2-shared"),
++    ];
++    let answer = alice.commit("s4-back", back).await;
++    act("s4.1 alice takes the project's note back for herself in one commit", &answer);
++    let seen = look("s4.1", &readers).await;
++    assert!(seen[0].contains(&"s4-hers [one-person's]".to_owned()));
++    assert!(!seen[1..].concat().iter().any(|row| row.starts_with("s4-") || row.starts_with("s2-shared")));
++    println!("H424 stored | s4-hers | {}", stored(&daemon, "s4-hers"));
++    daemon.shutdown().await;
++}
++
++/// The chain lookup's answer for each id, in a few words.
++async fn chains(step: &str, readers: &[&Reader<'_>], ids: &[&str]) {
++    for reader in readers {
++        let answer = reader.call("kernel.chain", json!({"ids": ids})).await;
++        let entries = answer["entries"].as_array().cloned().unwrap_or_default();
++        let told: Vec<String> = ids
++            .iter()
++            .zip(&entries)
++            .map(|(id, entry)| match entry["state"].as_str() {
++                Some("resolved") => format!(
++                    "{id}: first={} head={} head_revision={} head_live={}",
++                    entry["first_id"].as_str().unwrap_or("?"),
++                    entry["head_id"].as_str().unwrap_or("?"),
++                    entry["head_revision"],
++                    entry["head_live"]
++                ),
++                Some(state) => format!("{id}: {state}"),
++                None => format!("{id}: {entry}"),
++            })
++            .collect();
++        let told = if told.is_empty() { answer.to_string() } else { told.join("; ") };
++        println!("H424 chain | {step} | {} | {told}", reader.name);
++    }
++}
++
++/// The experiment with the seat's switch in the kernel: a successor under the other of the two scopes. It is no test of
++/// the default branch, where the kernel refuses both.
++#[tokio::test]
++async fn a_successor_across_the_two_scopes_under_the_seats_switch() {
++    if std::env::var_os("EIDNARA_H424_CROSS_SCOPE").is_none() {
++        println!("H424 switch off: the experiment did not run");
++        return;
++    }
++    let daemon = KernelDaemon::start().await;
++    let alice = Reader::open(&daemon, 21, "a", Some("alice")).await;
++    let bob = Reader::open(&daemon, 22, "b", Some("bob")).await;
++    let nobody = Reader::open(&daemon, 23, "n", None).await;
++    let readers = [&alice, &bob, &nobody];
++    let act = |step: &str, answer: &Value| println!("H424 act | {step} | {}", word(answer));
++
++    // Wider: her own note, first in private words, then a successor for the project.
++    let own = insert(alone(row("w-own", 1, "First wording, hers alone qvx11.")));
++    act("x1.1 alice keeps a note for herself", &alice.commit("w-own", vec![own]).await);
++    let wider = supersede("w-own", row("w-ours", 2, "Second wording, for the project qvx11."));
++    act("x1.2 alice corrects it with a successor for the project", &alice.commit("w-widen", vec![wider]).await);
++    look("x1.2", &readers).await;
++    chains("x1.2", &readers, &["w-own", "w-ours"]).await;
++    println!("H424 stored | w-ours | {}", stored(&daemon, "w-ours"));
++    let bobs = supersede("w-ours", row("w-bobs", 3, "Third wording, bob's correction qvx11."));
++    act("x1.3 bob corrects the project's note", &bob.commit("w-bobs", vec![bobs]).await);
++    look("x1.3", &readers).await;
++    chains("x1.3", &readers, &["w-own", "w-ours", "w-bobs"]).await;
++
++    // Narrower: the project's note, then a successor for alice alone.
++    let shared = insert(row("n-shared", 1, "A rule of the project qvx12."));
++    act("x2.1 alice writes a note for the project", &alice.commit("n-shared", vec![shared]).await);
++    chains("x2.1", &readers, &["n-shared"]).await;
++    let narrower = supersede("n-shared", alone(row("n-hers", 2, "The rule, now hers alone qvx12.")));
++    act("x2.2 alice corrects it with a successor for herself", &alice.commit("n-narrow", vec![narrower]).await);
++    look("x2.2", &readers).await;
++    chains("x2.2", &readers, &["n-shared", "n-hers"]).await;
++    daemon.shutdown().await;
++}
+diff --git a/crates/daemon/tests/portable_gateway.rs b/crates/daemon/tests/portable_gateway.rs
+index 4ec77a2d1d..84e7666403 100644
+--- a/crates/daemon/tests/portable_gateway.rs
++++ b/crates/daemon/tests/portable_gateway.rs
+@@ -46,6 +46,8 @@ mod masked;
+ mod matching;
+ #[path = "portable_gateway/memory_off.rs"]
+ mod memory_off;
++#[path = "portable_gateway/outside_h424.rs"]
++mod outside_h424;
+ #[path = "portable_gateway/own.rs"]
+ mod own;
+ #[path = "portable_gateway/planted.rs"]
+diff --git a/crates/daemon/tests/portable_gateway/outside_h424.rs b/crates/daemon/tests/portable_gateway/outside_h424.rs
+new file mode 100644
+index 0000000000..1e57ee7ddb
+--- /dev/null
++++ b/crates/daemon/tests/portable_gateway/outside_h424.rs
+@@ -0,0 +1,226 @@
++//! Seat h424's measurement (outside seat, explore, statement O2.5), kept on its own branch and in no tree that a ticket
++//! lands: what bindings of the portable gateway are answered behind each way from a note that one person alone reads
++//! to a note of the workspace's. The writers are routes that name a person, as a plugin's are; the readers are a
++//! binding of version 2 for alice, one for bob, and one of version 1 for bob.
++//!
++//! Run it as `cargo test --locked -p daemon --test portable_gateway outside_h424 -- --nocapture`. Each line that
++//! begins `H424` is a cell of the seat's table.
++
++use std::path::Path;
++
++use host_runtime::{ClientRoute, RouteTarget, TargetKind};
++use portable_contract::ReadAnswer;
++use portable_gateway::unmapped_root;
++use serde_json::{Value, json};
++
++use super::scripted::{find_request, read_request};
++use super::{Daemon, bind_request, decoded, find, handle_of, insert_decision, start};
++
++const WORKSPACE: &str = "ws-h424";
++
++/// The readers: a name for the table, the contract version of the binding, and its principal.
++const READERS: [(&str, u32, &str); 3] = [
++    ("alice-v2", 2, "alice"),
++    ("bob-v2", 2, "bob"),
++    ("bob-v1", 1, "bob"),
++];
++
++/// A route at the workspace's root that names `principal`, as a plugin opens one for a session of a named person.
++async fn named_route(daemon: &Daemon, root: &Path, session: &str, principal: &str) -> ClientRoute {
++    let mut identity = super::route_identity(root, "opencode", session);
++    identity.principal = Some(principal.to_owned());
++    let target = RouteTarget {
++        module_id: "context".to_owned(),
++        kind: TargetKind::ToolProvider,
++    };
++    daemon
++        .client
++        .open_route(target, identity)
++        .await
++        .expect("the named route opens")
++}
++
++/// A note of the memory tool's lineage, for the route's principal alone where `own` says so.
++fn note(id: &str, text: &str, own: bool) -> Value {
++    let extra = if own {
++        json!({"principal_only": true})
++    } else {
++        json!({})
++    };
++    insert_decision(id, text, extra)
++}
++
++fn retire(id: &str) -> Value {
++    json!({"op": "retire_decision", "object_id": id})
++}
++
++/// The state of a commit's answer in one word, with its reason where it has one.
++fn word(answer: &Value) -> String {
++    let state = &answer["state"];
++    match state["reason"].as_str() {
++        Some(reason) => format!("{}:{reason}", state["kind"].as_str().unwrap_or("?")),
++        None => state["kind"].as_str().unwrap_or("?").to_owned(),
++    }
++}
++
++/// What each reader's Find for `query` answers, and what its Read of each pair of `pairs` answers: one line a reader.
++async fn look(daemon: &Daemon, step: &str, query: &str, pairs: &[(&str, u64)]) -> Vec<String> {
++    let mut lines = Vec::new();
++    for (name, version, principal) in READERS {
++        let mut gateway = daemon.gateway().with_clock(start);
++        let bound = gateway
++            .bind(&bind_request("b-1", &[version], WORKSPACE, principal))
++            .await;
++        let handle = handle_of(&bound);
++        let answer = decoded(&find(&gateway, &find_request(&handle, query, 8, 5000)).await);
++        let outcome: Vec<String> = answer["sources"]
++            .as_array()
++            .map(|reports| {
++                reports
++                    .iter()
++                    .map(|report| {
++                        let gap = report.get("gap").map(|gap| format!(" gap={gap}"));
++                        format!(
++                            "{}{}",
++                            report["outcome"].as_str().unwrap_or("?"),
++                            gap.unwrap_or_default()
++                        )
++                    })
++                    .collect()
++            })
++            .unwrap_or_else(|| vec![answer.to_string()]);
++        let results: Vec<String> = answer["results"]
++            .as_array()
++            .map(|results| {
++                results
++                    .iter()
++                    .map(|result| {
++                        let said = &result["provenance"];
++                        let name = |member: &str| match said.get(member) {
++                            Some(value) => value.to_string(),
++                            None => "-".to_owned(),
++                        };
++                        format!(
++                            "{}@{} scope={} author={} applies_to={}",
++                            result["key"].as_str().unwrap_or("?"),
++                            result["revision"],
++                            name("scope"),
++                            name("author"),
++                            name("applies_to")
++                        )
++                    })
++                    .collect()
++            })
++            .unwrap_or_default();
++        let mut reads = Vec::new();
++        for (key, revision) in pairs {
++            let request = read_request(&handle, key, *revision, 5000);
++            let read: ReadAnswer = gateway.read(&request, start()).await;
++            let read = serde_json::to_value(&read).unwrap();
++            let told = match read["outcome"].as_str() {
++                Some("content") => format!("content {}", read["content"]["summary"]),
++                Some("changed") => format!(
++                    "changed to {}@{}",
++                    read["key"].as_str().unwrap_or("?"),
++                    read["revision"]
++                ),
++                Some(outcome) => outcome.to_owned(),
++                None => read.to_string(),
++            };
++            reads.push(format!("{key}@{revision}: {told}"));
++        }
++        gateway.close().await;
++        let line = format!(
++            "H424 gateway | {step} | {name} | find {} [{}] | read [{}]",
++            outcome.join(","),
++            results.join("; "),
++            reads.join("; ")
++        );
++        println!("{line}");
++        lines.push(line);
++    }
++    lines
++}
++
++/// The README's road, two commits with the note held twice between them, and the same two operations in one commit.
++/// Behind either, each binding is answered one note of the workspace's that names alice as its author and nobody whom
++/// it applies to, under a key of its own: the note's first key reads `missing` to every reader.
++#[tokio::test]
++async fn outside_h424_the_ways_from_one_persons_note_to_the_workspaces() {
++    let daemon = Daemon::start().await;
++    let root = unmapped_root(WORKSPACE);
++    let alice = named_route(&daemon, &root, "h424-alice", "alice").await;
++    let commit = async |step: &str, key: &str, operations: Vec<Value>| {
++        let answer = daemon
++            .commit_answer(alice, &root, "h424-alice", key, operations)
++            .await;
++        println!("H424 act | {step} | {}", word(&answer));
++        answer
++    };
++
++    // The README's road.
++    let text = "Open every report in the viewer qvx21.";
++    commit("r.1 alice keeps a note for herself", "r-own", vec![note("r-own", text, true)]).await;
++    let pairs = [("r-own", 1), ("r-ours", 1)];
++    look(&daemon, "r.1", "qvx21", &pairs).await;
++    commit("r.2 alice has the same words written for the workspace", "r-copy", vec![note("r-ours", text, false)]).await;
++    let twice = look(&daemon, "r.2", "qvx21", &pairs).await;
++    assert!(twice[0].contains("r-own@1") && twice[0].contains("r-ours@1"), "{twice:?}");
++    commit("r.3 alice retires her own copy", "r-retire", vec![retire("r-own")]).await;
++    let behind = look(&daemon, "r.3", "qvx21", &pairs).await;
++    for line in &behind {
++        assert!(line.contains("r-own@1: missing") && !line.contains("r-own@1 scope"), "{line}");
++    }
++
++    // One commit of two operations.
++    let text = "Quote the ticket in each commit qvx22.";
++    commit("m.1 alice keeps a note for herself", "m-own", vec![note("m-own", text, true)]).await;
++    let pairs = [("m-own", 1), ("m-ours", 1)];
++    look(&daemon, "m.1", "qvx22", &pairs).await;
++    let moved = vec![note("m-ours", text, false), retire("m-own")];
++    let answer = commit("m.2 alice sends both in one commit", "m-move", moved).await;
++    assert_eq!(word(&answer), "available");
++    let behind = look(&daemon, "m.2", "qvx22", &pairs).await;
++    for line in &behind {
++        assert!(line.contains("m-own@1: missing") && line.contains("m-ours@1: content"), "{line}");
++    }
++    daemon.client.close_route(alice).await.expect("route closes");
++}
++
++/// The experiment with the seat's switch in the kernel: a successor of alice's own note under the workspace's scope.
++/// It is no test of the default branch, where the kernel refuses the successor.
++#[tokio::test]
++async fn outside_h424_a_successor_across_the_two_scopes_under_the_seats_switch() {
++    if std::env::var_os("EIDNARA_H424_CROSS_SCOPE").is_none() {
++        println!("H424 switch off: the experiment did not run");
++        return;
++    }
++    let daemon = Daemon::start().await;
++    let root = unmapped_root(WORKSPACE);
++    let alice = named_route(&daemon, &root, "h424-alice", "alice").await;
++    let commit = async |step: &str, key: &str, operations: Vec<Value>| {
++        let answer = daemon
++            .commit_answer(alice, &root, "h424-alice", key, operations)
++            .await;
++        println!("H424 act | {step} | {}", word(&answer));
++    };
++    let first = "First wording, hers alone qvx23.";
++    commit("x.1 alice keeps a note for herself", "x-own", vec![note("x-own", first, true)]).await;
++    let other = "A plain note of the workspace zvk23, older than the move.";
++    commit("x.1 alice writes another note for the workspace", "x-other", vec![note("x-other", other, false)]).await;
++    let pairs = [("x-own", 1), ("x-own", 2), ("x-ours", 1), ("x-ours", 2)];
++    look(&daemon, "x.1", "qvx23", &pairs).await;
++    let mut successor = note("x-ours", "Second wording, for the workspace qvx23.", false)["spec"].clone();
++    successor["source_revision"] = json!(2);
++    let wider = json!({"op": "supersede_decision", "replaced_object_id": "x-own", "spec": successor});
++    commit("x.2 alice corrects it with a successor for the workspace", "x-widen", vec![wider]).await;
++    look(&daemon, "x.2", "qvx23", &pairs).await;
++    // A Find for words that the other note alone holds, which was written before the move.
++    look(&daemon, "x.2 other words", "zvk23", &[("x-other", 1)]).await;
++    let newer = "A plain note of the workspace zvk23, newer than the move.";
++    commit("x.3 alice writes a third note for the workspace", "x-newer", vec![note("x-newer", newer, false)]).await;
++    look(&daemon, "x.3 other words", "zvk23", &[("x-other", 1), ("x-newer", 1)]).await;
++    // A Find for a word that the moved note and the two others hold.
++    look(&daemon, "x.3 a word of all three", "workspace", &[]).await;
++    daemon.client.close_route(alice).await.expect("route closes");
++}
+diff --git a/crates/kernel/src/slice/write.rs b/crates/kernel/src/slice/write.rs
+index 9a69603b01..4292c9dddc 100644
+--- a/crates/kernel/src/slice/write.rs
++++ b/crates/kernel/src/slice/write.rs
+@@ -1410,7 +1410,7 @@ fn validate_successor(
+     source_id: &str,
+     source_revision: i64,
+ ) -> Result<(), KernelError> {
+-    if old_scope != scope
++    if !(old_scope == scope || h424_same_project(old_scope, scope))
+         || old.domain_id != domain_id
+         || old.source_kind != source_kind
+         || old.source_id != source_id
+@@ -1423,6 +1423,20 @@ fn validate_successor(
+     Ok(())
+ }
+ 
++/// Seat h424's switch, in no tree that a ticket lands: whether the two scopes are one project's and one person's
++/// of that project, in either order, and the environment asks for the experiment.
++fn h424_same_project(old_scope: Option<&str>, scope: Option<&str>) -> bool {
++    let (Some(old), Some(new)) = (old_scope, scope) else {
++        return false;
++    };
++    let one_of = |wide: &str, narrow: &str| {
++        narrow
++            .strip_prefix(wide)
++            .is_some_and(|rest| rest.starts_with(":principal:"))
++    };
++    std::env::var_os("EIDNARA_H424_CROSS_SCOPE").is_some() && (one_of(old, new) || one_of(new, old))
++}
++
+ fn require_spec_fields(fields: &[&str], source_revision: i64) -> Result<(), KernelError> {
+     if source_revision < 0 || fields.iter().any(|field| field.trim().is_empty()) {
+         return Err(KernelError::InvalidInput);

@@ -1,0 +1,43 @@
+H424 act | x1.1 alice keeps a note for herself | available
+H424 act | x1.2 alice corrects it with a successor for the project | available
+H424 look | x1.2 | alice | w-ours [the-project's]
+H424 look | x1.2 | bob | w-ours [the-project's]
+H424 look | x1.2 | nobody | w-ours [the-project's]
+H424 chain | x1.2 | alice | {"chains":[{"caution":"inferred","first_id":"w-own","head_first_id":"w-own","head_id":"w-ours","head_live":true,"head_revision":2,"state":"resolved"},{"caution":"inferred","first_id":"w-own","head_first_id":"w-own","head_id":"w-ours","head_live":true,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}
+H424 chain | x1.2 | bob | {"chains":[{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 chain | x1.2 | nobody | {"chains":[{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 stored | w-ours | author=Some("alice") applies_to=None
+H424 act | x1.3 bob corrects the project's note | available
+H424 look | x1.3 | alice | w-bobs [the-project's]
+H424 look | x1.3 | bob | w-bobs [the-project's]
+H424 look | x1.3 | nobody | w-bobs [the-project's]
+H424 chain | x1.3 | alice | {"chains":[{"caution":"inferred","first_id":"w-own","head_first_id":"w-own","head_id":"w-bobs","head_live":true,"head_revision":3,"state":"resolved"},{"caution":"inferred","first_id":"w-own","head_first_id":"w-own","head_id":"w-bobs","head_live":true,"head_revision":3,"state":"resolved"},{"caution":"inferred","first_id":"w-own","head_first_id":"w-own","head_id":"w-bobs","head_live":true,"head_revision":3,"state":"resolved"}],"state":{"kind":"available"}}
+H424 chain | x1.3 | bob | {"chains":[{"state":"absent"},{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 chain | x1.3 | nobody | {"chains":[{"state":"absent"},{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 act | x2.1 alice writes a note for the project | available
+H424 chain | x2.1 | alice | {"chains":[{"caution":"inferred","first_id":"n-shared","head_first_id":"n-shared","head_id":"n-shared","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}
+H424 chain | x2.1 | bob | {"chains":[{"caution":"inferred","first_id":"n-shared","head_first_id":"n-shared","head_id":"n-shared","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}
+H424 chain | x2.1 | nobody | {"chains":[{"caution":"inferred","first_id":"n-shared","head_first_id":"n-shared","head_id":"n-shared","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}
+H424 act | x2.2 alice corrects it with a successor for herself | available
+H424 look | x2.2 | alice | n-hers [one-person's], w-bobs [the-project's]
+H424 look | x2.2 | bob | w-bobs [the-project's]
+H424 look | x2.2 | nobody | w-bobs [the-project's]
+H424 chain | x2.2 | alice | {"chains":[{"caution":"inferred","first_id":"n-shared","head_first_id":"n-shared","head_id":"n-hers","head_live":true,"head_revision":2,"state":"resolved"},{"caution":"inferred","first_id":"n-shared","head_first_id":"n-shared","head_id":"n-hers","head_live":true,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}
+H424 chain | x2.2 | bob | {"chains":[{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 chain | x2.2 | nobody | {"chains":[{"state":"absent"},{"state":"absent"}],"state":{"kind":"available"}}
+H424 act | s1.1 alice keeps a note for herself | available
+H424 look | s1.1 | alice | s1-own [one-person's]
+H424 look | s1.1 | bob | 
+H424 look | s1.1 | nobody | 
+H424 act | s1.2 alice has the same words written for the project | available
+H424 look | s1.2 | alice | s1-ours [the-project's], s1-own [one-person's]
+H424 look | s1.2 | bob | s1-ours [the-project's]
+H424 look | s1.2 | nobody | s1-ours [the-project's]
+H424 act | s1.3 alice retires her own copy | available
+H424 look | s1.3 | alice | s1-ours [the-project's]
+H424 look | s1.3 | bob | s1-ours [the-project's]
+H424 look | s1.3 | nobody | s1-ours [the-project's]
+H424 stored | s1-ours | author=Some("alice") applies_to=None
+H424 act | s2.1 alice keeps one note for herself and one for the project | available
+H424 act | s2.2 alice corrects her own note with a successor for the project | available
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s

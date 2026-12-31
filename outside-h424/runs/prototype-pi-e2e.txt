@@ -1,0 +1,17 @@
+H424 pi | 1 alice's agent keeps a note for her | alice | search finds 1 of 1 | get reads 1 of 1
+H424 pi | 1 alice's agent keeps a note for her | bob | search finds 0 of 1 | get reads 0 of 1
+H424 pi | 1 alice's agent keeps a note for her | nobody | search finds 0 of 1 | get reads 0 of 1
+H424 pi | 2 the revise that says forProject | answer | {"action":"revise","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_1037fa1eedbf3ec288cef59b21af662a","served":"search_only","note":"Moved to the project: `mem_8ebdae9a5831705054c5e68a5e557a53` was kept for alice alone and is archived by this call, and its words stand under this new id. Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_1037fa1eedbf3ec288cef59b21af662a","mem_8ebdae9a5831705054c5e68a5e557a53"]}
+H424 pi | 2 behind the move | alice | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 2 behind the move | bob | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 2 behind the move | nobody | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 2 a revise of the old id behind the move | answer | Error: mem_8ebdae9a5831705054c5e68a5e557a53 was taken out, as an archive or an erase does, and no version replaced it; nothing was written.
+H424 pi | 3 the README's road, between its two calls | alice | search finds 2 of 2 | get reads 2 of 2
+H424 pi | 3 the README's road, between its two calls | bob | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 3 the README's road, between its two calls | nobody | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 4 the README's road, behind its second call | alice | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 4 the README's road, behind its second call | bob | search finds 1 of 2 | get reads 1 of 2
+H424 pi | 4 the README's road, behind its second call | nobody | search finds 1 of 2 | get reads 1 of 2
+(pass) outside h424: the memory tool's move, in Pi over the fixture daemon > moves a note of alice's own to the project in one call, for every reader [4040.70ms]
+ 1 pass
+ 0 fail

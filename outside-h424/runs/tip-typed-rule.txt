@@ -1,0 +1,13 @@
+H424 typed | 1 alice types the rule under her name | stored | memory under alice's scope, author=Some("alice") applies_to=Some("alice")
+H424 typed | 1 alice types the rule under her name | stored | user-statements under alice's scope, author=Some("alice") applies_to=Some("alice")
+H424 typed | 1 | block of alice-2 (alice) | 1 line(s): ["(for this user alone) User stated: Write my hand-off notes in French and address them to Alice."]
+H424 typed | 1 | block of bob-1 (bob) | 0 line(s): []
+H424 typed | 1 | block of plain-1 (no name) | 0 line(s): []
+H424 typed | 2 the same sentence typed with the name taken out | stored | memory under the project's scope, author=None applies_to=None
+H424 typed | 2 the same sentence typed with the name taken out | stored | memory under alice's scope, author=Some("alice") applies_to=Some("alice")
+H424 typed | 2 the same sentence typed with the name taken out | stored | user-statements under the project's scope, author=None applies_to=None
+H424 typed | 2 the same sentence typed with the name taken out | stored | user-statements under alice's scope, author=Some("alice") applies_to=Some("alice")
+H424 typed | 2 | block of alice-3 (alice) | 2 line(s): ["User stated: Write my hand-off notes in French and address them to Alice.", "(for this user alone) User stated: Write my hand-off notes in French and address them to Alice."]
+H424 typed | 2 | block of bob-2 (bob) | 1 line(s): ["User stated: Write my hand-off notes in French and address them to Alice."]
+H424 typed | 2 | block of plain-2 (no name) | 1 line(s): ["User stated: Write my hand-off notes in French and address them to Alice."]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5089 filtered out; finished in 0.34s
