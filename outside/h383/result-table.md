@@ -291,3 +291,15 @@ first to take effect behind an answer that had not come or a refusal (K2, K7, P7
 
 With these: second sends under the identity of the first 24 of 24 left the count as it was (S2, S3, S4, T1, T4 and U3
 added to the 18).
+
+## The seat's further tests in the real harnesses (00:02 to 00:12 UTC on 31 December)
+
+| Test (`packages/e2e-tests/tests/`) | Harness | Tip `33bded449b` | With the prototypes |
+| --- | --- | --- | --- |
+| `rejected-words-written-again-opencode.test.ts` | OpenCode 1.19.6: the scripted model's `create`, `opencode run --command eidnara-memory-mark -- explicit_reject <id> --yes`, the same `create` in a second session | fails 3 of 3: the second write is `applied` and the list holds the memory (the prototypes touch neither call) | not changed by either prototype |
+| `reads-say-whose-opencode.test.ts` | OpenCode 1.19.6, `principal` alice: two writes, a search and a `get`, each a real session | fails 3 of 3: the search's line for her own note says `(kept for search; ...)` | passes 3 of 3 at the second prototype |
+| `named-person-two-harnesses.test.ts` | OpenCode 1.19.6 and Pi 1.10.0 on one daemon and one directory: OpenCode's agent writes a note for Alice and one for the project and corrects hers; Pi lists for Alice and for Bob; Alice marks in Pi; OpenCode's agent searches | passes 3 of 3 (15 expectations) | passes 3 of 3 |
+
+The third test is the walk's cells A1, A2, B2, B4, C3, G2 and G5 made by the harnesses themselves, with OpenCode as the
+writer and Pi as the reader: the write, the correction and the mark each showed in the other harness, and the second
+person was listed the project's note alone.
