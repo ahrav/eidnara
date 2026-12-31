@@ -54,7 +54,9 @@ fn noted(text: &str, metadata: Value) -> Value {
     json!({ "type": "text", "text": text, "metadata": metadata })
 }
 
-/// The mark stands around the text alone, whatever says that nobody typed it, and the words beside it are as they were.
+/// The mark stands around the text alone, whatever says that nobody typed it, and the words beside it are as they were. A tag for
+/// the whole message or line takes the typed words with it, a search for the output finds the command's, and the codec's
+/// `not_typed` alone misses an extension's message and an editor's file.
 #[test]
 fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
     let none = || json!({});
@@ -118,12 +120,24 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             ])]),
             "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs.",
         ),
+        // Where nothing is left to show, no mark says so.
+        (
+            of_a_pi_row("a", shell("git add .", "", 0)),
+            "[1-2] U: «s1»Ran `git add .` (no output) / «s2»Use tabs.",
+        ),
+        (
+            opencode(vec![json!([
+                { "type": "text", "text": "Use tabs." },
+                synthetic("<system-reminder>\nPlan only.\n</system-reminder>"),
+            ])]),
+            "[1] U: «s1»Use tabs.",
+        ),
     ] {
         assert_eq!(chunk(messages, &[]).text, line);
     }
 }
 
-/// The list of transient tools keeps the output out, and its size says so with no mark.
+/// The list of transient tools keeps the output out, and its size says so with no mark. A mark by the output's place alone shows it.
 #[test]
 fn a_withheld_output_of_a_shell_line_has_no_mark() {
     let line = || {
@@ -145,7 +159,9 @@ fn a_withheld_output_of_a_shell_line_has_no_mark() {
 }
 
 /// What a run was started with, a template, a command and a comment are what a person asked for, though the plugins do
-/// not offer all of them as typed. What a person types can read like anything.
+/// not offer all of them as typed. What a person types can read like anything. A mark for whatever the plugins do not offer takes
+/// the whole task of a run, one that knows the record of a run alone takes a command's body beside a file, and one that goes by
+/// the words takes the typed shell line.
 #[test]
 fn a_prompt_a_command_and_a_comment_have_no_mark() {
     let not_offered = |line: Option<&str>| {
@@ -165,6 +181,18 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
         (
             pi(vec![("a", not_offered(None), typed("Port the parser."))]),
             "[1] U: «s1»Port the parser.",
+        ),
+        // Pi's codec marks the image too.
+        (
+            pi(vec![(
+                "a",
+                not_offered(None),
+                json!({ "role": "user", "content": [
+                    { "type": "text", "text": "Port the parser." },
+                    { "type": "image", "mimeType": "image/png", "data": "aW1n" },
+                ], "timestamp": 1 }),
+            )]),
+            "[1] U: «s1»Port the parser. / [media:image image/png]",
         ),
         (
             pi(vec![(
@@ -189,8 +217,9 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             opencode(vec![json!([
                 noted("Port the parser.", run(json!("/port"))),
                 noted("Keep the tests.", run(json!("/port"))),
+                synthetic("Use spaces."),
             ])]),
-            "[1] U: «s1»Port the parser. / Keep the tests.",
+            "[1] U: «s1»Port the parser. / Keep the tests. / [not typed: \"Use spaces.\"]",
         ),
         (
             opencode(vec![json!([{ "type": "text", "text": "Go on." }, comment])]),
@@ -207,7 +236,8 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
     }
 }
 
-/// Each text ends where its mark ends, so what stands in no mark is what the user typed.
+/// Each text ends where its mark ends: a mark with no end, or one whose text keeps its quotes or its brackets, which the chunk
+/// turns into quotes, lets the text open a typed part.
 #[test]
 fn a_text_cannot_leave_its_mark() {
     for (text, shown) in [
@@ -233,6 +263,7 @@ fn a_text_cannot_leave_its_mark() {
     }
 }
 
+/// What is rewritten inside a mark is not rewritten in what the user typed.
 #[test]
 fn a_typed_message_alone_is_shown_as_it_was() {
     for (text, shown) in [
@@ -268,7 +299,8 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
     assert_eq!(words, ["Keep \"it\".", "Use tabs."]);
 }
 
-/// Whether a message says anything is asked of its texts and not of their marks.
+/// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's
+/// message needs the empty part of the user's own: one of synthetic parts alone is in no chunk.
 #[test]
 fn a_directive_alone_is_dropped_as_it_was() {
     let directive = "[SYSTEM DIRECTIVE: EIDNARA - GO ON]\nGo on.";

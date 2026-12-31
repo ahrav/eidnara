@@ -1461,14 +1461,14 @@ fn text_parts<'a>(
                 let shown = block.shown_text(message.blocks.iter().copied());
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
-                    clean_user_text(&shown)
+                    match not_typed_range(message, block).filter(|_| marks) {
+                        Some(range) => with_a_mark(&shown, range),
+                        None => clean_user_text(&shown),
+                    }
                 } else {
                     shown.trim().to_string()
                 };
-                let mut normalized = normalize_text(&cleaned);
-                if marks && let Some(range) = not_typed_range(message, block) {
-                    normalized = with_a_mark(text, range);
-                }
+                let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
                 let typed_bytes = match block.wire.not_typed {
                     true => block.wire.typed_line_bytes,
@@ -1486,16 +1486,14 @@ fn text_parts<'a>(
         .collect()
 }
 
-/// Where the text of `block` holds what nobody typed, though it stands under the user's role: by the record of its origin, never by its
-/// words. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
+/// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
+/// It is not asked of a withheld block, whose shown text is another. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
 fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::ops::Range<usize>> {
-    if message.role != "user" || block.transient {
-        return None;
-    }
     if let Some(output) = &block.wire.shell_output {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    // OpenCode's synthetic part stands beside another one, while each block of a Pi prompt that nobody typed reads as such a part.
+    // An OpenCode message of synthetic parts alone is `HarnessMeta::synthetic` and in no chunk. So where each block reads as synthetic, the
+    // row is a Pi prompt that nobody typed, or its other parts gave no block.
     let is_synthetic = |block: &&FlatBlock| crate::harness_sources::reads_as_synthetic(&block.wire);
     let is_not_typed = crate::codec::pi::is_reserved_id(message.mid)
         || crate::chunk_text::is_attached_by_an_editor(&block.wire)
@@ -1514,7 +1512,7 @@ fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
     if !mark.is_empty() {
         mark = format!("[not typed: \"{mark}\"]");
     }
-    normalize_text(&[clean(ahead), mark, clean(behind)].join(" "))
+    [clean(ahead), mark, clean(behind)].join(" ")
 }
 
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {

@@ -40,9 +40,10 @@ message outside the reserved `eidnara:` id space whose cleaned text passes
 `is_user_written`. Attachment placeholders and tool-result digests lie
 outside every range. `text_parts` gives no native text, and so no range, for
 a block that carries the mark `WireBlock::not_typed` or that
-`chunk_text::is_typed_text` rejects; the block's presented text stays, in a mark
-`[not typed: "…"]` where the record of its origin says that nobody typed it. Of a
-marked block that also holds a typed line (`WireBlock::typed_line_bytes`), it
+`chunk_text::is_typed_text` rejects; the block's presented text stays, and
+`crates/daemon/src/history_summarizer_chunk.rs#not_typed_range` names what of it
+stands in a text mark, `[not typed: "…"]`. Of a block with the mark
+`WireBlock::not_typed` that also holds a typed line (`WireBlock::typed_line_bytes`), it
 gives the native text and that line's length: `is_typed_text`,
 `is_user_written`, and the prose reading then judge the line's bytes as if
 nothing stood behind them, so the text behind the line has no range and closes
