@@ -745,7 +745,7 @@ export class BedrockGateway {
     private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
         const messages = body.messages ?? [];
         // A turn starts at its prompt: behind a compaction of its own, the harness asks on with a message of its own.
-        // The user's last text is read only where no message holds the prompt whole.
+        // The user's last text is read only where no user message holds the prompt whole.
         const prompted = promptAt(messages, turn.user);
         const anchor = prompted < 0 ? turnStart(messages) : prompted;
         if (anchor < 0) return null;
