@@ -5273,6 +5273,43 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
+    // Rejects a last form that goes out with the block, or with rows of it, where the block cannot be cut out.
+    it.each([
+        ["the block stands alone", "<project-memory>\nmem_1: Deploy from main.\n</project-memory>"],
+        [
+            "a mask took the opening tag",
+            "<session-history>\nTags ship.\n</session-history>\n\n[masked]\nmem_1: Deploy from main.\n</project-memory>",
+        ],
+        [
+            "a mask took the closing tag",
+            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\nmem_1: Deploy from main.\n[masked]",
+        ],
+        [
+            "two masks took both tags",
+            "<session-history>\nTags ship.\n</session-history>\n\n[masked]\nmem_1: Deploy from main.\n[masked]",
+        ],
+    ])("serves the input unchanged behind a store that could not be written where %s", async (what, m0) => {
+        const sessionId = `rust-fail-open-uncut-${what}-${Date.now()}`;
+        const rows = rawRows(5);
+        const { client } = recordingClient((request, index) => {
+            if (index > 0)
+                throw new HostCallError(
+                    "terminal",
+                    "store: store: storage backend: disk I/O error",
+                    "transform_failed",
+                );
+            return recipeResponse(request, [
+                { info: { role: "user" }, parts: [{ type: "text", text: m0 }] },
+            ]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: rowMessages(sessionId, rows.slice(0, 3)) });
+        const own = rowMessages(sessionId, rows);
+        const output = { messages: [...own] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(output.messages).toEqual(own);
+    });
+
     // Rejects a sign that is read of a failed pass alone, a form without the block behind each refused look, and a
     // refusal that is told of on this way.
     it.each([
