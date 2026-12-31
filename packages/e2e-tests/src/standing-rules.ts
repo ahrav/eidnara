@@ -328,8 +328,17 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
 }
 
 /**
- * The session in which the user states [`CORRECTED`], from its last request behind a fold on. The user then types the
- * correction in another session, and goes on in this one with two requests.
+ * The most folds in which a case here waits for a rule of the session's own, and the most requests in which it waits
+ * for the line on what became of one. The daemon looks for either for 250 ms, and on a host that is held up for longer
+ * the block is the one that stood: the next fold looks for the rule again, and the next request for what became of it.
+ * Where none of them has it, the case fails as it does where the daemon never finds it.
+ */
+const MAX_LOOKS = 3;
+
+/**
+ * The session in which the user states [`CORRECTED`], from its last request behind the first fold whose block has the
+ * rule on. The user then types the correction in another session, and goes on in this one: with the first request
+ * that is told of it, and with one more.
  */
 export async function correctedSession(
     talk: Talk,
@@ -337,12 +346,18 @@ export async function correctedSession(
     talk.peer.conversationInputTokens = 3_000;
     const sessionId = await stateIn(talk, [CORRECTED]);
     await inMemory(talk, sessionId, CORRECTED);
-    const [, folded] = await fold(talk, sessionId);
+    let [, folded] = await fold(talk, sessionId);
+    const stands = () => folded && standingRules(folded).includes(shownAs(CORRECTED));
+    for (let looks = 1; looks < MAX_LOOKS && !stands(); looks += 1)
+        [, folded] = await foldMore(talk, sessionId, await segments(talk, sessionId));
     const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
     const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
     await inMemory(talk, later, CORRECTION);
     await talk.reopen(sessionId);
-    const told = [await ask(talk, "Go on with the log files."), await ask(talk, "And the rest.")];
+    let first = await ask(talk, "Go on with the log files.");
+    for (let looks = 1; looks < MAX_LOOKS && changedRules(first).length === 0; looks += 1)
+        first = await ask(talk, "Go on with the log files.");
+    const told = [first, await ask(talk, "And the rest.")];
     return { folded: folded as CapturedBedrockRequest, told };
 }
 
@@ -368,9 +383,30 @@ async function ask(talk: Talk, text: string): Promise<CapturedBedrockRequest> {
     return request;
 }
 
+/** How many history segments of the session are published. */
+async function segments(talk: Talk, sessionId: string): Promise<number> {
+    const status = await talk.host.contextRequest(talk.identity(sessionId), {
+        method: "session.status",
+        session_id: sessionId,
+    });
+    return Number(status.history_segment_count ?? 0);
+}
+
 /** Goes on in the open session until its history is folded, and returns two requests that use the fold. */
 async function fold(talk: Talk, sessionId: string): Promise<CapturedBedrockRequest[]> {
     for (let turn = 1; turn <= 10; turn += 1) await ask(talk, `filler turn ${turn}: ${BALLAST}`);
+    return foldMore(talk, sessionId, 0);
+}
+
+/**
+ * Fills the window of the open session and goes on until it has more history segments than the `stood` ones, and
+ * returns two requests that use a fold. The second was sent behind the new segment.
+ */
+async function foldMore(
+    talk: Talk,
+    sessionId: string,
+    stood: number,
+): Promise<CapturedBedrockRequest[]> {
     talk.peer.conversationInputTokens = 27_000;
     await ask(talk, `the turn that fills the window: ${BALLAST}`);
     talk.peer.conversationInputTokens = 500;
@@ -381,13 +417,7 @@ async function fold(talk: Talk, sessionId: string): Promise<CapturedBedrockReque
         if (turn === 1)
             await waitFor(
                 "a published history segment",
-                async () => {
-                    const status = await talk.host.contextRequest(talk.identity(sessionId), {
-                        method: "session.status",
-                        session_id: sessionId,
-                    });
-                    return Number(status.history_segment_count ?? 0) > 0 ? status : undefined;
-                },
+                async () => ((await segments(talk, sessionId)) > stood ? stood : undefined),
                 240_000,
                 talk.diagnostics,
             );
