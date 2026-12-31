@@ -14,3 +14,10 @@ inotify_init1,inotify_add_watch; 2,729, 862, 166, 192, 192 and 216 lines) names 
   the directories on the way to the data root (stat, readlink), the payload directory (open, execve), /dev/urandom,
   <project>/.eidnara/eidnara.jsonc and eidnara.json (statx, open for reading), <project>/.git (statx), /.git (statx), the home directory (readlink).
 It names no path that the daemon or a gateway opens for writing outside the data root, and no socket but <data root>/eidnara/run/setup.sock.
+The tool mode, 04:08 UTC: eidnara-host gateway --tools '<bind of acme-ws, alice, session-1>' with an initialize, the initialized notice and
+one memory_find, under strace -f -e trace=%file,%network,flock,fcntl,memfd_create (176 lines). Its log on standard error:
+{"event":"answered","request_id":"launch","outcome":"bound",...,"mapped":false,"data_root":"<data root>",...}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":3883,"wait_us":13029}
+The Find answered the key mem_8883bc00b315353fa962eee7394f658a, the key of the same put in every other root of this seat's runs.
+Outside the data root the trace names the directories on the way to it and the payload (execve), and no other path.
