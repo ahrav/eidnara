@@ -992,7 +992,7 @@ allowlist with zero transport calls; the pi tests cover a disallowed action
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
 (`packages/pi-plugin/src/tools/index.test.ts:37-100`). The #1168
-`candidates` test (`tools.test.ts:1856`) runs a read without a tool-call
+`candidates` test (`tools.test.ts:1912`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
 `["create","get","revise","archive","merge","dispute","candidates"]`; `get`
