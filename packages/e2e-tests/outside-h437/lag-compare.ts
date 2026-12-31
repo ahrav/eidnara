@@ -30,7 +30,7 @@ import {
 import { readHarness } from "../src/ab-eval/harness-file";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { readWorkflow, splitPair } from "../src/ab-eval/workflow";
-import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
+import { buildPair, type Fact, type FactKind, type Probe, type Turn, type World } from "../src/ab-eval/world";
 
 const REPO = resolve(import.meta.dir, "../../..");
 const FIXTURE = join(REPO, "target/release/examples/direct_host_fixture");
@@ -251,7 +251,49 @@ function lag() {
     return { workflow, labels, truth, searchesAt: "", searchFor: "" };
 }
 
-const { workflow: WORKFLOW, labels: LABELS, truth: TRUTH, searchesAt, searchFor } = WHICH === "lag" ? lag() : invented();
+
+/**
+ * A pair of the repository's own generator (`buildPair` of `src/ab-eval/world.ts`), as `--workflow gen:<seed>:<tier>`:
+ * its statements are spread over long sessions, and one last session asks for them all. The scripted extractor quotes
+ * each message of the user that states something and runs no tool.
+ */
+function generated(seed: number, tier: string) {
+    const pair = buildPair(seed, tier, 16, { sessions: 2, turns: 5, replaced: 1, others: 1 });
+    const split = splitPair(pair, { id: `invented-generated-${tier}-${seed}`, commitDate: "2026-01-02T03:04:05Z", invented: true });
+    const workflow = readWorkflow(split.workflow);
+    const turns = [pair.fresh, pair.aged].flatMap((world) => world.sessions.flatMap((session) => session.turns));
+    const stale = new Map(pair.aged.facts.map((fact) => [fact.id, fact.stale]));
+    const probes = pair.fresh.sessions.flatMap((session) => session.turns).filter((turn) => turn.probe);
+    const truth: ScriptedTruth = {
+        abstain: "UNKNOWN",
+        tasks: probes.map((turn) => {
+            const fact = pair.fresh.facts.find(({ id }) => id === turn.probe?.factId) as Fact;
+            const words = [fact.subject, fact.subject.split(" via ")[0] as string, turn.user];
+            const replaced = [...new Set([fact.stale, stale.get(fact.id)])].flatMap((value) => (value ? [value] : []));
+            return {
+                prompt: turn.user,
+                query: words.find((word) => turn.user.includes(word)) as string,
+                required: fact.kind === "abstain" ? null : fact.answer,
+                replaced,
+            };
+        }),
+        captures: [
+            ...new Set(
+                turns
+                    .filter(({ kind, steps }) => kind === "fact" && !steps.some((step) => step.kind === "tool"))
+                    .map(({ user }) => user),
+            ),
+        ].map((quote) => ({ category: "PROJECT_RULES", quote })),
+    };
+    return { workflow, labels: split.labels, truth, searchesAt: "", searchFor: "" };
+}
+
+const [, SEED, TIER] = WHICH.split(":");
+const { workflow: WORKFLOW, labels: LABELS, truth: TRUTH, searchesAt, searchFor } = WHICH.startsWith("gen:")
+    ? generated(Number(SEED), TIER ?? "xs")
+    : WHICH === "lag"
+      ? lag()
+      : invented();
 const SEARCH = "eidnara_search";
 /** `--search every` lets the model search the product's memory once ahead of each task's answer, `never` at no task. */
 const SEARCHES = flag("search", "last");
