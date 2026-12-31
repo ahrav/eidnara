@@ -14,6 +14,7 @@ use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
 use crate::kernel_routes::chain::{Caution, ChainEntry, chains_then, head_caution};
+use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
     RowSelection, read_visible_page,
@@ -667,6 +668,7 @@ pub(crate) fn read_project_memory_with(
             memory_budget_tokens,
             Some(&PassWait::default()),
             row_handle,
+            Some(kernel.kept_lists()),
         ),
     )
 }
@@ -696,6 +698,7 @@ pub(crate) fn read_project_facts(
             memory_budget_tokens,
             None,
             row_handle,
+            None,
         ),
     )
 }
@@ -721,7 +724,8 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 
 #[cfg(test)]
 thread_local! {
-    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
+    /// The cut a test set on this thread at a named point of a read: `kept`, before the kept list is looked
+    /// up, `listed`, after a fresh list was read, `facts`, after the facts,
     /// or `marks`, after the block-order marks, the read's last component read.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
@@ -826,7 +830,7 @@ pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'stati
 
 /// Runs the cut a test set at `point`, outside the slot's borrow.
 #[cfg(test)]
-fn run_read_cut(point: &'static str) {
+pub(crate) fn run_read_cut(point: &'static str) {
     let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
     if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
         cut();
@@ -834,7 +838,9 @@ fn run_read_cut(point: &'static str) {
 }
 
 /// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left.
+/// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
+/// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
+/// memories without room give none: they read anew, and leave the places there to the passes.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -842,6 +848,7 @@ fn read_at_tip(
     memory_budget_tokens: f64,
     history_wait: Option<&PassWait>,
     row_handle: RowHandle,
+    kept: Option<&KeptLists>,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -855,13 +862,16 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
+        let surface = Surface::AutoInject;
+        let rows = kept_lists::decisions(kept, &store, project, surface, target, MEMORY_DOMAIN_ID)?;
+        let caps = read_caps(Capped::Facts, project);
         let mut own = ReadResponse::default();
-        let mut response = read_other_sessions_noting(
+        let mut response = deliver(
             &store,
-            project,
             &[Some(session_id)],
             tip,
-            read_caps(Capped::Facts, project),
+            &rows,
+            caps,
             |row, mut decision| {
                 // Its id and its place are told. Of its texts there stays whether it is open work, so what the read holds
                 // of them is a page at most.
@@ -902,8 +912,7 @@ fn read_at_tip(
             }
             files = lines;
             unlisted = others;
-            unread =
-                crate::unread_docs::lines(&store, project, response.known_as_of, history_wait)?;
+            unread = crate::unread_docs::lines(&store, project, target, kept, history_wait)?;
         }
         show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
@@ -1444,7 +1453,15 @@ pub(crate) fn without_room(
     let wait = PassWait::default();
     // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
     let every = RowHandle::ObjectId;
-    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, Some(&wait), every);
+    let read = read_at_tip(
+        kernel,
+        project,
+        NO_SESSION,
+        f64::MAX,
+        Some(&wait),
+        every,
+        None,
+    );
     let CanonicalMemoryRead::Available(mut whole) = read else {
         return None;
     };
@@ -1538,16 +1555,23 @@ pub(crate) fn read_other_sessions(
     tip: i64,
     caps: (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
-    read_other_sessions_noting(store, project, sessions, tip, caps, |_, _| ())
+    let candidates = crate::kernel_routes::read::domain_decisions_in_serving_order(
+        store,
+        project,
+        Surface::AutoInject,
+        tip,
+        MEMORY_DOMAIN_ID,
+    )?;
+    deliver(store, sessions, tip, &candidates, caps, |_, _| ())
 }
 
-/// [`read_other_sessions`], which hands `passed_over` each row that a delivery left out as a statement of its own session
-/// and that no other one took.
-fn read_other_sessions_noting(
+/// What [`read_other_sessions`] delivers of `candidates`, the project's visible memory rows at `tip` in serving order. It
+/// hands `passed_over` each row that a delivery left out as a statement of its own session and that no other one took.
+fn deliver(
     store: &kernel::KernelStore,
-    project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    candidates: &[kernel::VisibleRow],
     (max_rows, max_row_bytes): (usize, usize),
     mut passed_over: impl FnMut(kernel::VisibleRow, kernel::DecisionRow),
 ) -> Result<ReadResponse, kernel::KernelError> {
@@ -1566,14 +1590,6 @@ fn read_other_sessions_noting(
         (max_rows / WORK_READ_DIVISOR).max(1),
         (max_row_bytes / WORK_READ_DIVISOR) as u64,
     );
-    let (known_as_of, tip, candidates) =
-        crate::kernel_routes::read::domain_decisions_in_serving_order(
-            store,
-            project,
-            Surface::AutoInject,
-            tip,
-            MEMORY_DOMAIN_ID,
-        )?;
     let mut deliveries: Vec<Delivery<'_>> = sessions
         .iter()
         .map(|&session| Delivery {
@@ -1583,14 +1599,14 @@ fn read_other_sessions_noting(
         })
         .collect();
     let mut response = ReadResponse {
-        known_as_of,
+        known_as_of: tip,
         tip,
         rows: Vec::new(),
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
     };
-    let mut pending = std::collections::VecDeque::from(candidates);
+    let mut pending = candidates;
     let mut pages = 0;
     while !pending.is_empty() && deliveries.iter().any(|delivery| !delivery.facts.full) {
         // The walk's work is bounded: past the page limit the rows not yet
@@ -1606,7 +1622,7 @@ fn read_other_sessions_noting(
             .map(|row| row.object.object_id.clone())
             .collect();
         let sizes: std::collections::HashMap<String, u64> = store
-            .decision_payload_sizes_as_of(&ids, known_as_of)?
+            .decision_payload_sizes_as_of(&ids, tip)?
             .into_iter()
             .collect();
         // One page holds the rows whose payloads fit the byte cap together.
@@ -1625,14 +1641,16 @@ fn read_other_sessions_noting(
                 oversized = page.is_empty();
                 break;
             }
-            page.push((pending.pop_front().expect("a row per id"), size));
+            let (row, rest) = pending.split_first().expect("a row per id");
+            page.push((row, size));
+            pending = rest;
         }
         if oversized {
             response.truncated = true;
             break;
         }
         let mut decisions: std::collections::HashMap<String, kernel::DecisionRow> = store
-            .decisions_for_objects_as_of(&ids[..page.len()], known_as_of)?
+            .decisions_for_objects_as_of(&ids[..page.len()], tip)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
@@ -1676,9 +1694,9 @@ fn read_other_sessions_noting(
                 response
                     .decisions
                     .insert(row.object.object_id.clone(), decision);
-                response.rows.push(row);
+                response.rows.push(row.clone());
             } else if is_own {
-                passed_over(row, decision);
+                passed_over(row.clone(), decision);
             }
         }
     }

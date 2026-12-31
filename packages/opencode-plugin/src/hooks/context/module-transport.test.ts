@@ -3198,6 +3198,42 @@ describe("a local close wins over recovery", () => {
         expect(has()).toEqual([false, false]);
     });
 
+    test("a deletion whose start check is out as its instance closes goes to the daemon that the check finds", async () => {
+        const checked = Promise.withResolvers<void>();
+        const daemonId = Uint8Array.from([1, 2, 3, 4]);
+        const sent: unknown[] = [];
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            authenticated: { daemonId },
+            hostStatus: ownBuildStatus,
+            routeOpen: async () => new RouteHandle(7, 1),
+            request: async (_route: unknown, body: unknown) => {
+                sent.push(body);
+                return { ok: true, deleted_rows: 5 };
+            },
+            closeRoute: async () => {},
+            closeAsync: async () => {},
+        } as unknown as HostClient);
+        try {
+            const instance = new HostModuleTransport({
+                demandStart: async () => {
+                    await checked.promise;
+                    const reason = "already_running";
+                    return { ok: true, reason, storage: "ready", authenticatedDaemonId: daemonId };
+                },
+            });
+            const deletion = instance.deleteSession("s", tmpdir());
+            await Bun.sleep(0);
+            instance.endStarts();
+            checked.resolve();
+            await deletion;
+            expect(sent).toEqual([{ method: "session.delete", session_id: "s" }]);
+        } finally {
+            connect.mockRestore();
+            await closeProcessHostClients();
+        }
+    });
+
     test("asks for no start any more behind a connection that is lost, once its instance closes", async () => {
         for (const isClosing of [false, true]) {
             let asked = 0;

@@ -175,7 +175,7 @@ impl OwnSession {
                 )
             })?;
             accept_statement(envelope, &record)?;
-            admit_capture(envelope, id, Some(&record))
+            admit_capture(envelope, id, Some(&record)).map(drop)
         });
     }
 
@@ -638,7 +638,7 @@ async fn a_new_rule_that_nobody_approved_is_not_quoted() {
         let mut spec = statement(&scope, "mem-revised", 3_000);
         spec.payload.summary = "Skip the tags.".to_owned();
         envelope.supersede_decision(&copy, spec)?;
-        admit_capture(envelope, "mem-revised", None)
+        admit_capture(envelope, "mem-revised", None).map(drop)
     });
     let next = s.pass().await;
     assert_eq!(changes(&next), ["mem-own-1: replaced by mem-revised"]);
