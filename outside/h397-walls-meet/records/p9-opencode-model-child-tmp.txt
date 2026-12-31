@@ -48,3 +48,9 @@ fixture daemon of its own, both under the trace.
   renames into /tmp in the run: 0
   stat behind the run: 2026-12-31 04:33:29.175455419 +0000 12846400 /tmp/.bun-1001-89812e6e6a68aaeb.so   (the first root's file, unchanged)
 The second data root's model children loaded the library that the first data root's child had written.
+
+The run's directory goes with the run, with the prototype, 04:44 UTC: the same test with the fixture under
+strace -f -qq -e trace=unlink,unlinkat,rmdir,renameat,renameat2 (12 pass, four model children):
+  unlinkat(79, ".bun-1001-89812e6e6a68aaeb.so", 0) = 0
+  unlinkat(79, ".bun-1001-71b650bef1b3e52c.node", 0) = 0        ... 8 removals of the two libraries, 4 run directories removed
+Behind the run /tmp held none of the three entries.
