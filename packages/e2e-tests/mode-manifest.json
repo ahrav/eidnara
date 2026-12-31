@@ -651,6 +651,14 @@
             "contract_refs": [
                 "U5-PORT"
             ]
+        },
+        {
+            "path": "tests/two-roots-one-login-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h417's failing test, on its own branch alone: one login, two data roots; a Pi session that goes on under the daemon of a second data root offers that daemon nothing that was typed while the first served it; today the second daemon's capture queue holds the first's typed rule",
+            "contract_refs": [
+                "U5-PORT"
+            ]
         }
     ]
 }
