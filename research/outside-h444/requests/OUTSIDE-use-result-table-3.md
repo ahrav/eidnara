@@ -70,3 +70,18 @@ All from `research/outside-h444/` on the branch; the adapter builds with `CARGO_
 - In the checkout: `cargo test -p portable-conformance --offline --locked --no-fail-fast` (350 passed, 0 failed, 16 targets, with the prototype), `cargo clippy -p portable-conformance --all-targets --all-features --offline --locked -- -D warnings` and `cargo fmt --all -- --check` (status 0 each); `cargo test -p daemon --offline --locked --test portable_gateway every_case_of_version_2_that_the_library_serves_passes_through_it`, and `--test portable_build` with `every_case_of_version_2_that_a_real_build_serves_passes_on_it` and `version_2s_cases_give_the_same_results_through_a_program_on_a_real_build` (1 passed each).
 
 Spread: no figure here is a timing. Every count above is of a deterministic run, and each was made at least twice with equal output, but for the first whole run, the two off-walks and the two controls, which were made once.
+
+### N. The three open places beside the specification, read behind the runs
+
+I sat with the published texts alone until the runs were made, then read the body of #2433 (15:41 UTC), the document diff of the branch `eid/eid-1/2435-anew-reference-rows` at `ab949554ab`, and `docs/DECISIONS.md` by its headings and by the source's names, with D24 and D135 whole. I ran and reviewed nothing of a ticket.
+
+| the place where the published texts are silent | what the specification decided for the build | what is published or landed today |
+| --- | --- | --- |
+| an operator's delete and the pointers | KTD13: the delete takes the rows; ids and orders stand; the host hands in again above its last order; checked in T3a's daemon tests (R7) | no sentence in the contract; the scripted provider leaves the pointers; no case |
+| a Find of the source on a binding made while memory is off | KTD9: it finds nothing; its sentence lands in T3b; no case, since no statement turns memory off | no sentence yet; a second provider can serve the pointers there |
+| a `retire` on such a binding | not said: KTD9 and KTD13 speak of a `refer` | by line 1076 it is `denied` with every `write`; nothing says what the host owes then |
+| what a provider may keep of its own beside a standing pointer, and the order of a bounded scan | not said (KTD5 lists what is kept; KTD6 says that the bound holds) | the class's paragraph lists six things and no "nothing else"; the crate's page says latest first; its provider reads least key first |
+| a check of what the store keeps | R4: a scan of the data root in T3a's tests and a scan for a body in T3b's | for the scripted provider a unit test of its own map; for a second provider nothing |
+| a `refer` with a member beside its form | KTD15: each rule that a case can hold is a case file with the wrong provider it rejects | no case can hold it at the tip; the prototype's two files and two planted faults do |
+
+D135 of `docs/DECISIONS.md` says of the source what the contract says and decides none of these six.

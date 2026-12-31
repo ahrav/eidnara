@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
 
-Seat h444 (use, usability; O3.2), host x86_64 (`uname -m`; the session text says aarch64), 31 December, the default branch read at `0ca1ba89e8`. Branch `eid-outside/eid-1/outside-h444-usability` (head `cc5e5d2d9b` when this was written), everything named below under `research/outside-h444/` there and under `~/research/outside/outside-h444/` on this host.
+Seat h444 (use, usability; O3.2), host x86_64 (`uname -m`; the session text says aarch64), 31 December, the default branch read at `0ca1ba89e8`. Branch `eid-outside/eid-1/outside-h444-usability` (head `efef306ba1` when the table took its last form), everything named below under `research/outside-h444/` there and under `~/research/outside/outside-h444/` on this host.
 
 ### A. The path, as walked
 

@@ -40,7 +40,7 @@ Over the branch's 85 files my provider passes 64, fails the same 6 and is not se
 The repository's own tests told me what a new case file owes, and each red assertion named it: the count of the directory in `tests/suite.rs` (79, now 81) and in `tests/version_2.rs` (83, now 85); the rule of both planted-fault tests that each file fails on a provider with one planted fault ("cases with no planted fault: {...}"), for which I added `PassesOverMembersOfAWrite` in `tests/version_2.rs`, beside the existing `PassesOverMembersOfAFind` and `PassesOverMembersOfARead`, and `PassesOverMembers` in `tests/references.rs` with its row and the array's length (86, now 87), each failing its file at step 2; and in the daemon crate the count and the pinned list of what this build does not serve (`crates/daemon/tests/portable_gateway/version_2.rs`: 83 to 85 files, 42 to 43 entries, the new reference file among those that want `write` of `host_references`). With these:
 
 - `cargo test -p portable-conformance --offline --locked --no-fail-fast`: status 0, 350 tests passed, 0 failed, 16 test targets;
-- `cargo clippy -p portable-conformance --all-targets --all-features --offline --locked -- -D warnings` and `cargo fmt --all -- --check`: status 0;
+- `cargo clippy -p portable-conformance --all-targets --all-features --offline --locked -- -D warnings` and `cargo fmt --all -- --check`: status 0, all at the commit `efef306ba1`;
 - `cargo test -p daemon --offline --locked --test portable_gateway every_case_of_version_2_that_the_library_serves_passes_through_it`: 1 passed;
 - `cargo test -p daemon --offline --locked --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`: 1 passed, in 121 s, on a real build.
 
@@ -51,3 +51,5 @@ The other tests of the daemon crate I did not run.
 **What I would change.** Give a `write` step the `extra` that the other steps have, and add the two case files with their planted faults, as the branch does. A member inside a form (`{"refer": {..., "text": ...}}`) stays beyond a case file, since the form is the contract crate's closed type; a note on the crate's page that a provider's own test holds it would do.
 
 **The limits.** The variant is planted by me in a provider of my own. The real build serves no `write` of this source, so it is held to the second file alone. The prototype does not carry `extra` for a `write` sent again (`AgainCall`), for a `reach`, an `end` or a `capture`, where the format has none either.
+
+**Added 15:43 UTC: what the specification holds, read behind my runs.** #2433, KTD15: "Each rule that a case can hold is a case file under `fixtures-version-2/` with the wrong provider it rejects." The rule of this finding is one that a case can hold once a `write` step takes `extra`, and the wrong provider it rejects is `refertext` here and the two planted faults in the crate's tests.
