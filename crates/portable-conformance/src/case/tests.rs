@@ -16,8 +16,8 @@ use portable_contract::{
 use serde_json::{Value, json};
 
 use super::{
-    ACROSS, BOUNDED, CLASH, Case, EMPTY, LATER, LOSS, MEMORY_SOURCE, POOL, POOLED, RANKED, STALE,
-    UNNAMED,
+    ACROSS, BOUNDED, CLASH, Case, Declared, EMPTY, HostPair, LATER, LOSS, MEMORY_SOURCE, POOL,
+    POOLED, RANKED, STALE, UNNAMED,
 };
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
@@ -2565,4 +2565,14 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
     );
     // A loader that leaves every join open, or refuses every case, holds no case of the run to the reference.
     assert!(loaded * 100 >= CASES * 40 && refused * 100 >= CASES * 20 && open * 10 <= CASES);
+}
+
+#[test]
+fn a_snapshot_holds_no_pair_of_a_reference_and_leaves_them_to_the_case() {
+    let (key, revision) = ("doc-1".to_owned(), 7);
+    let names = ["a", "p", "s"].map(str::to_owned);
+    let mut live = Declared::default();
+    live.referred.push((names, HostPair { key, revision }));
+    assert!(live.snapshot().referred.is_empty());
+    assert_eq!(live.referred.len(), 1);
 }

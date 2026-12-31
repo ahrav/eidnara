@@ -6,6 +6,7 @@ import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
+import { beginAugmentationWait } from "../../shared/augmentation-wait";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -14,6 +15,7 @@ import {
 import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
+    editsAloneText,
     foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
@@ -182,8 +184,8 @@ type ReplyDialog = "text" | "status";
 /** A prompt of the user's that a command did not send, or cannot say that it did. */
 interface LostPrompt {
     text: string;
-    /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. */
-    notice: string;
+    /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. Left out where the user took the prompt back. */
+    notice: string | undefined;
 }
 
 /**
@@ -199,7 +201,7 @@ interface LostPrompt {
  * the OpenCode server, also one in another project, and so it quotes nothing of the text, and it
  * names no cause, since none is known.
  *
- * Of a `lost` prompt OpenCode's toast tells in every case, once and at once. Another terminal of the
+ * Of a `lost` prompt with a notice OpenCode's toast tells in every case, once and at once. Another terminal of the
  * session can acknowledge the reply, while the one that asked has cleared its input and shows nothing.
  */
 function reply(
@@ -219,7 +221,7 @@ function reply(
     // The status dialog loads what it shows by a read of its own, which can fail, so it has the text too.
     const action = dialog === "status" ? "show-status-dialog" : "show-result-dialog";
     const variant = FAILED_HEADING.test(title) ? "error" : "info";
-    if (lost) deps.showToast?.({ title, message: lost.notice, variant });
+    if (lost?.notice) deps.showToast?.({ title, message: lost.notice, variant });
     if (toast) deps.holdScreen?.(deps.toastDurationMs);
     answerSession({
         command,
@@ -229,7 +231,7 @@ function reply(
         prompt: lost?.text,
         isPassing: target.isPassing,
         onUnshown: (waits) => {
-            if (lost) return;
+            if (lost?.notice) return;
             const next = waits ? " The next terminal that opens its session shows it." : "";
             deps.showToast?.({
                 title,
@@ -427,11 +429,8 @@ async function executeAugmentation(
         );
     }
 
-    announce(
-        deps,
-        sessionId,
-        "/eidnara-aug",
-        "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
+    const wait = beginAugmentationWait(sessionId, () =>
+        announce(deps, sessionId, "/eidnara-aug", "Preparing augmentation…"),
     );
 
     sessionLog(sessionId, "/eidnara-aug: running context_researcher");
@@ -439,11 +438,20 @@ async function executeAugmentation(
         client: deps.context_researcher.client,
         sessionId,
         projectPath: deps.context_researcher.projectPath,
-        sessionDirectory: await deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        // A lookup that failed must not keep the wait from its end. The researcher then runs in the plugin's directory.
+        sessionDirectory: await Promise.resolve(
+            deps.context_researcher.resolveSessionDirectory?.(sessionId),
+        ).catch(() => undefined),
         userMessage: prompt,
         config: deps.context_researcher.config,
         language: deps.context_researcher.language,
-    });
+        signal: wait.signal,
+    }).finally(() => wait.end());
+    if (wait.signal.aborted) {
+        sessionLog(sessionId, "/eidnara-aug: cancelled, prompt not sent");
+        const text = `## /eidnara-aug: Cancelled\n\nYour prompt was not sent. This is what you typed:\n\n${prompt}`;
+        reply(deps, target, text, "text", { text: prompt, notice: undefined });
+    }
 
     const augmentation =
         context_researcherResult.kind === "found"
@@ -671,6 +679,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** What each command says in a session of which nothing goes to the daemon yet. */
+    heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
@@ -763,6 +773,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             const target = { command: input.command, sessionId };
             let result = "";
             let statusRead = false;
+
+            const held = deps.heldNotice?.(sessionId);
+            if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
 
             if (isRecomp) reply(deps, target, `## Eidnara Recomp: Off\n\n${RECOMP_OFF}`);
 
@@ -899,7 +912,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
+                        editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
+                            `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {

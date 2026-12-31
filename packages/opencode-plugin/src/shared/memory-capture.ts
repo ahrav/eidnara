@@ -447,7 +447,7 @@ export function memoryStatusText(
 
 /** Behind the sentence on capture that is off, which is no word on the history. */
 const STILL_SUMMARIZED =
-    "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+    "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
 
 /**
  * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change
@@ -1888,6 +1888,8 @@ export function createMemoryCaptureDrain(
     }
     /** The next pass, which serves the opening of its own session as well. */
     function take(entry: Running): MemoryCaptureScope | undefined {
+        // An opening of its session then answers for itself.
+        if (entry.rerun?.isOver?.()) entry.rerun = undefined;
         const next = entry.rerun ?? entry.openings.values().next().value;
         entry.rerun = undefined;
         if (next) entry.openings.delete(next.sessionId);

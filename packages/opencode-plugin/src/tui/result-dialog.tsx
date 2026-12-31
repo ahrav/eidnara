@@ -49,6 +49,16 @@ export const ScrollingDialog = (props: {
     );
 };
 
+/** Stands while a command waits. It binds no key: Enter, pressed once too often behind the command, must not end the wait. */
+export const WaitDialog = (props: { api: TuiPluginApi; title: string; message: string }) => (
+    <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1} gap={1}>
+        <text fg={props.api.theme.current.text}>
+            <b>{props.title}</b>
+        </text>
+        <text fg={props.api.theme.current.textMuted}>{props.message}</text>
+    </box>
+);
+
 /** Shows the answer to a command. */
 export const ResultDialog = (props: { api: TuiPluginApi; title: string; message: string }) => (
     <ScrollingDialog api={props.api} title={props.title}>

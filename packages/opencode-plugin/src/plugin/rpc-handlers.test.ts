@@ -193,9 +193,10 @@ afterEach(() => {
 });
 
 describe("registerRpcHandlers", () => {
-    test("registers exactly sidebar-snapshot, status-detail, and toast-duration", async () => {
+    test("registers exactly cancel-augmentation, sidebar-snapshot, status-detail, and toast-duration", async () => {
         const { handlers } = register({ toast_duration_ms: 1234 });
         expect([...handlers.keys()].sort()).toEqual([
+            "cancel-augmentation",
             "sidebar-snapshot",
             "status-detail",
             "toast-duration",
@@ -654,7 +655,7 @@ describe("registerRpcHandlers", () => {
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
-        const both = `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`;
+        const both = `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`;
         const [here, nowhere] = [process.cwd(), join(tmpdir(), "eidnara-no-instance")];
         for (const [at, foldsNothing, startup, sessionId, said] of [
             [here, false, "eidnara", "ses-main", both],
@@ -684,6 +685,10 @@ describe("registerRpcHandlers", () => {
                 sessionId,
                 said,
             ]);
+            // A daemon answers the same for a session with `compaction.edits` alone, which nothing summarizes: the
+            // sentence names its condition, and none says flatly that the session is summarized.
+            expect(detail.memoryNotice).not.toContain("summarized by the summarizer model,");
+            if (said === both) expect(detail.memoryNotice).toContain("where summaries are on");
         }
         // A session of another instance goes by that one's.
         const [mine, theirs] = [createLiveSessionState(), createLiveSessionState()];
@@ -772,6 +777,28 @@ describe("registerRpcHandlers", () => {
         expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
         );
+    });
+
+    test("says who compacts where the agent has its drops alone, and not that compaction is disabled", async () => {
+        for (const [applied, isSaid] of [
+            ["eidnara", true],
+            ["native", false],
+        ] as const) {
+            const { handlers } = register(
+                {},
+                statusWith(`fold authority ${applied}; user config none; session ses: idle`),
+                createLiveSessionState(),
+                { ...foldAuthority([]), editsAlone: true },
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: `ses-handler-edits-${applied}`,
+            })) as unknown as StatusDetail;
+            const lines = detail.foldAuthorityLines ?? [];
+            const said =
+                "- Eidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.";
+            expect(lines.includes(said)).toBe(isSaid);
+            expect(lines.some((line) => line.startsWith("- Compaction is disabled"))).toBe(!isSaid);
+        }
     });
 
     test("a stalled summarizer and an unknown daemon path render without a conflict", async () => {

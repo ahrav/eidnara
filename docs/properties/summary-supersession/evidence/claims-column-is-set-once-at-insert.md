@@ -21,7 +21,7 @@ history_segments` with `claims_cell(&c.claims)` as the last value. It serves
 `write_seed_history_segment_tx`.
 
 `crates/memory-store/src/lib.rs::write_seed_history_segment_tx`, called from
-`MemoryStore::apply_state_sync`, deletes the row at `(session_id, sequence)`
+`MemoryStore::apply_state_sync_by_route`, deletes the row at `(session_id, sequence)`
 and re-inserts through `insert_history_segment_tx`. Before commit
 `5e2e6466` this function was an upsert with `ON CONFLICT(session_id,
 sequence) DO UPDATE SET`.
