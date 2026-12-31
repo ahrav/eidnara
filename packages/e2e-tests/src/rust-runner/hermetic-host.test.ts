@@ -698,6 +698,32 @@ describe("direct host fixture contract", () => {
     );
 
     it.skipIf(!fixturePrereqs.ok)(
+        "ends a host that runs and refuses to end one that does not",
+        async () => {
+            const fixtureBin = await buildDirectHostFixture();
+            const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-crash-"));
+            temporaryRoots.push(root);
+            const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
+            try {
+                const served = stack.hostPid();
+                expect(served).toBeNumber();
+                await stack.crashHost();
+                expect(stack.hostPid()).toBeUndefined();
+                // A second crash has no process to end. A helper that returned here would let a test pass a crash
+                // that was never made.
+                await expect(stack.crashHost()).rejects.toThrow("the stack runs no host to end");
+                // A restart behind a crash has none to end either, and starts one.
+                await stack.restartHost();
+                expect(stack.hostPid()).toBeNumber();
+                expect(stack.hostPid()).not.toBe(served);
+            } finally {
+                await stack.stop();
+            }
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
         "sweeps at a start, and leaves a root while a host runs on the data root in it",
         async () => {
             const fixtureBin = await buildDirectHostFixture();

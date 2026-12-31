@@ -1513,9 +1513,26 @@ export class HermeticHostStack {
         return child.pid;
     }
 
+    /**
+     * Ends the host with SIGKILL. It throws where the stack runs no host: a crash of no process would read as a
+     * crash, and the test behind it would have lived none.
+     */
     async crashHost(): Promise<void> {
         // The control of every test that ends the daemon: under it the daemon runs on.
         if (faultControl("daemon-never-ends")) return;
+        if (this.hostPid() === undefined) throw new Error("the stack runs no host to end");
+        await this.endHost();
+    }
+
+    /** Ends the host where one runs, and starts another. */
+    async restartHost(): Promise<void> {
+        if (faultControl("daemon-never-ends")) return;
+        await this.endHost();
+        await this.startHost();
+    }
+
+    /** Ends the host with SIGKILL where one runs, and lets go of one that has ended. */
+    private async endHost(): Promise<void> {
         await this.closeClients();
         const child = this.child;
         if (!child || child.pid === undefined) {
@@ -1529,12 +1546,6 @@ export class HermeticHostStack {
         }
         if (this.child === child) this.child = null;
         this.persistPidFile();
-    }
-
-    async restartHost(): Promise<void> {
-        if (faultControl("daemon-never-ends")) return;
-        await this.crashHost();
-        await this.startHost();
     }
 
     async terminateHost(): Promise<void> {
