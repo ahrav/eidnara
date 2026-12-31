@@ -47,7 +47,7 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
-/** The marks whose replies name `mark_stale` as the way back (`takeBack`), so that `judgeWayBack` asks for its verdict. `contradict` hides a memory too, and its reply names no way back. */
+/** The marks whose replies name `mark_stale` as the way back (`takeBack`), so that `judgeWayBack` asks for its verdict. `contradict` hides a memory too, and the way back in its reply is no command. */
 const REJECTING_EVENTS: readonly DispositionEvent[] = ["explicit_reject", "quarantine"];
 
 /** What each mark says of a memory and does to it. */
@@ -651,13 +651,17 @@ function appliedLine(event: DispositionEvent, before: string): string {
 /**
  * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
  * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
- * a reply has a line to itself, since a comma copied with an id would be read as part of it.
+ * a reply has a line to itself, since a comma copied with an id would be read as part of it. A contradiction
+ * holds back no words, so stating them again is the way back, where no other copy that was rejected or quarantined does.
  */
 function takeBack(disposition: string, objectId: string, noWayBack?: true): string[] {
     const again = "state the rule again. A rule stored again has a new id.";
-    if (disposition === "stale") return [`To have it back, ${again}`];
-    if (disposition !== "rejected" && disposition !== "quarantined") return [];
     const kept = "The memory's text stays in the store and is hidden from every read";
+    const copies = "Another copy of the same words that you took out can still hold them back.";
+    if (disposition === "stale") return [`To have it back, ${again}`];
+    if (disposition === "contradicted")
+        return [`${kept} while the memory is ${disposition}.`, `To have it back, ${again}`, copies];
+    if (disposition !== "rejected" && disposition !== "quarantined") return [];
     if (noWayBack) return [`${kept}.`, NO_WAY_BACK];
     return [
         `${kept} while the memory is ${disposition}.`,
@@ -665,7 +669,7 @@ function takeBack(disposition: string, objectId: string, noWayBack?: true): stri
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         `Once that is applied, ${again}`,
         "The command is refused when this memory has no valid approval.",
-        "Another copy of the same words that you took out can still hold them back.",
+        copies,
     ];
 }
 

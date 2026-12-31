@@ -26060,4 +26060,73 @@ mod tests {
             assert!(led || quoted || kept, "{record:?}");
         });
     }
+
+    /// A contradiction holds back no words, and another copy of them that was rejected does, whichever of the two was
+    /// stored first: the rule that is stated again behind both is stored rejected.
+    #[test]
+    fn a_contradicted_statement_stays_out_when_stated_again_beside_a_rejected_copy() {
+        use kernel::{Disposition, EventKind};
+        let rule = "Deploys go out on Thursdays.";
+        for is_rejected_first in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let stated_again = |job_id: &str| {
+                let (mut source, plan) = stated_job(job_id, &[rule.to_string()]);
+                source.session_id = format!("session-of-{job_id}");
+                let frozen = serde_json::to_string(&plan).unwrap();
+                // A lookup that its time cuts short ahead of a match stores the statement for explicit search.
+                let time = PublicationTime {
+                    deadline: Instant::now() + 12 * COMMIT_WAIT,
+                    statement_scan: 12 * COMMIT_WAIT,
+                };
+                publish_captured_memories(
+                    &kernel,
+                    &project,
+                    &source,
+                    plan,
+                    &frozen,
+                    None,
+                    SettlementOutcome::Settled,
+                    false,
+                    time,
+                    &mut Vec::new(),
+                    &[],
+                )
+                .unwrap();
+                published_id(&source, 0)
+            };
+            let mark = |id: &str, kind| dispose(&kernel, &project, id, &format!("{kind:?}"), kind);
+            let first = stated_again("job-first");
+            // Neither holds the words back, so the second copy is stored and delivered.
+            mark(
+                &first,
+                if is_rejected_first {
+                    EventKind::MarkStale
+                } else {
+                    EventKind::Contradict
+                },
+            );
+            let second = stated_again("job-second");
+            assert_eq!(delivered_rows(&kernel, &project).len(), 1);
+            let (contradicted, rejected) = if is_rejected_first {
+                mark(&second, EventKind::Contradict);
+                (&second, &first)
+            } else {
+                (&first, &second)
+            };
+            mark(rejected, EventKind::ExplicitReject);
+            let again = stated_again("job-third");
+            assert_eq!(
+                dispositions(&kernel, &[contradicted, rejected, &again]),
+                [
+                    Some(Disposition::Contradicted),
+                    Some(Disposition::Rejected),
+                    Some(Disposition::Rejected),
+                ],
+                "the rejected copy is the first one: {is_rejected_first}"
+            );
+            assert!(delivered_rows(&kernel, &project).is_empty());
+        }
+    }
 }
