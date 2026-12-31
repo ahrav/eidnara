@@ -510,6 +510,9 @@ fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
     matches!(value.as_ref().to_str(), Some("--help" | "-h"))
 }
 
+/// The options of `search recover` and `search abandon`. In a value's place each is a value left out, as for the acts of `workspace`: the reference and the operator are stored.
+const SEARCH_NAMES: [&str; 3] = ["--authorization", "--operator", "--reason"];
+
 fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     let flag = |name: &str, rest: &[&str]| -> Result<String, String> {
         let mut value = None;
@@ -518,10 +521,9 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
             if *arg != name {
                 return Err(refusal("unknown search argument", arg));
             }
-            let Some(next) = iter
-                .next()
-                .filter(|next| !next.is_empty() && !asks_help(next))
-            else {
+            let Some(next) = iter.next().filter(|next| {
+                !(next.is_empty() || SEARCH_NAMES.contains(next) || asks_help(next))
+            }) else {
                 return Err(format!("{name} requires a value"));
             };
             if value.replace((*next).to_owned()).is_some() {
