@@ -177,7 +177,8 @@ sessions, and a long session keeps working inside its context window where the h
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
   outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
-  root searches another project than its block and capture use. In the memories a question of more than 16 words is
+  root searches another project than its block and capture use; while the deletion of a session is not confirmed, its
+  search and its read answer from the project that the deletion's note names. In the memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
@@ -308,7 +309,9 @@ sessions, and a long session keeps working inside its context window where the h
   command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
-  statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
+  statements. `opencode session delete` at a shell does so too in a folder where the plugin is on, and waits two seconds
+  at most for the daemon's answer.
+  Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
   wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all`
@@ -815,7 +818,7 @@ What a fresh install does:
   with no name, that is their waiting messages too. What it drops is the
   queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
   history. When you come
-  back to a project and a model is set, what still waits there is read as a session opens or behind your next message:
+  back to a project and a model is set, what still waits there can be read as a session opens or behind your next message:
   the seven days hold again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says
   in its output or in the log of the plugin what was dropped in your other projects, and a terminal that you open
   later says it too, unless the daemon was started anew before that one asked. `/eidnara-status` still says it then,
@@ -846,7 +849,7 @@ What a fresh install does:
   project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a
   day of the last session that captured there.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
-  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
+  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, can send what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
@@ -1095,8 +1098,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
   Bind, `data_root`, the directory whose memory the gateway serves.
   `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
-  least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
-  it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
+  least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or
+  `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
+  a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
   `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
@@ -1385,7 +1389,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 - **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile. An archive of the workspace and its restore reach a running server at once. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1 then finds no rule that was captured under that name, as this section says.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
-- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, and for a refused call it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
+- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, and for a refused call it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
 - **The listing.** `memory_find` carries the contract's Find and `memory_read` its Read:
 
   ```text
