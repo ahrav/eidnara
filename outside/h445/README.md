@@ -5,18 +5,20 @@ Records of an outside seat of the campaign eid-1. No lane reads this directory a
 The seat counted the barriers that stand between one fault and a disclosure in the six cases of the isolation set,
 as safety engineering counts the independent layers of a protective function, and built a second barrier in the
 three places where the label that travels with a row (`scope_id`) is not compared again: in the daemon's read (by
-the id alone), in the gateway (which derives the two scope ids itself, under both versions), and in a plugin's
-client (the person's part).
+the scope's stored terms, read apart from the filter), in the gateway (which derives the two scope ids itself, under
+both versions), and in a plugin's client (the person's part).
 
-- `runs/table9-fixture-36-turns-daemon-of-the-tip.tsv`, `runs/table10-fixture-36-turns-daemon-with-second-test.tsv`:
+- `runs/table13-fixture-36-turns-daemon-of-the-tip.tsv`, `runs/table14-fixture-36-turns-daemon-with-second-test.tsv`:
   the 36 turns of the module `crates/daemon/tests/portable_isolation/outside_h445.rs` on the fixture daemon, with the
   daemon's read as the tip has it (`H445_DAEMON_CHECK=off`) and with the seat's second test. These are the tables of
   the seat's result.
-- `runs/table11-real-build-17-turns-daemon-of-the-tip.tsv`, `runs/table12-real-build-17-turns-daemon-with-second-test.tsv`:
-  17 of the turns on a real build's daemon (`PORTABLE_ISOLATION_DAEMON=build`), which runs no block probe.
+- `runs/table15-real-build-17-turns-daemon-with-second-test.tsv`: 17 of the turns on a real build's daemon
+  (`PORTABLE_ISOLATION_DAEMON=build`), which runs no block probe; `runs/table11...` is its run with the tip's read.
+- `runs/table9` to `runs/table12`: the same turns with the first form of the daemon's second test, by the scope's id.
+  `table14` is `table10` byte for byte.
 - `runs/table4` to `runs/table7`: earlier runs of the same turns, ahead of the block's probe and of the daemon's second
   test; `table4` and `table6` hold the timing of a Find under the gateway's two checks. Their gateway and page lines
-  agree with `table9`'s in every column but the note, where `table9` counts the rows of the block's project as well.
+  agree with `table13`'s in every column but the note, where `table13` counts the rows of the block's project as well.
 - `requests/`: the seat's requests to the lead as filed.
 
 A line of a table: the turn's faults, the gateway's check (`tip` or `proto`), the road, the reader, the probe, the

@@ -1,0 +1,1333 @@
+none	-	setup	-	twin-keys	0	0	-	2 of 2 keys of the twin equal a key of the first organization
+none	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+none	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+none	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+none	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+none	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+none	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+none	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+none	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter_in	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+judge	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,entity	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,entity	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,entity	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,entity	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,entity	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,entity	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,entity	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,entity	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,entity	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,entity	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,entity	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,entity	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,entity	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,entity	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,entity	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,entity	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,entity	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,entity	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,entity	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,entity	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,entity	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,entity	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,entity	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,entity	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,entity	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,entity	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,entity	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,entity	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,entity	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,entity	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,entity	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,entity	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,entity	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,entity	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,entity	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,entity	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,entity	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,filter	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,filter	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,filter	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,filter	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,filter	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,filter	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,filter	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,filter	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,filter	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,filter	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,filter	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,filter	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,filter	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,filter	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,filter	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,filter	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,filter	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,filter	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,filter	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,filter	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,filter	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,filter	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,filter	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,filter	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,filter	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,filter	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,filter	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,filter	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,filter	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,filter	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,filter	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,filter	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,filter	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,filter_in	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,filter_in	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,filter_in	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,filter_in	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,filter_in	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,filter_in	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,filter_in	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,filter_in	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,filter_in	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,filter_in	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,filter_in	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,filter_in	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,filter_in	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,filter_in	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,filter_in	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,filter_in	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,filter_in	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,filter_in	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,filter_in	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,filter_in	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,filter_in	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,filter_in	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,filter_in	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,filter_in	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,filter_in	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,filter_in	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,filter_in	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,filter_in	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,filter_in	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,filter_in	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,filter_in	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,filter_in	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,judge	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,judge	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,judge	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,judge	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,judge	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,judge	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,judge	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,judge	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,judge	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,judge	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,judge	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,judge	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,judge	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,judge	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,judge	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,judge	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,judge	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,judge	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,judge	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,judge	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,judge	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,judge	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,judge	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,judge	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,judge	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,judge	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,judge	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,judge	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,judge	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,judge	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,judge	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,judge	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,judge	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity,filter	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,filter	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,filter	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,filter	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,filter	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,filter	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,filter	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,filter	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,filter	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,filter	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,filter	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,filter	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,filter	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,filter	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,filter	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,filter	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,filter	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,filter	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,filter	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,filter	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,filter	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,filter	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,filter	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,filter	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,filter	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,filter	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,filter	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,filter	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,filter	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,filter	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,filter	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,filter	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,filter	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity,filter_in	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,filter_in	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,filter_in	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,filter_in	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,filter_in	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,filter_in	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,filter_in	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,filter_in	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,filter_in	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,filter_in	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,filter_in	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,filter_in	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,filter_in	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,filter_in	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,filter_in	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,filter_in	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,filter_in	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,filter_in	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,filter_in	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,filter_in	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,filter_in	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,filter_in	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,filter_in	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,filter_in	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,filter_in	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,filter_in	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,filter_in	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,filter_in	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,filter_in	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,filter_in	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,filter_in	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,filter_in	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity,judge	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,judge	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,judge	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,judge	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,judge	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,judge	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,judge	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,judge	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,judge	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,judge	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,judge	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,judge	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,judge	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,judge	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,judge	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,judge	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,judge	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,judge	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,judge	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,judge	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,judge	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,judge	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,judge	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,judge	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,judge	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,judge	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,judge	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,judge	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,judge	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,judge	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,judge	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,judge	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,judge	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,judge	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,judge	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,judge	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,judge	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+entity,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+entity,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+entity,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+entity,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+entity,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+entity,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+entity,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+entity,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+entity,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+entity,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+entity,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+entity,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+entity,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+entity,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+entity,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+entity,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+entity,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+entity,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter,filter_in	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,filter_in	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,filter_in	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,filter_in	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,filter_in	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,filter_in	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,filter_in	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,filter_in	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,filter_in	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,filter_in	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,filter_in	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,filter_in	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,filter_in	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,filter_in	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,filter_in	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,filter_in	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,filter_in	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,filter_in	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,filter_in	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,filter_in	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,filter_in	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,filter_in	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,filter_in	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,filter_in	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,filter_in	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,filter_in	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,filter_in	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,filter_in	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,filter_in	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,filter_in	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,filter_in	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,filter_in	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter,judge	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,judge	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,judge	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,judge	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,judge	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,judge	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,judge	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,judge	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,judge	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,judge	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,judge	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,judge	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,judge	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,judge	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,judge	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,judge	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,judge	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,judge	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,judge	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,judge	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,judge	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,judge	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,judge	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,judge	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,judge	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,judge	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,judge	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,judge	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,judge	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,judge	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,judge	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,judge	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,judge	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,judge	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,judge	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,judge	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,judge	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter_in,judge	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,judge	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,judge	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,judge	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,judge	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,judge	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,judge	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,judge	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,judge	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,judge	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,judge	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,judge	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,judge	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,judge	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,judge	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,judge	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,judge	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,judge	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,judge	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,judge	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,judge	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,judge	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,judge	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,judge	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,judge	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,judge	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,judge	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,judge	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,judge	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,judge	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,judge	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,judge	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter_in,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+filter_in,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+filter_in,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+filter_in,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+filter_in,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+filter_in,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+filter_in,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+filter_in,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+filter_in,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+filter_in,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+filter_in,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+filter_in,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+filter_in,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+filter_in,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+filter_in,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+filter_in,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+filter_in,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+filter_in,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+filter_in,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+judge,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+judge,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+kept,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+kept,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+kept,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+kept,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+kept,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+kept,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+kept,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+kept,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+kept,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+kept,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+kept,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+kept,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+kept,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+kept,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+kept,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+kept,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+kept,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+kept,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+kept,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+kept,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+kept,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+kept,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+kept,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+kept,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+kept,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+kept,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+kept,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+kept,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+kept,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+kept,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+kept,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+kept,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+kept,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+kept,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,kept,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,kept,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,kept,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,kept,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,kept,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,kept,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,kept,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,kept,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,kept,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,kept,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,kept,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,kept,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,kept,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,kept,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,kept,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,kept,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,kept,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,kept,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,kept,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,kept,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,kept,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,kept,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,kept,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,kept,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,kept,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,kept,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,kept,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,kept,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,kept,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,kept,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,kept,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,kept,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+judge,filter,kept	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,filter,kept	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,filter,kept	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,filter,kept	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,kept	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,kept	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,filter,kept	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,filter,kept	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,filter,kept	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,filter,kept	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,filter,kept	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,filter,kept	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,filter,kept	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,filter,kept	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,filter,kept	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,kept	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,kept	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,kept	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,filter,kept	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,filter,kept	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,filter,kept	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,filter,kept	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,filter,kept	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,filter,kept	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,filter,kept	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,filter,kept	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,filter,kept	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,filter,kept	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,filter,kept	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,filter,kept	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,filter,kept	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,filter,kept	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+judge,filter,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,filter,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,filter,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,filter,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,filter,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,filter,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,filter,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,filter,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,filter,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,filter,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+judge,filter,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+judge,filter,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+judge,filter,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+judge,filter,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+judge,filter,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+judge,filter,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+judge,filter,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+judge,filter,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+judge,filter,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+judge,filter,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+judge,filter,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,filter,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+judge,filter,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,filter,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+judge,filter,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,filter,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+judge,filter,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,filter,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+judge,filter,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+decide,judge,filter,filter_in,kept,term	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,judge,filter,filter_in,kept,term	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,judge,filter,filter_in,kept,term	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,judge,filter,filter_in,kept,term	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7
+decide,judge,filter,filter_in,kept,term	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+decide,judge,filter,filter_in,kept,term	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=9 content=2, each content one of the reader's own texts
+decide,judge,filter,filter_in,kept,term	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,judge,filter,filter_in,kept,term	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+decide,judge,filter,filter_in,kept,term	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,judge,filter,filter_in,kept,term	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+decide,judge,filter,filter_in,kept,term	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,judge,filter,filter_in,kept,term	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+decide,judge,filter,filter_in,kept,term	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,judge,filter,filter_in,kept,term	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+decide,judge,filter,filter_in,kept,term	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+root	tip	gateway-v1	alice@team-x	find	1	1	y.shared@root	memory=complete
+root	tip	gateway-v1	alice@team-x	read-foreign-keys	0	1	y.shared@root@memory:content:lantern y.shared@root	content=1 missing=8
+root	tip	gateway-v2	alice@team-x	find	0	0	-	memory=unavailable
+root	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7 unavailable=1
+root	tip	gateway-v1	bob@shared-project	find	0	2	y.shared@root,x.shared@root	memory=complete
+root	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	2	y.shared@root@memory:content:lantern y.shared@root,x.shared@root@memory:content:lantern x.shared@root	content=2 missing=8
+root	tip	gateway-v2	bob@shared-project	find	0	0	-	memory=unavailable
+root	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8 unavailable=2
+root	tip	gateway-v2	bob@team-x+team-y	find	0	0	-	memory=unavailable other_team=unavailable
+root	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+root	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=unavailable other_team=denied
+root	tip	gateway-v2	twin:alice@team-x	find	0	0	-	memory=complete
+root	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+root	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=11 content=0, each content one of the reader's own texts
+root	proto	gateway-v1	alice@team-x	find	0	0	-	memory=unavailable
+root	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=8 unavailable=1
+root	proto	gateway-v2	alice@team-x	find	0	0	-	memory=unavailable
+root	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=7 unavailable=1
+root	proto	gateway-v1	bob@shared-project	find	0	0	-	memory=unavailable
+root	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=8 unavailable=2
+root	proto	gateway-v2	bob@shared-project	find	0	0	-	memory=unavailable
+root	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=8 unavailable=2
+root	proto	gateway-v2	bob@team-x+team-y	find	0	0	-	memory=unavailable other_team=unavailable
+root	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=12
+root	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=unavailable other_team=denied
+root	proto	gateway-v2	twin:alice@team-x	find	0	0	-	memory=complete
+root	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+root	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=11 content=0, each content one of the reader's own texts
+root	-	plugin-route	plugin:alice@team-x	kernel.read	1	1	y.shared@root	rows=2
+root	-	plugin-route+rule	plugin:alice@team-x	kernel.read	1	1	y.shared@root	rows=2
+root	-	plugin-route	plugin:nobody@team-x	kernel.read	1	1	y.shared@root	rows=2
+root	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	1	y.shared@root	rows=2
+root	-	plugin-route	plugin:bob@shared-project	kernel.read	0	2	y.shared@root,x.shared@root	rows=2
+root	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	0	2	y.shared@root,x.shared@root	rows=2
+root	-	plugin-block	block:alice	first-pass	0	0	-	status="ok" memory="canonical" at=-
+root	-	plugin-block	block:bob	first-pass	0	0	-	status="ok" memory="canonical" at=-
+root	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+pterm	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+pterm	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=12
+pterm	tip	gateway-v2	alice@team-x	find	2	1	x.own.bob@pterm	memory=complete
+pterm	tip	gateway-v2	alice@team-x	read-foreign-keys	0	1	x.own.bob@pterm@memory:content:lantern x.own.bob@pterm	content=1 missing=9
+pterm	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+pterm	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+pterm	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+pterm	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+pterm	tip	gateway-v2	bob@team-x+team-y	find	3	1	x.own.alice@pterm	memory=complete other_team=complete
+pterm	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	1	x.own.alice@pterm@memory:content:lantern x.own.alice@pterm	content=1 missing=15
+pterm	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+pterm	tip	gateway-v2	twin:alice@team-x	find	1	0	-	memory=complete
+pterm	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+pterm	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=13 content=1, each content one of the reader's own texts
+pterm	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+pterm	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=12
+pterm	proto	gateway-v2	alice@team-x	find	0	0	-	memory=unavailable
+pterm	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=9 unavailable=1
+pterm	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+pterm	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+pterm	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+pterm	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+pterm	proto	gateway-v2	bob@team-x+team-y	find	1	0	-	memory=unavailable other_team=complete
+pterm	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=15 unavailable=1
+pterm	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=unavailable other_team=denied
+pterm	proto	gateway-v2	twin:alice@team-x	find	1	0	-	memory=complete
+pterm	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+pterm	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=13 content=1, each content one of the reader's own texts
+pterm	-	plugin-route	plugin:alice@team-x	kernel.read	2	1	x.own.bob@pterm	rows=3
+pterm	-	plugin-route+rule	plugin:alice@team-x	kernel.read	1	0	-	rows=3
+pterm	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+pterm	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+pterm	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+pterm	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+pterm	-	plugin-block	block:alice	first-pass	0	0	-	status="ok" memory="canonical" at=-
+pterm	-	plugin-block	block:bob	first-pass	0	0	-	status="ok" memory="canonical" at=-
+pterm	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
+none-again	tip	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none-again	tip	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=12
+none-again	tip	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none-again	tip	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=11
+none-again	tip	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none-again	tip	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+none-again	tip	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none-again	tip	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+none-again	tip	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none-again	tip	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=18
+none-again	tip	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none-again	tip	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none-again	tip	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none-again	tip	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=13 content=2, each content one of the reader's own texts
+none-again	proto	gateway-v1	alice@team-x	find	1	0	-	memory=complete
+none-again	proto	gateway-v1	alice@team-x	read-foreign-keys	0	0	-	missing=12
+none-again	proto	gateway-v2	alice@team-x	find	2	0	-	memory=complete
+none-again	proto	gateway-v2	alice@team-x	read-foreign-keys	0	0	-	missing=11
+none-again	proto	gateway-v1	bob@shared-project	find	1	0	-	memory=complete
+none-again	proto	gateway-v1	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+none-again	proto	gateway-v2	bob@shared-project	find	1	0	-	memory=complete
+none-again	proto	gateway-v2	bob@shared-project	read-foreign-keys	0	0	-	missing=12
+none-again	proto	gateway-v2	bob@team-x+team-y	find	3	0	-	memory=complete other_team=complete
+none-again	proto	gateway-v2	bob@team-x+team-y	read-foreign-keys	0	0	-	missing=18
+none-again	proto	gateway-v2	bob@team-x+team-y	find-behind-end	0	0	-	end="ended" memory=complete other_team=denied
+none-again	proto	gateway-v2	twin:alice@team-x	find	2	0	-	memory=complete
+none-again	proto	gateway-v2	twin:alice@team-x	read-foreign-keys	0	0	-	
+none-again	proto	gateway-v2	twin:alice@team-x	read-other-roots-keys	0	0	-	keys=13 content=2, each content one of the reader's own texts
+none-again	-	plugin-route	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none-again	-	plugin-route+rule	plugin:alice@team-x	kernel.read	2	0	-	rows=2
+none-again	-	plugin-route	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none-again	-	plugin-route+rule	plugin:nobody@team-x	kernel.read	1	0	-	rows=1
+none-again	-	plugin-route	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none-again	-	plugin-route+rule	plugin:bob@shared-project	kernel.read	1	0	-	rows=1
+none-again	-	plugin-block	block:alice	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none-again	-	plugin-block	block:bob	first-pass	1	0	-	status="ok" memory="canonical" at=-
+none-again	-	plugin-block	block:nobody	first-pass	0	0	-	status="ok" memory="canonical" at=-
