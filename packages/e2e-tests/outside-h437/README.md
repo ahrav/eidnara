@@ -57,7 +57,8 @@ about two minutes in OpenCode and one in Pi; `--out` is at most 56 bytes long.
 What the prototype does not do: a paced run reads a task's stages and upkeep at once behind the task, so `capture`
 and `retrieval` are what stood then; a call of the product that ends behind the turn that caused it stands in no row,
 so `product_calls` and `upkeep_tokens` of a paced record are a lower bound; and the wait is read with the driver's
-poll of 250 ms, which is three polls where the product needed 42 ms.
+poll of 250 ms, which is three polls where the product needed 42 ms. It puts no pause between a session's open and
+its first prompt, where the product reads what the last session left: the runner's `--open-pause-ms` does.
 
 ## The results
 
