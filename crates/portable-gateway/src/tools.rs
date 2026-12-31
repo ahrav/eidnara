@@ -613,9 +613,11 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
-    after the user's `mark_stale`: use it as history and look for the current fact) or `disputed` (rely on it only \
+    after the user's `mark_stale`, or as work that the user reported finished or cancelled: use it as history and look \
+    for the current fact) or `disputed` (rely on it only \
     where another source confirms it); a result \
-    without one is served with no caution. Each requested source has a report with `source` and `outcome`, `gap` for \
+    without one is served with no caution and holds over a labeled one, whatever their order. \
+    Each requested source has a report with `source` and `outcome`, `gap` for \
     `partial`, and `freshness` for `complete` or `partial`. Zero results means no match in the searched state only if \
     every report is `complete`. For `partial`, use the results but check `gap`: more may match. Use `current` results \
     as of the searched state; confirm `stale` results with `memory_read` before relying on them. `stale` here is the \
@@ -632,9 +634,10 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     no speaker and is no sign of the user's own word. An opening such as `User stated:` is the writer's text too, and \
     can stand beside `assistant`. `label` is \
     `inferred` (no verification or approval stands behind the record: a claim to \
-    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as history and look for \
-    the current fact) or `disputed` (rely on \
-    it only where another source confirms it); a result without one is served with no caution. For `changed`, read \
+    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`, or as work that the user \
+    reported finished or cancelled: use it as history and look for the current fact) or `disputed` (rely on \
+    it only where another source confirms it); a result without one is served with no caution and holds over a labeled \
+    one, whatever their order. For `changed`, read \
     again with the same `source` and both returned values, `key` and `revision`, at most three follows per original \
     Read. For `missing`, drop the saved key without inferring why it is missing. For `denied`, do not resend; ask the \
     operator to check the binding if access was expected. For `unavailable`, retry only a limited number of times or \
