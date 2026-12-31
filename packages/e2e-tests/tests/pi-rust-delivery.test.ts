@@ -274,6 +274,14 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
             const merge = { action: "merge", objectIds: [navy.id, dry.id] };
             const both = await written(merge, "The kite tents are navy and dry.", "alice alone: ");
             await servedTo([shared, both], 1);
+            // Against the daemon's own rows: a change of the project's note needs the word, and reaches every reader with
+            // it. Rejects a revise without the guard, and a guard behind the commit, which leaves nothing to revise.
+            const later = { ...revise, objectId: shared.id };
+            const content = "The kite tents open at ten.";
+            const refused = await callAs("alice", "eidnara_memory", { ...later, content });
+            expect(refused).toStartWith(`Error: ${shared.id} is a memory of the whole project, `);
+            const word = { ...later, forProject: true };
+            await servedTo([await written(word, content, "the project "), both], 1);
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = saved;

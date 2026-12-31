@@ -1,5 +1,7 @@
 # p2-capture-publish-and-session-delete-are-serialized
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-behavior record for S3, touchpoint C7. Refinement R5 added the gate-hold observation method.
@@ -18,7 +20,7 @@ A checkpoint, a publish, or a failed-command task admitted before a delete that 
 
 ## What a test must construct
 
-Hold the gate from a test thread, issue the competing operation, assert it has not committed, and release. The outcome follows the order of the gate's holders: a capture publish handed off before a completed delete commits nothing for the deleted session once it takes the gate, and a pass handed off after the delete publishes as before; a source publish commits only while the delete epoch its pass sampled equals the daemon's when it compares them under the gate, and the epoch is one counter for the daemon, so a pass publishes nothing when a completed delete of any session advanced the epoch between the sample and that comparison, also when it hands off after the delete, and a pass that samples after it publishes as before; a failed-command judgment that holds the gate first commits its fact ahead of the delete, and a failed-command task handed off before the delete, or while it holds the gate, commits nothing once it takes the gate. A delete that ends between its two stores fences the failed-command task and the named-file record of a pass observed before it: a source publish handed off before it may still commit, and the retry of the delete retires the deleted session's descriptors among what it published.
+Hold the gate from a test thread, issue the competing operation, assert it has not committed, and release. The outcome follows the order of the gate's holders: a capture publish handed off before a completed delete commits nothing for the deleted session once it takes the gate, and a pass handed off after the delete publishes as before; a source publish commits only while the delete epoch its pass sampled equals the daemon's when it compares them under the gate, and the epoch is one counter for the daemon, so a pass publishes nothing when a completed delete of any session advanced the epoch between the sample and that comparison, also when it hands off after the delete, and a pass that samples after it publishes as before; a failed-command judgment that holds the gate first commits its fact ahead of the delete, and a failed-command task handed off before a delete that raises its fence, or while that delete holds the gate, commits nothing once it takes the gate; a delete that is refused, or whose read of the lineage fails, under the gate and ahead of its fence leaves the task to write. A delete that ends between its two stores fences the failed-command task and the named-file record of a pass observed before it: a source publish handed off before it may still commit, and the retry of the delete retires the deleted session's descriptors among what it published.
 
 ## Investigation log
 

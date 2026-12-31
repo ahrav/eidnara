@@ -16,6 +16,7 @@ pub(crate) mod erase;
 mod export;
 pub mod health;
 pub mod ingest;
+pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
@@ -143,6 +144,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// hands: it follows the Kernel history of the store a lookup reads, and
     /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
+    /// The lists of deliverable rows that passes read last. Nothing clears them when the slot changes hands: a list
+    /// answers for the Kernel history it was read from alone.
+    kept_lists: kept_lists::KeptLists,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -167,6 +171,7 @@ impl KernelOpenCoordinator {
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
+            kept_lists: kept_lists::KeptLists::default(),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             #[cfg(test)]
             page_stage_observer: Mutex::new(None),
@@ -231,6 +236,10 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn chain_memo(&self) -> &chain_memo::ChainMemo {
         &self.chain_memo
+    }
+
+    pub(crate) fn kept_lists(&self) -> &kept_lists::KeptLists {
+        &self.kept_lists
     }
 
     /// The last published health block; reads one atomic pointer.

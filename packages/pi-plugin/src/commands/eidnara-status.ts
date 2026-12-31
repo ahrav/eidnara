@@ -7,6 +7,7 @@ import {
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
+import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
@@ -143,11 +144,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (ctx.hasUI && ctx.mode !== "rpc" && daemonStatus && !deps.compactionOff) {
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
                     // look found stands until a later answer says another word, or until another connection takes the place of
-                    // that one, whose daemon has not looked. An "off" is not kept: a later answer without one means that
-                    // another look has found a yes.
+                    // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
+                    // as it holds.
                     const { capture } = daemonStatus;
                     const connection = deps.moduleClient.generation?.();
-                    let found = capture === "off" ? {} : { capture };
+                    let found = capture === "on" || capture === "unanswered" ? { capture } : {};
                     const isShown = await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
                         read: async () => {
@@ -170,7 +171,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
+                        editsAloneText(deps.foldAuthority, "Pi", daemonStatus?.summary) ??
+                            `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
@@ -237,7 +239,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
-                const isOff = Boolean(deps.compactionOff);
+                const isOff = Boolean(deps.compactionOff) && !deps.foldAuthority?.editsAlone;
                 const file = ctx.sessionManager.getSessionFile?.();
                 const inactive = inactiveToolsLine(pi, isOff, file);
                 if (inactive !== undefined) lines.push("", inactive);

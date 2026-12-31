@@ -18,10 +18,10 @@ use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha2
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use kernel::{
     ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest, CommitIntent,
-    CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress,
-    Sensitivity,
+    CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProjectScope,
+    ProviderEgress, Sensitivity,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::route::{write, write_within};
@@ -1309,4 +1309,192 @@ async fn an_object_file_that_cannot_be_read_is_pending() {
     assert_eq!(unread["erase"], pending("claim_artifacts"));
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
+}
+
+/// The bytes of one text in the daemon's project.
+struct Bytes<'a> {
+    daemon: &'a KernelDaemon,
+    text: &'a str,
+}
+
+/// What [`Bytes::later`] answers where the project's class for the bytes is `secret`, and where it is `normal`.
+const HIDDEN: (&str, bool) = ("secret", false);
+const SERVED: (&str, bool) = ("normal", true);
+
+impl Bytes<'_> {
+    /// Writes the record `id` of the text, declared at `class`, and has its text published.
+    async fn record(&self, id: &str, class: &str) {
+        let mut note = spec(id, 1, self.text, "");
+        note["sensitivity"] = json!(class);
+        let note = json!({"op": "insert_decision", "spec": note});
+        write(self.daemon, id, vec![note]).await;
+        materialize(&self.daemon.store());
+    }
+
+    async fn erase(&self, id: &str) -> Value {
+        let answer = write(self.daemon, &format!("erase-{id}"), vec![erase(id)]).await;
+        answer["erase"].clone()
+    }
+
+    /// Erases the record `id` until the answer is `done`.
+    async fn erased(&self, id: &str) {
+        self.erase(id).await;
+        materialize(&self.daemon.store());
+        assert_eq!(self.erase(id).await, done());
+    }
+
+    /// Ingests the bytes at `normal` as `principal`'s, and answers the class that the row then has.
+    fn ingest(&self, key: &str, principal: &str) -> String {
+        let project = ProjectScope::new(&self.daemon.project_digest()).unwrap();
+        let project = project.with_entity(principal);
+        let mut request = ingest_request(key, self.text.as_bytes(), Sensitivity::Normal);
+        request.domain_id = "memory".to_string();
+        request.intent.operation_key = format!("{}:artifact_ingest:{key}", project.digest());
+        (self.daemon.store())
+            .ingest_artifact_held_by(request, &project)
+            .unwrap();
+        let sql = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        let id = format!("evidence-{key}");
+        let class = kernel(self.daemon.data_home()).query_row(sql, [id], |row| row.get(0));
+        class.unwrap()
+    }
+
+    /// Ingests the bytes at `normal` and writes a record that cites them: the class of the row, and whether the record is
+    /// served.
+    async fn later(&self, key: &str) -> (String, bool) {
+        let class = self.ingest(key, "principal:alice");
+        let summary = format!("{key} cites the same bytes");
+        let mut record = spec(key, 1, &summary, "");
+        record["evidence_id"] = json!(format!("evidence-{key}"));
+        let record = json!({"op": "insert_decision", "spec": record});
+        write(self.daemon, key, vec![record]).await;
+        let read = self.daemon.read_text("explicit_search").await;
+        (class, read.contains(&summary))
+    }
+
+    async fn holds(&self, key: &str, (class, served): (&str, bool)) {
+        assert_eq!(self.later(key).await, (class.to_owned(), served), "{key}");
+    }
+}
+
+/// The class at which a record's own text was published goes with what an erase overwrites, where no other evidence of
+/// the project still names those bytes: the same bytes ingested as `normal` are `normal` again, and a record that cites
+/// them is served. Where another principal of the project had ingested them too, that evidence carries the class, live or
+/// ended, and hides the record.
+#[tokio::test]
+async fn an_erase_takes_the_class_of_a_records_own_text_where_no_other_evidence_has_it() {
+    for (other, expected) in [
+        (None, SERVED),
+        (Some("live"), HIDDEN),
+        (Some("ended"), HIDDEN),
+    ] {
+        let daemon = start().await;
+        let text = prose("note", 12);
+        let bytes = Bytes {
+            daemon: &daemon,
+            text: &text,
+        };
+        bytes.record("note", "secret").await;
+        let store = daemon.store();
+        let holder = store.evidence_holder(&evidence_of(daemon.data_home(), &text));
+        assert_eq!(holder.unwrap(), Some(daemon.project_digest()));
+        if other.is_some() {
+            assert_eq!(bytes.ingest("other", "principal:bob"), "secret");
+        }
+        if other == Some("ended") {
+            let ended = store.commit(intent("end-other"), |envelope| {
+                envelope.retire_evidence("evidence-object-other")?;
+                Ok(String::new())
+            });
+            ended.unwrap();
+        }
+        bytes.erased("note").await;
+        bytes.holds("later", expected).await;
+    }
+}
+
+/// Two records of one text share the class of their bytes: behind the erase of one the other's evidence carries it, and
+/// behind the erase of both, with no ingest between, nothing does. So it is where an earlier build's fold left the class
+/// on both, laid here by hand. It rejects an overwrite that takes the class of a twin, and a class that is kept apart
+/// from the rows.
+#[tokio::test]
+async fn the_class_of_a_text_stays_with_its_last_record() {
+    for laid in [false, true] {
+        for (erased, expected) in [(&["one"][..], HIDDEN), (&["one", "two"], SERVED)] {
+            let daemon = start().await;
+            let text = prose("note", 12);
+            let bytes = Bytes {
+                daemon: &daemon,
+                text: &text,
+            };
+            bytes
+                .record("one", if laid { "normal" } else { "secret" })
+                .await;
+            bytes.record("two", "normal").await;
+            if laid {
+                let store = rusqlite::Connection::open(daemon.data_home().join(KERNEL_STORE));
+                let lay = "UPDATE evidence_meta SET sensitivity_class='secret'";
+                assert_eq!(store.unwrap().execute(lay, []), Ok(2));
+            }
+            for id in erased {
+                bytes.erased(id).await;
+            }
+            bytes.holds("later", expected).await;
+        }
+    }
+}
+
+/// The class stands until the overwrite and no longer, whatever the erase has answered: an erase that is `pending` ahead
+/// of it leaves the class, which the reference that was ingested meanwhile carries past the repeat's `done`, and one that
+/// is `pending` behind it, for a log that is held, has let go of the class already.
+#[tokio::test]
+async fn a_pending_erase_keeps_the_class_until_the_overwrite() {
+    let daemon = start().await;
+    let text = prose("note", 12);
+    let bytes = Bytes {
+        daemon: &daemon,
+        text: &text,
+    };
+    bytes.record("note", "secret").await;
+    assert_eq!(bytes.erase("note").await, pending("claim_artifacts"));
+    bytes.holds("meanwhile", HIDDEN).await;
+    materialize(&daemon.store());
+    assert_eq!(bytes.erase("note").await, done());
+    bytes.holds("later", HIDDEN).await;
+
+    let daemon = start().await;
+    let bytes = Bytes {
+        daemon: &daemon,
+        text: &text,
+    };
+    bytes.record("note", "secret").await;
+    bytes.erase("note").await;
+    materialize(&daemon.store());
+    write(&daemon, "next", vec![insert("next", "next")]).await;
+    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert_eq!(daemon.store().checkpoint_truncate(wait), Ok(true));
+    let reader = kernel(daemon.data_home());
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log;";
+    reader.execute_batch(snapshot).unwrap();
+    assert_eq!(bytes.erase("note").await, pending("write_ahead_log"));
+    assert_eq!(traces(daemon.data_home(), &[&text]).0, 0);
+    bytes.holds("later", SERVED).await;
+}
+
+/// The delete of the project's memory lets go of the class as the erase of its one record does.
+#[tokio::test]
+async fn a_delete_takes_the_class_of_the_projects_own_texts() {
+    let daemon = start().await;
+    let text = prose("note", 12);
+    let bytes = Bytes {
+        daemon: &daemon,
+        text: &text,
+    };
+    bytes.record("note", "secret").await;
+    let delete = || vec![json!({"op": "erase_project", "operator_id": OPERATOR})];
+    write(&daemon, "delete", delete()).await;
+    materialize(&daemon.store());
+    let answer = write(&daemon, "delete", delete()).await;
+    assert_eq!(answer["erase"], done());
+    bytes.holds("later", SERVED).await;
 }

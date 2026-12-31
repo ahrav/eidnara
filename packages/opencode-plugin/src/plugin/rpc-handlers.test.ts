@@ -193,9 +193,10 @@ afterEach(() => {
 });
 
 describe("registerRpcHandlers", () => {
-    test("registers exactly sidebar-snapshot, status-detail, and toast-duration", async () => {
+    test("registers exactly cancel-augmentation, sidebar-snapshot, status-detail, and toast-duration", async () => {
         const { handlers } = register({ toast_duration_ms: 1234 });
         expect([...handlers.keys()].sort()).toEqual([
+            "cancel-augmentation",
             "sidebar-snapshot",
             "status-detail",
             "toast-duration",
@@ -587,6 +588,8 @@ describe("registerRpcHandlers", () => {
     const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const REFUSED =
+        "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
     const PROJECT_OFF =
         "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([
@@ -599,10 +602,12 @@ describe("registerRpcHandlers", () => {
             [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
         ],
         ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "refused", [CAPTURE_OFF], [REFUSED]],
         ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
         ["the user's own", undefined, [], []],
         ["a subagent's", "on", [], []],
         ["a subagent's", "unanswered", [], []],
+        ["a subagent's", "refused", [], []],
     ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -706,7 +711,7 @@ describe("registerRpcHandlers", () => {
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
-        const both = `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`;
+        const both = `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`;
         const [here, nowhere] = [process.cwd(), join(tmpdir(), "eidnara-no-instance")];
         for (const [at, foldsNothing, startup, sessionId, said] of [
             [here, false, "eidnara", "ses-main", both],
@@ -736,6 +741,10 @@ describe("registerRpcHandlers", () => {
                 sessionId,
                 said,
             ]);
+            // A daemon answers the same for a session with `compaction.edits` alone, which nothing summarizes: the
+            // sentence names its condition, and none says flatly that the session is summarized.
+            expect(detail.memoryNotice).not.toContain("summarized by the summarizer model,");
+            if (said === both) expect(detail.memoryNotice).toContain("where summaries are on");
         }
         // A session of another instance goes by that one's.
         const [mine, theirs] = [createLiveSessionState(), createLiveSessionState()];
@@ -826,6 +835,28 @@ describe("registerRpcHandlers", () => {
         );
     });
 
+    test("says who compacts where the agent has its drops alone, and not that compaction is disabled", async () => {
+        for (const [applied, isSaid] of [
+            ["eidnara", true],
+            ["native", false],
+        ] as const) {
+            const { handlers } = register(
+                {},
+                statusWith(`fold authority ${applied}; user config none; session ses: idle`),
+                createLiveSessionState(),
+                { ...foldAuthority([]), editsAlone: true },
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: `ses-handler-edits-${applied}`,
+            })) as unknown as StatusDetail;
+            const lines = detail.foldAuthorityLines ?? [];
+            const said =
+                "- Eidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.";
+            expect(lines.includes(said)).toBe(isSaid);
+            expect(lines.some((line) => line.startsWith("- Compaction is disabled"))).toBe(!isSaid);
+        }
+    });
+
     test("a stalled summarizer and an unknown daemon path render without a conflict", async () => {
         const { authority, published } = recordedAuthority();
         const { handlers } = register(
@@ -914,7 +945,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1063,8 +1094,9 @@ describe("registerRpcHandlers", () => {
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
-                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, {}] as const) {
+                // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
+                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
                     const isSaid = at === otherAt || !("capture" in status);

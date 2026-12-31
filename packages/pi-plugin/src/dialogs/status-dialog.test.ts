@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
@@ -19,6 +20,9 @@ import {
 import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -620,6 +624,10 @@ describe("Pi status dialog", () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const name = `ses-status-capture-${offersCapture}-${capture}`;
@@ -633,7 +641,7 @@ describe("Pi status dialog", () => {
                 const text = rows().join(" ");
                 // A status that failed says nothing of capture either.
                 expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
-                expect(text.includes(says)).toBe(offersCapture);
+                expect(text.replace(/[\s│]+/g, " ").includes(says)).toBe(offersCapture);
                 expect(text).not.toContain("Automatic capture is off");
             }
     });

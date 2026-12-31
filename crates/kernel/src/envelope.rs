@@ -10,7 +10,7 @@
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
@@ -363,10 +363,17 @@ struct ChangePayload<'a> {
 pub struct Envelope<'tx> {
     pub(super) tx: &'tx Transaction<'tx>,
     pub(super) commit_seq: i64,
+    /// The commit's change events. A write of a column that a served list is made of pushes one, or it moves the
+    /// classification generation: [`KernelStore::changed_since`] states the rule.
     pub(super) changes: Vec<PendingChange>,
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
     pub(super) descriptor_objects: HashMap<String, String>,
+    /// The evidence that this envelope's descriptors name.
+    pub(super) described_evidence: BTreeSet<String>,
+    /// Whether this envelope overwrote the address of an evidence row, which a served class rests on and no change event
+    /// records. Its commit moves the classification generation.
+    pub(super) forgot_address: bool,
     /// Causality subject to the `claimcauseobj:` row this envelope wrote for it.
     pub(super) causality_objects: HashMap<String, String>,
     /// Capture evidence id to the `localfileobj:` row this envelope wrote for it.
@@ -1389,6 +1396,10 @@ impl Envelope<'_> {
     }
 }
 
+/// Whether a commit behind `?1` appended a change event: a seek on the events' primary key.
+pub(crate) const CHANGED_SINCE_SQL: &str =
+    "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1)";
+
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
     ///
@@ -1598,6 +1609,37 @@ impl KernelStore {
     pub fn tip(&self) -> Result<i64, KernelError> {
         let reader = self.lock_reader()?;
         Self::tip_on(&reader)
+    }
+
+    /// The tip and the classification generation as an egress read of this handle finds them, and whether a list of served
+    /// rows that was read at the commit `after` has ended by then.
+    ///
+    /// A served list is what [`Self::visible_domain_decisions_as_of_in_scope`] answers, with the terms of its rows'
+    /// scopes ([`Self::scope_terms`]); the answer covers no other read. `after` is a commit of the store's present
+    /// history. A list ends where a commit behind `after` appended a change event: each commit that writes a column that
+    /// those two reads take appends one. Two writes of such a column append none: a replayed ingest that tightens the
+    /// class of evidence rows none of which is live, and [`Self::forget_artifact_address`]. Each moves the generation of the
+    /// handle that makes it, so a caller
+    /// compares the generation with the one that its list was read at. A handle that no longer owns the writer's fence
+    /// cannot see another's generation, and for it each list has ended.
+    ///
+    /// The record of a serve and an empty commit end no list. The tests of `changed_since_tests.rs` hold the rule for the
+    /// writes that they make.
+    pub fn changed_since(&self, after: i64) -> Result<(crate::EgressSnapshot, bool), KernelError> {
+        self.egress_read(|tx, _| {
+            if check_fence(tx, self.lease_epoch()).is_err() {
+                return Ok(true);
+            }
+            tx.query_row_cached(CHANGED_SINCE_SQL, [after], |row| row.get(0))
+                .map_err(map_sqlite)
+        })
+    }
+
+    /// The classification generation of this handle now, or `None` inside a classification change; read without a
+    /// connection.
+    pub fn classification_generation(&self) -> Option<u64> {
+        let now = (self.classification_generation).load(std::sync::atomic::Ordering::SeqCst);
+        crate::admission::stable_generation(now, now)
     }
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
@@ -2243,6 +2285,8 @@ fn commit_prepared_with_writer(
         admission_ordinal: 0,
         admission_latest: HashMap::new(),
         descriptor_objects: HashMap::new(),
+        described_evidence: BTreeSet::new(),
+        forgot_address: false,
         causality_objects: HashMap::new(),
         local_file_objects: HashMap::new(),
         accepted_decisions: HashMap::new(),
@@ -2254,6 +2298,9 @@ fn commit_prepared_with_writer(
     if let Some(error) = envelope.poisoned {
         return Err(error);
     }
+    // The window stands until this function returns, behind the commit.
+    let _change = (envelope.forgot_address).then(|| store.begin_classification_change());
+    crate::cas::fold_described_evidence(&mut envelope)?;
     envelope.check_descriptor_ownership()?;
     envelope.check_causality_ownership()?;
     envelope.check_local_file_ownership()?;
@@ -2868,7 +2915,7 @@ fn load_object(tx: &Transaction<'_>, object_id: &str) -> Result<Option<ObjectRow
     .map_err(map_sqlite)
 }
 
-fn load_object_any_generation(
+pub(crate) fn load_object_any_generation(
     tx: &Transaction<'_>,
     object_id: &str,
 ) -> Result<Option<ObjectRow>, KernelError> {
@@ -2969,24 +3016,42 @@ impl KernelStore {
         })
     }
 
-    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
-    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
-    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    /// The owner that a route's egress decision names and the artifact's facts as the project `asker` holds the bytes,
+    /// with whether the owner cites them by its own row, or by an event alone. `None` stands for an owner that is not
+    /// the asker's own: one that is not live, that a successor replaced, whose scope does not name the asker, or that
+    /// cites no live evidence of the artifact, as [`Envelope::evidence_cited_in`] counts one. The served class and the
+    /// facts are read for the asker's own owner alone, the facts also where no surface serves it, and all in one
+    /// snapshot, so an ingest that reclassifies the digest cannot land between them.
     pub fn egress_owner(
         &self,
+        asker: &ProjectScope,
         object_id: &str,
         digest: &str,
         destination: crate::ArtifactDestination,
-    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+    ) -> Result<Option<(crate::EgressCandidate, bool)>, KernelError> {
         use crate::admission::{ArtifactFacts, egress_candidates_tx};
-        let named = [(object_id, Some(digest))];
+        if !crate::cas::is_artifact_digest(digest) {
+            return Err(KernelError::InvalidInput);
+        }
         let read = |tx: &Transaction<'_>, tip| {
-            let candidate =
-                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
-                    .pop()
-                    .ok_or(KernelError::Io)?;
-            let cites_by_event = tx
-                .query_row_cached(
+            // Only a live, unsuperseded owner vouches: a retired or replaced object's registry row still carries its
+            // scope and citation. Without a citation any own-project object id would authorize any digest.
+            let Some(owner) = load_object_state(tx, object_id)?.filter(|state| {
+                state.object.invalidated_commit_seq.is_none()
+                    && state.object.superseded_by.is_none()
+            }) else {
+                return Ok(None);
+            };
+            // The scope is judged ahead of the citation, and by its `exact` project value where that settles it:
+            // another project's owner whose scope does not load answers as an id never written, whatever it cites.
+            // The asker's own scope that does not load is an error.
+            let own = match owner.scope_id.as_deref() {
+                Some(scope_id) => asker.names_stored_in(tx, scope_id)?,
+                None => false,
+            };
+            let cites_directly = owner.artifact_digest.as_deref() == Some(digest);
+            let cites_by_event = || {
+                tx.query_row_cached(
                     "SELECT EXISTS(SELECT 1 FROM decisions d
                        JOIN decision_events e ON e.decision_id=d.decision_id
                        JOIN evidence_meta m ON m.evidence_id=e.evidence_id
@@ -2995,8 +3060,15 @@ impl KernelStore {
                     [object_id, digest],
                     |row| row.get(0),
                 )
-                .map_err(map_sqlite)?;
-            Ok((candidate, cites_by_event))
+                .map_err(map_sqlite)
+            };
+            if !own || !(cites_directly || cites_by_event()?) {
+                return Ok(None);
+            }
+            let named = [(object_id, Some(digest))];
+            let facts = ArtifactFacts::Of(asker);
+            let candidate = egress_candidates_tx(tx, tip, &named, destination, facts)?.pop();
+            Ok(candidate.map(|candidate| (candidate, cites_directly)))
         };
         self.egress_read(read).map(|(_, owner)| owner)
     }
@@ -3020,6 +3092,8 @@ impl<'tx> Preview<'tx> {
                 admission_ordinal: 0,
                 admission_latest: HashMap::new(),
                 descriptor_objects: HashMap::new(),
+                described_evidence: BTreeSet::new(),
+                forgot_address: false,
                 causality_objects: HashMap::new(),
                 local_file_objects: HashMap::new(),
                 accepted_decisions: HashMap::new(),
@@ -3466,6 +3540,10 @@ impl KernelStore {
             .map(|(tip, ())| tip)
     }
 }
+
+#[cfg(test)]
+#[path = "changed_since_tests.rs"]
+mod changed_since_tests;
 
 #[cfg(test)]
 mod tests {

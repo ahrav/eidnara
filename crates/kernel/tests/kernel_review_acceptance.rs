@@ -169,9 +169,14 @@ impl Fixture {
     }
 
     fn tighten(&self, key: &str) {
+        self.tighten_under(&format!("tighten-{key}"), key);
+    }
+
+    /// [`Self::tighten`] by a commit of `operation_key`, which can name the project that holds the row.
+    fn tighten_under(&self, operation_key: &str, key: &str) {
         self.store
             .ingest_artifact(ArtifactIngestRequest {
-                intent: intent(&format!("tighten-{key}")),
+                intent: intent(operation_key),
                 payload: format!("claim {key}").into_bytes(),
                 evidence_id: format!("evidence-tighten-{key}"),
                 object_id: format!("evidence-object-tighten-{key}"),
@@ -1632,6 +1637,38 @@ fn a_moved_target_another_project_a_released_hold_and_changed_evidence_refuse_an
         refused(&staged, staged.run.clone(), staged.target.clone()),
         changed
     );
+}
+
+/// A `secret` that another project alone declares of a disclosed input's bytes changes no acceptance, and one that a
+/// row of the proposal's own project carries refuses it, with nothing written. This ingest names its project in its
+/// key alone, so it writes the class onto each row of the bytes, and the class of the input's own row, which names no
+/// holder, is laid by hand. It rejects a judge that folds every holder's rows, and one that reads no facts of the bytes.
+#[test]
+fn an_acceptance_reads_no_class_that_another_projects_row_alone_carries() {
+    for (holder, accepted) in [(OTHER_PROJECT, true), (PROJECT, false)] {
+        let fixture = Fixture::open();
+        let a = fixture.decision("decision-a");
+        // The facts of a descriptor's bytes are read for one that is served.
+        let admitted = fixture.store.commit(intent("admit-a"), |envelope| {
+            envelope.record_admission(admission(&a.0))?;
+            Ok(String::new())
+        });
+        admitted.unwrap();
+        let staged = fixture.propose_over("job-a", ProposalAction::Retain, "decision-a", &a, None);
+        fixture.tighten_under(&format!("{holder}:artifact_ingest:upload"), "decision-a");
+        fixture.execute(
+            "UPDATE evidence_meta SET sensitivity_class='sensitive' WHERE evidence_id='evidence-decision-a'",
+        );
+        let tip = fixture.store.tip().unwrap();
+        let answer = fixture.accept("caller-1", &staged);
+        if accepted {
+            assert!(!answer.unwrap().replayed);
+        } else {
+            let changed = AcceptanceError::Refused(AcceptanceRefusal::Changed);
+            assert_eq!(answer.unwrap_err(), changed);
+            assert_eq!(fixture.store.tip().unwrap(), tip);
+        }
+    }
 }
 
 #[test]

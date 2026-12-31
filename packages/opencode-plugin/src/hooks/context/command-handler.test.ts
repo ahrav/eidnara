@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cancelAugmentation } from "../../shared/augmentation-wait";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
@@ -685,6 +686,31 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says who compacts in the place of the line on compaction where the agent has its drops alone", async () => {
+            const native = { kind: "native", reason: "a cause" } as const;
+            const said =
+                "\n\nEidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.\n\n";
+            for (const [applied, editsAlone, isSaid] of [
+                ["eidnara", true, true],
+                ["eidnara", false, false],
+                ["native", true, false],
+            ] as const) {
+                const summary = `fold authority ${applied}; user config none; ${STATUS_RESPONSE.summary}`;
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, summary }), {
+                    compactionOff: "a cause",
+                    foldAuthority: {
+                        startup: native,
+                        editsAlone,
+                        readDisk: () => native,
+                        publish: () => {},
+                    },
+                });
+                const text = await answerOf(run("eidnara-status", "ses-status"));
+                expect(text.includes(said)).toBe(isSaid);
+                expect(text.includes("**Compaction:** disabled")).toBe(!isSaid);
+            }
+        });
+
         it("renders the fold authorities by source, with a pending one, and publishes none of it", async () => {
             const published: unknown[] = [];
             const { run } = setup(
@@ -913,7 +939,7 @@ describe("createEidnaraCommandHandler", () => {
         // Rejects the sentence where no summary can come, and its loss where a model is asked.
         it("says that a session is still summarized while capture is off only where a summary can come", async () => {
             const still =
-                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
             const summary = "fold authority eidnara; user config none; session ses: idle";
             for (const [extra, isSummarized, history_summarizer] of [
                 [{}, true],
@@ -2236,6 +2262,25 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("tells a refused session with no memory that it is refused only where this instance hands its messages in", async () => {
+            const { run } = setup(
+                undefined,
+                {
+                    kernelClient: kernelResolver(new FakeKernel()),
+                    namedProjectRoot: async () => "/repo/project",
+                    offersCapture: (sessionId) => sessionId !== "ses-held",
+                    isSubagentSession: (sessionId) => sessionId === "ses-child",
+                },
+                { call: async () => ({ result: { capture: "refused" } }) },
+            );
+            for (const session of ["ses-offers", "ses-held", "ses-child"]) {
+                const listed = await answerOf(run(COMMAND, session, "list"));
+                const isTold = session === "ses-offers";
+                expect(listed.includes("Capture is refused for this session: ")).toBe(isTold);
+                expect(listed.includes("To store a rule, state it")).toBe(!isTold);
+            }
+        });
+
         it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
             const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
             const asked: unknown[] = [];
@@ -2533,8 +2578,7 @@ describe("createEidnaraCommandHandler", () => {
     describe("eidnara-aug", () => {
         const PREPARING = {
             title: "/eidnara-aug",
-            message:
-                "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
+            message: "Preparing augmentation…",
             variant: "info",
         };
 
@@ -2542,6 +2586,7 @@ describe("createEidnaraCommandHandler", () => {
         function researcher(
             promptAsync: (input: { body: { parts: unknown[] } }) => Promise<unknown>,
             found?: string,
+            resolveSessionDirectory: () => string | Promise<string> = () => "/repo/project",
         ) {
             const answer = {
                 info: { role: "assistant", time: { created: Date.now() } },
@@ -2558,7 +2603,7 @@ describe("createEidnaraCommandHandler", () => {
                 context_researcher: {
                     config: { timeout_ms: 5_000 },
                     projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
+                    resolveSessionDirectory,
                     client: { session } as never,
                 },
             });
@@ -2827,6 +2872,76 @@ describe("createEidnaraCommandHandler", () => {
                 ]);
             });
         }
+
+        for (const protocol of [undefined, 1])
+            it(`gives a terminal of protocol ${protocol} the notice, which cannot draw the dialog`, async () => {
+                const sessionId = "ses-aug-old";
+                const received: RpcNotification[] = [];
+                registerNotificationSink({
+                    sessionId,
+                    protocol,
+                    send: (frame) => received.push(frame),
+                });
+                const { run, session } = researcher(async () => undefined, "It is in src/.");
+                await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+                expect(received.map(({ type, payload }) => [type, payload])).toEqual([
+                    ["action", expect.objectContaining({ action: "show-wait-dialog" })],
+                    ["toast", PREPARING],
+                    ["action", expect.objectContaining({ action: "close-wait-dialog" })],
+                ]);
+                expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            });
+
+        it("ends the wait and sends the prompt where the session's directory cannot be read", async () => {
+            const sessionId = "ses-aug-lookup";
+            __setAnswerWaitForTests(60_000);
+            const received = connectTui(sessionId);
+            const { run, session } = researcher(
+                async () => undefined,
+                undefined,
+                () => Promise.reject(new Error("no directory")),
+            );
+            await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+            expect(received.map(({ payload }) => payload.action)).toEqual([
+                "show-wait-dialog",
+                "close-wait-dialog",
+                undefined,
+            ]);
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(waitingFor(sessionId)).toEqual([]);
+        });
+
+        it("says that a prompt was taken back where no terminal shows it, until the prompt goes out", async () => {
+            const sessionId = "ses-aug-back";
+            let isCancelling = true;
+            registerNotificationSink({
+                sessionId,
+                protocol: 2,
+                send: ({ payload }) => isCancelling && cancelAugmentation(payload.id),
+            });
+            __setAnswerWaitForTests(5);
+            const { run, session, showToast } = researcher(async () => undefined);
+            const toasted = Promise.withResolvers<void>();
+            showToast.mockImplementation(() => toasted.resolve());
+            const text = await answerOf(run("eidnara-aug", sessionId, "Ship it."));
+            const title = "/eidnara-aug: Cancelled";
+            expect(text).toBe(
+                `${title}\n\nYour prompt was not sent. This is what you typed:\n\nShip it.`,
+            );
+            for (const call of [session.create, session.prompt])
+                expect(call).not.toHaveBeenCalled();
+            await toasted.promise;
+            expect(showToast.mock.calls).toEqual([
+                [expect.objectContaining({ title, variant: "info" })],
+            ]);
+            expect(JSON.stringify(showToast.mock.calls)).not.toContain("Ship it.");
+            expect(waitingFor(sessionId)).toHaveLength(1);
+
+            isCancelling = false;
+            await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(waitingFor(sessionId)).toEqual([]);
+        });
 
         it("takes a failed answer back once its prompt went out, and no other answer", async () => {
             const answers = [answeredWith(404), async () => undefined, async () => undefined];

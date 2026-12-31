@@ -284,6 +284,41 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             call.mockRestore();
         }
     });
+    it.each([
+        true,
+        false,
+    ])("tells a refused session of its refusal in an empty list while its settings have capture on: %p", async (auto_capture) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-refused-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+            memory: { auto_capture },
+        });
+        const kernel = new FakeKernel();
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) =>
+                request.method === "kernel.read"
+                    ? kernel.reply(request)
+                    : { result: { capture: "refused" } },
+        );
+        try {
+            await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
+                ...contextFor(`ses-refused-${auto_capture}`),
+                cwd: root,
+                hasUI: false,
+                mode: "json",
+            });
+            const { text } = answered.mock.calls[0]?.[1] as { text: string };
+            expect(text).toContain("has no memory to list.");
+            expect(text.includes("To save memory here, fork this session.")).toBe(auto_capture);
+            expect(text.includes("To store a rule, state it")).toBe(!auto_capture);
+        } finally {
+            call.mockRestore();
+        }
+    });
 });
 
 describe("a memory list under way when Pi leaves its session", () => {
@@ -770,6 +805,42 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it("the status says who compacts where the agent has its drops alone, and the flush stays off", async () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and Pi compacts.";
+        const off = `**Compaction:** disabled (${NO_SUMMARIZER_CAUSE}).`;
+        const edits = { compaction: { edits: true } };
+        const named = { ...edits, history_summarizer: { model: "test/model" } };
+        for (const [applied, since, compaction] of [
+            ["eidnara", edits, said],
+            ["native", edits, off],
+            // The daemon folds by what the file names since Pi's start, and keeps to the key behind a refused one.
+            ["eidnara", named, off],
+            ["eidnara", { ...edits, mistyped: 1 }, said],
+        ] as const) {
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async () => ({ summary: `fold authority ${applied}; user config none; session s` }),
+            );
+            try {
+                const { registrations, shutdown } = await registeredHandlers(edits);
+                const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify(since));
+                const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+                (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+                const ctx = captureContext({});
+                for (const command of ["eidnara-status", "eidnara-flush"])
+                    await registrations.commandHandlers.get(command)?.("", ctx);
+                expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
+                    expect.stringContaining(`## Eidnara Status\n\n${compaction}`),
+                    `Unavailable: Eidnara compaction is disabled (${NO_SUMMARIZER_CAUSE}).`,
+                ]);
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
         }
     });
 
@@ -7013,19 +7084,23 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the prompt /eidnara-aug sends under no user role in a session with no interface", async () => {
+    it("sends, records and offers nothing for /eidnara-aug in a session with no interface", async () => {
         const { offered, call } = captureCalls();
-        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+        const { registrations, ctx, aug, records, runner } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
             false,
         );
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            branch.push(userEntry("sent", await aug("tidy the README")));
+            await expect(aug("tidy the README")).rejects.toThrow("/eidnara-aug sent nothing");
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
-            expect(records()).toEqual([{ entry: "sent", at: expect.any(Number) }]);
+            expect(offered).toEqual([]);
+            expect(records()).toEqual([]);
         } finally {
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
             call.mockRestore();
             runner.mockRestore();
         }
@@ -7278,14 +7353,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 // The drain that finds nothing pending keeps the status.
                 expect(setStatus).toHaveBeenLastCalledWith(
                     "eidnara-capture",
-                    "Memory capture: refused, session of another folder",
+                    "Memory capture: refused for this session",
                 );
             }
             const notified = ctx.ui.notify.mock.calls as unknown as Array<[string, string]>;
-            const told = notified.filter(([text]) => text.includes("belongs to another folder"));
+            const told = notified.filter(([text]) =>
+                text.includes("for another folder, or under another name"),
+            );
             expect(told).toEqual([
                 [
-                    "This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
+                    "Eidnara took what was said in this session earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
                     "warning",
                 ],
             ]);
@@ -7314,7 +7391,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await agentEnd({}, ctx);
                 await __test.settleMemoryCapture();
             };
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             await turn();
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
 
@@ -7352,7 +7429,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             ctx.sessionManager.getSessionId = () => session;
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
 
             // The next session's first drain ends before its first checkpoint.
@@ -7395,7 +7472,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             const home = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
             const away = { ...home, cwd: elsewhere };
             const prompt = { prompt: "Go on.", systemPrompt: "", systemPromptOptions: {} };
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             await agentEnd({}, away);
             await __test.settleMemoryCapture();
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
