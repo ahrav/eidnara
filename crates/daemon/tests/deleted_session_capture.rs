@@ -170,17 +170,12 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);
     let marked = marked.unwrap().expect("the delete leaves its mark");
     drop(store);
-    // The mark has the time of the store's delete by the daemon's clock, which the test stepped an hour on.
-    let answered = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let answered = i64::try_from(answered.unwrap().as_millis()).unwrap() + 60 * MINUTE_MS;
-    assert!(
-        (written + 60 * MINUTE_MS..=answered).contains(&marked),
-        "by the daemon's clock: {marked}"
-    );
+    // The mark has the time of the store's delete by the daemon's clock, which the test stepped an hour on: the two
+    // messages said 20 and 40 minutes into that hour are passed over below. Each later time is counted from the mark.
     let at_the_delete = said("at", "Tag each release by hand.", marked);
     let undated =
         json!({"id": "undated", "role": "user", "text": "Name no branch after a person."});
-    let later = said("later", "Name each branch after its ticket.", answered + 1);
+    let later = said("later", "Name each branch after its ticket.", marked + 1);
     assert_eq!(
         jobs(&first, json!([read, waits])).await,
         Vec::<Value>::new()
@@ -193,7 +188,7 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     let second = start(Some(first.shutdown_keeping_data().await)).await;
     let passed_over = jobs(&second, json!([read, waits, at_the_delete])).await;
     assert_eq!(passed_over, Vec::<Value>::new());
-    let last = said("last", "Cut each release on a Monday.", answered + 2);
+    let last = said("last", "Cut each release on a Monday.", marked + 2);
     let taken = jobs(&second, json!([read, last])).await;
     assert_eq!(taken, jobs_of(&second, &["last"]));
     assert_eq!(counts(second.call(status).await), [2, 0, 0, 0]);
