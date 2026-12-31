@@ -1990,6 +1990,54 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
+    // Rejects a loader that takes the block's default for such a value: it goes on sending stored memory with every
+    // request of a user who wrote "false". Rejects one that lets a project's file speak of the user's switch, too.
+    it("the block's switch in a wrong form is the user's no in both loaders, and a project's is not heard", () => {
+        const values = ['"false"', "0", "null", '"true"', "[false]"];
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const value of values) {
+                for (const block of ['{"auto_inject": {"enabled": @}}', '{"auto_inject": @}']) {
+                    const text = `{"memory": ${block.replace("@", value)}}`;
+                    for (const tier of ["user", "project"] as const) {
+                        const cwd = makeTempRoot("eidnara-pi-cwd-");
+                        const home = makeTempRoot("eidnara-pi-home-");
+                        withHome(home);
+                        const path =
+                            tier === "user"
+                                ? writeUserConfig(home, text)
+                                : writeProjectConfig(cwd, text);
+
+                        const { config, warnings } = load(cwd);
+
+                        const told = warnings.filter((w) => w.includes(" is no boolean"));
+                        expect({
+                            loader,
+                            tier,
+                            text,
+                            block: config.memory.auto_inject.enabled,
+                            capture: config.memory.auto_capture,
+                            told,
+                        }).toEqual({
+                            loader,
+                            tier,
+                            text,
+                            block: tier === "project",
+                            capture: true,
+                            told:
+                                tier === "user"
+                                    ? [
+                                          expect.stringContaining(
+                                              `] ${path}: memory.auto_inject.enabled is no boolean, so the user config counts as setting it to false.`,
+                                          ),
+                                      ]
+                                    : [],
+                        });
+                    }
+                }
+            }
+        }
+    });
+
     // Rejects a loader that takes the defaults or the other tier's values for such a file, and one that names one file of two.
     it("every memory switch, for a file that gives no object, over the other tier's true, and names the file", () => {
         const on = JSON.stringify({

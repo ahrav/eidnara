@@ -1318,6 +1318,34 @@ describe("keepMemorySwitchOptOuts", () => {
         expect(wrong).toEqual(config(false, false, true));
     });
 
+    // Rejects a loader that keeps the block's default for a value that it cannot read (it would go on sending stored
+    // memory with every request of a user who wrote "false"), and one that hears a project's tier on a user's switch.
+    it("takes the block's switch of a wrong form as the user's no, and hears no project's tier on it", () => {
+        const block = (value: unknown) => ({ memory: { auto_inject: value } });
+        const load = (user: unknown, project: unknown) => {
+            const loaded = config(true, true, true);
+            const told = keepMemorySwitchOptOuts(loaded, [
+                { tier: "user", path: "/u", raw: user === undefined ? {} : block(user) },
+                { tier: "project", path: "/p", raw: project === undefined ? {} : block(project) },
+            ]);
+            return [loaded.memory.auto_inject.enabled, told] as const;
+        };
+        const misread =
+            "/u: memory.auto_inject.enabled is no boolean, so the user config counts as setting it to false.";
+        for (const wrong of [{ enabled: "false" }, { enabled: 0 }, { enabled: null }, false, "off"])
+            expect(load(wrong, undefined)).toEqual([false, [misread]]);
+        expect(load({ enabled: false }, undefined)).toEqual([
+            false,
+            [
+                "Config recovery kept memory.auto_inject.enabled false because the user config sets it to false.",
+            ],
+        ]);
+        expect(load({ enabled: true }, undefined)).toEqual([true, []]);
+        expect(load(undefined, undefined)).toEqual([true, []]);
+        for (const projects of [{ enabled: "false" }, { enabled: false }, false])
+            expect(load({ enabled: true }, projects)).toEqual([true, []]);
+    });
+
     // Rejects a warning that hands a terminal the path as it is, or one of any length.
     it("shows the file's path without its control characters, and its end where it is long", () => {
         const told = keepMemorySwitchOptOuts(config(true, true, true), [

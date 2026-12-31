@@ -653,7 +653,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 }
 
 const PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES = ["enabled", "auto_promote", "auto_capture"] as const;
-type MemorySwitch = (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] | "auto_search.enabled";
+type MemorySwitch =
+    | (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number]
+    | "auto_search.enabled"
+    | "auto_inject.enabled";
 
 export const PROJECT_TIER_IGNORED =
     "Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
@@ -847,9 +850,13 @@ export function keepMemorySwitchOptOuts(
         config.enabled = false;
         warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
     }
-    const settle = (key: MemorySwitch, value = true, { lastDecides = false } = {}): boolean => {
+    const settle = (
+        key: MemorySwitch,
+        value = true,
+        { lastDecides = false, from = tiers } = {},
+    ): boolean => {
         // What stands beside an unread file is not told of as its own.
-        const said = tiers
+        const said = from
             .map((tier) => ({
                 ...tier,
                 says: tier.unread ? ("unread" as const) : memorySwitchIn(tier.raw, key),
@@ -884,6 +891,14 @@ export function keepMemorySwitchOptOuts(
         lastDecides: true,
     });
     memory.auto_search = { ...memory.auto_search, enabled };
+    // The block's switch is the user's alone, and a project's value is taken out ahead of the merge: the user's file
+    // decides, and a form of it that nobody can read is a no, since memory that has gone out cannot be taken back.
+    // A file that gives no object is a no to memory whole above, which keeps the block out by itself.
+    const users = tiers.filter(({ tier, unread }) => tier === "user" && !unread);
+    memory.auto_inject = {
+        ...memory.auto_inject,
+        enabled: settle("auto_inject.enabled", memory.auto_inject.enabled, { from: users }),
+    };
     for (const { path, unreadPath } of tiers.filter(({ unread }) => unread))
         warnings.push(
             `${shownFilePath(unreadPath ?? path ?? "")} gives no JSON object and may turn memory off, so memory is off.`,

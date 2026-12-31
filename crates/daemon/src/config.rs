@@ -26,8 +26,8 @@
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
 //! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
-//! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four
-//! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
+//! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four,
+//! and in the user's file the block's switch `memory.auto_inject.enabled` ([`SWITCHES_OFF_IN_ANY_FORM`]), is off where it is no boolean. A tier that gives no object, with no admitted
 //! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
 //! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
 //! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory, capture or the review off
@@ -2989,11 +2989,13 @@ fn narrow_review(effective: &mut DaemonConfig, user: Option<&Value>, tier: Optio
 }
 
 /// The switches that a tier turns off with anything but a `true`: a form that nobody can read can be a no.
-const SWITCHES_OFF_IN_ANY_FORM: [ConfigKey; 4] = [
+/// The block's switch is the user's alone ([`TierClass::UserOnly`]), so a project's file says nothing of it in any form.
+const SWITCHES_OFF_IN_ANY_FORM: [ConfigKey; 5] = [
     ConfigKey::MemoryEnabled,
     ConfigKey::MemoryAutoPromote,
     ConfigKey::MemoryAutoCapture,
     ConfigKey::AutoSearchEnabled,
+    ConfigKey::MemoryAutoInjectEnabled,
 ];
 
 /// What `tier` says of the switch at `pointer`, or `None` where it leaves the switch out. A value that is no boolean and
@@ -3016,6 +3018,9 @@ fn wrong_form_warnings(tier: &Value, tier_name: &str, file: &str) -> Vec<String>
     let has_block = tier.get("memory").is_some_and(Value::is_object);
     let mut told = Vec::new();
     for key in SWITCHES_OFF_IN_ANY_FORM {
+        if tier_name == "project" && matches!(key.tier_class(), TierClass::UserOnly) {
+            continue;
+        }
         let is_memory = key == ConfigKey::MemoryEnabled;
         let pointer = key.pointer();
         let is_false = tier.pointer(pointer) == Some(&Value::Bool(false));
@@ -3206,7 +3211,7 @@ fn apply_key(
             }
         }
         ConfigKey::MemoryAutoInjectEnabled => {
-            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+            if let Some(enabled) = switch_at(tier, pointer) {
                 cfg.memory_auto_inject = enabled;
             }
         }
@@ -9809,6 +9814,71 @@ mod memory_switch {
             (switches(&config), warnings),
             ([true, false, true, true], both)
         );
+    }
+
+    /// The block's switch in a form that no reader can read is a no in the user's file, with the one warning that the other switches get, and says nothing in a project's file, which may not set it. A loader that keeps the default for a value of another type (`as_bool`) fails at the first row: it would go on sending stored memory with every request of a user who wrote `"false"`.
+    #[test]
+    fn the_blocks_switch_in_a_wrong_form_is_a_no_in_the_users_file_alone() {
+        const IGNORED: &str =
+            "ignoring /memory/auto_inject/enabled from project tier; setting is user-tier only";
+        let values = [r#""false""#, "null", "0", "1", r#""true""#, "[false]"];
+        for block in [
+            r#"{ "auto_inject": { "enabled": @ } }"#,
+            r#"{ "auto_inject": @ }"#,
+        ] {
+            for value in values {
+                let text = format!(r#"{{ "memory": {} }}"#, block.replace('@', value));
+                for user_tier in [true, false] {
+                    let home = tempfile::tempdir().unwrap();
+                    let project = tempfile::tempdir().unwrap();
+                    let dir = tier_dir(user_tier, home.path(), project.path());
+                    write_tier(dir.clone(), Some(&text), 1_000);
+                    let (config, warnings) = ConfigCache::default().effective_for_env(
+                        home.path().to_str(),
+                        None,
+                        project.path(),
+                    );
+                    let told = if user_tier {
+                        let file = dir.join("eidnara.jsonc").display().to_string();
+                        vec![format!(
+                            "/memory/auto_inject/enabled in the user tier is not a literal boolean; it counts as false (config file {file})"
+                        )]
+                    } else if block.contains("enabled") {
+                        vec![IGNORED.to_owned()]
+                    } else {
+                        Vec::new()
+                    };
+                    assert_eq!(
+                        (config.memory_auto_inject, warnings),
+                        (!user_tier, told),
+                        "{text}, user tier: {user_tier}"
+                    );
+                    // The other switches stand as they were: the no is to the block alone.
+                    assert_eq!(switches(&config), [true; 4], "{text}");
+                }
+            }
+        }
+        // A literal value is read as before, and gets no warning.
+        for (value, on) in [("true", true), ("false", false)] {
+            let text = format!(r#"{{ "memory": {{ "auto_inject": {{ "enabled": {value} }} }} }}"#);
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            write_tier(
+                tier_dir(true, home.path(), project.path()),
+                Some(&text),
+                1_000,
+            );
+            let (config, warnings) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert_eq!(
+                (config.memory_auto_inject, warnings),
+                (on, Vec::new()),
+                "{text}"
+            );
+        }
     }
 
     /// Of a key that an object holds twice the last value counts, as for the plugins, and the load says so of either tier's file. A daemon that keeps the first value or says nothing fails here, and so does one that tells of a key in a value that was itself replaced.
