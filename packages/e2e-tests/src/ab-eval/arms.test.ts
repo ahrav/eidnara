@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import lock from "../../../../release/production-inputs.lock.json";
+import { PiRpcProtocol } from "../pi-runner/rpc-client";
 import { processStartTimeMs } from "../rust-runner/hermetic-host";
 import {
     Arm,
@@ -467,6 +468,67 @@ describe("Pi prompt outcome", () => {
         // An error that Pi gives no words for is one all the same, whatever text came first.
         const cut = text("41877", { stopReason: "error", errorMessage: "" });
         expect(piOutcome([cut])).toEqual({ answer: "41877", error: "error" });
+    });
+});
+
+describe("Pi arm turn", () => {
+    it("ends behind Pi's agent_settled, and in its record at agent_end", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+        const SETTLE_MS = 200;
+        const protocol = new PiRpcProtocol();
+        const say = (event: Record<string, unknown>) =>
+            protocol.dispatchLine(JSON.stringify(event));
+        let isBusy = false;
+        const settle = () => {
+            isBusy = false;
+            say({ type: "agent_settled", aborted: false });
+        };
+        // The order of Pi's docs/rpc.md: the answer to the command, `agent_end`, then `agent_settled`. A prompt
+        // between those two is refused, and one that an extension handled starts no run.
+        const pi = (line: string) => {
+            const { id, type, message } = JSON.parse(line);
+            const answer = (rest: Record<string, unknown>) =>
+                say({ id, type: "response", command: type, ...rest });
+            if (type === "abort") {
+                settle();
+                return answer({ success: true });
+            }
+            if (isBusy) {
+                const error =
+                    "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+                return answer({ success: false, error });
+            }
+            if (message === "/handled")
+                return answer({ success: true, data: { disposition: "handled" } });
+            isBusy = true;
+            answer({ success: true, data: { disposition: "started" } });
+            const content = [{ type: "text", text: `Answer to ${message}` }];
+            const messages = [{ role: "assistant", content, stopReason: "stop" }];
+            say({ type: "agent_end", messages, willRetry: false });
+            if (message !== "stuck") setTimeout(settle, SETTLE_MS);
+        };
+        try {
+            const arm = new PiArm(armSpec("pi-off"), { ...ctx, root });
+            (arm as unknown as { rpc: unknown }).rpc = {
+                sendCommand: protocol.sendCommand.bind(protocol, pi),
+                waitForEvent: protocol.waitForEvent.bind(protocol),
+                getMalformedLines: () => [],
+            };
+            for (const said of ["first", "second"]) {
+                const { ms, ...result } = await arm.prompt(said, 5_000);
+                expect(result).toEqual({ answer: `Answer to ${said}` });
+                expect(ms).toBeLessThan(SETTLE_MS);
+            }
+            expect(await arm.prompt("/handled", 1_000)).toMatchObject({ answer: "" });
+            // A run that does not settle inside the deadline is aborted, as one that does not end.
+            expect(await arm.prompt("stuck", 100)).toMatchObject({
+                answer: "",
+                error: "timeout",
+                timedOut: true,
+            });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });
 

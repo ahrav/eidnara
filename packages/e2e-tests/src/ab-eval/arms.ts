@@ -629,20 +629,36 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const end = rpc.waitForEvent((event: PiRpcEvent) => event.type === "agent_end", {
-            timeoutMs: timeoutMs + 2 * DRAIN_MS,
-            label: "agent_end",
-            signal: cancel.signal,
-        });
-        end.catch(() => undefined);
+        const next = (type: string) => {
+            const event = rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
+                timeoutMs: timeoutMs + 2 * DRAIN_MS,
+                label: type,
+                signal: cancel.signal,
+            });
+            event.catch(() => undefined);
+            return event;
+        };
+        const end = next("agent_end");
+        const settled = next("agent_settled");
         // The command's own deadline sits past the turn's, so a Pi that stops answering the
         // prompt command is aborted and drained by settleWithin rather than reported as a row
         // error while its run may continue.
-        const work = this.command("prompt", { message: text }, timeoutMs + 2 * DRAIN_MS).then(
-            () => end,
-        );
+        const run = async () => {
+            const { disposition } = await this.command<{ disposition?: string }>(
+                "prompt",
+                { message: text },
+                timeoutMs + 2 * DRAIN_MS,
+            );
+            // An extension took the prompt: Pi starts no run for it and sends neither event.
+            if (disposition === "handled") return { messages: [], ms: performance.now() - started };
+            const { messages } = await end;
+            const ms = performance.now() - started;
+            // Pi refuses a prompt until it has settled. That wait is no part of the turn's time.
+            await settled;
+            return { messages, ms };
+        };
         try {
-            const outcome = await settleWithin(work, timeoutMs, {
+            const outcome = await settleWithin(run(), timeoutMs, {
                 abort: () => this.command("abort", {}, DRAIN_MS),
                 drainMs: DRAIN_MS,
             });
@@ -658,7 +674,7 @@ export class PiArm extends Arm {
             if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
             const messages =
                 (outcome.value.messages as Array<Record<string, unknown>> | undefined) ?? [];
-            return { ms, ...piOutcome(messages) };
+            return { ms: outcome.value.ms, ...piOutcome(messages) };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
             // A rejected turn can also leave the channel corrupt; the same check applies.
