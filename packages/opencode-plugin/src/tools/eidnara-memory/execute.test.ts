@@ -2584,7 +2584,48 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a successor that takes the route's default, and one that goes by the argument.
+    // Seat h424's prototype. Rejects a move in two commits, between which the person holds the words twice, one that keeps the memory for the person, one that sends a successor, which the kernel refuses under another scope, and an answer that does not name the act.
+    test("a revise that says forProject of a memory kept for that person moves it to the project in one commit", async () => {
+        const { kernel, transport, answer } = route({ own: ["mem_a"] });
+        const said = await answer("revise", {
+            objectId: "mem_a",
+            content: "A2.",
+            forProject: true,
+        });
+        expect(said).toMatchObject({ action: "revise", outcome: "applied" });
+        expect(said.note).toBe(
+            `Moved to the project: \`mem_a\` was kept for alice alone and is archived by this call, and its words stand under this new id. ${FOR_PROJECT}`,
+        );
+        const commits = transport.calls
+            .filter(({ method }) => method === "kernel.commit")
+            .map(({ body }) => (body as Commit).operations as Record<string, unknown>[]);
+        expect(commits).toHaveLength(1);
+        const [written, retired] = commits[0] ?? [];
+        expect(written).toMatchObject({
+            op: "insert_decision",
+            spec: { object_id: said.objectId, source_revision: 1, payload: { summary: "A2." } },
+        });
+        expect("principal_only" in (written?.spec as object)).toBe(false);
+        expect(retired).toEqual({ op: "retire_decision", object_id: "mem_a" });
+        // The words stand once: the person's own memory has ended, and the new one is under no person's scope.
+        const live = kernel.liveRows().map((row) => row.object_id);
+        expect(live).toEqual(["mem_b", said.objectId ?? ""].sort());
+        expect(kernel.scopeIds.has(said.objectId ?? "")).toBe(false);
+    });
+
+    // Seat h424's prototype. Rejects a second delivery that writes again, that answers the error of a target that is gone, and that prints another note than the first.
+    test("a move delivered twice takes effect once and answers the same note", async () => {
+        const { kernel, answer } = route({ own: ["mem_a"] });
+        const args = { objectId: "mem_a", content: "A2.", forProject: true };
+        const first = await answer("revise", args);
+        const live = kernel.liveRows().length;
+        const again = await answer("revise", args);
+        expect(again).toMatchObject({ outcome: "already applied", objectId: first.objectId });
+        expect(again.note).toBe(first.note);
+        expect(kernel.liveRows()).toHaveLength(live);
+    });
+
+    // Rejects a successor that takes the route's default, and one that goes by the argument. A revise that says `forProject` of a memory of her own is the move of the test above.
     test("a revise and a merge leave each memory with the reader that it has", async () => {
         const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
         for (const [own, member, note, words] of [
@@ -2596,6 +2637,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
                     ["revise", { objectId: "mem_a", content: "A2." }, 1],
                     ["merge", both, 2],
                 ] as const) {
+                    if (action === "revise" && forProject === true && own.length > 0) continue;
                     const { answer, members } = route({ own: [...own] });
                     const said = await answer(action, {
                         ...(args as EidnaraMemoryArgs),

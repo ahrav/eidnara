@@ -7,6 +7,7 @@
 
 import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
+    type CommitOperation,
     type CommitResult,
     type DecisionSpecInput,
     deriveObjectId,
@@ -422,6 +423,25 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
         objectId: spec.object_id,
         served: "search_only",
         note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.`,
+    };
+}
+
+/** The two operations of a move, in the commit's order: the memory of the project that `spec` writes, and the retirement of `target`, which the session's person alone read. The kernel takes no successor under another scope than its predecessor's, so the words stand as a new memory and the daemon takes both operations or neither. */
+function moveOperations(target: string, spec: DecisionSpecInput): CommitOperation[] {
+    return [
+        { op: "insert_decision", spec },
+        { op: "retire_decision", object_id: target },
+    ];
+}
+
+/** What the answer to a move says: what `writtenMemory` says of the memory of the project, behind a sentence that names the act and the memory that it archived. */
+function movedMemory(client: KernelClient, spec: DecisionSpecInput, target: string) {
+    const written = writtenMemory(client, spec);
+    const person = client.person();
+    const whose = person === undefined ? "one user" : shownPersonName(person);
+    return {
+        ...written,
+        note: `Moved to the project: \`${target}\` was kept for ${whose} alone and is archived by this call, and its words stand under this new id. ${written.note}`,
     };
 }
 
@@ -1115,6 +1135,18 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [], writtenMemory(client, spec));
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
+            // A move's first delivery sent other operations than a revise's, so its receipt answers the same two again.
+            if (client.person() !== undefined && args.forProject === true && !isOwnRow(replayed)) {
+                const moved = await client.commit({
+                    ...mutation,
+                    tokens: [{ object_id: target, known_as_of: 0 }],
+                    operations: moveOperations(target, spec),
+                });
+                if (isAvailable(moved) && moved.receipt.replayed) {
+                    return renderCommit(action, moved, [], movedMemory(client, spec, target));
+                }
+                if (tellsNothingOfTargets(moved)) return renderCommit(action, moved, []);
+            }
         }
         const predecessors = await requireVisible(read.rows, [target], writtenId, unserved);
         refuseCapturedRewrite(action, args, predecessors);
@@ -1142,6 +1174,26 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }),
             sensitivity: strictestSensitivity(predecessors),
         };
+        // The one act that turns a memory kept for the session's person into the project's: the call says `forProject: true` of a memory that is hers alone. The new memory begins a record of its own at revision 1.
+        if (
+            client.person() !== undefined &&
+            args.forProject === true &&
+            isOwnRow(predecessors[0] as ReadRow)
+        ) {
+            const moved: DecisionSpecInput = { ...spec, source_revision: 1 };
+            return renderCommit(
+                action,
+                await client.commit({
+                    ...mutation,
+                    sourceKind: lineage.sourceKind,
+                    operations: moveOperations(target, moved),
+                }),
+                predecessors,
+                movedMemory(client, moved, target),
+                input.captureOff,
+                true,
+            );
+        }
         if (predecessors.every(isOwnRow)) spec.principal_only = true;
         return renderCommit(
             action,
