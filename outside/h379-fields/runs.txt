@@ -26,3 +26,12 @@ checks behind the changes    `cargo clippy --locked -p daemon --all-targets --al
                              packages/pi-plugin; `bun run lint` exit 0 (36 warnings and 1 info, none in a changed
                              file) and `bun test` 7496 pass, 2 skip, 0 fail in packages/opencode-plugin (00:21 to
                              00:27 UTC, on 7f63d87da1); `bun run typecheck` exit 0 in both.
+the filter `capture`         `cargo test --locked -p daemon --lib capture`, eleven runs. With the first prototype on by
+                             default: 735 passed, 0 failed (23:15 UTC on 30 December, on 1d8f3b12eb); 733 passed, 2
+                             failed in each of two runs (00:43 UTC on 31 December, on 96e0b602c8). As committed, the
+                             prototype off: 733 passed, 2 failed in each of five runs (23:13 UTC on 1d8f3b12eb; 00:34
+                             to 00:36 UTC on 96e0b602c8). On the default branch's tip 7230f25668 with none of the
+                             seat's changes: 733 passed, 2 failed in each of two runs (00:38 to 00:40 UTC). The two
+                             are the same tests each time and passed when run by themselves:
+                             host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait
+                             host_tests::the_host_starts_source_capture_after_the_response_settles
