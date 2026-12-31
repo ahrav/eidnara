@@ -1,0 +1,8 @@
+## AnswersUnderAnyHandle against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493920 | answers that part 48 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+32 | erased.correct.same-members | write_id_reused | written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+16 | erased.put.same-members | write_id_reused | written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history

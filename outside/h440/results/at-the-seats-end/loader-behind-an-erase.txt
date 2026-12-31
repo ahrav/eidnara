@@ -1,0 +1,4 @@
+## behind an erase of the text that a put wrote, what the loader and the scripted provider say
+the put sent again, expected written: Fail { step: None, reason: "step 4: \"new\" was put or moved by a `write`, so a provider's seeding holds no pair of it" }
+another text under its write_id, expected written: Fail { step: None, reason: "step 4: \"new\" was put or moved by a `write`, so a provider's seeding holds no pair of it" }
+the same text under a new write_id, expected written: Fail { step: None, reason: "step 4: \"new\" was put or moved by a `write`, so a provider's seeding holds no pair of it" }

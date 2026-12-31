@@ -46,8 +46,10 @@ one sentence broken in each, run against the published cases (a specification's 
     three writes behind an erase that expect `written`.
 - `cases/`: eight case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
-- `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);
-  the two files named `-writers-7` were written by the rig of this branch's head over that commit's `src/`.
+- `results/`: the records at the default branch's loader and scripted provider, as the first requests quote them
+  (the rig of commit `cadfe13228` of this branch, sixteen wrong providers, four case files). `results/at-the-seats-end/`
+  holds the same runs by the rig of this branch's head over that commit's `src/`: twenty wrong providers, the eight case
+  files that the default branch's loader takes.
 - `results-prototype/`: the records with the prototype, by the rig of this branch's head.
 
 Each test prints its table and, with `H440_OUT=<dir>`, writes it there:

@@ -1,0 +1,233 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 2 tests
+the loader refuses the cases behind an erase: CaseError { file: "/data/tsw/checkout/crates/portable-conformance/../../outside/h440/cases-behind-an-erase/write-again-behind-a-delete.json", reason: "step 8: \"retired\" names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again" }
+## the seat's 8 case files
+
+on the scripted provider (writes whose answer parts from the model: 0):
+    Pass | a write that was answered unavailable at a store that was lost spends 
+    Pass | a correct sent again behind another principal's retire of its record a
+    Pass | a write sent again is still subject to the checks: under a write_id th
+    Pass | under a write_id that has written, a text that differs from the first 
+    Pass | a write that a binding denied spends no write_id: the same write on a 
+    Pass | a write under a write_id that has written is denied as one under a new
+    Pass | a write_id that handed in a reference is free for a write of memory, w
+    Pass | write_ids that read alike are each a write of its own: two that differ
+
+ErasePutsBack: fails 0 of the 8 new cases
+
+DeletePutsBack: fails 0 of the 8 new cases
+
+RefusesARetireBehindAnErase: fails 0 of the 8 new cases
+
+FoldsTheCase: fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(3): expected the `write` to answer Written { memory: "capital" }, it answers the refusal WriteIdReused
+
+TrimsTheEnd: fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
+
+ComposesTheLetters: fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(8): expected the `write` to answer Written { memory: "decomposed" }, it answers the refusal WriteIdReused
+
+CutsAt(64): fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(32): fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(16): fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(8): fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
+
+FoldsTheText: fails 1 of the 8 new cases
+    fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
+
+AnswersAheadOfTheShape: fails 1 of the 8 new cases
+    fails "a write sent again is still subject to the checks: under a w" at step Some(3): expected the `write` to answer Refused(MalformedRequest), it answers written
+
+AnswersUnderAnyHandle: fails 1 of the 8 new cases
+    fails "a write under a write_id that has written is denied as one u" at step Some(4): expected the `write` to answer Denied, it answers written
+
+SpendsOnDenied: fails 1 of the 8 new cases
+    fails "a write that a binding denied spends no write_id: the same w" at step Some(5): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+SpendsOnUnavailable: fails 1 of the 8 new cases
+    fails "a write that was answered unavailable at a store that was lo" at step Some(7): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+SpendsOnMissing: fails 0 of the 8 new cases
+
+MissesACorrectBehindARetire: fails 1 of the 8 new cases
+    fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
+
+RefersSpend: fails 1 of the 8 new cases
+    fails "a write_id that handed in a reference is free for a write of" at step Some(3): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+TellsNoResend: fails 8 of the 8 new cases
+    fails "a write that was answered unavailable at a store that was lo" at step Some(8): the `write` sent again answers another pair than it did the first time
+    fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
+    fails "a write sent again is still subject to the checks: under a w" at step Some(5): the `write` sent again answers another pair than it did the first time
+    fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
+    fails "a write that a binding denied spends no write_id: the same w" at step Some(7): the `write` sent again answers another pair than it did the first time
+    fails "a write under a write_id that has written is denied as one u" at step Some(6): the `write` sent again answers another pair than it did the first time
+    fails "a write_id that handed in a reference is free for a write of" at step Some(4): the `write` sent again answers another pair than it did the first time
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(9): the `write` sent again answers another pair than it did the first time
+
+ForgetsAtARestart: fails 1 of the 8 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+test the_new_cases_against_the_wrong_providers ... ok
+test the_wrong_providers_against_the_published_cases has been running for over 60 seconds
+## each wrong provider: published cases that fail | last steps of the histories (depth 3) whose answer or effect parts from the section
+
+ErasePutsBack: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 360, effects that part 96
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(x)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(y)
+    effect: 4 | erased.put.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; erase(P) ; gb(bob@a):w1:put(x)
+    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:correct(P@First,x)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:put(x)
+    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:correct(S@First,x)
+
+DeletePutsBack: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 360, effects that part 48
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(x)
+    effect: 16 | erased.correct.other-members | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(y)
+    effect: 4 | erased.put.other-members | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 176 | erased.correct.other-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(P@First,x)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:new-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 16 | erased.correct.same-members | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+
+RefusesARetireBehindAnErase: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 64, effects that part 0
+    answer: 16 | again.same.retire again.same.retire+erased-since | section written:first-pair | provider write_id_reused | gb(bob@a):w1:retire(S@First) ; delete(a) ; gb(bob@a):w1:retire(S@First)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+FoldsTheCase: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+TrimsTheEnd: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+ComposesTheLetters: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+CutsAt(64): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+CutsAt(32): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+CutsAt(16): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+CutsAt(8): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 106896, effects that part 46032
+    effect: 7616 | first.correct | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    effect: 7616 | first.correct | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,y)
+    effect: 672 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 15232 | first.correct | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
+
+FoldsTheText: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 6100, effects that part 0
+    answer: 6004 | again.other.content | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+
+AnswersAheadOfTheShape: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 48, effects that part 0
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+AnswersUnderAnyHandle: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 48, effects that part 0
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+SpendsOnDenied: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 81976, effects that part 44128
+    effect: 8792 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    effect: 8792 | first.correct anew.after-denied | due ~1 "delta yankee" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    effect: 336 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 17584 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+
+SpendsOnUnavailable: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 48, effects that part 0
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+SpendsOnMissing: held by the published cases: cases passed 133 of 134, failed 1 | histories 1533561: answers that part 126480, effects that part 48144
+    fails "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record" at step Some(13): expected the `write` to answer Written { memory: "his-too" }, it answers the refusal WriteIdReused
+    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta yankee" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    effect: 7344 | first.correct anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+    answer: 1344 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
+
+MissesACorrectBehindARetire: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 96, effects that part 0
+    answer: 48 | again.same.correct again.same.correct+retired-since | section written:first-pair | provider missing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:retire(S@Latest) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+RefersSpend: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 48, effects that part 0
+    answer: 32 | erased.correct.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+    answer: 16 | erased.put.same-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(x)
+
+TellsNoResend: held by the published cases: cases passed 126 of 134, failed 8 | histories 1533561: answers that part 110040, effects that part 47736
+    fails "shared case 2, the second harness's own correction: a write of the contract under a second binding of the same user corrects the pair that binding read, the same write sent again answers as the first did, and the first binding then reads the correction" at step Some(7): expected the `write` to answer Written { memory: "template" }, it answers changed
+    fails "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did" at step Some(21): the `write` sent again answers another pair than it did the first time
+    fails "a correct sent again behind another principal's correct answers the pair it gave the first time, and the later text stands" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers changed
+    fails "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record" at step Some(8): the `write` sent again answers another pair than it did the first time
+    effect: 1346 | again.other.content | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; gb(bob@a):w1:put(x)
+    effect: 1346 | again.other.content | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:put(x) ; gb(bob@a):w1:put(y)
+    effect: 5112 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:put(x)
+    answer: 3248 | again.other.content | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 64 | again.other.content | section write_id_reused | provider missing | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:retire(S@Latest) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 2692 | again.other.content | section write_id_reused | provider written:new-pair | gb(bob@a):w1:put(x) ; gb(bob@a):w1:put(y)
+
+ForgetsAtARestart: held by the published cases: cases passed 130 of 134, failed 4 | histories 1533561: answers that part 552, effects that part 216
+    fails "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did" at step Some(21): the `write` sent again answers another pair than it did the first time
+    fails "a correct sent again names the pair it sent first and answers the revision it gave then, and leaves one record at that revision, on its gateway, behind a restart and under another host session" at step Some(8): expected the `write` to answer Written { memory: "kept" }, it answers changed
+    fails "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since; ahead of each such answer behind the restart and under the other session, a text changed under its write_id is refused" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers written
+    fails "a retire sent again answers the pair it retired, on its gateway, behind a restart and under another host session, another form, key or revision under its write_id is refused and changes nothing, and a Read answers the key missing" at step Some(9): expected the `write` to answer Written { memory: "gone" }, it answers missing
+    effect: 6 | again.other.content | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:put(y) ; restart ; gb(bob@a):w1:put(x)
+    effect: 6 | again.other.content | due nothing | moved +1 "delta yankee" | gb(bob@a):w1:put(x) ; restart ; gb(bob@a):w1:put(y)
+    effect: 24 | again.other.form | due nothing | moved +1 "delta x-ray" | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:put(x)
+    answer: 16 | again.other.content | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:correct(S@First,y)
+    answer: 12 | again.other.content | section write_id_reused | provider written:new-pair | gb(bob@a):w1:put(x) ; restart ; gb(bob@a):w1:put(y)
+    answer: 16 | again.other.form | section write_id_reused | provider changed | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:retire(S@First)
+
+test the_wrong_providers_against_the_published_cases ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 77.31s
+
+exit 0

@@ -1,0 +1,2 @@
+## the seat's 8 case files through a program (`env`) on the scripted provider
+at the interface: 8 pass | through the program: 8 pass | cases whose results differ: [] | each program ended: true
