@@ -15,7 +15,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{
-    commit_request, read_request, route_identity, route_request, sha256_hex,
+    commit_request, egress_request, eligibility_request, ingest_begin_request,
+    ingest_finish_request, ingest_page_request, read_request, route_identity, route_request,
+    sha256_hex,
 };
 use eval_core::{
     IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
@@ -123,6 +125,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
+    /// The person that the session's route names.
+    person: Option<String>,
     route: ClientRoute,
 }
 
@@ -141,6 +145,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
+            person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -208,7 +213,7 @@ impl<'a> Session<'a> {
     }
 
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
-    /// and the text of each, in their order.
+    /// and the text of each, in their order. The mark of a delete is none.
     pub fn queued(&self) -> Vec<(String, String)> {
         self.queued_under(None)
     }
@@ -222,9 +227,10 @@ impl<'a> Session<'a> {
     fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs \
-                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
-            let mut statement = store.prepare(sql)?;
+            let mut statement = store.prepare(&format!(
+                "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                 AND (?2 IS NULL OR project = ?2) AND NOT {IS_MARK} ORDER BY message_id, text"
+            ))?;
             let rows =
                 statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
@@ -281,8 +287,45 @@ impl<'a> Session<'a> {
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
+    pub fn marks(&self) -> Vec<String> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = format!(
+                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} ORDER BY project"
+            );
+            let mut statement = store.prepare(&sql)?;
+            let keys = statement.query_map([&self.id], |row| row.get(0))?;
+            keys.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
+    }
+
+    /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
+    /// that delete: one under the digest of the session's project and, where the route names a person, one under that
+    /// person's key of the project, by the wire document's rule for a principal's term. Any other row fails, and so does
+    /// a mark under another project or another person.
+    pub fn holds_its_marks_alone(&self, probe: &str) {
+        let mut rows = self.rows();
+        let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
+        assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
+        let (digest, marks) = (
+            sha256_hex(self.project.as_os_str().as_bytes()),
+            self.marks(),
+        );
+        assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
+        let persons = self.person.as_ref().map(|name| {
+            let len = (name.len() as u64).to_be_bytes();
+            let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
+            format!("{digest}:principal:{}", sha256_hex(&named))
+        });
+        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
+        assert_eq!(marks, expected, "{probe}: {}", self.id);
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
+    /// columns of `pass_trace` that the daemon settles behind a pass's answer. A store with no `cache_state` fails, since
+    /// its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -347,8 +390,29 @@ pub struct PluginRead {
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves: an ended row with the error of a drop
+/// and a time, which holds no message id, no text, no plan and no commit. A row that waits is none, whatever it lacks.
+const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms) = 'integer' \
+                       AND last_error IS 'dropped_by_user' AND prepared_json IS NULL AND commit_seq IS NULL)";
+
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
+/// The session that a plugin's calls name where a probe has none of its own.
+const PLUGIN_SESSION: &str = "plugin-session";
+
+/// The operation of a plugin's commit that inserts one memory, by its object id and its decision id.
+fn insert_decision((object_id, decision_id): (&str, &str), summary: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": decision_id,
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }})
+}
 
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
@@ -567,7 +631,10 @@ impl Site {
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
         let ids = (object_id, &*format!("dec-{object_id}"));
         let answer = self.plugin_insert(root, object_id, ids, summary).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            answer["state"]["kind"], "available",
+            "{object_id}: {answer}"
+        );
     }
 
     /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
@@ -579,16 +646,35 @@ impl Site {
         (object_id, decision_id): (&str, &str),
         summary: &str,
     ) -> Value {
-        let operations = vec![json!({"op": "insert_decision", "spec": {
-            "decision_id": decision_id,
-            "object_id": object_id,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": summary, "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-        }})];
+        let operations = vec![insert_decision((object_id, decision_id), summary)];
         self.plugin_commit(root, key, operations, None).await
+    }
+
+    /// Writes the memory `record` through a route at `root`, which cites the evidence `evidence_id`.
+    pub async fn plugin_cite(&self, root: &Path, record: &str, evidence_id: &str, summary: &str) {
+        let mut insert = insert_decision((record, &format!("dec-{record}")), summary);
+        insert["spec"]["evidence_id"] = json!(evidence_id);
+        let answer = self.plugin_commit(root, record, vec![insert], None).await;
+        assert_eq!(answer["state"]["kind"], "available", "{record}: {answer}");
+    }
+
+    /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
+    /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
+    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
+        let erase =
+            json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
+        let limit = Instant::now() + Duration::from_secs(60);
+        let erased = loop {
+            let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
+            let erased = sent.await;
+            if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+                break erased;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        };
+        let done = json!({"state": "done", "joined": []});
+        assert_eq!(erased["erase"], done, "{key}: {erased}");
     }
 
     /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
@@ -600,17 +686,113 @@ impl Site {
         operations: Vec<Value>,
         deadline_ms: Option<u64>,
     ) -> Value {
-        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
+        let mut request = commit_request(root, PLUGIN_SESSION, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         if let Some(deadline_ms) = deadline_ms {
             request["deadline_ms"] = json!(deadline_ms);
         }
-        let answer = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [answer] = self.plugin_calls(root, [request]).await;
         answer
+    }
+
+    /// The daemon's answers to `requests`, all of one session, in their order on one route at `root` with the harness
+    /// `opencode`.
+    async fn plugin_calls<const N: usize>(&self, root: &Path, requests: [Value; N]) -> [Value; N] {
+        let session = requests[0]["session_id"]
+            .as_str()
+            .expect("a session")
+            .to_owned();
+        let route = open_route(&self.client, root, "opencode", &session, None).await;
+        let mut answers = [const { Value::Null }; N];
+        for (answer, request) in answers.iter_mut().zip(requests) {
+            *answer = request_json(&self.client, route, request).await;
+        }
+        self.client.close_route(route).await.expect("route closes");
+        answers
+    }
+
+    /// The daemon's answer to a plugin's ingest at `root` of `text` under the evidence id `evidence_id`, declared at the
+    /// sensitivity `class`. The upload's id `upload` names its operation and its object.
+    pub async fn plugin_ingest(
+        &self,
+        root: &Path,
+        (upload, evidence_id): (&str, &str),
+        text: &str,
+        class: &str,
+    ) -> Value {
+        let bytes = text.as_bytes();
+        let mut begin = ingest_begin_request(root, PLUGIN_SESSION, upload, bytes, 1);
+        begin["request"]["evidence_id"] = json!(evidence_id);
+        begin["request"]["domain_id"] = json!("memory");
+        begin["request"]["asserted_sensitivity"] = json!(class);
+        let page = ingest_page_request(root, PLUGIN_SESSION, upload, 0, bytes);
+        let finish = ingest_finish_request(root, PLUGIN_SESSION, upload);
+        let [begun, staged, finished] = self.plugin_calls(root, [begin, page, finish]).await;
+        let state = json!({"kind": "available"});
+        let fresh = json!({"state": state, "upload_id": upload, "page_bytes_max": 16_777_216});
+        assert_eq!(begun, fresh, "{upload}: the begin");
+        let whole = json!({
+            "state": state, "upload_id": upload, "received_pages": 1, "received_bytes": bytes.len(),
+        });
+        assert_eq!(staged, whole, "{upload}: the page");
+        finished
+    }
+
+    /// What a plugin's route at `root` is answered of the bytes `text` under the memory `owner`: the egress decision and
+    /// the batch's verdict for `local`, then the two for `remote`. The decision is asked for at `normal`, which each
+    /// stricter class that the daemon has for the bytes refuses.
+    pub async fn plugin_asks(&self, root: &Path, owner: &str, text: &str) -> Value {
+        let digest = sha256_hex(text.as_bytes());
+        let mut answers = Vec::new();
+        for to in ["local", "remote"] {
+            let candidate =
+                json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
+            let decide = egress_request(root, PLUGIN_SESSION, &digest, to, "normal", owner);
+            let judge = eligibility_request(root, PLUGIN_SESSION, to, vec![candidate]);
+            let [decided, judged] = self.plugin_calls(root, [decide, judge]).await;
+            for answer in [&decided, &judged] {
+                assert_eq!(answer["state"]["kind"], "available", "{owner}: {answer}");
+            }
+            answers.push(decided["decision"].clone());
+            let verdict = match judged["verdicts"].as_array().map(Vec::as_slice) {
+                Some([verdict]) if verdict["object_id"] == owner => &verdict["verdict"],
+                _ => panic!("{owner}: not its verdict alone: {judged}"),
+            };
+            answers.push(verdict.clone());
+        }
+        Value::Array(answers)
+    }
+
+    /// The sensitivity, the visibility and the label's flag of the memory `object_id`, or `null` where it is not served, in
+    /// a plugin's read of it by its id at `root` on each surface: on explicit search and then on the two automatic ones.
+    pub async fn plugin_rows(&self, root: &Path, object_id: &str) -> Value {
+        let requests = ["explicit_search", "auto_search", "auto_inject"].map(|surface| {
+            let mut request = read_request(root, PLUGIN_SESSION, surface, None);
+            request["object_ids"] = json!([object_id]);
+            request
+        });
+        let reads = self.plugin_calls(root, requests).await;
+        let rows = reads.iter().map(|read| {
+            assert_eq!(
+                (&read["state"]["kind"], &read["truncated"]),
+                (&json!("available"), &json!(false)),
+                "{object_id}: {read}"
+            );
+            match read["rows"].as_array().map(Vec::as_slice) {
+                Some([]) => Value::Null,
+                Some([row]) if row["object"]["object_id"] == object_id => {
+                    json!([
+                        row["object"]["sensitivity"],
+                        row["visibility"],
+                        row["labeled"]
+                    ])
+                }
+                _ => panic!("{object_id}: not its row alone: {read}"),
+            }
+        });
+        rows.collect()
     }
 
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
@@ -619,10 +801,22 @@ impl Site {
     /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
     /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
-        let route = open_route(&self.client, root, "opencode", "reader", None).await;
+        let read = self.plugin_page(root).await;
+        let mut copied = read.copied.iter();
+        assert!(
+            copied.all(|memory| read.memories.contains_key(memory)),
+            "a copy of a memory that is not served: {:?} beside {:?}",
+            read.copied,
+            read.memories
+        );
+        read
+    }
+
+    /// [`Self::plugin_read`], also where the page holds the copy of a memory that is not served. A real build's daemon
+    /// leaves it there once a later class of the project's own hides the memory.
+    pub async fn plugin_page(&self, root: &Path) -> PluginRead {
         let request = read_request(root, "reader", "explicit_search", None);
-        let read = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [read] = self.plugin_calls(root, [request]).await;
         assert_eq!(
             (&read["state"]["kind"], &read["truncated"]),
             (&json!("available"), &json!(false)),
@@ -649,10 +843,7 @@ impl Site {
             .map(|row| {
                 assert_eq!(row.get("decision"), Some(&Value::Null), "{row}");
                 let memory = copies.get(&text(&row["object"]["object_id"]));
-                let memory = memory.filter(|memory| memories.contains_key(*memory));
-                memory.unwrap_or_else(|| {
-                    panic!("a row that is no memory and no copy of one served: {row}")
-                })
+                memory.unwrap_or_else(|| panic!("a row that is no memory and no copy: {row}"))
             })
             .cloned()
             .collect();
@@ -1981,6 +2172,29 @@ fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
         (&json!(id), &json!("content"), &json!(revision), &stated),
         "{answer}"
     );
+}
+
+/// The keys that a Find of `query` answers, held as [`found`] holds them, and the whole answers to it and to a Read of the
+/// first revision of `key`, each less its request's id.
+pub fn replies(
+    process: &mut Process,
+    handle: &str,
+    query: &str,
+    key: &str,
+) -> (BTreeSet<String>, [Value; 2]) {
+    let find = searched(process, handle, &["memory"], query);
+    let listed = keys(&find);
+    let id = fresh_id();
+    let read = process.exchange(&read(&id, handle, key, 1));
+    assert_eq!(read["request_id"], id, "{key}: {read}");
+    let answers = [find, read].map(|mut answer| {
+        answer
+            .as_object_mut()
+            .expect("an answer")
+            .remove("request_id");
+        answer
+    });
+    (listed, answers)
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {
