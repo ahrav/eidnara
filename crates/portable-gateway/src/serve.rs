@@ -58,8 +58,10 @@ pub const ANOTHER_BUILD: &str =
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
 /// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `written`, another
-/// outcome word or the refusal word for a `write`; `denied` or the refusal word for a `capture`; the refusal word, or the least coverage word among the reports of the
-/// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// outcome word or the refusal word for a `write`; `denied` or the refusal word for a `capture`; the refusal word, or the
+/// least coverage word among the sources that a Find
+/// asks for and the binding serves (`unavailable`, `partial` or `complete`; `denied` where the binding serves none of
+/// those it asks for); the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
@@ -449,7 +451,8 @@ pub(crate) fn refused(request_id: Option<String>, fault: Fault) -> io::Result<An
     })
 }
 
-/// The least coverage among the sources a Find searched, `denied` where it searched none.
+/// The least coverage among the sources that a Find asks for and the binding serves, `denied` where the binding serves
+/// none of those it asks for.
 fn least(sources: &[SourceReport]) -> Coverage {
     let rank = |coverage: &Coverage| match coverage {
         Coverage::Partial { .. } => 1,

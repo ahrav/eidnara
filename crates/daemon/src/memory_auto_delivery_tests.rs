@@ -439,6 +439,55 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
     );
 }
 
+/// The user's stale mark on a correction ends the correction alone: the rule that it replaced is in no block of a
+/// session that starts behind the mark until the user states it again. Rejects a mark that brings the replaced rule back.
+#[tokio::test]
+async fn a_correction_marked_stale_leaves_neither_rule_in_the_next_block() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let thursday = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &thursday, |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let tuesday = [("m2", "user", TUESDAY)];
+    capture(&handler, SECOND, "s2", &tuesday, |_, existing| {
+        let replaces = ids_containing(existing, &stated(THURSDAY));
+        assert_eq!(replaces.len(), 1, "{existing:?}");
+        vec![Extracted {
+            replaces,
+            ..fact(TUESDAY)
+        }]
+    })
+    .await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("a session ahead of the mark has the correction");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
+
+    let correction = memory_id(&handler, &project, &stated(TUESDAY));
+    assert_eq!(
+        mark(&handler, &project, &correction, "mark_stale").await,
+        ("active".into(), "stale".into(), false)
+    );
+    const FOURTH: u16 = 26;
+    bind(&handler, FOURTH, &project, "s4", capture_config());
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await).unwrap_or_default();
+    for statement in [THURSDAY, TUESDAY] {
+        assert!(!next.contains(&stated(statement)), "{next}");
+    }
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(TUESDAY)],
+        "a stale rule keeps its own record, and the replaced rule's stays retired"
+    );
+
+    let again = [("m3", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &again, |_, _| vec![fact(THURSDAY)]).await;
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await)
+        .expect("the rule that is stated again has a block");
+    assert!(next.contains(&stated(THURSDAY)), "{next}");
+    assert!(!next.contains(TUESDAY), "{next}");
+}
+
 /// A subagent of a session that Eidnara folds starts with what its project holds, its parent's
 /// own statements among them. Its block is decided once: what another session states later
 /// changes no byte of it, and a child that started before anything was stored gets none later.

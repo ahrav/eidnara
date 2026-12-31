@@ -683,16 +683,21 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// binding of version 1 is denied.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-fn served() -> Value {
-    serde_json::from_str(SERVED).expect("a list")
-}
-
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
+}
+
+/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
+fn served_to_tools(version: u32) -> Value {
+    let mut memory = json!({"source": "memory", "operations": ["find", "read", "write"]});
+    if version == 2 {
+        memory["retention"] = json!("durable");
+    }
+    json!([memory])
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an

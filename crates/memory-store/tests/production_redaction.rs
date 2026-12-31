@@ -649,6 +649,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             anchor: Some(&anchor),
             now_ms: 2,
             knows_shape: &|_| true,
+            first_marks: None,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
