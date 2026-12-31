@@ -42,9 +42,13 @@ or not at all while the client's write of it waits: 1,486 in all. `timed-tester 
 
 ```sh
 planted/make.sh                               # the planted client, where you want it
-cargo build                                   # from this directory
+cargo build --locked                          # from this directory
 target/debug/timed-tester run <out dir> <label> -- <your program> [<its arguments>...]
 ```
+
+The reference client's filter is the repository's own example: `cargo build --locked -p portable-conformance
+--example client_filter` from the repository's root. The scripts take one target directory for both builds, so give
+both the same `CARGO_TARGET_DIR`.
 
 The run writes `<out dir>/<label>.tsv`, one row a schedule: what the program answered each request and when, and each
 rule it broke. A schedule that fails runs once more beside half as many others and fails only where it fails both
