@@ -399,7 +399,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
-    const now = isThere ? digests() : [];
+    const now = kind && isThere ? digests() : [];
     const moved = stated.find((at, place) => !isDeepStrictEqual(now[place], at))?.name;
     if (kind && moved) changed = FIXED_FILES.includes(moved) ? `the ${moved}` : "a binary";
     if (kind && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
