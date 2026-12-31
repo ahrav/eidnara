@@ -289,6 +289,9 @@ pub enum Rows<'a> {
         ids: &'a [&'a str],
         as_of: Option<u64>,
     },
+    /// No row, beside a state that an earlier page told: the page tells that state again where nothing that the route's
+    /// reader may be served has changed behind it, and the tip where something has. A prototype of outside seat h478.
+    Since(u64),
 }
 
 impl Rows<'_> {
@@ -490,6 +493,10 @@ impl Daemon for Wire {
                 if let Some(as_of) = as_of {
                     body["as_of"] = json!(as_of);
                 }
+            }
+            Rows::Since(since) => {
+                body["object_ids"] = json!([]);
+                body["since"] = json!(since);
             }
         }
         route.call(&body, limit).await

@@ -14,6 +14,12 @@ const rounds = Number(roundsText);
 const root = join(SCRATCH, name);
 const host = await bound(root, "ws-cost", "p-1");
 const table: unknown[] = [];
+// Right behind a start the store may not be read yet: a Find then reports `unavailable`.
+for (let tries = 0; tries < 600; tries++) {
+    const probe = await host.find("harbor", 1);
+    if (probe.answer.sources[0].outcome !== "unavailable") break;
+    await new Promise((done) => setTimeout(done, 200));
+}
 const spread = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
     return { median: median(values), least: sorted[0], most: sorted[sorted.length - 1] };

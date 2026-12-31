@@ -1,0 +1,236 @@
+[
+ {
+  "root": "c-n1000",
+  "query": "harbor",
+  "limit": 1,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 1.6439875000000015,
+   "least": 1.5970030000000008,
+   "most": 1.861005999999989
+  },
+  "new_find_bytes": 430,
+  "reads_ms": {
+   "median": 0.41128099999999534,
+   "least": 0.3875460000000004,
+   "most": 0.5315170000000009
+  },
+  "reads_bytes": 795,
+  "expected_ms": {
+   "median": 0.1900825000000026,
+   "least": 0.17746300000000303,
+   "most": 0.9419930000000036
+  },
+  "expected_bytes": 358,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.03093049999999664,
+   "least": 0.02830099999999902,
+   "most": 0.09984100000000495
+  },
+  "no_term_find_bytes": 278
+ },
+ {
+  "root": "c-n1000",
+  "query": "harbor",
+  "limit": 10,
+  "held": 10,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 2.007212999999993,
+   "least": 1.9745379999999955,
+   "most": 2.5747259999999983
+  },
+  "new_find_bytes": 1754,
+  "reads_ms": {
+   "median": 4.065126500000019,
+   "least": 3.87756399999995,
+   "most": 4.918939999999992
+  },
+  "reads_bytes": 7865,
+  "expected_ms": {
+   "median": 0.19340250000001902,
+   "least": 0.1766020000000026,
+   "most": 0.2583829999999807
+  },
+  "expected_bytes": 359,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.031650499999983595,
+   "least": 0.029330000000015843,
+   "most": 0.11945199999999545
+  },
+  "no_term_find_bytes": 279
+ },
+ {
+  "root": "c-n1000",
+  "query": "harbor",
+  "limit": 32,
+  "held": 10,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 2.028092999999984,
+   "least": 1.9381070000000022,
+   "most": 2.496604999999988
+  },
+  "new_find_bytes": 1754,
+  "reads_ms": {
+   "median": 4.056442000000004,
+   "least": 3.625690999999904,
+   "most": 4.650205000000028
+  },
+  "reads_bytes": 7865,
+  "expected_ms": {
+   "median": 0.18609199999997372,
+   "least": 0.16561200000001008,
+   "most": 0.24768399999999247
+  },
+  "expected_bytes": 359,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.030405999999999267,
+   "least": 0.027940000000000964,
+   "most": 0.037770000000023174
+  },
+  "no_term_find_bytes": 279
+ },
+ {
+  "root": "c-n1000",
+  "query": "lighthouse",
+  "limit": 1,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 1.4992059999999583,
+   "least": 1.4285810000000083,
+   "most": 1.8244750000000067
+  },
+  "new_find_bytes": 436,
+  "reads_ms": {
+   "median": 0.371545000000026,
+   "least": 0.35496499999999287,
+   "most": 0.46138599999994767
+  },
+  "reads_bytes": 803,
+  "expected_ms": {
+   "median": 0.1762120000000209,
+   "least": 0.16154199999994034,
+   "most": 0.721369999999979
+  },
+  "expected_bytes": 364,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.03148100000004206,
+   "least": 0.023951000000010936,
+   "most": 0.5125070000000278
+  },
+  "no_term_find_bytes": 280
+ },
+ {
+  "root": "c-n1000",
+  "query": "lighthouse",
+  "limit": 10,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 1.5330820000000358,
+   "least": 1.4828410000000076,
+   "most": 1.9266369999999142
+  },
+  "new_find_bytes": 437,
+  "reads_ms": {
+   "median": 0.38583499999998594,
+   "least": 0.36051500000007763,
+   "most": 0.7046500000000151
+  },
+  "reads_bytes": 803,
+  "expected_ms": {
+   "median": 0.16980749999999034,
+   "least": 0.16373299999997926,
+   "most": 0.20857300000000123
+  },
+  "expected_bytes": 365,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.028420000000039636,
+   "least": 0.026700000000005275,
+   "most": 0.5342469999999366
+  },
+  "no_term_find_bytes": 281
+ },
+ {
+  "root": "c-n1000",
+  "query": "lighthouse",
+  "limit": 32,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 1.4977160000000254,
+   "least": 1.443100999999956,
+   "most": 1.7301239999999325
+  },
+  "new_find_bytes": 437,
+  "reads_ms": {
+   "median": 0.37135499999993726,
+   "least": 0.3584449999999606,
+   "most": 0.594408000000044
+  },
+  "reads_bytes": 803,
+  "expected_ms": {
+   "median": 0.16983249999998407,
+   "least": 0.15950199999997494,
+   "most": 0.5909780000000637
+  },
+  "expected_bytes": 365,
+  "expected_unchanged": 30,
+  "no_term_find_ms": {
+   "median": 0.03094549999997298,
+   "least": 0.026849999999967622,
+   "most": 0.038580000000024484
+  },
+  "no_term_find_bytes": 281
+ }
+]

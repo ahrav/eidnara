@@ -1,0 +1,4527 @@
+{
+ "tally": {
+  "histories": 300,
+  "new_find_equal_to_held": 52,
+  "new_find_differs": 248,
+  "reads_told": 146,
+  "reads_silent_and_new_find_differs": 102,
+  "reads_told_and_rule_ends_other_than_new_find": 71,
+  "expected_unchanged": 0,
+  "expected_unchanged_and_new_find_differs": 0,
+  "expected_whole_and_other_than_new_find": 0,
+  "expected_whole_and_new_find_equal_to_held": 52,
+  "of_those_with_neighbour_puts_alone": 9,
+  "skipped_changes": 4
+ },
+ "lines": [
+  {
+   "history": 0,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 1,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 2,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 3,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "correct matching below the cut",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 4,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "retire held",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 5,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "put not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 6,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 7,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 8,
+   "limit": 1,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 9,
+   "limit": 3,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 10,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 11,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "put matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 12,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 13,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 14,
+   "limit": 1,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 15,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 16,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 17,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 18,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 19,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "put not matching",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 20,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 21,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 22,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "correct matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 23,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 24,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 25,
+   "limit": 2,
+   "changes": [
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 26,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 27,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 28,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 29,
+   "limit": 2,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 30,
+   "limit": 2,
+   "changes": [
+    "correct held, still matching",
+    "retire matching below the cut",
+    "correct into matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 31,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal",
+    "put not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 32,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 33,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 34,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 35,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 36,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "put matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 37,
+   "limit": 3,
+   "changes": [
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 38,
+   "limit": 1,
+   "changes": [
+    "put not matching",
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 39,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "put matching, other principal",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 40,
+   "limit": 1,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 41,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 42,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 43,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "retire not matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 44,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 45,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 46,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 47,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 48,
+   "limit": 1,
+   "changes": [
+    "put matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 49,
+   "limit": 2,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 50,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 51,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 52,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 53,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 54,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 55,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 56,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching",
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 57,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct matching below the cut",
+    "retire not matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 58,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 59,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "put in a neighbour workspace",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 60,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "correct matching below the cut",
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 61,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 62,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 63,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 64,
+   "limit": 2,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 65,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "put not matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 66,
+   "limit": 3,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 67,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "retire not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 68,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "correct into matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 69,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "retire not matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 70,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "put matching, other principal",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 71,
+   "limit": 2,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 72,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 73,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 74,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 75,
+   "limit": 3,
+   "changes": [
+    "retire matching below the cut",
+    "correct held, still matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 76,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 77,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "retire held",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 78,
+   "limit": 3,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 79,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 80,
+   "limit": 2,
+   "changes": [
+    "correct held, still matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 81,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 82,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "put not matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 83,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 84,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 85,
+   "limit": 2,
+   "changes": [
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 86,
+   "limit": 1,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 87,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 88,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 89,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "put in a neighbour workspace",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 90,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 91,
+   "limit": 3,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 92,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "correct into matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 93,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "retire not matching"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 94,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 95,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut",
+    "correct into matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 96,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "correct held, no longer matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 97,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 98,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "correct held, still matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 99,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "put in a neighbour workspace",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 100,
+   "limit": 2,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 101,
+   "limit": 1,
+   "changes": [
+    "put not matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 102,
+   "limit": 3,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 103,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "put matching",
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 104,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "put not matching",
+    "put matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 105,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 106,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 107,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 108,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "retire matching below the cut",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 109,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 110,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "put not matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 111,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "put in a neighbour workspace",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 112,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "put in a neighbour workspace",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 113,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 114,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 115,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "retire held",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "missing",
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 116,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 117,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 118,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 119,
+   "limit": 1,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 120,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 121,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 122,
+   "limit": 1,
+   "changes": [
+    "retire held",
+    "retire not matching"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 123,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 124,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "put matching, other principal",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 125,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 126,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 127,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 128,
+   "limit": 3,
+   "changes": [
+    "retire matching below the cut",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 129,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 130,
+   "limit": 2,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 131,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 132,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 133,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 134,
+   "limit": 1,
+   "changes": [
+    "retire not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 135,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 136,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 137,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "correct held, still matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 138,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "retire held",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 139,
+   "limit": 1,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 140,
+   "limit": 1,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 141,
+   "limit": 1,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 142,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 143,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 144,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 145,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 146,
+   "limit": 2,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 147,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "correct held, no longer matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 148,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 149,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "retire held",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "missing",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 150,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 151,
+   "limit": 2,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 152,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 153,
+   "limit": 1,
+   "changes": [
+    "correct held, still matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 154,
+   "limit": 2,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 155,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "retire matching below the cut",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 156,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "correct into matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 157,
+   "limit": 1,
+   "changes": [
+    "retire held",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 158,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 159,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "correct held, still matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 160,
+   "limit": 1,
+   "changes": [
+    "put matching",
+    "correct held, still matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 161,
+   "limit": 1,
+   "changes": [
+    "put in a neighbour workspace",
+    "correct held, no longer matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 162,
+   "limit": 2,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 163,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 164,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 165,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 166,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 167,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "put in a neighbour workspace",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 168,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 169,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 170,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 171,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 172,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 173,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 174,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 175,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 176,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 177,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 178,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "retire held",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 179,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 180,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "put not matching"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 181,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "correct matching below the cut",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 182,
+   "limit": 1,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 183,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 184,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 185,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 186,
+   "limit": 1,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 187,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 188,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 189,
+   "limit": 2,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 190,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 191,
+   "limit": 2,
+   "changes": [
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 192,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 193,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 194,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 195,
+   "limit": 1,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 196,
+   "limit": 2,
+   "changes": [
+    "retire matching below the cut",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 197,
+   "limit": 2,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 198,
+   "limit": 2,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 199,
+   "limit": 2,
+   "changes": [
+    "retire held",
+    "put matching, other principal",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 200,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 201,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 202,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "put matching, other principal",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 203,
+   "limit": 1,
+   "changes": [
+    "put matching",
+    "put matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 204,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "correct held, still matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 205,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 206,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "correct held, still matching",
+    "put matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 207,
+   "limit": 1,
+   "changes": [
+    "retire held",
+    "put not matching"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 208,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal",
+    "put matching",
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 209,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 210,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 211,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 212,
+   "limit": 1,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 213,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "put in a neighbour workspace",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 214,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 215,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 216,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 217,
+   "limit": 3,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 218,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching",
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 219,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 220,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 221,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching",
+    "retire held",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 222,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 223,
+   "limit": 1,
+   "changes": [
+    "retire held",
+    "correct into matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 224,
+   "limit": 3,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 225,
+   "limit": 1,
+   "changes": [
+    "retire held",
+    "put in a neighbour workspace",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 226,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 227,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 228,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 229,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal",
+    "put matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 230,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 231,
+   "limit": 3,
+   "changes": [
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 232,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal",
+    "retire held",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 233,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching",
+    "retire matching below the cut",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 234,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "retire held",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 235,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 236,
+   "limit": 2,
+   "changes": [
+    "correct held, no longer matching",
+    "correct into matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 237,
+   "limit": 1,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 238,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 239,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "put in a neighbour workspace",
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 240,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "retire held",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 241,
+   "limit": 2,
+   "changes": [
+    "put in a neighbour workspace",
+    "retire not matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 242,
+   "limit": 1,
+   "changes": [
+    "correct into matching",
+    "put matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 243,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 244,
+   "limit": 2,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 245,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 246,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 247,
+   "limit": 3,
+   "changes": [
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 248,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 249,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 250,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 251,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 252,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 253,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 254,
+   "limit": 2,
+   "changes": [
+    "correct held, still matching",
+    "retire not matching"
+   ],
+   "reads": [
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 255,
+   "limit": 3,
+   "changes": [
+    "correct into matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 256,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 257,
+   "limit": 3,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 258,
+   "limit": 2,
+   "changes": [
+    "put not matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 259,
+   "limit": 3,
+   "changes": [
+    "retire held",
+    "correct held, still matching",
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 260,
+   "limit": 1,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 261,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "retire held",
+    "put not matching"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 262,
+   "limit": 1,
+   "changes": [
+    "put matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 263,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal",
+    "correct matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 264,
+   "limit": 3,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 265,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "put in a neighbour workspace",
+    "put matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 266,
+   "limit": 3,
+   "changes": [
+    "put in a neighbour workspace",
+    "put matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 267,
+   "limit": 2,
+   "changes": [
+    "correct into matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 268,
+   "limit": 2,
+   "changes": [
+    "correct matching below the cut"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 269,
+   "limit": 1,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 270,
+   "limit": 2,
+   "changes": [
+    "correct held, still matching",
+    "retire matching below the cut",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 271,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 272,
+   "limit": 3,
+   "changes": [
+    "retire held"
+   ],
+   "reads": [
+    "content",
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 273,
+   "limit": 3,
+   "changes": [
+    "put not matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 274,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "correct held, no longer matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 275,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "correct held, still matching",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 276,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "retire not matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 277,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching",
+    "correct matching below the cut",
+    "correct held, no longer matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 278,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 279,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "retire held"
+   ],
+   "reads": [
+    "missing"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 280,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 281,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 282,
+   "limit": 3,
+   "changes": [
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed",
+    "content",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 283,
+   "limit": 2,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 284,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 285,
+   "limit": 1,
+   "changes": [
+    "put matching, other principal",
+    "correct into matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 286,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 287,
+   "limit": 2,
+   "changes": [
+    "retire not matching",
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 288,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 289,
+   "limit": 1,
+   "changes": [
+    "correct matching below the cut",
+    "put matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 290,
+   "limit": 3,
+   "changes": [
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 291,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 292,
+   "limit": 2,
+   "changes": [
+    "put not matching"
+   ],
+   "reads": [
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 293,
+   "limit": 1,
+   "changes": [
+    "correct held, no longer matching",
+    "correct held, no longer matching",
+    "put in a neighbour workspace"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 294,
+   "limit": 3,
+   "changes": [
+    "put matching",
+    "retire matching below the cut",
+    "put matching, other principal"
+   ],
+   "reads": [
+    "content",
+    "content",
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 295,
+   "limit": 2,
+   "changes": [
+    "put matching",
+    "correct into matching",
+    "retire held"
+   ],
+   "reads": [
+    "missing",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 296,
+   "limit": 3,
+   "changes": [
+    "correct matching below the cut",
+    "correct held, no longer matching",
+    "correct into matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 297,
+   "limit": 1,
+   "changes": [
+    "retire not matching"
+   ],
+   "reads": [
+    "content"
+   ],
+   "told": false,
+   "new_find_equal": true,
+   "expected": "whole"
+  },
+  {
+   "history": 298,
+   "limit": 1,
+   "changes": [
+    "retire matching below the cut",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "changed"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  },
+  {
+   "history": 299,
+   "limit": 3,
+   "changes": [
+    "retire not matching",
+    "put not matching",
+    "correct held, still matching"
+   ],
+   "reads": [
+    "content",
+    "changed",
+    "content"
+   ],
+   "told": true,
+   "new_find_equal": false,
+   "expected": "whole"
+  }
+ ]
+}

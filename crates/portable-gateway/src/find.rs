@@ -778,7 +778,7 @@ pub(crate) struct Searched {
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
     /// The state of the store that the sources of memory were searched at, 0 where none answered one: a prototype of
-    /// outside seat h478, which [`state_now`] reads again for a Find that names the state it expects.
+    /// outside seat h478, which [`changed_since`] asks of again for a Find that names the state it expects.
     pub(crate) snapshot: u64,
     /// The earliest instant at which one of `results` expires, where one does: until then the passing of time alone
     /// changes no result of the same Find over the same state.
@@ -953,21 +953,24 @@ pub(crate) async fn search<D: Daemon>(
     }
 }
 
-/// The state that `source`'s route reads now, as one read of no object at the tip tells it ([`Rows::Objects`]), on a
-/// budget of its own from `received`; `None` where that read gives no page. A prototype of outside seat h478.
-pub(crate) async fn state_now<D: Daemon>(
+/// Whether the reader of `source`'s route may be served another answer than at the state `since`, as one read of no
+/// object beside that state tells it ([`Rows::Since`]), on a budget of its own from `received`; `None` where that read
+/// gives no page. A route whose memory is off reads 0, which is no state an answer names. A prototype of outside seat
+/// h478.
+pub(crate) async fn changed_since<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     clock: &Clock,
     met: &Met,
     received: Instant,
     deadline_ms: u32,
-) -> Option<u64> {
+    since: u64,
+) -> Option<bool> {
     let budget = Budget::starting(received, deadline_ms, clock, met)?;
-    let (ids, as_of) = (&[][..], None);
-    let nothing = Rows::Objects { ids, as_of };
-    let page = page(daemon, source, &budget, nothing).await.ok()??;
-    Some(page.known_as_of)
+    let page = page(daemon, source, &budget, Rows::Since(since))
+        .await
+        .ok()??;
+    Some(page.known_as_of != since)
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many

@@ -1,0 +1,32 @@
+{
+ "writes": 20,
+ "nothing is written": {
+  "unchanged": 20,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in another workspace, which matches the query": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 20,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in another workspace, which does not match": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 20,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in the same workspace that does not match": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 20,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in the same workspace that matches": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 20
+ },
+ "idle": {
+  "ms": 60010,
+  "unchanged": false
+ }
+}

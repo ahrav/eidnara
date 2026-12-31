@@ -1418,6 +1418,28 @@ impl Envelope<'_> {
 pub(crate) const CHANGED_SINCE_SQL: &str =
     "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1)";
 
+/// Whether a commit behind `?1` appended a change event that a reader of the scopes `?2` and `?3` may be served a
+/// trace of: a prototype of outside seat h478. A commit counts where one of its events names a decision or an
+/// observation under one of the two scopes, or the subject of an admission decision that is one, and where none of its
+/// events names a row under any scope, so that nothing tells whose it is. A commit whose scoped rows all stand under
+/// other scopes does not count.
+const CHANGED_SINCE_UNDER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM (
+    SELECT SUM(COALESCE(d.scope_id,o.scope_id,sd.scope_id,so.scope_id) IN (?2,?3)) AS mine,
+           COUNT(COALESCE(d.scope_id,o.scope_id,sd.scope_id,so.scope_id)) AS scoped
+    FROM change_event e
+    LEFT JOIN decisions d ON d.object_id=e.object_id
+    LEFT JOIN observations o ON o.object_id=e.object_id
+    LEFT JOIN admission_decisions a ON a.admission_decision_id=e.object_id
+    LEFT JOIN decisions sd ON sd.object_id=a.subject_object_id
+    LEFT JOIN observations so ON so.object_id=a.subject_object_id
+    WHERE e.commit_seq>?1
+    GROUP BY e.commit_seq)
+  WHERE mine>0 OR scoped=0)";
+
+/// The most commits behind a state that [`KernelStore::changed_since_under`] reads the events of; past them it answers
+/// that the state has changed.
+const CHANGED_SINCE_UNDER_COMMITS: i64 = 4_096;
+
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
     ///
@@ -1651,6 +1673,36 @@ impl KernelStore {
             tx.query_row_cached(CHANGED_SINCE_SQL, [after], |row| row.get(0))
                 .map_err(map_sqlite)
         })
+    }
+
+    /// The tip, and whether a reader of the scopes `mine` may be served another answer than at the commit `after`: a
+    /// prototype of outside seat h478, by the rule of [`Self::changed_since`] that each commit which writes a column a
+    /// served list takes appends a change event. It answers `false` only where every commit behind `after` that appended
+    /// an event names rows under scopes and none of them under `mine` ([`CHANGED_SINCE_UNDER_SQL`]). A state above the
+    /// tip, as of another store, has changed, and so has one that more than [`CHANGED_SINCE_UNDER_COMMITS`] commits stand
+    /// behind, whose events are not read.
+    pub fn changed_since_under(
+        &self,
+        after: i64,
+        mine: [&str; 2],
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<(i64, bool), KernelError> {
+        let reader = self.lock_reader_within(&budget.acquire_limit())?;
+        let tip = Self::tip_on(&reader)?;
+        if tip == after {
+            return Ok((tip, false));
+        }
+        if tip < after || tip - after > CHANGED_SINCE_UNDER_COMMITS {
+            return Ok((tip, true));
+        }
+        let changed = reader
+            .query_row_cached(
+                CHANGED_SINCE_UNDER_SQL,
+                rusqlite::params![after, mine[0], mine[1]],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(map_sqlite)?;
+        Ok((tip, changed))
     }
 
     /// The classification generation of this handle now, or `None` inside a classification change; read without a

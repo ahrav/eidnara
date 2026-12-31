@@ -1,0 +1,1154 @@
+[
+ {
+  "row": "control",
+  "change": "nothing changes",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "equal",
+  "expected_state": "unchanged",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [],
+   "sources": [
+    {
+     "outcome": "unchanged",
+     "source": "memory"
+    }
+   ],
+   "state": "38125f79b00a47980ff90faf9ac7c5aa"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "a",
+  "change": "a later put that matches the saved query, by the binding's principal",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "P1@1",
+   "M4@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "not told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_63a56970e8848d2296c2cd1e8f5071d6",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_cb293496d7f78f3ffafb248c361716f2",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "906b482adeca00997e90398bc955a0fc"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "b",
+  "change": "a later put that matches the saved query, by another principal of the workspace",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "P1@1",
+   "M4@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "not told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_85acbc39f8dca35583ef080af957243f",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-2"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_4e219df8fef845da1cf9fd172cc90255",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "19e2019094f0dfde9fecfbe4f59f45c9"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "c",
+  "change": "a correction of a matching record below the cut",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "M1@2",
+   "M4@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "not told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_a6fa075407fd5fd2ea4d95e56e1adf27",
+     "revision": 2,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_98adac6e480646ade0d42b85209fdb3a",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "c76501ed3fb59831040f460a6fda4b0a"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "d",
+  "change": "a correction that makes a record match which did not",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "N1@2",
+   "M4@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "not told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_c7ded6e6058ad0294a0914257d701daa",
+     "revision": 2,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_fd05c72eac46c17256875446466dc6f0",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "00fe8f2ca2cb841711a178d21fdc3ba8"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "e",
+  "change": "a correction of a held record after which it no longer matches",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "changed",
+   "content"
+  ],
+  "reads": 3,
+  "goes_on_with": [
+   "M4@2",
+   "M3@1"
+  ],
+  "new_find": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f7",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_e204c77c5333ba625cacdbc2f5ef6167",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_ca396be21818e72e26b227c4b0bfd1b2",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "47d56b2b2df456b851bd85627bcdf3e4"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "changed",
+    "key": "mem_6585088a5bed123a3f4b5bc05342bc1b",
+    "revision": 2
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 2,
+    "content": {
+     "category": "FACT",
+     "summary": "the port opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r5",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "f",
+  "change": "a correction of the second held record, which still matches",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "changed"
+  ],
+  "reads": 3,
+  "goes_on_with": [
+   "M4@1",
+   "M3@2"
+  ],
+  "new_find": [
+   "M3@2",
+   "M4@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and another order than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f7",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_74bfc84c9db63457ea3937ff21a2fe5c",
+     "revision": 2,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_a9dab6e26af51ed1109e46bac3c1421f",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "f1c2e67892ff38c324a98a5c703999d0"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "changed",
+    "key": "mem_74bfc84c9db63457ea3937ff21a2fe5c",
+    "revision": 2
+   },
+   {
+    "request_id": "r5",
+    "outcome": "content",
+    "revision": 2,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor every half hour",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "g",
+  "change": "a retire of a held record",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_cd70cae21e9e19e3cbf8477f7e6af1f4",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_039232c58c7c8897ab9072f50d80c35d",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "0abe22cbd2133e491627da9319133a41"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "h",
+  "change": "a retire of a held record and a put in its place, with no link between the two",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "P1@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "P1@1",
+   "M3@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_f820e36e5a2ea801fbb2f1c6ee80fa97",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_71c02ba6937641622057a1da6b93e06c",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "fe83c78021a0c9c1e93927fc2f510964"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "i",
+  "change": "a retire of a matching record below the cut",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "equal",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_1871e80f6a34f2ab83bd29adb8de538e",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_4858076a07100264608eb9b0f172a558",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "f22a359c7fccb211454f12fbe2d4bb30"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "j",
+  "change": "a later put that does not match the saved query",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "equal",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_5ae5e3913c43cf7f0fb862ee00af11f5",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_624feb3d328c8fdf4eaaf4ede76ddf7a",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "38f21d51bae680c445dea405583d7b3e"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "k",
+  "change": "the passing of a held rejected approach's `Expires at`",
+  "held": [
+   "X1@1",
+   "M4@1"
+  ],
+  "words": [
+   "content",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "X1@1",
+   "M4@1"
+  ],
+  "new_find": [
+   "M4@1",
+   "M3@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "not told, and other records than a new Find",
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [
+    {
+     "source": "memory",
+     "key": "mem_3e6188ae844bad07c874f457ab00e8bb",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    },
+    {
+     "source": "memory",
+     "key": "mem_b783468c894c1c25dd562bb15c3c3af7",
+     "revision": 1,
+     "label": "inferred",
+     "provenance": {
+      "scope": "workspace",
+      "author": "p-1"
+     }
+    }
+   ],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "state": "1944b8b689dc1abd329346be575cc874"
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "REJECTED_APPROACH",
+     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798751005418",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "the harbor opens at six",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ }
+]

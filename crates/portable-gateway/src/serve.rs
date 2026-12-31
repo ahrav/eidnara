@@ -482,7 +482,10 @@ fn expected_state(line: &[u8]) -> Option<(Vec<u8>, String)> {
     let members = whole.as_object_mut().filter(|members| members.len() == 1)?;
     let find = members.get_mut("find")?.as_object_mut()?;
     let state = find.remove("expected_state")?;
-    let state = state.as_str().filter(|state| state.len() <= 128)?.to_owned();
+    let state = state
+        .as_str()
+        .filter(|state| state.len() <= 128)?
+        .to_owned();
     Some((serde_json::to_vec(&whole).ok()?, state))
 }
 

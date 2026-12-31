@@ -482,26 +482,52 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// The word an answer gives for the store's state `state` under this binding, a prototype of outside seat h478:
-    /// 32 hexadecimal digits that tell a host equal from unequal and nothing else, and behind a full stop the instant
-    /// `until`, in milliseconds since the epoch, at which the first of the answer's results expires, where one does. It
-    /// names the workspace's root and the principal beside the state, so the word of one binding says nothing on
-    /// another; it names no store.
+    /// 32 hexadecimal digits, and behind a full stop the instant `until`, in milliseconds since the epoch, at which the
+    /// first of the answer's results expires, where one does. The first 16 digits hold the state under a mask that the
+    /// workspace's root and the principal give, and the last 16 a digest of the three, so that [`Self::state_of`] reads
+    /// the state back and takes no word of another binding. The mask hides the state from a reader of the word alone
+    /// and not from a host that works it out from the root and the principal: a form that ships encrypts the state
+    /// under a key that the store keeps, and names the store with it.
     fn state_word(&self, state: u64, until: Option<u64>) -> String {
+        let check = self.state_digest(b"check", Some(state));
+        let word = format!(
+            "{:016x}{check:016x}",
+            state ^ self.state_digest(b"mask", None)
+        );
+        match until {
+            Some(until) => format!("{word}.{until}"),
+            None => word,
+        }
+    }
+
+    /// The state and the instant of expiry that `word` names, where [`Self::state_word`] of this binding gives the word
+    /// for them.
+    fn state_of(&self, word: &str) -> Option<(u64, Option<u64>)> {
+        let (head, until) = match word.split_once('.') {
+            Some((head, until)) => (head, Some(until.parse::<u64>().ok()?)),
+            None => (word, None),
+        };
+        let masked = u64::from_str_radix(head.get(..16)?, 16).ok()?;
+        let state = masked ^ self.state_digest(b"mask", None);
+        (self.state_word(state, until) == word).then_some((state, until))
+    }
+
+    /// Eight bytes of a digest over `tag`, the workspace's root, the principal and `state`.
+    fn state_digest(&self, tag: &[u8], state: Option<u64>) -> u64 {
         use std::os::unix::ffi::OsStrExt as _;
 
         use sha2::{Digest as _, Sha256};
         let mut digest = Sha256::new();
         digest.update(b"eidnara.find.state/prototype\0");
+        digest.update(tag);
+        digest.update([0]);
         digest.update(self.project_root.as_os_str().as_bytes());
         digest.update([0]);
         digest.update(self.scope.principal.as_bytes());
         digest.update([0]);
-        digest.update(state.to_be_bytes());
-        let word = format!("{:x}", digest.finalize());
-        match until {
-            Some(until) => format!("{}.{until}", &word[..32]),
-            None => word[..32].to_owned(),
-        }
+        digest.update(state.map_or([0; 8], u64::to_be_bytes));
+        let digest = digest.finalize();
+        u64::from_be_bytes(digest[..8].try_into().expect("eight bytes of a digest"))
     }
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
@@ -1144,8 +1170,9 @@ impl<D: Daemon> Gateway<D> {
 
     /// A Find that names the state it expects, `expected`, the word an earlier answer of this binding gave, or the empty
     /// word of a host that holds none yet: a prototype of outside seat h478. On a version 2 binding whose every requested
-    /// source is a source of memory that it serves Find on, a non-empty word that equals the word of the state the store
-    /// stands at now, as one read of no object tells it, is answered [`Expecting::Unchanged`] with no scan, unless the
+    /// source is a source of memory that it serves Find on, a word of this binding whose state no source's reader may be
+    /// served another answer behind, as one read of no object on each source's route tells it
+    /// ([`find::changed_since`]), is answered [`Expecting::Unchanged`] with no scan, unless the
     /// word names an instant of expiry that has come. Every other
     /// Find is answered as [`Gateway::find`] answers it, beside the word of the state it searched where there is one.
     pub(crate) async fn find_expecting(
@@ -1164,14 +1191,29 @@ impl<D: Daemon> Gateway<D> {
         let Some((binding, memories)) = binding.zip(memories) else {
             return Expecting::Found(self.find(request, received).await, None);
         };
-        // The instant behind the word's full stop: a result of the answer that gave the word expires then.
-        let until = expected.split_once('.').map(|(_, until)| until.parse::<u64>().ok());
-        let is_timely = until.is_none_or(|until| until.is_some_and(|until| received.unix_ms < until));
-        if let (false, true, Some(first)) = (expected.is_empty(), is_timely, memories.first()) {
+        // A word of this binding names the state that its answer searched, and the instant at which a result of that
+        // answer expires. Each source is asked on its own route whether its reader may be served another answer now.
+        let named = binding.state_of(expected);
+        let named = named.filter(|(_, until)| until.is_none_or(|until| received.unix_ms < until));
+        if let (Some((state, _)), false) = (named, memories.is_empty()) {
             let (clock, met, deadline_ms) = (&self.clock, &self.met, request.deadline_ms);
-            let now = find::state_now(&self.daemon, first, clock, met, received.at, deadline_ms);
-            let names = |now| binding.state_word(now, until.flatten()) == expected;
-            if (now.await).is_some_and(|now| now > 0 && names(now)) {
+            let mut is_unchanged = true;
+            for memory in &memories {
+                let changed = find::changed_since(
+                    &self.daemon,
+                    memory,
+                    clock,
+                    met,
+                    received.at,
+                    deadline_ms,
+                    state,
+                );
+                is_unchanged = changed.await == Some(false);
+                if !is_unchanged {
+                    break;
+                }
+            }
+            if is_unchanged {
                 return Expecting::Unchanged(expected.to_owned());
             }
         }

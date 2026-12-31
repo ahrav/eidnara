@@ -68,6 +68,12 @@ pub(crate) struct ReadRequest {
     /// Filters the read to these objects before the row cap applies, so a targeted lookup addresses a row the bounded unfiltered read drops; `None` reads the whole surface.
     #[serde(default)]
     object_ids: Option<Vec<String>>,
+    /// A state that an earlier page told as its `known_as_of`: a prototype of outside seat h478. It stands with an
+    /// empty `object_ids` and no `as_of`. The page then names that state again as its `known_as_of` where no commit
+    /// behind it appended a change event that the route's reader may be served a trace of
+    /// ([`KernelStore::changed_since_under`]), and the tip where one did.
+    #[serde(default)]
+    since: Option<i64>,
     /// Serves only the rows after this position in serving order; a caller sets it to the last row of the previous page to read the next page, or to a matching page's `next`, and sets `as_of` to the first page's `known_as_of` so every page reads one snapshot.
     #[serde(default)]
     before: Option<ReadCursor>,
@@ -2018,6 +2024,13 @@ impl HandlerCore {
             }
         });
         let object_ids = parsed.object_ids;
+        let since = parsed.since;
+        let names_no_object = object_ids.as_ref().is_some_and(Vec::is_empty);
+        if since.is_some_and(|since| since < 1 || !names_no_object || parsed.as_of.is_some()) {
+            return crate::invalid_params_error(format!(
+                "{OPERATION} since stands with an empty object_ids and no as_of"
+            ));
+        }
         let before = parsed.before;
         let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
@@ -2044,6 +2057,22 @@ impl HandlerCore {
             // serving order.
             let stopped = || budget.is_exhausted();
             let body = match (object_ids.as_deref(), &matching) {
+                (Some(_), _) if since.is_some() => {
+                    let since = since.unwrap_or_default();
+                    let mine = [project.scope_id(), project.reader_id()];
+                    let mine = [mine[0].as_str(), mine[1].as_str()];
+                    store
+                        .changed_since_under(since, mine, budget)
+                        .map(|(tip, changed)| {
+                            let page = Page {
+                                known_as_of: if changed { tip } else { since },
+                                tip,
+                                rows: Vec::new(),
+                                truncated: false,
+                            };
+                            encode(&page, Pager::plain(gated), &stopped)
+                        })
+                }
                 (Some(ids), _) => {
                     let selection = RowSelection::Objects(ids);
                     let caps = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
