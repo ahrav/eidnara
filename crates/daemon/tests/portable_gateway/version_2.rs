@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use portable_conformance::{
-    Case, CaseReport, CaseResult, Needed, NotServed, Provider, Statement, fixtures_version_2_dir,
-    load_cases, run,
+    Case, CaseReport, CaseResult, Lacked, Needed, NotServed, Provider, Statement,
+    fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::Operation;
 use serde_json::{Value, json};
@@ -67,7 +67,10 @@ pub fn passes_but_for_the_operations_it_does_not_list(
         .to_owned();
         let capability = Needed { source, operation };
         let case = case["name"].as_str().expect("a case name").to_owned();
-        NotServed { case, capability }
+        NotServed {
+            case,
+            capability: Lacked::Capability(capability),
+        }
     });
     let report = run(provider, &cases, host_revision);
     let expected: Vec<CaseReport> = cases

@@ -57,8 +57,8 @@ use gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Launch,
-    Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Lacked,
+    Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
     Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir,
     fixtures_version_2_dir, load_cases, run, run_dir,
 };
@@ -287,7 +287,9 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let mismatched: Vec<String> = (report.cases.iter())
         .filter(|case| {
             let expected = match lacking(&case.name) {
-                Some(capability) => CaseResult::NotServed { capability },
+                Some(capability) => CaseResult::NotServed {
+                    capability: Lacked::Capability(capability),
+                },
                 None => CaseResult::Pass,
             };
             case.result != expected

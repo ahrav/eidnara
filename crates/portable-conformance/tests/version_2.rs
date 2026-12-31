@@ -9,9 +9,10 @@ use std::path::PathBuf;
 mod own_cases;
 
 use portable_conformance::{
-    CaptureCallForm, Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
-    Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step, StoreState, Stored,
-    UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    CaptureCallForm, Case, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened, Provider,
+    ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step,
+    StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
+    fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
@@ -69,7 +70,12 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
             operation,
         };
         let name = text_of(file)["name"].as_str().expect("a name").to_owned();
-        (name, CaseResult::NotServed { capability })
+        (
+            name,
+            CaseResult::NotServed {
+                capability: Lacked::Capability(capability),
+            },
+        )
     });
     let mut unserved = HashMap::from(unserved);
     for case in without.cases {
@@ -125,7 +131,9 @@ fn a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved() {
         source: "memory".into(),
         operation: Operation::Summarize,
     };
-    let unserved = CaseResult::NotServed { capability };
+    let unserved = CaseResult::NotServed {
+        capability: Lacked::Capability(capability),
+    };
     assert_eq!(result(&[Operation::Capture]), unserved);
     let wrong: [&[Operation]; 3] = [
         &[],
@@ -1410,7 +1418,9 @@ fn what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_works
         source: "memory".into(),
         operation: Operation::Capture,
     };
-    let unserved = CaseResult::NotServed { capability };
+    let unserved = CaseResult::NotServed {
+        capability: Lacked::Capability(capability),
+    };
     let turned = json!({"unsupported": [lacks("capture"), lacks("summarize")]});
     for stated in [&both, &turned] {
         let result = result(&mut ScriptedProvider::both_versions(), stated);
@@ -1478,22 +1488,129 @@ fn a_wrong_answer_to_an_end_fails_its_case_at_that_step() {
     fails_behind_a_list_of_version_1(
         provider,
         json!({"end": {"gateway": "g", "expect": "denied"}}),
+        BOTH,
     );
 }
 
-/// The call's `denied` stands behind a refusal that lists version 1 alone.
-fn fails_behind_a_list_of_version_1(mut provider: Faulty, call: Value) {
+const BOTH: &str = "version 2 both served and not served";
+
+/// The call's `denied` stands behind a refusal that lists version 1 alone, and the case fails there with the words.
+fn fails_behind_a_list_of_version_1(mut provider: Faulty, call: Value, words: &str) {
     let steps = json!([{"workspace": {"name": "a"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9],
             "sources": ["memory"], "operations": ["find"], "expect": {"refused": "unsupported_version"}}},
         call]);
     let case = serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
     let result = run(&mut provider, &[case], "t").cases.remove(0).result;
-    let words = "version 2 both served and not served";
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
         "{result:?}"
     );
+}
+
+/// Plants the answer to a call, which echoes the request's id or another.
+type Plant = fn(&mut Faulty, bool);
+
+/// Each call of version 2 that no binding allows, with the plants of its two answers: that of a build that allows it, and
+/// `denied`.
+fn denied_calls() -> [(Value, [Plant; 2]); 4] {
+    let entry = json!({"source": "north", "workspace": "a"});
+    let offer = case_of_a_capture(json!([2]), "denied").steps.pop();
+    [
+        (
+            json!({"reach": {"gateway": "g", "sources": [entry], "expect": "denied"}}),
+            [
+                |of, echoes| of.planted = Some((echoes, answered(ReachOutcome::Reached))),
+                |of, echoes| of.planted = Some((echoes, answered(ReachOutcome::Denied))),
+            ],
+        ),
+        (
+            json!({"end": {"gateway": "g", "expect": "denied"}}),
+            [
+                |of, echoes| {
+                    let outcome = EndOutcome::Ended;
+                    of.planted_end = Some((echoes, EndBody::Answered { outcome }));
+                },
+                |of, echoes| {
+                    let outcome = EndOutcome::Denied;
+                    of.planted_end = Some((echoes, EndBody::Answered { outcome }));
+                },
+            ],
+        ),
+        (
+            json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+                "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}}),
+            [
+                |of, echoes| of.planted_write = Some((echoes, Box::new(|_| written()))),
+                |of, echoes| {
+                    let denied = |_: &WriteForm| WriteBody::Answered(WriteOutcome::Denied);
+                    of.planted_write = Some((echoes, Box::new(denied)));
+                },
+            ],
+        ),
+        (
+            serde_json::to_value(offer).expect("a step encodes"),
+            [
+                |of, echoes| {
+                    let accepted = CaptureBody::Answered(CaptureOutcome::Accepted);
+                    of.planted_capture = Some((echoes, accepted));
+                },
+                |of, echoes| {
+                    let denied = CaptureBody::Answered(CaptureOutcome::Denied);
+                    of.planted_capture = Some((echoes, denied));
+                },
+            ],
+        ),
+    ]
+}
+
+/// Rejects a suite that takes the sign of version 2 from an expected answer alone, or behind the check of its request id: the
+/// case with the wrong answer then reads as not served.
+#[test]
+fn a_call_that_is_answered_where_no_binding_allows_it_fails_behind_a_list_of_version_1() {
+    for (call, [allow, deny]) in denied_calls() {
+        for (plant, echoes, words) in [(allow, true, "expected the `"), (deny, false, "request id")]
+        {
+            let mut provider = Faulty::new(Some(Fault::HidesVersion2));
+            plant(&mut provider, echoes);
+            fails_behind_a_list_of_version_1(provider, call.clone(), words);
+        }
+    }
+}
+
+/// Rejects a suite that keeps the sign of version 2 for the case whose call gave it. With no answer planted the build of
+/// version 1 alone refuses the call, and neither case is served.
+#[test]
+fn an_answer_that_shows_version_2_keeps_a_refused_bind_of_another_case_failed() {
+    let case = |name: &str, step: Value| -> Case {
+        let steps = json!([{"workspace": {"name": "a"}}, step]);
+        serde_json::from_value(json!({"name": name, "steps": steps})).expect("it decodes")
+    };
+    let bind = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [2], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+    for (call, [_, deny]) in denied_calls() {
+        let mut cases = [case("bind", bind.clone()), case("call", call)];
+        for _ in 0..2 {
+            for is_planted in [true, false] {
+                let mut provider = Faulty::new(Some(Fault::ServesVersion1Alone));
+                if is_planted {
+                    deny(&mut provider, true);
+                }
+                for case in run(&mut provider, &cases, "t").cases {
+                    let capability = Lacked::Version { version: 2 };
+                    match (is_planted, case.name.as_str()) {
+                        (true, "bind") => assert!(
+                            matches!(&case.result, CaseResult::Fail { step: Some(1), .. }),
+                            "{case:?}"
+                        ),
+                        (true, _) => assert_eq!(case.result, CaseResult::Pass),
+                        (false, _) => assert_eq!(case.result, CaseResult::NotServed { capability }),
+                    }
+                }
+            }
+            cases.reverse();
+        }
+    }
 }
 
 /// The first `write` of a case, which is to be denied, is answered wrong by one thing each time, as a `reach` is above.
@@ -1526,7 +1643,7 @@ fn a_wrong_answer_to_a_write_fails_its_case_at_that_step() {
     );
     let write = json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
         "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}});
-    fails_behind_a_list_of_version_1(Faulty::new(Some(Fault::HidesVersion2)), write);
+    fails_behind_a_list_of_version_1(Faulty::new(Some(Fault::HidesVersion2)), write, BOTH);
 }
 
 #[test]
@@ -1603,7 +1720,9 @@ fn a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not
     };
     let mut provider = ScriptedProvider::both_versions();
     let unserved = run(&mut provider, &[case(json!([2]))], "t");
-    let not_served = CaseResult::NotServed { capability: needed };
+    let not_served = CaseResult::NotServed {
+        capability: Lacked::Capability(needed),
+    };
     assert_eq!(unserved.cases[0].result, not_served);
     let answered = |fault, versions, body: WriteBody| {
         let mut provider = Faulty::new(fault);
@@ -1730,7 +1849,7 @@ fn a_wrong_answer_to_a_capture_fails_its_case_at_that_step() {
     );
     let offer = case_of_a_capture(json!([2]), "denied").steps.pop();
     let offer = serde_json::to_value(offer).expect("a step encodes");
-    fails_behind_a_list_of_version_1(Faulty::new(Some(Fault::HidesVersion2)), offer);
+    fails_behind_a_list_of_version_1(Faulty::new(Some(Fault::HidesVersion2)), offer, BOTH);
 }
 
 /// A `capture` that its binding allows needs `capture` on `memory`: a provider that lists none leaves the case unserved,
@@ -1746,7 +1865,12 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
         run(provider, &[case], "t").cases.remove(0).result
     };
     let unserved = result(&mut ScriptedProvider::both_versions(), json!([2]));
-    assert_eq!(unserved, CaseResult::NotServed { capability });
+    assert_eq!(
+        unserved,
+        CaseResult::NotServed {
+            capability: Lacked::Capability(capability)
+        }
+    );
     let served = result(&mut ScriptedProvider::optional_operations(), json!([2]));
     assert_eq!(served, CaseResult::Pass);
     // The last provider binds version 1 of the two offered, which the `accepted` of the case takes for version 2.
@@ -2792,7 +2916,7 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     assert!(report.passed && report.not_served.len() == 1, "{report:?}");
     let (source, operation) = ("memory".into(), Operation::Read);
     let expected = CaseResult::NotServed {
-        capability: Needed { source, operation },
+        capability: Lacked::Capability(Needed { source, operation }),
     };
     assert_eq!(one_result(&mut provider, "capture-by-user"), expected);
 }
