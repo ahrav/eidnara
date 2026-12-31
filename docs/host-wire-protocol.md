@@ -858,20 +858,36 @@ takes nothing of this session and the session gives nothing that waits to a mode
 the daemon's last look at the user's own file found no yes, which a file without a
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
 `memory.auto_promote` or `memory.auto_capture` off when the route was bound, or the
-route's project is archived (Section 7.20). Otherwise it is `"on"` where the file says
+route's project is archived (Section 7.20). It is
+`"refused"` where the store keeps a capture identity of the session that keeps its
+messages out here (Section 7.9): under another project by the rule on lineage there,
+under a principal the route does not name, or under none where the route names one.
+While such an identity is kept, `memory.capture` queues
+nothing of the session here, and where capture is on for it, the answer is
+`project_mismatch`, unless each message of the request is passed over, is an exact
+replay, or is a fragment that can enter the queue only after a pass classifies its
+message, which none has yet (Section 7.9).
+The member says `"refused"` in every status that the session gets while such an
+identity is kept, the first one included, with `"looks"` or without, also where
+nothing was handed in yet, but not for a session whose id the daemon knows as deleted for the route's project (Section 7.9); a session that Section 7.2 refuses on the route gets no
+status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
+and of an absent member. A consumer that does not know the value says nothing of
+capture. Otherwise it is `"on"` where the file says
 yes now and the configuration of the bind did too. The daemon looks at the file for
 this answer where the request holds `"looks": true`, as a consumer sends it for a user
 who asks, and waits two seconds at the most. Where the file gives none in that
 time, it goes by a no of its last look, and answers `"unanswered"` without one. A
-request without that member brings no look and no write: its answer goes by the last
-no, and says nothing of a yes. A
+request without `"looks": true` brings no look at the user's file and no write of its
+word: of the file it reports only the last no, and `"refused"` comes from the store. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
 daemon's for a model that the file names as the status looks, which has capture off by
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one whose id the daemon knows as deleted, whichever project its deletions were for, unless the member says
-`"off"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. A consumer that does
-not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+`"off"` or `"refused"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. It is
+absent too where the store does not answer whether it keeps such an identity, unless
+the member says `"off"`. A consumer that does
+not hand in what is said says nothing of `"on"`, `"unanswered"` or `"refused"`; in a session of the user's own it
 may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
 can still expire (`memory.capture`, Section 7.9).
 
@@ -1671,7 +1687,7 @@ shows them to the user in the session it asked for and
 in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
 statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
-`ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and live work in progress that a statement ends is in neither member. A memory that a correction named without replacing it, and that a later statement replaced before the session's answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
+`ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and work in progress, live or not, that a statement ends, supersedes, or retires is in neither member. A memory other than work in progress that a correction named without replacing it, and that a later statement of the same session replaced before the answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
@@ -2254,7 +2270,7 @@ retry delay doubles with the dispatch count, and the refusal that brings the pla
 nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
 that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
-other Kernel conflict, which means a target moved under the plan or a successor id the
+other Kernel conflict, for example where a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its dispatch count, and a conflict met at a plan count of nine or more abandons
@@ -2750,8 +2766,8 @@ holds it, whoever had the right to set it. A user's statement whose `lifetime` i
 no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
 and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live
 work in progress: a later session needs the work an earlier session left open, so the statement stays eligible for
-delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends it (below), within the
-bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
+delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends, supersedes, or retires it
+(below), within the bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
 source whose plan is frozen contesting a fact served on `auto_inject` (on a route that names a principal, one that may be
 replaced there), after the links of its source and its batch are settled (below), is an instruction for one occasion: it is stored with `lifetime` `request`, and the contest rule
 (below) shows it on the line of the fact it contests under that rule's conditions. A `current_work` fact frozen with no
@@ -2767,7 +2783,7 @@ that read its quotation marks, is never written under these rules. A captured fa
 fact, that fact carries the class that holds longest among the proposals joined into it, in the order `lasting`,
 `unsettled`, `current_work`, `request`, `status`, and no class when one of them carried none; the rule above for a
 `current_work` fact frozen contesting a fact served on `auto_inject` applies to the joined fact. A class on a proposal
-of an assistant source is stored in the same way and changes nothing: such a fact is never the user's statement. Capture
+of an assistant source is stored in the same way, but such a fact is never the user's statement. Capture
 and the session review (below) are the writers of the `user-statements` domain: a `kernel.commit` operation that names
 it is refused as `invalid_input`; an `erase_decision` and an `erase_project` change rows of the domain as Sections 7.16
 and 7.17 state. The statement
@@ -2780,17 +2796,18 @@ ceiling; a statement leaves when a correction supersedes or retires it, or an er
 (Sections 7.16 and 7.17). When the
 Kernel's admission policy refuses a statement record, or the admission that rests on it, the same frozen plan commits
 again with each eligible statement it writes as a labeled memory for explicit search and with no statement record, and
-`decisions_approval_refused` counts each statement so written. An eligible statement that duplicates an approved fact
+`decisions_approval_refused` counts each statement so written. A denial of the admission counts as a refusal. An eligible statement that duplicates an approved fact
 adds no fact of its own in either attempt and stays uncounted, unless its route names a principal and the fact stands
-under the project alone. A labeled correction replaces no approved fact that
-outlives its task: each such fact the plan names as a replacement stays live and served on `auto_inject` beside the
-labeled correction, contested by it (below), and as a replacement the labeled commit supersedes or retires only a named
-fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending
-it needs no approval. Every other captured fact remains labeled model inference for explicit search, not human approval
+under the project alone. A labeled correction replaces no approved fact that outlives its task: each such fact the
+frozen plan names as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by
+it (below), and as a replacement the labeled commit supersedes or retires only a named fact that is itself labeled.
+In either attempt, a whole statement of the user ends the live work in progress it names as a replacement in the frozen
+plan, since ending it needs no approval, except that a newer plan classed `current_work` whose approval the Kernel
+accepts supersedes or retires it (below). Every other captured fact remains labeled model inference for explicit search, not human approval
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
-`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with the three exceptions below. It may still record a contest through the fact it duplicates. When it is the user's word-for-word statement of that fact and its own `lifetime` is `lasting`, `unsettled`, or absent, it can settle a contest of the fact, and it can be recorded on the fact, contested or not, as the fact's newest statement. The conditions of all three stand with the contest rule (below). The first exception: a user's statement that duplicates a memory the Kernel does not serve as
+`current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with the three exceptions below. It may still record a contest through the fact it duplicates. When it is the user's word-for-word statement of that fact and its own `lifetime` is `lasting`, `unsettled`, or absent, it can settle a contest of the fact, and it can be recorded on the fact, contested or not, as the fact's newest statement. Such a statement whose `lifetime` is `current_work` can be recorded in the same way, but only on uncontested live work in progress. The conditions of all three stand with the contest rule (below). The first exception: a user's statement that duplicates a memory the Kernel does not serve as
 approved, such as an assistant's report or a memory the host memory tool wrote, is recorded as its own fact with its
 statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the
 duplicated memory stays, and the new fact's rationale names it under `restates`; a statement whose `lifetime` is
@@ -3306,13 +3323,15 @@ each other such target it names in `replaces` or `also_replaces` becomes a conte
 under the rule above. An exception for one occasion that names a rule, and a
 correction the extractor classed as one of those three, leave the rule approved
 and show it as contested by the user's newer words when the rule is among the proposal's first four contest targets and the contest is recorded and shown under the contest rule (below); the
-exception or correction is stored labeled when its class is `request` or `status`, and when its class is `current_work` and its plan is frozen contesting a fact served on `auto_inject` (above). The frozen batch decides which proposal keeps each contest link; publication records the fact that holds the contest, which is that proposal's fact, the fact it duplicates, or a successor written in the same commit; and the contest rule (below) decides whether the contest is shown, quoting the served text of the fact the record names. A
-whole statement of the user of any class that names live work in progress as
-its `replaces` target, or as an `also_replaces` target beside a `replaces`
-target it keeps, ends it: a remark that the work is finished, a
-cancellation, and a newer plan each do. Lines capture appends to the
-statement's stored text leave that judgment as it is, since it reads the
-quotation. The other checks of a replacement apply as they do to any
+exception or correction is stored labeled when its class is `request` or `status`, and when its class is `current_work` and its plan is frozen contesting a fact served on `auto_inject` (above). The frozen batch decides which proposal keeps each contest link; publication records the fact that holds the contest, which is that proposal's fact, the fact it duplicates, or a successor written in the same commit; and the contest rule (below) decides whether the contest is shown, quoting the served text of the fact the record names.
+A whole statement of the user ends the live work in progress its frozen plan
+names under `replaces` or `also_replaces`, unless that plan classes the
+statement `current_work` and the Kernel accepts its approval. In that case the
+newer plan supersedes the live work in progress it names under `replaces`, at
+the next revision, and retires each such `also_replaces` target. Lines capture
+appends to the stored text do not change whether the quotation is a whole
+statement, but a fact whose stored text keeps such a line is not eligible for
+approval. The other checks of a replacement apply as they do to any
 statement: a `replaces` target of another category is released with its
 `also_replaces` targets (below), and the statement then contests the work in
 progress when that target is among its first four contest targets and its
@@ -3323,9 +3342,8 @@ replace under the rule above, every target the request provided becomes a contes
 progress among them. The ending statement is stored as
 its own fact under its own class, a `current_work` statement under the class
 its frozen plan gives it (above), so a `status` remark and a cancelling
-`request` are labeled and a newer plan classed `current_work` is the live
-work in progress when the Kernel accepts its approval, and a labeled fact
-when it refuses. The ended
+`request` are labeled, and a newer plan classed `current_work` whose approval
+the Kernel refuses is a labeled fact. The ended
 fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and
@@ -3437,7 +3455,7 @@ the message contradicts. A quotation under `Assistant reported:` or `Relayed tex
 records no contest, even through `duplicate_of`, if the lookup above fails, finds
 a rejected or quarantined match but no approved match, or reaches a bound without
 finding either. A contest recorded through live work in progress
-names that fact's id, so the rule below no longer shows it once a commit ends the work in progress. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -3595,11 +3613,11 @@ edge whitespace and its closing end marks, which names it under
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
-statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and no row for the fact's named source was queued after it, the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again` and the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
+statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and no row for the fact's named source was queued after it, the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again` and the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
 
 The daemon adds such a repeat itself for a user's message that reaches capture under its own message id and whose plan, pasted blocks (above) aside, holds no memory once its links are settled and its read statements are joined. It adds one for each reference memory offered to the message's request that meets each of these conditions:
 
-- It is stored under the `User stated: ` label and served on `auto_inject`, and is neither contested nor work in progress.
+- It is stored under the `User stated: ` label and served on `auto_inject`, and is not contested. Where it is live work in progress, the whole message, pasted blocks included, is its words alone, as the word-for-word comparison reads them, and the daemon gives the repeat the `lifetime` `current_work`.
 - The route's capture may change it.
 - Its words, as stored or else as the word-for-word comparison reads them, pass the structure check of the statement rule (above) in the message.
 - Those words hold, at no place where the message has them, text that a proposal or a reading of the message quotes and whose settled speaker (above) is another speaker or nobody.
@@ -3620,7 +3638,8 @@ The frozen plan lists under `beside` each uncontested fact that a new statement 
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat left with no target at the failure stage of two takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
-the ended fact holds no contest. The extractor is
+the ended fact holds no contest. A newer plan carries no `contested_by` from the
+work in progress it supersedes or retires. The extractor is
 told which reference memories are `contested`; the flag reads the stored
 `contested_by` record, whether or not a reader still shows that contest. A host `kernel.commit` that supersedes or
 retires a decision admitted as explicit user text, or one admitted on an approval, answers `invalid:admission_policy`,

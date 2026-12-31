@@ -1085,8 +1085,10 @@ export function registerRpcHandlers(
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
-        // Where no instance here runs the session, the daemon's "on" goes before what this one read as it started.
-        const isOn = typeof inputs !== "string" && inputs.moduleStatus?.capture === "on";
+        // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it
+        // started: the daemon says "refused" only of a session whose memory and capture were on at the bind.
+        const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
+        const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
             const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]

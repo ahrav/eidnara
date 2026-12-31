@@ -363,6 +363,8 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
 
 const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
 const READS_AS = memoryReadsAs("bob");
+const REFUSED =
+    "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
@@ -373,6 +375,7 @@ for (const [name, columns] of [
         blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
         personLine: `${PERSON}\n${READS_AS}`,
+        captureStatus: REFUSED,
     });
     const isNamed = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(PERSON)));
     check(`${name}: the status says whose name the session has`, isNamed, printed(screens));
@@ -386,6 +389,8 @@ for (const [name, columns] of [
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
+    const refusal = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(REFUSED)));
+    check(`${name}: a refused session's status says so whole`, refusal, printed(screens));
 }
 
 finish("smoke-result-dialog");
