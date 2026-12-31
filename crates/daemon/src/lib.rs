@@ -45301,7 +45301,7 @@ mod tests {
             texts.sort_unstable();
             assert_eq!(texts, active, "{project}");
         }
-        for (project, roots) in [
+        for (project, mut roots) in [
             (IDENTITY, vec![root, link]),
             (LOOSE, vec![]),
             ("/free", vec![]),
@@ -45310,6 +45310,7 @@ mod tests {
         ] {
             let mut bound = store.authority_route_roots(project).unwrap();
             bound.sort_unstable();
+            roots.sort_unstable();
             assert_eq!(bound, roots, "{project}");
         }
         let split = store.bound_authority_identity_for_route("/split").unwrap();
