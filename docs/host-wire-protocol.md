@@ -1682,12 +1682,13 @@ first entry of the configured model chain; a call on a route with an empty
 chain starts none. The judgements decide only which lasting memories a block
 leaves out, so the run asks only where the project's lasting memories, as a block
 that lists a file prints and charges them, with a date on each statement of the
-user, take more than three quarters of the room of one of its
-blocks: `memory.injection_budget_tokens` as the calling session was bound with it, and
+user, take more than three quarters of one of these budgets:
+`memory.injection_budget_tokens` as the calling session was bound with it, and
 as each other open session of the project with memory on was, a subagent's among
-them. The rooms are those of the sessions that are open as the queue runs empty: a
-session that opens later with a smaller room can leave memories out by their age
-until the next drain. Each model call asks about up to 40 of the
+them. The budgets are those of the sessions that are open as the queue runs empty: a
+session that opens later with a smaller setting can leave memories out by their age
+until the next drain, and one whose window bounds its block can do so past every
+drain. Each model call asks about up to 40 of the
 lasting memories a `<project-memory>` block serves, under an id of the form
 capture and the memory tool give (`mem_` and 32 lowercase hexadecimal
 digits): those whose judgement id the registry holds no row for and, in a
@@ -2811,8 +2812,11 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, positive-category facts visible on `auto_inject`
 that are kept for the project and, on a route that names a principal, those kept for that principal alone (Section 7.2),
-selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
+selected within the block's budget in the order below and rendered grouped by category,
+and leaves out facts captured from that session's own messages, with one exception. The block's budget is
+`memory.injection_budget_tokens` unless the request gives both a `usable_soft` of at least 1,024 in `geometry` and a
+`history_budget_tokens`; then it is the smaller of the setting and `history_budget_tokens`, counting a
+`history_budget_tokens` below 500 as 500. Where a pass that Eidnara folds
 composes m0 behind a summary, the block can have a lasting fact of the session's own, unless its message stands in the
 window behind the message that the summary ends on. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
 the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
@@ -2893,7 +2897,8 @@ reads of one read share its pinned commit, and a kernel restore that completes b
 restart, whose reopened kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that holds no kernel
 memory. The first pass that keeps m0 across a changed revision or a pending state-sync epoch answers
 `project_memory_epoch: "held"` (Section 7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
-refreshes m1. A hold queues nothing: the next `HARD`, such as one of a render-configuration change, the idle TTL, or the
+refreshes m1. A pass that holds m0 keeps its earlier block even where the request's window bounds the new read to a
+smaller budget. A hold queues nothing: the next `HARD`, such as one of a render-configuration change, the idle TTL, or the
 first render after a fold-authority change resets the session, shows what its own read selects. A memory that another
 session adds while m0 is held reaches this session at that next `HARD`. Turning memory off by a route's configuration, a
 move to another project, a withheld read of an m0 that holds kernel memory, and an inventory line the pass's read does
@@ -3136,8 +3141,8 @@ admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summ
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
-way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
-the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
+way. The element takes what `CHANGED_DOCS` leaves of an eighth of the block's budget: it holds the longest leading run of
+its lines that fits there with its tags, the other facts are then selected against the rest of the budget, and the
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
@@ -3147,8 +3152,9 @@ statement made after a file's last change is newer than the file, and a file com
 newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
-the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
-the budget set aside for files. Live work in progress renders after the categories in one element,
+the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts against
+`memory.injection_budget_tokens`, whatever window the request states, with no share of it set aside for files. Live work
+in progress renders after the categories in one element,
 `<CURRENT_WORK note="...">`, whose `note` states that its lines are work the user left open in earlier sessions that no
 later statement of the user ended, that they set no standing rule, and that the repository shows whether one is
 finished; its lines are newest first by the commit that first recorded each statement, so a contest, which supersedes
@@ -3161,18 +3167,18 @@ selected first, against the token budget the `NAMED_FILES` element left. The rea
 other facts is refused at those bounds, so the element holds work in progress the read judged before that fact, and the
 eight-page limit above counts every fact the read judges, work in progress past its bounds among them. The element then
 takes the newest live work in progress, in order, until one statement exceeds the element's budget, which is the smaller
-of a quarter of `memory.injection_budget_tokens` and the tokens the other facts left; that statement and every older one
+of a quarter of the block's budget and the tokens the other facts left; that statement and every older one
 are left out, so the element holds one unbroken newest run and older work in progress leaves the block as newer work is
-stated. The share is a quarter for two reasons. The element has to hold a statement of the largest size capture stores,
-2,048 bytes, which is about 700 tokens when the statement is paths and identifiers at three bytes a token, with room for
-a few sentence-sized statements beside it; an eighth of the default 4,000 tokens holds less than that one statement. And
+stated. The share is a quarter for two reasons. A quarter of the default 4,000 tokens has room for a statement of the
+largest size capture stores, 2,048 bytes, about 700 tokens for paths and identifiers at three bytes a token, with room
+for a few short statements beside it; an eighth does not hold that one statement. And
 work in progress is short-lived text that a later session may find finished, so it is held to a minor part of the block
 however little else the block holds: a half would let it reach 2,000 tokens of every request at the default budget. A
 selection that leaves out one of the other facts or live work in progress is made again against the budget less the
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
 rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
-the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+the element is paid for inside the block's budget. Its `note` states that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
@@ -4225,7 +4231,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |
-| `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
+| `effective_execute_threshold`, `history_budget_tokens` | optional | numbers; `history_budget_tokens` is the request's share for summaries, in tokens, and beside a `usable_soft` of at least 1,024 in `geometry` it also bounds the `<project-memory>` block (Section 7.9) |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
 | `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
@@ -4872,8 +4878,9 @@ read. Both plugins send it for `/eidnara-memory-mark list` and for nothing else.
 
 The answer then carries `block_left_out`, an array with the `object_id` of each memory that can enter a block and is
 left out of this one for its room, in the order in which a block takes them and 8,192 at most. The block is fitted for the answer and
-kept nowhere: the read, the order and the token budget are those of a pass, for a session that has stated none of
-the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
+kept nowhere: the token budget is the current `memory.injection_budget_tokens`, as for a pass that states no window, so a
+block under a stated window can leave out memories that the array does not name; the read and the order are those of a
+pass, for a session that has stated none of the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
 admits it only by the rule for a session's own facts above. The answer is no word of what a session that is open now was given.
 
 `block_left_out` is absent where `block_room` is not `true`; where memory is off for the route and `user_list` is not `true`; where the
