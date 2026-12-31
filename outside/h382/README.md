@@ -98,3 +98,5 @@ to run one.
 
 `70d7a59321` holds a second prototype: `TransientAnswers::cut_from` cuts a row of OpenCode that holds an answer by the
 marks of its blocks, so the texts of the row's other steps stay published sources; its test is the sixth.
+
+`runs/nextest-probe-cost.log`: the time of the second prototype's further decode for windows of 82, 802 and 4,002 rows.

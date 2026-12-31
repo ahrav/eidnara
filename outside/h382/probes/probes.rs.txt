@@ -241,3 +241,67 @@ async fn probe_a_typed_answer_to_a_question() {
         eprintln!("PROBE {name}: {} places", found.len());
     }
 }
+/// Probe, not kept: what the further decode of the second prototype costs, by the size of the window.
+#[test]
+fn probe_the_cost_of_the_further_decode() {
+    let later = opencode_turn().later;
+    for exchanges in [40_u64, 400, 2_000] {
+        let step = |kind: &str| json!({ "type": kind });
+        let mut rows = vec![
+            asks(),
+            opencode_row(
+                "a1",
+                "assistant",
+                AT_MS + 1,
+                json!([
+                    step("step-start"),
+                    { "type": "text", "text": "I look." },
+                    vault_call(),
+                    step("step-finish"),
+                    step("step-start"),
+                    { "type": "text", "text": "the vault holds nine pale ferries" },
+                    step("step-finish"),
+                ]),
+            ),
+        ];
+        rows.extend((1..=exchanges).flat_map(later));
+        let bytes: usize = rows.iter().map(|row| row.to_string().len()).sum();
+        let window: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
+        let tools = listed(&[VAULT]);
+        let messages: Vec<Arc<IngressMessage>> =
+            codec::decode_opencode(&window.iter().map(|row| (**row).clone()).collect::<Vec<_>>())
+                .messages
+                .into_iter()
+                .map(Arc::new)
+                .collect();
+        let answers = crate::transient::TransientAnswers::of(
+            &messages,
+            &window,
+            &tools,
+            &BTreeMap::new(),
+            crate::transient::LastWindow::default(),
+        );
+        let timed = |work: &dyn Fn()| {
+            let mut times: Vec<f64> = (0..21)
+                .map(|_| {
+                    let at = std::time::Instant::now();
+                    work();
+                    at.elapsed().as_secs_f64() * 1_000.0
+                })
+                .collect();
+            times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            (times[0], times[10], times[20])
+        };
+        let decode = timed(&|| {
+            std::hint::black_box(codec::opencode::decode_opencode_sidecar(&window, &tools));
+        });
+        let cut = timed(&|| {
+            std::hint::black_box(answers.cut_from(window.clone(), &tools));
+        });
+        eprintln!(
+            "PROBE rows={} bytes={bytes} answers={} decode_ms(min,median,max)={decode:.2?} cut_from_ms(min,median,max)={cut:.2?}",
+            window.len(),
+            answers.mids().count()
+        );
+    }
+}

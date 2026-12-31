@@ -1,0 +1,7 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 11s
+PROBE rows=82 bytes=332401 answers=1 decode_ms(min,median,max)=(0.23, 0.24, 0.28) cut_from_ms(min,median,max)=(0.28, 0.28, 0.42)
+PROBE rows=802 bytes=3319445 answers=1 decode_ms(min,median,max)=(2.40, 2.43, 2.47) cut_from_ms(min,median,max)=(2.72, 2.73, 2.78)
+PROBE rows=4002 bytes=16600249 answers=1 decode_ms(min,median,max)=(14.93, 15.14, 15.47) cut_from_ms(min,median,max)=(16.74, 16.89, 18.08)
+        PASS [   1.744s] (1/1) daemon tests::outside_h382_tests::probe_the_cost_of_the_further_decode
+     Summary [   1.760s] 1 test run: 1 passed, 4889 skipped
+exit=0
