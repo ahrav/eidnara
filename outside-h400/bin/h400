@@ -8,7 +8,7 @@
 //   h400 mcp list
 //   h400 run <prompt> [--resume <session>] [--model <id>] [--allow <tool names joined by commas>]
 //
-// H400_SHELL_TOOL names its own shell tool to the model (default `bash`).
+// H400_SHELL_TOOL names its own shell tool to the model (default `bash`); with `none` it offers no tool of its own.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -98,7 +98,7 @@ async function connect(name, { env, launch }) {
 
 // The tools: its own shell, and each allowed tool of a registered server under `mcp__<server>__<tool>`.
 const servers = [];
-const offered = [
+const offered = H400_SHELL_TOOL === "none" ? [] : [
     {
         toolSpec: {
             name: H400_SHELL_TOOL,
