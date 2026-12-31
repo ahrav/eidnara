@@ -1,0 +1,16 @@
+d w-busy put busy-1 rc=0 {"object_id":"mem_a65d6f20eb771a3e601acc89832203c1","revision":1}
+d w-busy put busy-2 rc=0 {"object_id":"mem_84700947ea9c253c9497482378ba94f5","revision":1}
+d w-busy put busy-3 rc=0 {"object_id":"mem_c0c2f78c7b646eb3cf8cc58acbf12d59","revision":1}
+d w-busy put busy-4 rc=0 {"object_id":"mem_b49b5b71db3e61f8f5c69387d554335d","revision":1}
+d w-busy put busy-5 rc=0 {"object_id":"mem_db1d58ec3ed153e325a615381e7a3805","revision":1}
+d w-busy put busy-6 rc=0 {"object_id":"mem_915812ef88489b5060162cf8d1c03e01","revision":1}
+d w-busy put busy-7 rc=0 {"object_id":"mem_f377345af88c05c856977f5623bb1810","revision":1}
+d w-busy put busy-8 rc=0 {"object_id":"mem_c15a9db1a6ec69e4efe50283e1fd63cb","revision":1}
+d w-other put other-1 rc=0 {"object_id":"mem_9ab6a3ba755679b5f62dcff99fd7bb22","revision":1}
+d w-other put other-2 rc=0 {"object_id":"mem_f6f475baf39564cbf50cb3effa750c65","revision":1}
+d w-other put other-3 rc=0 {"object_id":"mem_b00a97a110664f36c6dfbb6b7d17a17c","revision":1}
+d w-other put other-4 rc=0 {"object_id":"mem_4a4b59d366ccc489a201892091fe7fcf","revision":1}
+d w-other put other-5 rc=0 {"object_id":"mem_e36725908a8500ddda6bee379f45f478","revision":1}
+d w-other put other-6 rc=0 {"object_id":"mem_05b9cdc44c86a541e7927df7269fed7a","revision":1}
+d w-other put other-7 rc=0 {"object_id":"mem_77a461d182425039e1dfe8776c6445c0","revision":1}
+d w-other put other-8 rc=0 {"object_id":"mem_82c827e707e4317eb23734a4aec3e86a","revision":1}

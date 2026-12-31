@@ -37,7 +37,7 @@ Of the eleven requests filed before this note, ten were answered "received" by 1
 
 **Further avenues, one line each, for the lead to give or leave.**
 
-- `crates/daemon/src/kernel_routes/export.rs`: a bucket `expired` in `left_out`, or the state `expired` on the file's line; 2 of 2 expired texts were written as `live`.
+- `crates/daemon/src/kernel_routes/export.rs`: a bucket `expired` in `left_out`, or the state `expired` on the file's line; each expired text was written as `live` (one of one in two exports).
 - `crates/daemon/src/projects.rs` with Section 7.24: `archived` on a listed object, and an object for an archived id that holds nothing; 0 of 8 lines said which was archived.
 - `crates/daemon/src/kernel_routes/erase.rs` (`await_consumer`) with `memory_reviewer/lifecycle.rs`: an erase that wakes the pass it waits for; 24 of 24 lines in a row ended at a five-second tick, 220, 52, 48 and 5,051 ms for four lone ones.
 - `packages/cli/src/commands/projects.ts`: an argument that reads on past the 256th line, or asks for one digest; with 260 places 4 can be asked for by no line.
