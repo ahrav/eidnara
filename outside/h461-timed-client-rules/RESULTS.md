@@ -144,11 +144,12 @@ run in the second alone.
 ## What a pass leaves unestablished
 
 - One host, debug builds, one day. Each cell of the timed table is one run of 1,486 schedules with one more run of
-  each failing schedule; the three seats' clients ran the whole set twice with the same counts but for the tester's
-  own allowances, which the first of the two runs showed too tight in three schedules (a line of 16 MiB took 280 ms
-  under Bun; an end counted from the Bind's receipt stood 7 ms ahead of the hand-off).
+  each failing schedule. The three seats' clients ran the whole set three times: once before the tester's allowances
+  were widened, where h325's and h414's failed two or three schedules by those allowances alone (a line of 16 MiB
+  took 280 ms under Bun; an end counted from the Bind's receipt stood 7 ms ahead of the hand-off), and twice in the
+  final form, with no failure and the same verdict in every row (`results/timed-indep-again.log`).
 - The faults are mine, planted in one client. Another client breaks its rules elsewhere.
-- The three seats' clients are of three sessions of one model family that read the same documents. They are not
+- The three seats' clients are the work of three agent sessions of this campaign that read the same documents. They are not
   three people.
 - The tester holds a program to one gateway for a schedule's life, and it holds none of the rules of a client's
   caller-facing side (`changed` followed at most three times, no Read from held content, the cancel, the new Bind).
