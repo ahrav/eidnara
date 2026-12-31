@@ -6,6 +6,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+mod own_cases;
+
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened, Provider,
     ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step,
@@ -30,7 +32,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 72);
+    assert_eq!(own, 83);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -1227,6 +1229,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let mut cases: HashMap<PathBuf, (Case, bool)> = files
         .into_iter()
         .zip(cases.into_iter().map(|case| (case, false)))
+        .filter(|(file, _)| !own_cases::holds_in_references(file))
         .collect();
     for (fault, file, step) in rows.into_iter().chain(writes) {
         let file = dir.join(file).with_extension("json");
@@ -1239,7 +1242,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "{fault:?} at step {step}: {result:?}"
         );
     }
-    let files: Vec<&PathBuf> = (cases.iter())
+    let files: BTreeSet<&PathBuf> = (cases.iter())
         .filter(|(_, (_, has_a_fault))| !has_a_fault)
         .map(|(file, _)| file)
         .collect();
@@ -1784,6 +1787,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
                 WriteForm::Put(_) => (String::new(), 0),
                 WriteForm::Correct(form) => (form.key.clone(), form.revision),
                 WriteForm::Retire(form) => (form.key.clone(), form.revision),
+                WriteForm::Refer(_) => panic!("no row sends one"),
             };
             let key = if named == "sent" { sent } else { named.clone() };
             let revision = revision(at);
@@ -2162,6 +2166,7 @@ fn a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_
                         (sent.key.clone(), sent.revision, sent.revision + 1)
                     }
                     WriteForm::Retire(sent) => (sent.key.clone(), sent.revision, sent.revision),
+                    WriteForm::Refer(_) => panic!("no step sends one"),
                 };
                 WriteBody::Answered(match word {
                     "written" => WriteOutcome::Written {
@@ -3576,6 +3581,8 @@ impl Provider for Faulty {
             let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
                 capabilities.iter_mut().for_each(|of| of.retention = None);
+                capabilities
+                    .retain(|of| *version == 2 && !as_version_1 || of.source != "host_references");
             }
             if self.fault == Some(Fault::NamesNoClassForMemory) {
                 capabilities[0].retention = None;
@@ -3792,6 +3799,7 @@ impl Provider for Faulty {
                     key: retire.key,
                     revision: retire.revision,
                 },
+                WriteForm::Refer(_) => panic!("no statement seeds one"),
             };
             self.inner.seed(&statement)?;
         }
@@ -3799,6 +3807,7 @@ impl Provider for Faulty {
             WriteForm::Put(_) => ("put", None),
             WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
+            WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
@@ -3968,7 +3977,7 @@ impl Provider for Faulty {
                 match &mut at_the_head.request.form {
                     WriteForm::Correct(CorrectForm { revision: sent, .. })
                     | WriteForm::Retire(RetireForm { revision: sent, .. }) => *sent = *revision,
-                    WriteForm::Put(_) => {}
+                    WriteForm::Put(_) | WriteForm::Refer(_) => {}
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;

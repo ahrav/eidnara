@@ -1098,6 +1098,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typing.silenced = Math.max(0, typing.silenced - marked(typing.waiting) + marked(kept));
         typing.waiting = kept;
     }
+    /**
+     * Aborts as the session ends, ahead of all that its end waits for. It ends the researcher's call of `/eidnara-aug`,
+     * and the call of a turn's checkpoint, which holds the lane that the last checkpoint needs.
+     */
+    const turnsOver = new AbortController();
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
@@ -1109,6 +1114,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             own.push({ text, given });
             if (own.length > MAX_OWN_SENDS) own.shift();
         },
+        turnsOver.signal,
     );
     info(
         bootProjectDeps.context_researcherConfig
@@ -1567,8 +1573,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const sendCapture = createMemoryCaptureCheckpoint(captureClient);
     const captureCheckpoint: typeof sendCapture = (input) =>
         sendCapture({ signal: endOverdue.signal, ...input });
-    /** Ends the call of a turn's checkpoint as the session ends. It holds the lane that the last checkpoint needs. */
-    const turnsOver = new AbortController();
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
