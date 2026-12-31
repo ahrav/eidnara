@@ -1,0 +1,1 @@
+{"run":"pi-L-noaccess-module","harnessTurnInputTokens":3000,"byModel":{"us.anthropic.claude-opus-4-6-v1":{"fail":{"status":403,"type":"AccessDeniedException","message":"You don't have access to the model with the specified model ID."}}}}

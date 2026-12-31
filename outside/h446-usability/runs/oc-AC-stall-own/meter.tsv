@@ -1,0 +1,9 @@
+0	meter		-	-	listening	15:47:21.384	-	-	-	-	-
+1	main-h1	harness_title	global.anthropic.claude-haiku-5-5	200	answered	15:47:27.458	3	-	-	709	7
+2	main-h1	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:47:27.897	2	-	-	3000	7
+3	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:47:28.740	1	-	-	3017	77
+4	main-h1	context_researcher	-	-	arrived	15:47:28.983	-	-	-	-	-
+4	main-h1	context_researcher	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:47:28.983	3235	3235	-	1914	0
+5	main-h1	context_researcher	us.anthropic.claude-sonnet-4-6	200	answered	15:47:32.246	1	-	-	1929	8
+6	main-h1	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:47:32.335	1	-	-	3000	7
+7	main-h1	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:47:32.389	0	-	-	3058	27

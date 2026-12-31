@@ -1,0 +1,14 @@
+3	capture_extraction	A	harness	refused	500	16:01:19.796	1	-	rules:1
+4	capture_extraction	A	harness	refused	500	16:01:21.942	1	-	rules:1
+5	capture_extraction	A	harness	refused	500	16:01:26.567	0	-	rules:1
+6	capture_extraction	A	harness	refused	500	16:01:34.985	0	-	rules:1
+7	capture_extraction	A	harness	refused	500	16:01:52.441	1	-	rules:1
+8	context_researcher	A	harness	refused	500	16:02:20.284	1	-	rules:
+9	context_researcher	A	harness	refused	500	16:02:22.570	0	-	rules:
+10	context_researcher	A	harness	refused	500	16:02:27.179	0	-	rules:
+11	capture_extraction	A	harness	refused	500	16:02:27.530	0	-	rules:1
+12	context_researcher	A	harness	refused	500	16:02:36.366	1	-	rules:
+14	capture_extraction	B	harness	answered	200	16:02:51.107	1	-	rules:1
+15	capture_extraction	B	harness	answered	200	16:02:51.196	1	-	rules:
+16	capture_extraction	A	harness	refused	500	16:02:51.282	0	-	rules:
+17	capture_extraction	A	harness	refused	500	16:02:53.402	1	-	rules:

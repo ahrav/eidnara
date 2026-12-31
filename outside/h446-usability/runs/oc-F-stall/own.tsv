@@ -1,0 +1,5 @@
+8	capture_extraction	A	harness	cut_by_caller_before_answer	200	15:38:12.341	89056	89056	rules:1
+13	capture_extraction	A	harness	cut_by_caller_before_answer	200	15:39:41.482	89979	89979	rules:
+11	history_summarizer_fold	A	daemon_child	cut_by_caller_before_answer	200	15:38:15.473	300000	300000	rules:
+14	history_summarizer_fold	A	daemon_child	cut_by_caller_before_answer	200	15:43:17.576	300001	300001	rules:
+15	history_summarizer_fold	A	daemon_child	cut_by_caller_before_answer	200	15:48:22.302	51223	51223	rules:

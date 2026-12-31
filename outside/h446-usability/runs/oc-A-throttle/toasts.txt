@@ -1,0 +1,2 @@
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"Preparing augmentation…","variant":"info","duration":5000}}}
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.","variant":"warning","duration":5000}}}

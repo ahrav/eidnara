@@ -113,6 +113,22 @@ L)
         seen=$(own | wc -l)
     done
     ;;
+N)
+    # The last message of a sitting: one rule, the harness closed, and a second process opened with nothing typed.
+    turn "Standing rule 1: Keep every temporary file out of the repository."
+    sleep 5
+    note "behind rule 1: $(own | cut -f2,3,5,6,7,10 | tr '\t' ' ' | tr '\n' '|')"
+    curl -s -X POST "$D/eof" > /dev/null
+    sleep 4
+    note "the first process: $(curl -s "$D/alive")"
+    t0=$(date +%s.%N)
+    opendoor $((port + 11)) rpc2 --mode rpc
+    note "a second pi --mode rpc opened (a new session), pid $(jq -r 'select(.dir=="start") | .rec.pid' "$out/rpc2.jsonl"); nothing is typed"
+    if waitmeter capture_extraction answered 1 "${OPENWAIT:-60}" >> "$out/timeline.txt"; then
+        note "the waiting rule was read $(echo "$(date +%s.%N) - $t0" | bc | cut -c1-6) s behind the second process's start"
+    fi
+    sleep 3
+    ;;
 S)
     i=0
     for what in "Keep every temporary file out of the repository" "Run the linter before every commit" "Keep every migration reversible" "Write one test for every bug that is fixed" "Keep module boundaries free of global state" "Log no customer text at any level" "Pin every dependency to an exact version" "Review every schema change with a second person" "Keep the changelog in the present tense" "Prefer plain functions to classes in new code" "Deploy from tagged commits alone" "Document every public function"; do

@@ -1,0 +1,3 @@
+3	capture_extraction	A	harness	answered	200	15:52:32.180	1	-	rules:1
+4	context_researcher	A	harness	cut_by_caller_before_answer	200	15:52:32.424	3229	3228	rules:
+6	capture_extraction	A	harness	answered	200	15:52:35.781	1	-	rules:

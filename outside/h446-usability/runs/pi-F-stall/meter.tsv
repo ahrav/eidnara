@@ -1,0 +1,20 @@
+0	meter		-	-	listening	15:38:04.377	-	-	-	-	-
+1	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:07.815	2	-	-	3000	7
+2	main-h2	capture_extraction	-	-	arrived	15:38:07.848	-	-	-	-	-
+3	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:07.886	1	-	-	3000	7
+4	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:07.932	0	-	-	3000	7
+5	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:07.980	0	-	-	3000	7
+6	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:08.028	0	-	-	3000	7
+7	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:08.074	1	-	-	3000	7
+8	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:08.122	1	-	-	3000	7
+9	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:08.182	1	-	-	27000	7
+10	closure-h2	history_summarizer_fold	-	-	arrived	15:38:08.818	-	-	-	-	-
+11	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	15:38:11.257	1	-	-	500	7
+2	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:38:07.848	90079	90079	-	2872	0
+12	main-h2	capture_extraction	-	-	arrived	15:39:37.975	-	-	-	-	-
+12	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:39:37.975	90091	90091	-	12937	0
+10	closure-h2	history_summarizer_fold	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:38:08.818	300098	300098	-	28201	0
+13	closure-h2	history_summarizer_fold	-	-	arrived	15:43:08.997	-	-	10	-	-
+13	closure-h2	history_summarizer_fold	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:43:08.997	300014	300014	10	28201	0
+14	closure-h2	history_summarizer_fold	-	-	arrived	15:48:09.101	-	-	10	-	-
+14	closure-h2	history_summarizer_fold	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	15:48:09.101	59238	59238	10	28201	0

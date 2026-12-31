@@ -105,6 +105,19 @@ L)
         seen=$(own | wc -l)
     done
     ;;
+N)
+    # The last message of a sitting: one rule, then a new session opened in the same server with nothing typed.
+    turn "Standing rule 1: Keep every temporary file out of the repository."
+    sleep 5
+    note "behind rule 1: $(own | cut -f2,3,5,6,7,10 | tr '\t' ' ' | tr '\n' '|')"
+    t0=$(date +%s.%N)
+    SID2=$(curl -s --max-time 20 -X POST -H 'content-type: application/json' -d '{}' "$O/session?directory=$W" | jq -r .id)
+    note "a new session $SID2 (POST /session); nothing is typed"
+    if waitmeter capture_extraction answered 1 "${OPENWAIT:-60}" >> "$out/timeline.txt"; then
+        note "the waiting rule was read $(echo "$(date +%s.%N) - $t0" | bc | cut -c1-6) s behind the new session"
+    fi
+    sleep 3
+    ;;
 S)
     i=0
     for what in "Keep every temporary file out of the repository" "Run the linter before every commit" "Keep every migration reversible" "Write one test for every bug that is fixed" "Keep module boundaries free of global state" "Log no customer text at any level" "Pin every dependency to an exact version" "Review every schema change with a second person" "Keep the changelog in the present tense" "Prefer plain functions to classes in new code" "Deploy from tagged commits alone" "Document every public function"; do
