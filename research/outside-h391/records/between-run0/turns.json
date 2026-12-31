@@ -1,0 +1,1040 @@
+[
+ {
+  "step": "s1.same",
+  "typed": "Please read docs/same.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/same.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file same, as written 1\n\nh391bsamev1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.edited",
+  "typed": "Please read docs/edited.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file edited, as written 1\n\nh391beditedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.committed",
+  "typed": "Please read docs/committed.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file committed, as written 1\n\nh391bcommittedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.deleted",
+  "typed": "Please read docs/deleted.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.renamed",
+  "typed": "Please read docs/renamed.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/renamed.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file renamed, as written 1\n\nh391brenamedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.locked",
+  "typed": "Please read docs/locked.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.linked",
+  "typed": "Please read docs/linked.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/linked.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file linked, as written 1\n\nh391blinkedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.folder",
+  "typed": "Please read docs/folder.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file folder, as written 1\n\nh391bfolderv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "0 nothing changed.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/linked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/renamed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/linked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/renamed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "0 nothing changed.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/linked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/renamed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 1\n\nh391bfolderv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file linked, as written 1\n\nh391blinkedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file renamed, as written 1\n\nh391brenamedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxx\n",
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n",
+   "# The file committed, as written 1\n\nh391bcommittedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 1\n\nh391beditedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/linked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/renamed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/linked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/renamed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 8,
+  "notices": []
+ },
+ {
+  "step": "1 one change a file.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "1 one change a file.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/same.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/renamed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/linked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "EACCES: permission denied, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798682683515-swalwc/p/between/docs/locked.md'",
+   "# The file committed, as written 2\n\nh391bcommittedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n",
+   "# The file same, as written 1\n\nh391bsamev1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxx\n",
+   "ENOENT: no such file or directory, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798682683515-swalwc/p/between/docs/deleted.md'",
+   "ENOENT: no such file or directory, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798682683515-swalwc/p/between/docs/renamed.md'",
+   "# Outside\n\nh391boutside is a word of a file outside the project.\n",
+   "EISDIR: illegal operation on a directory, read"
+  ],
+  "named": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 9,
+  "notices": []
+ },
+ {
+  "step": "2 three put back.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "2 three put back.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 2\n\nh391bfolderv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n",
+   "# The file committed, as written 2\n\nh391bcommittedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 6,
+  "notices": []
+ },
+ {
+  "step": "3 another branch.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [
+   "docs/same.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "3 another branch.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/same.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 2\n\nh391bfolderv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n",
+   "# The file same, as written 2\n\nh391bsamev2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changed": [
+   "docs/same.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "mainRequests": 6,
+  "notices": []
+ },
+ {
+  "step": "4 back on main.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "4 back on main.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 2\n\nh391bfolderv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n",
+   "# The file committed, as written 2\n\nh391bcommittedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 6,
+  "notices": []
+ },
+ {
+  "step": "5 a session that stays open.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "5 a session that stays open.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/deleted.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 2\n\nh391bfolderv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file deleted, as written 1\n\nh391bdeletedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxx\n",
+   "# The file committed, as written 2\n\nh391bcommittedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 6,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 1 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 2 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 3 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 4 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 5 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 6 behind the removal",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 1 behind a restart of the daemon",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 2 behind a restart of the daemon",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.turn 3 behind a restart of the daemon",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s-open.resumed",
+  "typed": "And what stands now?",
+  "calls": [],
+  "answer": "As before.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6 a new session behind it.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6 a new session behind it.open",
+  "typed": "Open each of them and tell me what stands there now.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/folder.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/locked.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/committed.md"
+    }
+   },
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/edited.md"
+    }
+   }
+  ],
+  "answer": "Opened.",
+  "results": [
+   "# The file folder, as written 2\n\nh391bfolderv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file locked, as written 1\n\nh391blockedv1 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxxxxxxxx\n",
+   "# The file committed, as written 3\n\nh391bcommittedv3 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxxxx\n",
+   "# The file edited, as written 2\n\nh391beditedv2 is the word of this file.\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nfiller line of the file\nxxxxxxxxxxxxx\n"
+  ],
+  "named": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changed": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "namedLast": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "mainRequests": 5,
+  "notices": []
+ }
+]

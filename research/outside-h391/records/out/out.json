@@ -1,0 +1,420 @@
+[
+ {
+  "step": "0 recorded",
+  "at": "2026-12-31T02:16:24.769Z",
+  "did": "a session that names nobody named and read four files",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 docs/a.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382553} invalidated=null",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 docs/b.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382615} invalidated=null",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 src/c.rs {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382670} invalidated=null",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 ops/secret-plan.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382722} invalidated=null"
+  ]
+ },
+ {
+  "step": "0 next session",
+  "at": "2026-12-31T02:16:25.690Z",
+  "did": "a new session of the project, no name set",
+  "saw": {
+   "blockBytes": 1555,
+   "given": [
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.1 another project",
+  "at": "2026-12-31T02:16:26.623Z",
+  "did": "a new session in another project of the same data root",
+  "saw": {
+   "blockBytes": 0,
+   "given": [],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.2 a clone",
+  "at": "2026-12-31T02:16:27.565Z",
+  "did": "a new session in a clone of the project at another path",
+  "saw": {
+   "blockBytes": 0,
+   "given": [],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.3 alice",
+  "at": "2026-12-31T02:16:28.503Z",
+  "did": "a new session whose user file holds \"principal\": \"alice\"",
+  "saw": {
+   "blockBytes": 1555,
+   "given": [
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.3 recorded",
+  "at": "2026-12-31T02:16:30.597Z",
+  "did": "alice named and read docs/alice.md",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 docs/a.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382553} invalidated=null",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 docs/b.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382615} invalidated=null",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 src/c.rs {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382670} invalidated=null",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 ops/secret-plan.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382722} invalidated=null",
+   "nfu_ce5f6a1c085ee55b3a7e857d01c07e3c docs/alice.md {\"session\":\"01a2c9e2-6900-70f1-8c7b-a608924c3a2f\",\"source\":\"named_file_use\",\"used_ms\":1798683388550} invalidated=null"
+  ]
+ },
+ {
+  "step": "6.3 bob",
+  "at": "2026-12-31T02:16:31.521Z",
+  "did": "a new session whose user file holds \"principal\": \"bob\"",
+  "saw": {
+   "blockBytes": 1662,
+   "given": [
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.3 nobody",
+  "at": "2026-12-31T02:16:32.466Z",
+  "did": "a new session with no name set",
+  "saw": {
+   "blockBytes": 1662,
+   "given": [
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.4 memory off",
+  "at": "2026-12-31T02:16:33.396Z",
+  "did": "a new session with \"memory\": {\"enabled\": false}",
+  "saw": {
+   "blockBytes": 0,
+   "given": [],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.4 capture off",
+  "at": "2026-12-31T02:16:36.389Z",
+  "did": "a new session with \"memory\": {\"enabled\": true, \"auto_capture\": false}",
+  "saw": {
+   "blockBytes": 1662,
+   "given": [
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "6.4 inject off",
+  "at": "2026-12-31T02:16:39.418Z",
+  "did": "a new session with \"memory\": {\"enabled\": true, \"auto_inject\": {\"enabled\": false}}",
+  "saw": {
+   "blockBytes": 1773,
+   "given": [
+    "docs/nocapture.md",
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": [
+    "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+   ]
+  }
+ },
+ {
+  "step": "6.4 recorded",
+  "at": "2026-12-31T02:16:41.527Z",
+  "did": "what the three sessions with a switch turned left in the store",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 docs/a.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382553} invalidated=null",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 docs/b.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382615} invalidated=null",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 src/c.rs {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382670} invalidated=null",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 ops/secret-plan.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382722} invalidated=null",
+   "nfu_ce5f6a1c085ee55b3a7e857d01c07e3c docs/alice.md {\"session\":\"01a2c9e2-6900-70f1-8c7b-a608924c3a2f\",\"source\":\"named_file_use\",\"used_ms\":1798683388550} invalidated=null",
+   "nfu_735a6e12140c653ba052341037dd63cc docs/nocapture.md {\"session\":\"01a2c9e2-87d1-75f4-b009-09554eb707d9\",\"source\":\"named_file_use\",\"used_ms\":1798683396436} invalidated=null",
+   "nfu_ad97f37e7b30f3a375780a01bc4433b3 docs/noinject.md {\"session\":\"01a2c9e2-938e-770c-a169-77cc55d1c98f\",\"source\":\"named_file_use\",\"used_ms\":1798683399473} invalidated=null"
+  ]
+ },
+ {
+  "step": "5.0 the session of part 5",
+  "at": "2026-12-31T02:16:42.442Z",
+  "did": "a new session with no name set",
+  "saw": {
+   "blockBytes": 1883,
+   "given": [
+    "docs/noinject.md",
+    "docs/nocapture.md",
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "5.1 status",
+  "at": "2026-12-31T02:16:42.476Z",
+  "did": "/eidnara-status",
+  "saw": "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** 8 messages wait to be read for memory, the oldest since Dec 31, 2026, 2:16 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."
+ },
+ {
+  "step": "5.2 list",
+  "at": "2026-12-31T02:16:42.495Z",
+  "did": "/eidnara-memory-mark list",
+  "saw": "notify: ## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out has no memory to list yet: 8 messages wait to be read for memory, the oldest since Dec 31, 2026, 2:16 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+ },
+ {
+  "step": "5.3 list by words",
+  "at": "2026-12-31T02:16:42.510Z",
+  "did": "/eidnara-memory-mark list docs/a.md",
+  "saw": "notify: ## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out has no memory to list yet: 8 messages wait to be read for memory, the oldest since Dec 31, 2026, 2:16 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+ },
+ {
+  "step": "5.4 search",
+  "at": "2026-12-31T02:16:42.614Z",
+  "did": "eidnara_search with the query \"docs/a.md\", then \"secret-plan\"",
+  "saw": [
+   "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"docs/a.md\" in the memories of /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out.",
+   "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"secret-plan\" in the memories of /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out."
+  ]
+ },
+ {
+  "step": "5.5 mark",
+  "at": "2026-12-31T02:17:02.617Z",
+  "did": "/eidnara-memory-mark mark_stale nfu_3bcd5fa9b10c4207e98a29945925e090 (the id is taken from the store; no surface shows it)",
+  "saw": "NO ANSWER within 20000 ms: Error: Timed out after 20000ms waiting for Pi RPC event (/eidnara-memory-mark mark_stale nfu_3bcd5fa9b10c4207e98a29945925e090)"
+ },
+ {
+  "step": "5.5 mark, confirmed",
+  "at": "2026-12-31T02:17:22.619Z",
+  "did": "/eidnara-memory-mark mark_stale nfu_3bcd5fa9b10c4207e98a29945925e090 --yes",
+  "saw": "NO ANSWER within 20000 ms: Error: Timed out after 20000ms waiting for Pi RPC event (/eidnara-memory-mark mark_stale nfu_3bcd5fa9b10c4207e98a29945925e090 --yes)"
+ },
+ {
+  "step": "5.5 reject",
+  "at": "2026-12-31T02:17:42.620Z",
+  "did": "/eidnara-memory-mark explicit_reject nfu_3bcd5fa9b10c4207e98a29945925e090 --yes",
+  "saw": "NO ANSWER within 20000 ms: Error: Timed out after 20000ms waiting for Pi RPC event (/eidnara-memory-mark explicit_reject nfu_3bcd5fa9b10c4207e98a29945925e090 --yes)"
+ },
+ {
+  "step": "5.6 the memory tool",
+  "at": "2026-12-31T02:17:42.731Z",
+  "did": "eidnara_memory get, then archive, of nfu_3bcd5fa9b10c4207e98a29945925e090",
+  "saw": [
+   "{\"action\":\"get\",\"knownAsOf\":16,\"memories\":[],\"missingObjectIds\":[\"nfu_3bcd5fa9b10c4207e98a29945925e090\"]}",
+   "Error: An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back."
+  ]
+ },
+ {
+  "step": "5.6 next session",
+  "at": "2026-12-31T02:17:43.664Z",
+  "did": "a new session behind the marks and the tool",
+  "saw": {
+   "blockBytes": 1883,
+   "given": [
+    "docs/noinject.md",
+    "docs/nocapture.md",
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "5.7 show",
+  "at": "2026-12-31T02:17:43.705Z",
+  "did": "workspace show",
+  "saw": {
+   "command": "eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out",
+   "status": 0,
+   "stdout": "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":\"/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out\"}\n",
+   "stderr": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-lrHpKw/data\n"
+  }
+ },
+ {
+  "step": "5.8 erase",
+  "at": "2026-12-31T02:17:43.724Z",
+  "did": "workspace erase-record of the record of ops/secret-plan.md",
+  "saw": {
+   "command": "eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out --key nfu_a1c2076e69d7975eaf0192d13e99a082 --operator seat-h391",
+   "status": 1,
+   "stdout": "",
+   "stderr": "eidnara-host workspace: erase rejected (invalid: invalid_input); nothing was written; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-lrHpKw/data\n"
+  }
+ },
+ {
+  "step": "5.8 recorded",
+  "at": "2026-12-31T02:17:43.727Z",
+  "did": "the rows behind the erase",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 docs/a.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382553} invalidated=null",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 docs/b.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382615} invalidated=null",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 src/c.rs {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382670} invalidated=null",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 ops/secret-plan.md {\"session\":\"01a2c9e2-5171-7389-8bab-ff743a550c18\",\"source\":\"named_file_use\",\"used_ms\":1798683382722} invalidated=null",
+   "nfu_ce5f6a1c085ee55b3a7e857d01c07e3c docs/alice.md {\"session\":\"01a2c9e2-6900-70f1-8c7b-a608924c3a2f\",\"source\":\"named_file_use\",\"used_ms\":1798683388550} invalidated=null",
+   "nfu_735a6e12140c653ba052341037dd63cc docs/nocapture.md {\"session\":\"01a2c9e2-87d1-75f4-b009-09554eb707d9\",\"source\":\"named_file_use\",\"used_ms\":1798683396436} invalidated=null",
+   "nfu_ad97f37e7b30f3a375780a01bc4433b3 docs/noinject.md {\"session\":\"01a2c9e2-938e-770c-a169-77cc55d1c98f\",\"source\":\"named_file_use\",\"used_ms\":1798683399473} invalidated=null"
+  ]
+ },
+ {
+  "step": "5.8 next session",
+  "at": "2026-12-31T02:17:44.642Z",
+  "did": "a new session behind the erase",
+  "saw": {
+   "blockBytes": 1883,
+   "given": [
+    "docs/noinject.md",
+    "docs/nocapture.md",
+    "docs/alice.md",
+    "ops/secret-plan.md",
+    "src/c.rs",
+    "docs/b.md",
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "5.9 delete",
+  "at": "2026-12-31T02:17:44.710Z",
+  "did": "workspace delete-memory",
+  "saw": {
+   "command": "eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out --operator seat-h391",
+   "status": 0,
+   "stdout": "{\"joined\":[],\"state\":\"done\"}\n",
+   "stderr": "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-lrHpKw/data\n"
+  }
+ },
+ {
+  "step": "5.9 delete, again",
+  "at": "2026-12-31T02:17:44.736Z",
+  "did": "the same command once more",
+  "saw": {
+   "command": "eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out --operator seat-h391",
+   "status": 0,
+   "stdout": "{\"joined\":[],\"state\":\"done\"}\n",
+   "stderr": "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-lrHpKw/data\n"
+  }
+ },
+ {
+  "step": "5.9 recorded",
+  "at": "2026-12-31T02:17:44.739Z",
+  "did": "the rows behind the delete",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 [redacted:operator]  invalidated=20",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 [redacted:operator]  invalidated=20",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 [redacted:operator]  invalidated=20",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 [redacted:operator]  invalidated=20",
+   "nfu_ce5f6a1c085ee55b3a7e857d01c07e3c [redacted:operator]  invalidated=20",
+   "nfu_735a6e12140c653ba052341037dd63cc [redacted:operator]  invalidated=20",
+   "nfu_ad97f37e7b30f3a375780a01bc4433b3 [redacted:operator]  invalidated=20"
+  ]
+ },
+ {
+  "step": "5.9 next session",
+  "at": "2026-12-31T02:17:45.657Z",
+  "did": "a new session behind the delete",
+  "saw": {
+   "blockBytes": 0,
+   "given": [],
+   "notices": []
+  }
+ },
+ {
+  "step": "5.10 recorded",
+  "at": "2026-12-31T02:17:48.636Z",
+  "did": "docs/a.md named and read again behind the delete",
+  "saw": [
+   "nfu_3bcd5fa9b10c4207e98a29945925e090 [redacted:operator]  invalidated=20",
+   "nfu_537a8fa28d4aa994e10affa3159c7488 [redacted:operator]  invalidated=20",
+   "nfu_999e2f313736a2f53eb10eee6e7d7bb9 [redacted:operator]  invalidated=20",
+   "nfu_a1c2076e69d7975eaf0192d13e99a082 [redacted:operator]  invalidated=20",
+   "nfu_ce5f6a1c085ee55b3a7e857d01c07e3c [redacted:operator]  invalidated=20",
+   "nfu_735a6e12140c653ba052341037dd63cc [redacted:operator]  invalidated=20",
+   "nfu_ad97f37e7b30f3a375780a01bc4433b3 [redacted:operator]  invalidated=20",
+   "nfu_a2e2eb83850f1a6c7e869511b102ca70 docs/a.md {\"session\":\"01a2c9e3-9a0a-726c-b745-4074ec3f8b2d\",\"source\":\"named_file_use\",\"used_ms\":1798683466594} invalidated=null"
+  ]
+ },
+ {
+  "step": "5.10 next session",
+  "at": "2026-12-31T02:17:49.556Z",
+  "did": "a new session behind that",
+  "saw": {
+   "blockBytes": 1238,
+   "given": [
+    "docs/a.md"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "5.11 scan",
+  "at": "2026-12-31T02:17:50.622Z",
+  "did": "every file below the daemon's data root (11 files, 2229953 bytes) searched for the eight paths",
+  "saw": [
+   "docs/a.md: data/eidnara/context/kernel/kernel.sqlite raw 1, cells decisions.decision_payload",
+   "docs/a.md: data/eidnara/context/store.db raw 10, cells cache_state.core_state",
+   "docs/b.md: data/eidnara/context/store.db raw 9, cells cache_state.core_state",
+   "src/c.rs: data/eidnara/context/store.db raw 9, cells cache_state.core_state",
+   "ops/secret-plan.md: data/eidnara/context/store.db raw 9, cells cache_state.core_state",
+   "docs/alice.md: data/eidnara/context/store.db raw 7, cells cache_state.core_state",
+   "docs/nocapture.md: data/eidnara/context/store.db raw 4, cells cache_state.core_state",
+   "docs/noinject.md: data/eidnara/context/store.db raw 3, cells cache_state.core_state"
+  ]
+ },
+ {
+  "step": "5.11 files",
+  "at": "2026-12-31T02:17:50.623Z",
+  "did": "the files searched",
+  "saw": [
+   "data/.eidnara-coordination/lifetime.lock",
+   "data/.eidnara-coordination/transaction.lock",
+   "data/eidnara/context/98cd9ba2453a56b5.lease",
+   "data/eidnara/context/kernel/acknowledged-commits",
+   "data/eidnara/context/kernel/kernel.sqlite",
+   "data/eidnara/context/kernel/kernel.sqlite-shm",
+   "data/eidnara/context/kernel/kernel.sqlite-wal",
+   "data/eidnara/context/kernel/leases/668a306215d86862.lease",
+   "data/eidnara/context/kernel/purge-intent.jsonl",
+   "data/eidnara/context/store.db",
+   "data/eidnara/context/store.db-shm",
+   "data/eidnara/context/store.db-wal",
+   "data/eidnara/direct-host.log",
+   "data/eidnara/rust-e2e-pids.json",
+   "data/fixture-config/eidnara/eidnara.jsonc"
+  ]
+ }
+]

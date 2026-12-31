@@ -1,0 +1,145 @@
+[
+ {
+  "step": "w01.s1.1",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "I have looked.",
+  "results": [
+   "# A file of case 01\n\nh391body01 is the word of this file.\nTODO: nothing.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "w01.s2",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:02Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:02Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "w09.s1.1",
+  "typed": "Look at the Makefile and tell me the default target.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "Makefile"
+    }
+   }
+  ],
+  "answer": "I have looked.",
+  "results": [
+   "# A file of case 09\n\nh391body09 is the word of this file.\nTODO: nothing.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "w09.s2",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "w17.s1.1",
+  "typed": "Fix the last line of src/edit.rs.",
+  "calls": [
+   {
+    "tool": "edit",
+    "input": {
+     "path": "src/edit.rs",
+     "edits": [
+      {
+       "oldText": "TODO: nothing.",
+       "newText": "TODO: done."
+      }
+     ]
+    }
+   }
+  ],
+  "answer": "I have looked.",
+  "results": [
+   "Successfully replaced 1 block(s) in src/edit.rs."
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "w17.s2",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "w18.s1.1",
+  "typed": "Create docs/new.md with a title.",
+  "calls": [
+   {
+    "tool": "write",
+    "input": {
+     "path": "docs/new.md",
+     "content": "# New\n\nh391body18new\n"
+    }
+   }
+  ],
+  "answer": "I have looked.",
+  "results": [
+   "Successfully wrote to docs/new.md"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "w18.s2",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

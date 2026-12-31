@@ -1,0 +1,1291 @@
+{
+ "files": 33,
+ "bytes": 2779174,
+ "needles": 52,
+ "hits": [
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/renamed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/linked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/kernel/kernel.sqlite",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "decisions.decision_payload"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 5,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 7,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 11,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 4,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/renamed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 7,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/linked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": [
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 4,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 7,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 11,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 4,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 5,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "the daemon's data root and what stands beside it",
+   "file": "data/eidnara/context/store.db",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 11,
+   "cells": [
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state",
+    "cache_state.core_state"
+   ]
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/same.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/renamed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/renamed.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/linked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/linked.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/renamed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/renamed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/linked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/linked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/same.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/renamed.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 2,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/linked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/same.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/deleted.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/folder.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/folder.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/same.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/locked.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/locked.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/edited.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/edited.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/same.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/committed.md",
+   "kind": "body",
+   "raw": 1,
+   "cells": []
+  },
+  {
+   "place": "Pi's agent directory (its session files)",
+   "file": "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl",
+   "name": "docs/committed.md",
+   "kind": "path",
+   "raw": 1,
+   "cells": []
+  }
+ ]
+}

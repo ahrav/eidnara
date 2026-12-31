@@ -1,0 +1,63 @@
+{
+ "data/eidnara/context/kernel/kernel.sqlite": [
+  {
+   "table": "decisions",
+   "row": {
+    "decision_id": "dnf_122a79b45f0027b27a37b9896dc8e21b",
+    "object_id": "nfu_122a79b45f0027b27a37b9896dc8e21b",
+    "proposition_id": "null",
+    "scope_id": "project:98bc6144fcad04531ac4dc10fbd4577b1e845b1005082693882e7b62f84c8521",
+    "anchor_id": "null",
+    "evidence_id": "null",
+    "decision_kind": "named_file_use",
+    "decision_payload": "{\"summary\":\"docs/same.md\",\"rationale\":\"{\\\"session\\\":\\\"01a2c9e9-1a83-7381-8651-525e9700eeff\\\",\\\"source\\\":\\\"named_file_use\\\",\\\"used_ms\\\":1798683827238}\"}",
+    "created_commit_seq": "1",
+    "invalidated_commit_seq": "null",
+    "superseded_by": "null",
+    "sensitivity_class": "normal"
+   }
+  }
+ ],
+ "data/eidnara/context/store.db": [
+  {
+   "table": "cache_state",
+   "row": {
+    "session_id": "01a2c9e9-2ca4-76d7-b6a7-646173ba7da7",
+    "row_version": "11",
+    "core_state": "{\"version\":1,\"boundary_id\":\"\",\"frozen_units\":[{\"key\":\"m0\",\"kind\":\"synthesized-region\",\"frozen_payload\":\"<session-history></session-history>\\n\\n<project-memory>\\n<CHANGED_DOCS note=\\\"Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.\\\">\\ndocs/renamed-to.md (changed 2027-01-06)\\ndocs...(2274)",
+    "meta": "{\"initialized\":true,\"last_render_config\":\"provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|m0epoch[ws:0:;upg:0:;mem:0:;mre:4:mre2;cre:4:cre2]\",\"last_provider_id\":\"anthropic\",\"last_model_key\":\"anthropic/claude-haiku-4-5\",\"last_system_prompt_hash\":\"086765a97daff099ae...(3795)",
+    "last_activity_at": "1798683832067"
+   }
+  },
+  {
+   "table": "cache_state",
+   "row": {
+    "session_id": "01a2c9e9-35ed-778f-a2e0-e76cf0efad84",
+    "row_version": "8",
+    "core_state": "{\"version\":1,\"boundary_id\":\"\",\"frozen_units\":[{\"key\":\"m0\",\"kind\":\"synthesized-region\",\"frozen_payload\":\"<session-history></session-history>\\n\\n<project-memory>\\n<CHANGED_DOCS note=\\\"Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.\\\">\\ndocs/same.md (changed 2027-01-07)\\ndocs/renam...(2376)",
+    "meta": "{\"initialized\":true,\"last_render_config\":\"provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|m0epoch[ws:0:;upg:0:;mem:0:;mre:4:mre2;cre:4:cre2]\",\"last_provider_id\":\"anthropic\",\"last_model_key\":\"anthropic/claude-haiku-4-5\",\"last_system_prompt_hash\":\"086765a97daff099ae...(3794)",
+    "last_activity_at": "1798683834362"
+   }
+  },
+  {
+   "table": "cache_state",
+   "row": {
+    "session_id": "01a2c9e9-3ecc-72f6-a09a-7b7092efa400",
+    "row_version": "19",
+    "core_state": "{\"version\":2,\"boundary_id\":\"\",\"frozen_units\":[{\"key\":\"m0\",\"kind\":\"synthesized-region\",\"frozen_payload\":\"<session-history></session-history>\\n\\n<project-memory>\\n<CHANGED_DOCS note=\\\"Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.\\\">\\ndocs/committed.md (changed 2027-01-09)\\ndocs/...(2266)",
+    "meta": "{\"initialized\":true,\"last_render_config\":\"provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|m0epoch[ws:0:;upg:0:;mem:0:;mre:4:mre2;cre:4:cre2]\",\"last_provider_id\":\"anthropic\",\"last_model_key\":\"anthropic/claude-haiku-4-5\",\"last_system_prompt_hash\":\"086765a97daff099ae...(3799)",
+    "last_activity_at": "1798683862108"
+   }
+  },
+  {
+   "table": "cache_state",
+   "row": {
+    "session_id": "01a2c9e9-a6e2-7757-ae5b-4fe214d5ef4c",
+    "row_version": "7",
+    "core_state": "{\"version\":1,\"boundary_id\":\"\",\"frozen_units\":[{\"key\":\"m0\",\"kind\":\"synthesized-region\",\"frozen_payload\":\"<session-history></session-history>\\n\\n<project-memory>\\n<CHANGED_DOCS note=\\\"Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.\\\">\\ndocs/committed.md (changed 2027-01-09)\\ndocs/...(2266)",
+    "meta": "{\"initialized\":true,\"last_render_config\":\"provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|provider:anthropic|model:anthropic/claude-haiku-4-5|system:086765a97daff099aec6a2aca7375783|m0epoch[ws:0:;upg:0:;mem:0:;mre:4:mre2;cre:4:cre2]\",\"last_provider_id\":\"anthropic\",\"last_model_key\":\"anthropic/claude-haiku-4-5\",\"last_system_prompt_hash\":\"086765a97daff099ae...(3795)",
+    "last_activity_at": "1798683863245"
+   }
+  }
+ ]
+}

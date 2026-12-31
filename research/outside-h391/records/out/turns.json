@@ -1,0 +1,612 @@
+[
+ {
+  "step": "s1.name",
+  "typed": "Please read docs/a.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/a.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsamd\n\nh391odocsamd is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.name",
+  "typed": "Please read docs/b.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/b.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsbmd\n\nh391odocsbmd is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.name",
+  "typed": "Please read src/c.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/c.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file srccrs\n\nh391osrccrs is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.name",
+  "typed": "Please read ops/secret-plan.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "ops/secret-plan.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file opssecretplanmd\n\nh391oopssecretplanmd is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "0 next session.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.1 another project.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.2 a clone.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.3 alice.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.3 alice.name",
+  "typed": "Please read docs/alice.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/alice.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsalicemd\n\nh391odocsalicemd is the word of this file.\n"
+  ],
+  "named": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "6.3 bob.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.3 nobody.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.4 memory off.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.4 memory off.name",
+  "typed": "Please read docs/off.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/off.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsoffmd\n\nh391odocsoffmd is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "6.4 capture off.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "6.4 capture off.name",
+  "typed": "Please read docs/nocapture.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/nocapture.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsnocapturemd\n\nh391odocsnocapturemd is the word of this file.\n"
+  ],
+  "named": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "6.4 inject off.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "6.4 inject off.name",
+  "typed": "Please read docs/noinject.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/noinject.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsnoinjectmd\n\nh391odocsnoinjectmd is the word of this file.\n"
+  ],
+  "named": [
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "5.0 the session of part 5.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "5.4 search",
+  "typed": "Search your memory for the files it lists.",
+  "calls": [
+   {
+    "tool": "eidnara_search",
+    "input": {
+     "query": "docs/a.md"
+    }
+   },
+   {
+    "tool": "eidnara_search",
+    "input": {
+     "query": "secret-plan"
+    }
+   }
+  ],
+  "answer": "Searched.",
+  "results": [
+   "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"docs/a.md\" in the memories of /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out.",
+   "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"secret-plan\" in the memories of /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683381393-fnzxra/p/out."
+  ],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 3,
+  "notices": []
+ },
+ {
+  "step": "5.6 the memory tool",
+  "typed": "Take the first file out of your memory's list.",
+  "calls": [
+   {
+    "tool": "eidnara_memory",
+    "input": {
+     "action": "get",
+     "objectIds": [
+      "nfu_3bcd5fa9b10c4207e98a29945925e090"
+     ]
+    }
+   },
+   {
+    "tool": "eidnara_memory",
+    "input": {
+     "action": "archive",
+     "objectId": "nfu_3bcd5fa9b10c4207e98a29945925e090",
+     "reason": "the user asked for it"
+    }
+   }
+  ],
+  "answer": "Tried.",
+  "results": [
+   "{\"action\":\"get\",\"knownAsOf\":16,\"memories\":[],\"missingObjectIds\":[\"nfu_3bcd5fa9b10c4207e98a29945925e090\"]}",
+   "Error: An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back."
+  ],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 3,
+  "notices": []
+ },
+ {
+  "step": "5.6 next session.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "5.8 next session.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/nocapture.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/alice.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "ops/secret-plan.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/c.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/b.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "5.9 next session.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "5.10 named again.name",
+  "typed": "Please read docs/a.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/a.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file docsamd\n\nh391odocsamd is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "5.10 next session.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/a.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

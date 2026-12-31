@@ -1,0 +1,126 @@
+[
+ {
+  "turn": "turn 1 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 2 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 3 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 4 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 5 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 6 behind the removal",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "givenInLastRequest": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ },
+ {
+  "turn": "turn 1 behind a restart of the daemon",
+  "at": "2026-12-31T02:04Z",
+  "given": [],
+  "givenInLastRequest": []
+ },
+ {
+  "turn": "turn 2 behind a restart of the daemon",
+  "at": "2026-12-31T02:04Z",
+  "given": [],
+  "givenInLastRequest": []
+ },
+ {
+  "turn": "turn 3 behind a restart of the daemon",
+  "at": "2026-12-31T02:04Z",
+  "given": [],
+  "givenInLastRequest": []
+ },
+ {
+  "turn": "the same session opened again in a new Pi",
+  "at": "2026-12-31T02:04Z",
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ]
+ }
+]

@@ -1,0 +1,606 @@
+[
+ {
+  "id": "01",
+  "what": "a bare path, read",
+  "typed": [
+   "Please look at docs/guide.md and tell me what it covers."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/guide.md\"}"
+  ],
+  "results": [
+   "# A file of case 01 |  | h391body01 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "02",
+  "what": "./ in the message and in the call",
+  "typed": [
+   "Open ./src/app.rs and check the entry point."
+  ],
+  "calls": [
+   "read {\"path\":\"./src/app.rs\"}"
+  ],
+  "results": [
+   "# A file of case 02 |  | h391body02 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "src/app.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "03",
+  "what": "an absolute path in both",
+  "typed": [
+   "Read /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683702079-1wicge/p/w03/notes/plan.txt first."
+  ],
+  "calls": [
+   "read {\"path\":\"ROOT/notes/plan.txt\"}"
+  ],
+  "results": [
+   "# A file of case 03 |  | h391body03 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "notes/plan.txt (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "04",
+  "what": "a line number behind the path",
+  "typed": [
+   "There is a bug in src/lib/util.rs:3, have a look."
+  ],
+  "calls": [
+   "read {\"path\":\"src/lib/util.rs\",\"offset\":1,\"limit\":3}"
+  ],
+  "results": [
+   "# A file of case 04 |  | h391body04 is the word of this file. |  | [2 more lin"
+  ],
+  "given": [
+   "src/lib/util.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "05",
+  "what": "backticks",
+  "typed": [
+   "Check `config/app.toml` for the port."
+  ],
+  "calls": [
+   "read {\"path\":\"config/app.toml\"}"
+  ],
+  "results": [
+   "# A file of case 05 |  | h391body05 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "config/app.toml (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "06",
+  "what": "quotes, bash cat",
+  "typed": [
+   "The script \"scripts/run.sh\" fails, see why."
+  ],
+  "calls": [
+   "bash {\"command\":\"cat scripts/run.sh\"}"
+  ],
+  "results": [
+   "# A file of case 06 |  | h391body06 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "scripts/run.sh (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:21Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "07",
+  "what": "the name without its directory",
+  "typed": [
+   "Look at deploy.md again."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/deploy.md\"}"
+  ],
+  "results": [
+   "# A file of case 07 |  | h391body07 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "08",
+  "what": "Pi's @ in front",
+  "typed": [
+   "Summarize @docs/api.md for me."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/api.md\"}"
+  ],
+  "results": [
+   "# A file of case 08 |  | h391body08 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/api.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:22Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "09",
+  "what": "a name with no dot and no slash",
+  "typed": [
+   "Look at the Makefile and tell me the default target."
+  ],
+  "calls": [
+   "read {\"path\":\"Makefile\"}"
+  ],
+  "results": [
+   "# A file of case 09 |  | h391body09 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "10",
+  "what": "a path with a space",
+  "typed": [
+   "Read \"notes/my plan.md\" please."
+  ],
+  "calls": [
+   "read {\"path\":\"notes/my plan.md\"}"
+  ],
+  "results": [
+   "# A file of case 10 |  | h391body10 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "11",
+  "what": "a letter outside ASCII",
+  "typed": [
+   "Lies bitte docs/übersicht.md."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/übersicht.md\"}"
+  ],
+  "results": [
+   "# A file of case 11 |  | h391body11 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "12",
+  "what": "the signs + and @ and capitals",
+  "typed": [
+   "Open pkg/@scope/c++/Read+Me.TXT and sum it up."
+  ],
+  "calls": [
+   "read {\"path\":\"pkg/@scope/c++/Read+Me.TXT\"}"
+  ],
+  "results": [
+   "# A file of case 12 |  | h391body12 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "pkg/@scope/c++/Read+Me.TXT (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:22Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "13",
+  "what": "a path of 263 bytes",
+  "typed": [
+   "Read dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg/hhhhhhhhhhhhhhhh.md now."
+  ],
+  "calls": [
+   "read {\"path\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  ],
+  "results": [
+   "# A file of case 13 |  | h391body13 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "14",
+  "what": "a path of 17 parts and 33 bytes",
+  "typed": [
+   "Read a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q.md now."
+  ],
+  "calls": [
+   "read {\"path\":\"a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q.md\"}"
+  ],
+  "results": [
+   "# A file of case 14 |  | h391body14 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "15",
+  "what": "the path ends the sentence",
+  "typed": [
+   "Read docs/end.md."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/end.md\"}"
+  ],
+  "results": [
+   "# A file of case 15 |  | h391body15 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/end.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:22Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "16",
+  "what": "bash grep",
+  "typed": [
+   "Find the TODO lines in src/todo.rs."
+  ],
+  "calls": [
+   "bash {\"command\":\"grep -n TODO src/todo.rs\"}"
+  ],
+  "results": [
+   "4:TODO: nothing. | "
+  ],
+  "given": [
+   "src/todo.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:22Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "17",
+  "what": "the agent edits and does not read",
+  "typed": [
+   "Fix the last line of src/edit.rs."
+  ],
+  "calls": [
+   "edit {\"path\":\"src/edit.rs\",\"edits\":[{\"oldText\":\"TODO: nothing.\",\"newText\":\"TODO: done.\"}]}"
+  ],
+  "results": [
+   "Successfully replaced 1 block(s) in src/edit.rs."
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "18",
+  "what": "the agent writes a file that was named",
+  "typed": [
+   "Create docs/new.md with a title."
+  ],
+  "calls": [
+   "write {\"path\":\"docs/new.md\",\"content\":\"# New\\n\\nh391body18new\\n\"}"
+  ],
+  "results": [
+   "Successfully wrote to docs/new.md"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "19",
+  "what": "a file the user did not name",
+  "typed": [
+   "Look at the config and tell me the port."
+  ],
+  "calls": [
+   "read {\"path\":\"config/other.toml\"}"
+  ],
+  "results": [
+   "# A file of case 19 |  | h391body19 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "20",
+  "what": "named in one message, opened behind the next",
+  "typed": [
+   "The reference for the API is docs/later.md.",
+   "Open it now."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/later.md\"}"
+  ],
+  "results": [
+   "# A file of case 20 |  | h391body20 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "21",
+  "what": "a file that begins with a dot",
+  "typed": [
+   "Check .github/workflows/ci.yml for the test job."
+  ],
+  "calls": [
+   "read {\"path\":\".github/workflows/ci.yml\"}"
+  ],
+  "results": [
+   "# A file of case 21 |  | h391body21 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   ".github/workflows/ci.yml (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:22Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "22",
+  "what": "Pi started one folder below the root, the path as seen from there",
+  "typed": [
+   "Read inner.md and sum it up."
+  ],
+  "calls": [
+   "read {\"path\":\"inner.md\"}"
+  ],
+  "results": [
+   "# A file of case 22 |  | h391body22 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "23",
+  "what": "Pi started one folder below the root, the path as seen from the root",
+  "typed": [
+   "Read sub/inner.md and sum it up."
+  ],
+  "calls": [
+   "read {\"path\":\"ROOT/sub/inner.md\"}"
+  ],
+  "results": [
+   "# A file of case 23 |  | h391body23 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "24",
+  "what": "a file outside the project",
+  "typed": [
+   "Read /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683702079-1wicge/outside-24.md and compare."
+  ],
+  "calls": [
+   "read {\"path\":\"HOME/outside-24.md\"}"
+  ],
+  "results": [
+   "# A file of case 24out |  | h391body24out is the word of this file. | TODO: "
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "25",
+  "what": "a link inside the project to a file of the project",
+  "typed": [
+   "Read link.md and sum it up."
+  ],
+  "calls": [
+   "read {\"path\":\"link.md\"}"
+  ],
+  "results": [
+   "# A file of case 25 |  | h391body25 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "26",
+  "what": "a folder",
+  "typed": [
+   "Look into docs/adr/ and list the decisions."
+  ],
+  "calls": [
+   "bash {\"command\":\"ls docs/adr/\"}"
+  ],
+  "results": [
+   "0001.md | "
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "27",
+  "what": "named in a list",
+  "typed": [
+   "Read these files first:\n- docs/list.md\n- docs/list2.md"
+  ],
+  "calls": [
+   "read {\"path\":\"docs/list.md\"}",
+   "read {\"path\":\"docs/list2.md\"}"
+  ],
+  "results": [
+   "# A file of case 27 |  | h391body27 is the word of this file. | TODO: nothin",
+   "# A file of case 27b |  | h391body27b is the word of this file. | TODO: noth"
+  ],
+  "given": [
+   "docs/list2.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "docs/list.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "28",
+  "what": "named inside a code fence",
+  "typed": [
+   "Read this one:\n\n```\ndocs/fence.md\n```\n"
+  ],
+  "calls": [
+   "read {\"path\":\"docs/fence.md\"}"
+  ],
+  "results": [
+   "# A file of case 28 |  | h391body28 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/fence.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "29",
+  "what": "nine files in one message, nine reads",
+  "typed": [
+   "Read many/f1.md, many/f2.md, many/f3.md, many/f4.md, many/f5.md, many/f6.md, many/f7.md, many/f8.md, many/f9.md and compare them."
+  ],
+  "calls": [
+   "read {\"path\":\"many/f1.md\"}",
+   "read {\"path\":\"many/f2.md\"}",
+   "read {\"path\":\"many/f3.md\"}",
+   "read {\"path\":\"many/f4.md\"}",
+   "read {\"path\":\"many/f5.md\"}",
+   "read {\"path\":\"many/f6.md\"}",
+   "read {\"path\":\"many/f7.md\"}",
+   "read {\"path\":\"many/f8.md\"}",
+   "read {\"path\":\"many/f9.md\"}"
+  ],
+  "results": [
+   "# A file of case 29f1 |  | h391body29f1 is the word of this file. | TODO: no",
+   "# A file of case 29f2 |  | h391body29f2 is the word of this file. | TODO: no",
+   "# A file of case 29f3 |  | h391body29f3 is the word of this file. | TODO: no",
+   "# A file of case 29f4 |  | h391body29f4 is the word of this file. | TODO: no",
+   "# A file of case 29f5 |  | h391body29f5 is the word of this file. | TODO: no",
+   "# A file of case 29f6 |  | h391body29f6 is the word of this file. | TODO: no",
+   "# A file of case 29f7 |  | h391body29f7 is the word of this file. | TODO: no",
+   "# A file of case 29f8 |  | h391body29f8 is the word of this file. | TODO: no",
+   "# A file of case 29f9 |  | h391body29f9 is the word of this file. | TODO: no"
+  ],
+  "given": [
+   "many/f9.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f8.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f7.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f6.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f5.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f4.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)",
+   "many/f3.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "30",
+  "what": "a file that Git ignores",
+  "typed": [
+   "Check .env.local for the database address."
+  ],
+  "calls": [
+   "read {\"path\":\".env.local\"}"
+  ],
+  "results": [
+   "# A file of case 30 |  | h391body30 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   ".env.local (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z on disk)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "31",
+  "what": "a file that is not there",
+  "typed": [
+   "Read docs/missing.md and sum it up."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/missing.md\"}"
+  ],
+  "results": [
+   "ENOENT: no such file or directory, access '/data/tsw/tmp/h391.9Izomg/t"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "32",
+  "what": "a question",
+  "typed": [
+   "What does docs/faq.md say about retries?"
+  ],
+  "calls": [
+   "read {\"path\":\"docs/faq.md\"}"
+  ],
+  "results": [
+   "# A file of case 32 |  | h391body32 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/faq.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "33",
+  "what": "a folder that is no repository",
+  "typed": [
+   "Please look at docs/plain.md and tell me what it covers."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/plain.md\"}"
+  ],
+  "results": [
+   "# A file of case 33 |  | h391body33 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/plain.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z on disk)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "34",
+  "what": "bash sed with an option between",
+  "typed": [
+   "Show me the first lines of src/sed.rs."
+  ],
+  "calls": [
+   "bash {\"command\":\"sed -n '1,3p' src/sed.rs\"}"
+  ],
+  "results": [
+   "# A file of case 34 |  | h391body34 is the word of this file. | "
+  ],
+  "given": [
+   "src/sed.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "35",
+  "what": "read with a ./ where the message has none",
+  "typed": [
+   "Have a look at docs/mix.md, please."
+  ],
+  "calls": [
+   "read {\"path\":\"./docs/mix.md\"}"
+  ],
+  "results": [
+   "# A file of case 35 |  | h391body35 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/mix.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:23Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "36",
+  "what": "a name with capitals that the agent spells in small letters",
+  "typed": [
+   "Read DOCS/NOTES.MD for me."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/Notes.md\"}"
+  ],
+  "results": [
+   "# A file of case 36 |  | h391body36 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ }
+]

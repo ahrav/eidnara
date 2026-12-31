@@ -1,0 +1,1386 @@
+[
+ {
+  "step": "short.name",
+  "typed": "Please read src/f1.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f1.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 0\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f2.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f2.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 1\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f3.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f3.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 2\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f4.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f4.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 3\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f5.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f5.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 4\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f6.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f6.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 5\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f7.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f7.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 6\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.name",
+  "typed": "Please read src/f8.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/f8.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 7\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "short.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.500.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.500.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.1000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.1000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.2000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.2000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.3000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.3000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.6000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.6000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.8000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.8000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.20000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "short.20000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f2.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f1.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f3.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/three.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "short.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/three.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "src/f8.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f7.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f6.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f5.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "src/f4.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 0\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 1\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 2\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 3\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 4\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 5\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 6\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.name",
+  "typed": "Please read services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// file 7\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "long.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.500.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.500.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.1000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.1000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.2000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.2000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.3000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.3000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.6000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.6000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.8000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.8000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.20000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "long.20000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_4_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_3_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_2_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_1_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_5_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/three.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "long.4000.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [
+   "docs/one.md (changed 2027-01-05)",
+   "docs/three.md (changed 2027-01-05)",
+   "docs/two.md (changed 2027-01-05)"
+  ],
+  "namedLast": [
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_8_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_7_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "services/billing-gateway/internal/reconciliation/ledger_adjustment_handler_6_test.go (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

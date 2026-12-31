@@ -1,0 +1,183 @@
+[
+ {
+  "stage": "0 nothing changed",
+  "at": "2026-12-31T02:04Z",
+  "did": [],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/linked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/renamed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changedDocs": [],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 1 |  | h391bfolderv1 is the word of this file. | filler line of th",
+   "docs/linked.md -> # The file linked, as written 1 |  | h391blinkedv1 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/renamed.md -> # The file renamed, as written 1 |  | h391brenamedv1 is the word of this file. | filler line of ",
+   "docs/deleted.md -> # The file deleted, as written 1 |  | h391bdeletedv1 is the word of this file. | filler line of ",
+   "docs/committed.md -> # The file committed, as written 1 |  | h391bcommittedv1 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 1 |  | h391beditedv1 is the word of this file. | filler line of th"
+  ]
+ },
+ {
+  "stage": "1 one change a file",
+  "at": "2026-12-31T02:04Z",
+  "did": [
+   "edited: new text on disk, no commit (mtime 2026-12-31T02:04:48.273Z)",
+   "committed: new text, committed at 2026-12-31T02:04:48Z",
+   "deleted: removed from disk, no commit",
+   "renamed: git mv to docs/renamed-to.md, committed",
+   "locked: mode 000",
+   "linked: replaced by a link to a file outside the project",
+   "folder: replaced by a folder of the same name",
+   "same: text as committed, modification time set three days ahead (2027-01-03T02:04:48.302Z)"
+  ],
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/locked.md -> EACCES: permission denied, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798682683515-swalwc",
+   "docs/committed.md -> # The file committed, as written 2 |  | h391bcommittedv2 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th",
+   "docs/same.md -> # The file same, as written 1 |  | h391bsamev1 is the word of this file. | filler line of the fi",
+   "docs/deleted.md -> ENOENT: no such file or directory, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-179868268351",
+   "docs/renamed.md -> ENOENT: no such file or directory, access '/data/tsw/tmp/h391.9Izomg/t/pi-e2e-179868268351",
+   "docs/linked.md -> # Outside |  | h391boutside is a word of a file outside the project. | ",
+   "docs/folder.md -> EISDIR: illegal operation on a directory, read"
+  ]
+ },
+ {
+  "stage": "2 three put back",
+  "at": "2026-12-31T02:04Z",
+  "did": [
+   "deleted: written again with its first text",
+   "locked: mode 644 again",
+   "folder: a file again, with a second text, no commit"
+  ],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 2 |  | h391bfolderv2 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/deleted.md -> # The file deleted, as written 1 |  | h391bdeletedv1 is the word of this file. | filler line of ",
+   "docs/committed.md -> # The file committed, as written 2 |  | h391bcommittedv2 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th"
+  ]
+ },
+ {
+  "stage": "3 another branch",
+  "at": "2026-12-31T02:04Z",
+  "did": [
+   "branch other checked out: same.md has a second text there, committed at 2026-12-31T02:04:50Z; committed.md is removed there"
+  ],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)"
+  ],
+  "changedDocs": [
+   "docs/same.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 2 |  | h391bfolderv2 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/deleted.md -> # The file deleted, as written 1 |  | h391bdeletedv1 is the word of this file. | filler line of ",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th",
+   "docs/same.md -> # The file same, as written 2 |  | h391bsamev2 is the word of this file. | filler line of the fi"
+  ]
+ },
+ {
+  "stage": "4 back on main",
+  "at": "2026-12-31T02:04Z",
+  "did": [
+   "git checkout main"
+  ],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 2 |  | h391bfolderv2 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/deleted.md -> # The file deleted, as written 1 |  | h391bdeletedv1 is the word of this file. | filler line of ",
+   "docs/committed.md -> # The file committed, as written 2 |  | h391bcommittedv2 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th"
+  ]
+ },
+ {
+  "stage": "5 a session that stays open",
+  "at": "2026-12-31T02:04Z",
+  "did": [],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/deleted.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 2 |  | h391bfolderv2 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/deleted.md -> # The file deleted, as written 1 |  | h391bdeletedv1 is the word of this file. | filler line of ",
+   "docs/committed.md -> # The file committed, as written 2 |  | h391bcommittedv2 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th"
+  ]
+ },
+ {
+  "stage": "6 a new session behind it",
+  "at": "2026-12-31T02:04Z",
+  "did": [
+   "same.md and deleted.md removed, committed.md has a third text, committed"
+  ],
+  "given": [
+   "docs/folder.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)",
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:04Z on disk)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2026-12-31)",
+   "docs/renamed-to.md (changed 2026-12-31)"
+  ],
+  "opened": [
+   "docs/folder.md -> # The file folder, as written 2 |  | h391bfolderv2 is the word of this file. | filler line of th",
+   "docs/locked.md -> # The file locked, as written 1 |  | h391blockedv1 is the word of this file. | filler line of th",
+   "docs/committed.md -> # The file committed, as written 3 |  | h391bcommittedv3 is the word of this file. | filler line",
+   "docs/edited.md -> # The file edited, as written 2 |  | h391beditedv2 is the word of this file. | filler line of th"
+  ]
+ }
+]

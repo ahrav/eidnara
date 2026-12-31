@@ -1,0 +1,133 @@
+[
+ {
+  "cell": "defaults",
+  "set": {},
+  "firstRequestBlockBytes": 1242,
+  "secondRequestBlockBytes": 1242,
+  "givenInTheSession": [
+   "docs/first.md"
+  ],
+  "notices": [],
+  "named": "docs/defaults.md",
+  "recorded": true,
+  "givenToALaterSessionWithDefaults": [
+   "docs/defaults.md",
+   "docs/first.md"
+  ]
+ },
+ {
+  "cell": "auto_capture false",
+  "set": {
+   "memory": {
+    "enabled": true,
+    "auto_capture": false
+   }
+  },
+  "firstRequestBlockBytes": 1352,
+  "secondRequestBlockBytes": 1352,
+  "givenInTheSession": [
+   "docs/defaults.md",
+   "docs/first.md"
+  ],
+  "notices": [],
+  "named": "docs/nocapture.md",
+  "recorded": false,
+  "givenToALaterSessionWithDefaults": [
+   "docs/defaults.md",
+   "docs/first.md"
+  ]
+ },
+ {
+  "cell": "auto_inject false",
+  "set": {
+   "memory": {
+    "enabled": true,
+    "auto_inject": {
+     "enabled": false
+    }
+   }
+  },
+  "firstRequestBlockBytes": 0,
+  "secondRequestBlockBytes": 0,
+  "givenInTheSession": [],
+  "notices": [
+   "notify: Eidnara takes what you say into memory again. It was off, and the configuration file of the daemon that `host.connection_file` names turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file.",
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ],
+  "named": "docs/noinject.md",
+  "recorded": true,
+  "givenToALaterSessionWithDefaults": [
+   "docs/noinject.md",
+   "docs/defaults.md",
+   "docs/first.md"
+  ]
+ },
+ {
+  "cell": "memory false",
+  "set": {
+   "memory": {
+    "enabled": false
+   }
+  },
+  "firstRequestBlockBytes": 0,
+  "secondRequestBlockBytes": 0,
+  "givenInTheSession": [],
+  "notices": [],
+  "named": "docs/off.md",
+  "recorded": false,
+  "givenToALaterSessionWithDefaults": [
+   "docs/noinject.md",
+   "docs/defaults.md",
+   "docs/first.md"
+  ]
+ },
+ {
+  "cell": "source_capture true",
+  "set": {
+   "source_capture": {
+    "enabled": true
+   }
+  },
+  "firstRequestBlockBytes": 1462,
+  "secondRequestBlockBytes": 1462,
+  "givenInTheSession": [
+   "docs/noinject.md",
+   "docs/defaults.md",
+   "docs/first.md"
+  ],
+  "notices": [],
+  "named": "docs/captured.md",
+  "recorded": true,
+  "givenToALaterSessionWithDefaults": [
+   "docs/captured.md",
+   "docs/noinject.md",
+   "docs/defaults.md",
+   "docs/first.md"
+  ]
+ },
+ {
+  "cell": "a mark on a named file's id",
+  "line": "/eidnara-memory-mark mark_stale nfu_6de623668f8228b376b96ab96cbddf1d",
+  "response": "{\"id\":\"pi-e2e-2\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"handled\"}}",
+  "events": [
+   "{\"type\":\"agent_settled\",\"aborted\":false}",
+   "{\"type\":\"entry_appended\",\"entry\":{\"type\":\"custom\",\"customType\":\"eidnara-status\",\"data\":{\"title\":\"/eidnara-memory-mark\",\"text\":\"## Eidnara Memory: Invalid Arguments\\n\\nAn id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.\",\"level\":\"error\"},\"id\":\"8e01c8a5\",\"parentId\":\"ea3e77a8\",\"timestamp\":\"2026-12-31T02:20:36.879Z\"}}"
+  ]
+ },
+ {
+  "cell": "a mark on a named file's id",
+  "line": "/eidnara-memory-mark mark_stale nfu_6de623668f8228b376b96ab96cbddf1d --yes",
+  "response": "{\"id\":\"pi-e2e-3\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"handled\"}}",
+  "events": [
+   "{\"type\":\"entry_appended\",\"entry\":{\"type\":\"custom\",\"customType\":\"eidnara-status\",\"data\":{\"title\":\"/eidnara-memory-mark\",\"text\":\"## Eidnara Memory: Invalid Arguments\\n\\nAn id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.\",\"level\":\"error\"},\"id\":\"a94f9051\",\"parentId\":\"8e01c8a5\",\"timestamp\":\"2026-12-31T02:20:46.882Z\"}}"
+  ]
+ },
+ {
+  "cell": "a mark on a named file's id",
+  "line": "/eidnara-memory-mark list docs/first.md",
+  "response": "{\"id\":\"pi-e2e-4\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"handled\"}}",
+  "events": [
+   "{\"type\":\"extension_ui_request\",\"id\":\"96603ed6-a924-4311-b25a-3473f309cd54\",\"method\":\"notify\",\"message\":\"## Eidnara Memory\\n\\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683596451-1uzcij/p/switches has no memory to list yet: 15 messages wait to be read for memory, the oldest since Dec 31, 2026, 2:20 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\\nTo store a rule, state it as a plain sentence in a message of its own, such as \\\"From now on always run clippy.\\\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.\",\"notifyType\":\"info\"}"
+  ]
+ }
+]

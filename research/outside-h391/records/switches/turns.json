@@ -1,0 +1,523 @@
+[
+ {
+  "step": "s0.name",
+  "typed": "Please read docs/first.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/first.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file first\n\nh391sfirst is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "defaults.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "defaults.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "defaults.name",
+  "typed": "Please read docs/defaults.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/defaults.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file defaults\n\nh391sdefaults is the word of this file.\n"
+  ],
+  "named": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "defaults.later-warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "defaults.later",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_capture false.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_capture false.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_capture false.name",
+  "typed": "Please read docs/nocapture.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/nocapture.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file autocapturefalse\n\nh391sautocapturefalse is the word of this file.\n"
+  ],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "auto_capture false.later-warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_capture false.later",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_inject false.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": [
+   "notify: Eidnara takes what you say into memory again. It was off, and the configuration file of the daemon that `host.connection_file` names turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file.",
+   "notify: Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+  ]
+ },
+ {
+  "step": "auto_inject false.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_inject false.name",
+  "typed": "Please read docs/noinject.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/noinject.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file autoinjectfalse\n\nh391sautoinjectfalse is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "auto_inject false.later-warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "auto_inject false.later",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "memory false.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "memory false.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "memory false.name",
+  "typed": "Please read docs/off.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/off.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file memoryfalse\n\nh391smemoryfalse is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "memory false.later-warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "memory false.later",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "source_capture true.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "source_capture true.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "source_capture true.name",
+  "typed": "Please read docs/captured.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/captured.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# The file sourcecapturetrue\n\nh391ssourcecapturetrue is the word of this file.\n"
+  ],
+  "named": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "source_capture true.later-warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "source_capture true.later",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "mark.warm",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/captured.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/noinject.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/defaults.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/first.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

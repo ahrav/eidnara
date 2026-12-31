@@ -1,0 +1,71 @@
+[
+ {
+  "step": "alice.name",
+  "typed": "Please read ops/alice-review-of-bob.md and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "ops/alice-review-of-bob.md"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "# Notes\n\nh391nalice\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "bob.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "alice.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "nobody.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "ops/alice-review-of-bob.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:25Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

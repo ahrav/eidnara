@@ -1,0 +1,64 @@
+[
+ {
+  "id": "01",
+  "what": "a bare path, read",
+  "typed": [
+   "Please look at docs/guide.md and tell me what it covers."
+  ],
+  "calls": [
+   "read {\"path\":\"docs/guide.md\"}"
+  ],
+  "results": [
+   "# A file of case 01 |  | h391body01 is the word of this file. | TODO: nothin"
+  ],
+  "given": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:02Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "id": "09",
+  "what": "a name with no dot and no slash",
+  "typed": [
+   "Look at the Makefile and tell me the default target."
+  ],
+  "calls": [
+   "read {\"path\":\"Makefile\"}"
+  ],
+  "results": [
+   "# A file of case 09 |  | h391body09 is the word of this file. | TODO: nothin"
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "17",
+  "what": "the agent edits and does not read",
+  "typed": [
+   "Fix the last line of src/edit.rs."
+  ],
+  "calls": [
+   "edit {\"path\":\"src/edit.rs\",\"edits\":[{\"oldText\":\"TODO: nothing.\",\"newText\":\"TODO: done.\"}]}"
+  ],
+  "results": [
+   "Successfully replaced 1 block(s) in src/edit.rs."
+  ],
+  "given": [],
+  "changedDocs": []
+ },
+ {
+  "id": "18",
+  "what": "the agent writes a file that was named",
+  "typed": [
+   "Create docs/new.md with a title."
+  ],
+  "calls": [
+   "write {\"path\":\"docs/new.md\",\"content\":\"# New\\n\\nh391body18new\\n\"}"
+  ],
+  "results": [
+   "Successfully wrote to docs/new.md"
+  ],
+  "given": [],
+  "changedDocs": []
+ }
+]

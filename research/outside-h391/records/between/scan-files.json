@@ -1,0 +1,50 @@
+{
+ "the daemon's data root and what stands beside it": [
+  "data/.eidnara-coordination/lifetime.lock 0",
+  "data/.eidnara-coordination/transaction.lock 0",
+  "data/eidnara/context/98cd9ba2453a56b5.lease 20",
+  "data/eidnara/context/kernel/acknowledged-commits 32",
+  "data/eidnara/context/kernel/kernel.sqlite 958464",
+  "data/eidnara/context/kernel/kernel.sqlite-shm 32768",
+  "data/eidnara/context/kernel/kernel.sqlite-wal 0",
+  "data/eidnara/context/kernel/leases/668a306215d86862.lease 20",
+  "data/eidnara/context/kernel/purge-intent.jsonl 0",
+  "data/eidnara/context/store.db 1318912",
+  "data/eidnara/context/store.db-shm 32768",
+  "data/eidnara/context/store.db-wal 0",
+  "data/eidnara/direct-host.log 23752",
+  "data/eidnara/rust-e2e-pids.json 149",
+  "data/fixture-config/eidnara/eidnara.jsonc 63"
+ ],
+ "Pi's agent directory (its session files)": [
+  "auth.json 2",
+  "models-store.json 2",
+  "models.json 296",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-52-938Z_01a2c9dd-4b88-7487-8516-047e65679b39.jsonl 36715",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-56-381Z_01a2c9dd-58fb-71d6-9a5d-6e892f6623da.jsonl 30102",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-57-589Z_01a2c9dd-5db3-720e-a8df-54abd2bb59ba.jsonl 29081",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-58-803Z_01a2c9dd-6272-75bf-8db7-6406f9159043.jsonl 27053",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-10-59-945Z_01a2c9dd-66e7-761e-9ef2-e9581a874908.jsonl 27034",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-01-078Z_01a2c9dd-6b54-7132-911d-f026f98fabb0.jsonl 27053",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-02-202Z_01a2c9dd-6fb8-71ee-8727-944044810498.jsonl 36906",
+  "sessions/--data-tsw-tmp-h391.9Izomg-t-pi-e2e-1798683052207-j9zqbd-p-between--/2026-12-31T02-11-28-835Z_01a2c9dd-d7c1-7092-a48d-1a33edb725c6.jsonl 25450",
+  "settings.json 390"
+ ],
+ "the data home of Pi's process": [
+  "eidnara/context/opened-pi/030989bb9d44089300fa12d08306c7a95fc9967648ab3342efa714b4e0002404-d1a93d3d1c75b5904108b6023981dbcb47e881d2463d9354af4b8395825d9fba.json 591",
+  "eidnara/context/opened-pi/5c1b381ffcf3bc93a0ca06e02b8d7a14c554560a20fd800ac9075f4a44475ab4-bce7fa77bd289a31026aaad03205caea6d8852d3c15dcd8fa2d587160a00da6e.json 591",
+  "eidnara/context/opened-pi/7052853bbf7faefd0fbd50ebad33bcdf2228ff7bc020439ac8b32dbaac377c50-c46092ac1e6adcbe76d2e80831fc3c4402d07a6ebb32c0cb4cb2fa6b7a4f891d.json 591",
+  "eidnara/context/opened-pi/7336c102a9d6bdb8a2b430c223007c2945da6ca641616b4a9125e0f867cabf8b-1f7740a445dac2a81d112cc362505a93612715b1d2075e780022ebd350a158c5.json 591",
+  "eidnara/context/opened-pi/7fea9d0d89d8b3d6753ad5aaf10e6e5d4158b9b8a86bff21c846e63a1ff01fb6-f110a53ddd84de8ba173c7ef93b8c81f6d7983fb690d2b91e1f4080a292ccfaa.json 591",
+  "eidnara/context/opened-pi/97b414e14c9d20dfa2cacf5d43f96b121613b5d953d82248f62d094c3c1036dc-0af54a57fa6129f0949098b3bc546debe061f3c61eabaff3ec0ddff86c6c6fff.json 591",
+  "eidnara/context/opened-pi/b6baec17614ba94d9b9a7973db1b255ed38d9dedfeb24801a3cd57302849d0b0-2225d760c524f15f92231c4bac51ea76f782de66d67877b1055e0053c25835cb.json 591",
+  "eidnara/context/opened-pi/f8c550081389082f756bed05341b1036edc5a62e0a458e7ec793225c99219770-6d694fbcb630ddae9dad7b6cc199a1946c74d608f1ee86b96b26a843f6ea1486.json 591"
+ ],
+ "the cache home of Pi's process": [],
+ "the configuration home of Pi's process": [
+  "eidnara/eidnara.jsonc 558"
+ ],
+ "files at the top of the person's home (the plugin's log)": [
+  "eidnara.log 232392"
+ ]
+}

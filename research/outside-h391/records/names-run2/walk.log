@@ -1,0 +1,9 @@
+2026-12-31T02:25:27.395Z rig names-run2: host root /data/tsw/tmp/h391.9Izomg/t/h391h-nBYytc, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798683927270-gu028v
+2026-12-31T02:25:28.430Z alice.name: named=0 changed=0 requests=2 answer="Read."
+2026-12-31T02:25:28.460Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:25:31.404Z bob.first: named=1 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:25:31.436Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:25:32.372Z alice.first: named=1 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:25:32.405Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:25:33.337Z nobody.first: named=1 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:25:33.367Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o

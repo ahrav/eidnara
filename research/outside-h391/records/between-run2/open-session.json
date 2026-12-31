@@ -1,0 +1,186 @@
+[
+ {
+  "turn": "turn 1 behind the removal of folder.md and deleted.md and the third text of committed.md",
+  "at": "2026-12-31T02:23:56.691Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 2 behind the removal of folder.md and deleted.md and the third text of committed.md",
+  "at": "2026-12-31T02:23:56.723Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 3 behind the removal of folder.md and deleted.md and the third text of committed.md",
+  "at": "2026-12-31T02:23:56.755Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 4 behind the removal of folder.md and deleted.md and the third text of committed.md",
+  "at": "2026-12-31T02:23:56.786Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 1 behind a restart of the daemon",
+  "at": "2026-12-31T02:23:56.854Z",
+  "blockBytes": 0,
+  "given": [],
+  "changedDocs": [],
+  "notices": []
+ },
+ {
+  "turn": "turn 2 behind a restart of the daemon",
+  "at": "2026-12-31T02:24:00.959Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 3 behind a restart of the daemon",
+  "at": "2026-12-31T02:24:05.003Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 4 behind a restart of the daemon",
+  "at": "2026-12-31T02:24:09.045Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 5 behind a restart of the daemon",
+  "at": "2026-12-31T02:24:13.085Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "turn 6 behind a restart of the daemon",
+  "at": "2026-12-31T02:24:17.126Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "the same session opened again in a new Pi, turn 1",
+  "at": "2026-12-31T02:24:22.080Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ },
+ {
+  "turn": "the same session opened again in a new Pi, turn 2",
+  "at": "2026-12-31T02:24:22.124Z",
+  "blockBytes": 1862,
+  "given": [
+   "docs/locked.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)",
+   "docs/committed.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2027-01-09T17:30Z)",
+   "docs/edited.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-22T12:40Z on disk)",
+   "docs/same.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-11-02T09:15Z)"
+  ],
+  "changedDocs": [
+   "docs/committed.md (changed 2027-01-09)",
+   "docs/renamed-to.md (changed 2027-01-06)"
+  ],
+  "notices": []
+ }
+]
