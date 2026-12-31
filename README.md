@@ -1829,16 +1829,17 @@ command that failed. A sentence of yours that the review recorded is your memory
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
 
-A workspace that a host serves through a gateway of its own can have a data root of its own instead: start that
-gateway, and each `eidnara-host` command for the workspace, with an `XDG_DATA_HOME` that no other workspace uses, as
+A workspace that a host serves through a gateway of its own can have a data root of its own instead: start a daemon, that
+gateway and each `eidnara-host` command for the workspace with an `XDG_DATA_HOME` that no other workspace uses, as
 [Two people on one machine](#two-people-on-one-machine) says for two people. The root then holds that workspace alone,
 with a daemon and a store of its own, and each act on its memory as a whole is an act on that root while its daemon is
 stopped: a copy of the root hands the memory over whole, whatever its size; the root moved aside is out of use, and
 moved back it is as it was; the root removed is the memory deleted, with no row of it left in a store; and an older
 copy of the root put back brings back that workspace and sets no other back. None of these changes a file of another
-workspace's root. Each such workspace costs a daemon, about 140 MB of memory, and a copy of the payload, about 700 MB
-of disk, and its first start takes some seconds. A version 2 `reach` from a binding of another data root does not find
-it: the `reach` answers `reached`, and a Find of that source answers `complete` with no result.
+workspace's root. Each such workspace costs a copy of the payload, about 700 MB of disk, and while its daemon runs
+about 140 MB of memory; its first start takes some seconds and a later one less than a second. A version 2 `reach`
+from a binding of another data root does not find it: the `reach` answers `reached`, and a Find of that source answers
+`complete` with no result.
 
 ## Configuration
 
