@@ -41,6 +41,7 @@ impl Offered {
     pub(super) fn enqueue(
         &self,
         store: &MemoryStore,
+        route: Option<&CaptureRoute<'_>>,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
         store.enqueue_memory_capture_fragment(
             CaptureSource {
@@ -58,6 +59,7 @@ impl Offered {
                 lead: &self.beside.lead,
                 tail: &self.beside.tail,
             },
+            route,
             now_ms(),
         )
     }
@@ -72,6 +74,8 @@ pub(super) struct Queue {
     pub(super) project: String,
     /// [`capture_queues`] of the route: `project`, and behind its directory's removal the queue of the directory's own name.
     pub(super) queues: Vec<String>,
+    /// The route's project and person, by which the store asks the lineage rule for a source.
+    pub(super) reader: ProjectBinding,
     pub(super) harness: String,
     pub(super) session: String,
     pub(super) consent: UserConsent<CaptureWord>,
@@ -254,7 +258,8 @@ impl Hold {
 impl Queue {
     fn bytes(&self) -> usize {
         let keys = self.project.len() + self.queues.iter().map(String::len).sum::<usize>();
-        keys + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
+        let root = self.reader.root().as_os_str().len();
+        keys + root + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
     }
 }
 
@@ -307,12 +312,19 @@ impl HandlerCore {
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
+            let queues: Vec<_> = (ready.iter())
+                .map(|(_, shown)| Arc::clone(&shown[0].queue))
+                .collect();
             let ready: Vec<_> = ready
                 .into_iter()
-                .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
+                .zip(&queues)
+                .map(|((hold, shown), queue)| {
+                    let route = capture_route(&store, &session, &queue.reader);
+                    (queue.consent.word(), route, hold, shown)
+                })
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            for (word, hold, shown) in ready {
+            for (word, route, hold, shown) in ready {
                 let is_deleted = deleted.contains_in(&session, &shown[0].queue.queues);
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
@@ -335,7 +347,7 @@ impl HandlerCore {
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
                     let is_done = match read_from.is_some_and(|from| from.takes(said_at_ms)) {
-                        true => match fragment.enqueue(&store) {
+                        true => match fragment.enqueue(&store, route.as_ref()) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),
                         },

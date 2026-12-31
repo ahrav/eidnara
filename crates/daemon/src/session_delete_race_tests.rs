@@ -207,9 +207,11 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         handler.purge_session_state("ses", "route_teardown", &BTreeSet::new());
         handler.transform_route_channels.lock().unwrap().clear();
 
-        // A message of the session that waits, and what a failed command and a named file hand off ahead of the delete.
+        // A message of the session that waits, as an earlier build queued it with no lineage, and what a failed command and a
+        // named file hand off ahead of the delete.
         let waits = [("u1", "user", THURSDAY)];
         runtime.block_on(enqueue(&handler, DELETING, "ses", &waits));
+        drop_lineage_rows(&store, None);
         let ran = [failed_run("call-1", "cargo test -p api", 1_000)];
         let failure = handler.failure_checkpoint(&own, &command_window("ses", &ran));
         let failure = failure.expect("a failed command");
@@ -872,7 +874,8 @@ async fn a_session_on_two_roots_is_counted_and_deleted_on_either_for_both() {
 /// Two projects hold sessions of one id. A served delete that was for its own project alone leaves what the process holds
 /// of the other's: the reading of a message that waits, its end without an answer, a repeat that is still to be told, the
 /// memo of what its passes handed in, a hand-in that is on its way, and its model usage, with a run that settles late and
-/// new ones. Where the session is proven and has lineage on both, all of that goes. The routes name a person, whose queue
+/// new ones. The other's messages were queued by an earlier build, so nothing refuses the delete. Where the session is proven
+/// and has lineage on both, all of that goes. The routes name a person, whose queue
 /// is not the project's. Fails for a drop by the id alone, for one by the route's own project alone, and for one that
 /// takes a person's queue for a project.
 #[tokio::test]
@@ -936,6 +939,8 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         }
         let late = [&own, &theirs].map(|binding| usage.prepare_summary(binding).unwrap());
 
+        let earlier = "DELETE FROM transform_session_roots";
+        store.execute_tag_sql_for_test(earlier).unwrap();
         if is_for_both {
             let (core, meta) = (CoreState::empty(), ModuleMeta::default());
             store.commit(ID, None, &core, &meta).unwrap();

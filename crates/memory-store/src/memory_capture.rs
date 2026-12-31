@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
@@ -22,8 +23,10 @@ use sha2::{Digest, Sha256};
 use storage::{GuardedConn, StoreError};
 
 use crate::{
-    DurableWriteFamily, JsonScanPolicy, MemoryStore, MemoryStoreError, PreparedWrite,
-    RedactionErrorKind, WriteDisposition, retire_active_scan_domain_owner,
+    ActiveWriteTransaction, CACHE_STATE_RETAINED_OWNER_KEY, DurableWriteFamily, JsonScanPolicy,
+    MemoryStore, MemoryStoreError, PreparedWrite, RedactionErrorKind, RouteLineage,
+    WriteDisposition, canonical_root, lineage_root, lineage_says, marked_root, refuses_person,
+    retire_active_scan_domain_owner,
 };
 
 pub const MAX_CAPTURE_SOURCE_BYTES: usize = 64 * 1024;
@@ -833,6 +836,64 @@ fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec
     marks.collect()
 }
 
+/// A route that hands in what was typed in one session, with what the lineage rule asks of the file system for it
+/// ([`MemoryStore::capture_route`]).
+pub struct CaptureRoute<'a> {
+    lineage: RouteLineage<'a>,
+    /// The names of the route's resolved root; none where it has come to name another directory than at its bind.
+    own: Vec<PathBuf>,
+    /// What each root of the session's rows named that the rule had to ask for.
+    resolved: HashMap<String, PathBuf>,
+}
+
+impl CaptureRoute<'_> {
+    /// Whether `rows` refuse the session to the route, as they refuse it a pass, and the persons whose marks are on its root.
+    /// A row that was written since the roots were asked for holds its root as a bind resolved it.
+    fn is_refused(&self, rows: &[String]) -> (bool, Vec<String>) {
+        let named = |root: &str| self.resolved.get(root).cloned();
+        let resolve = |root: &str| named(root).unwrap_or_else(|| root.into());
+        let (proven, persons) = lineage_says(rows, &self.own, resolve);
+        let is_refused = proven == Some(false) || refuses_person(&persons, self.lineage.person);
+        (is_refused, persons)
+    }
+}
+
+/// The lineage rows of `session_id`. One that is no text is of no route's root.
+fn lineage_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?
+        .query_map([session_id], |row| {
+            Ok(String::from_utf8_lossy(row.get_ref(0)?.as_bytes()?).into_owned())
+        })?
+        .collect()
+}
+
+/// Gives a session with no lineage that of the route whose source is its first: the root's row and the person's mark, both
+/// dated `now_ms`. With no stored state beside it a mark that is dated 0, as a pass writes it, would go at the next opening
+/// of the store. The receipt is of the kind and owner that an accepted pass gives a root. A root that the scan takes for a
+/// credential is not stored; no pass on it is accepted either.
+fn give_lineage(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    route: RouteLineage<'_>,
+    now_ms: i64,
+) -> rusqlite::Result<()> {
+    let mut receipt = PreparedWrite::new(DurableWriteFamily::CacheState);
+    receipt.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
+    if receipt.identity("project_root", route.root).is_err() {
+        return Ok(());
+    }
+    let prepared = receipt.into();
+    ActiveWriteTransaction { tx, prepared }.persist_audit()?;
+    let mark = route.person.map(|person| marked_root(route.root, person));
+    for value in [Some(route.root.into()), mark].into_iter().flatten() {
+        tx.execute_cached(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES (?1,?2,?3)",
+            params![session_id, value.to_string_lossy(), now_ms],
+        )?;
+    }
+    Ok(())
+}
+
 /// What the host's lineage rule said of a session on the route that deletes it, for as long as no other deletion of the
 /// session has ended since.
 #[derive(Debug, Clone, Copy)]
@@ -1023,13 +1084,40 @@ impl MemoryStore {
         Some(prune)
     }
 
-    /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split.
+    /// What [`Self::enqueue_memory_capture_fragment`] needs of the route that `lineage` is of, for the sources of
+    /// `session_id`. It resolves roots, with the store's connection released, and their file system can take long to answer:
+    /// a caller asks ahead of the locks that others wait for. Where the rows cannot be read here, each root is compared as it
+    /// stands, and the enqueue reads them again.
+    pub fn capture_route<'a>(
+        &self,
+        session_id: &str,
+        lineage: RouteLineage<'a>,
+    ) -> CaptureRoute<'a> {
+        let root = Path::new(lineage.root);
+        let mut route = CaptureRoute {
+            lineage,
+            own: [lineage.bound, root].map(canonical_root).to_vec(),
+            resolved: HashMap::new(),
+        };
+        let rows = self.inner.with_conn(|conn| lineage_rows(conn, session_id));
+        lineage_says(&rows.unwrap_or_default(), &route.own, |root| {
+            let named = canonical_root(root);
+            route.resolved.insert(root.to_owned(), named.clone());
+            named
+        });
+        if lineage_root(lineage.bound) != root {
+            route.own.clear();
+        }
+        route
+    }
+
+    /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split, for no route.
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_memory_capture_fragment(source, BesideFragment::default(), now_ms)
+        self.enqueue_memory_capture_fragment(source, BesideFragment::default(), None, now_ms)
     }
 
     /// The plan counts. A write takes them inside its transaction, behind the store's connection, and changes them behind
@@ -1223,10 +1311,15 @@ impl MemoryStore {
     /// A source that a build of scanner version 11 queued is a replay of its job, though this build
     /// redacts more of the same text. So is one that a later build queued, where the rules of this
     /// one redact the same of it.
+    ///
+    /// A session has one owner for its passes and its sources. A `route` whose pass the session's lineage refuses, by its root
+    /// or for its person, is refused here too, and the first source of a session with no lineage gives it the route's. For no
+    /// route neither is asked nor given.
     pub fn enqueue_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
         beside: BesideFragment<'_>,
+        route: Option<&CaptureRoute<'_>>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !(CAPTURE_HARNESSES.contains(&source.harness)
@@ -1271,8 +1364,10 @@ impl MemoryStore {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
                 }
             }
-            if is_held_elsewhere(tx, source.session_id, source.project)? {
-                self.record_refused(tx, &source, domain, &text, now_ms)?;
+            let lineage = lineage_rows(tx, source.session_id)?;
+            let (is_refused, persons) = route.map(|route| route.is_refused(&lineage)).unwrap_or_default();
+            if is_refused || is_held_elsewhere(tx, source.session_id, source.project)? {
+                self.record_refused(tx, &source, domain, &text, &persons, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
@@ -1285,6 +1380,9 @@ impl MemoryStore {
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
+            if let Some(route) = route.filter(|_| lineage.is_empty()) {
+                give_lineage(tx, source.session_id, route.lineage, now_ms)?;
+            }
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
         if let Some(pruned) = &pruned {
@@ -1312,15 +1410,17 @@ impl MemoryStore {
         Ok(rowid)
     }
 
-    /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session:
-    /// an abandoned row without text, under the id that the source has there. What a person typed under another name is then
-    /// a replay there to the same harness once the earlier name is back. A row that stands under the id stays as it is.
+    /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session,
+    /// and under that of each other one of `persons`, whose marks the session has there: an abandoned row without text, under
+    /// the id that the source has there. What a person typed under another name is then a replay there to the same harness
+    /// once the earlier name is back. A row that stands under the id stays as it is.
     fn record_refused(
         &self,
         tx: &GuardedConn<'_>,
         source: &CaptureSource<'_>,
         domain: &[u8],
         redacted_text: &str,
+        persons: &[String],
         now_ms: i64,
     ) -> rusqlite::Result<()> {
         let mut statement = tx.prepare_cached(
@@ -1328,7 +1428,9 @@ impl MemoryStore {
         )?;
         let others = statement.query_map([source.session_id, source.project], |row| row.get(0))?;
         let mut others: Vec<String> = others.collect::<rusqlite::Result<_>>()?;
-        others.retain(|other| queue_project(other) == queue_project(source.project));
+        let own = queue_project(source.project);
+        others.extend(persons.iter().map(|person| format!("{own}:{person}")));
+        others.retain(|other| queue_project(other) == own && other != source.project);
         for project in &others {
             let held = CaptureSource { project, ..*source };
             let rowid = self.next_capture_rowid(tx)?;
@@ -3486,7 +3588,7 @@ mod tests {
             let beside = BesideFragment::of(text, range);
             accepted(
                 store
-                    .enqueue_memory_capture_fragment(fragment, beside, 2)
+                    .enqueue_memory_capture_fragment(fragment, beside, None, 2)
                     .unwrap(),
             )
         })
@@ -7078,7 +7180,8 @@ mod tests {
         }
     }
 
-    /// A row of another project keeps a source out where the session has lineage on that project or on none. A rule that
+    /// A row of another project keeps a source out where the session has lineage on that project or on none, and lineage on
+    /// another root alone keeps it out whichever project's row stands there. A rule that
     /// goes by the lineage of the source's own project alone fails at the session with lineage on both, one by the id
     /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
     /// that asks the waiting rows alone at the finished one. A refusal leaves a record on each queue of the source's own
@@ -7092,8 +7195,8 @@ mod tests {
         for (roots, held, offered, records) in [
             (&["/acme"][..], &[(GLOBEX, true)][..], ACME, None),
             (&["/acme"], &[(&globex_bob, true)], &acme_alice, None),
-            (&["/initech"], &[(GLOBEX, true)], ACME, None),
-            (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
+            (&["/initech"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
+            (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
             (&["/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
             (&["/globex"], &[(&globex_bob, true)], ACME, Some(&[])),
             (&["/acme", "/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
@@ -7129,11 +7232,8 @@ mod tests {
         ] {
             let case = format!("lineage on {roots:?}, rows of {held:?}, a source of {offered}");
             let (_dir, store) = session_of(roots, held);
-            let offer = CaptureSource {
-                project: offered,
-                ..source("Run the linter before each commit.")
-            };
-            let answer = store.enqueue_memory_capture(offer, 2).unwrap();
+            let person = offered.split_once(':').map(|(_, person)| person);
+            let answer = hand_in(&store, route_of("/acme", person), "typed");
             match answer {
                 CaptureEnqueue::Accepted { replayed, .. } => {
                     assert!(records.is_none() && !replayed, "{case}")
@@ -7154,6 +7254,246 @@ mod tests {
                 queues,
                 "{case}: the rows behind the offer"
             );
+        }
+    }
+
+    /// Offers the message `id` on the route that `lineage` is of, as the daemon does: the queue is the bound root's, and the
+    /// person's in it. `ahead` runs behind the look at the roots and ahead of the enqueue.
+    fn hand_in_on(
+        store: &MemoryStore,
+        lineage: RouteLineage<'_>,
+        id: &str,
+        now_ms: i64,
+        ahead: impl FnOnce(),
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        let digest = format!("{:x}", Sha256::digest(lineage.bound.to_str().unwrap()));
+        let person = lineage.person.map(|person| format!(":{person}"));
+        let route = store.capture_route("session", lineage);
+        ahead();
+        let offer = CaptureSource {
+            project: &(digest + &person.unwrap_or_default()),
+            message_id: id,
+            ..source("Run the linter before each commit.")
+        };
+        let beside = BesideFragment::default();
+        store.enqueue_memory_capture_fragment(offer, beside, Some(&route), now_ms)
+    }
+
+    const ALICE: Option<&str> = Some("principal:alice");
+    const BOB: Option<&str> = Some("principal:bob");
+
+    /// A route of `root` whose directory stood at its bind.
+    fn route_of<'a>(root: &'a str, person: Option<&'a str>) -> RouteLineage<'a> {
+        RouteLineage {
+            bound: Path::new(root),
+            root,
+            person,
+        }
+    }
+
+    fn hand_in(store: &MemoryStore, lineage: RouteLineage<'_>, id: &str) -> CaptureEnqueue {
+        hand_in_on(store, lineage, id, 5, || {}).unwrap()
+    }
+
+    /// The lineage rows of the session `session`, each with its date.
+    fn lineage_of(store: &MemoryStore) -> Vec<(String, i64)> {
+        let rows = "SELECT project_root,observed_at FROM transform_session_roots
+                    WHERE session_id='session' ORDER BY project_root";
+        let read = |conn: &GuardedConn<'_>| {
+            conn.prepare(rows)?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        };
+        store.with_conn_for_test(read).unwrap()
+    }
+
+    /// The queue asks of a hand-in what the lineage rule asks of a pass on the same route, with no row of the session in the
+    /// queue. Fails for a question by the queue's rows alone, for one that takes a mark for a root or holds it against a
+    /// route that names nobody, for a mark that counts on another root, and for a record at every refusal or at none.
+    #[test]
+    fn a_hand_in_is_refused_where_the_lineage_refuses_its_routes_pass() {
+        let (acme, globex) = ("/acme", "/globex");
+        let carol = Some("principal:carol");
+        // The last member is `None` where the source is taken, and else whose queues keep a record of it.
+        for (roots, marks, who, records) in [
+            (&[acme][..], &[][..], None, None),
+            (&[acme], &[], ALICE, None),
+            (&[globex], &[], None, Some(&[][..])),
+            (&[globex], &[(globex, ALICE)], ALICE, Some(&[])),
+            (&[acme, globex], &[], None, None),
+            (&[acme], &[(acme, ALICE)], ALICE, None),
+            (&[acme], &[(acme, ALICE)], None, None),
+            (&[acme], &[(acme, ALICE)], BOB, Some(&[ALICE])),
+            (&[acme], &[(acme, ALICE), (acme, BOB)], BOB, None),
+            (
+                &[acme],
+                &[(acme, ALICE), (acme, carol)],
+                BOB,
+                Some(&[ALICE, carol]),
+            ),
+            (&[acme, globex], &[(globex, ALICE)], BOB, None),
+        ] {
+            let case = format!("lineage on {roots:?}, marks {marks:?}, a route of {who:?}");
+            let (_dir, store) = session_of(roots, &[]);
+            for (root, person) in marks {
+                let mark = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session','{root}'||char(0)||'{}',0);",
+                    person.unwrap()
+                );
+                store.execute_tag_sql_for_test(&mark).unwrap();
+            }
+            let ahead = lineage_of(&store);
+            let answer = hand_in(&store, route_of(acme, who), "typed");
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, records.is_some(), "{case}");
+            let key = |who: &str| format!("{ACME}:{who}");
+            let rows = records.unwrap_or(std::slice::from_ref(&who)).iter();
+            let rows: Vec<String> = rows.map(|who| who.map_or(ACME.to_owned(), key)).collect();
+            assert_eq!(queues_of(&store), rows, "{case}");
+            let texts = "SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>''";
+            let texts = |conn: &GuardedConn<'_>| conn.query_row(texts, [], |row| row.get(0));
+            let texts: i64 = store.with_conn_for_test(texts).unwrap();
+            assert_eq!(texts, i64::from(!is_refused), "{case}");
+            assert_eq!(lineage_of(&store), ahead, "{case}: the lineage stands");
+        }
+    }
+
+    /// The first source of a session gives it its route's root and person, in the write of its row, and no stored state; a
+    /// later one gives nothing. Fails for lineage in a write of its own, for one at every source, for a mark with the date
+    /// that a pass gives it, which the next opening of the store takes ahead of the root's row, and for a route of no name
+    /// that leaves a mark.
+    #[test]
+    fn the_first_source_of_a_session_gives_it_its_routes_lineage_with_its_row_or_neither() {
+        let hers = route_of("/acme", ALICE);
+        let given = ["/acme", "/acme\0principal:alice"].map(|row| (row.to_owned(), 5));
+        let (_dir, store) = session_of(&[], &[]);
+        for fails in ["=0", ">0"] {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+                     WHEN instr(NEW.project_root,char(0)){fails} BEGIN SELECT RAISE(ABORT,'made'); END;"
+                ))
+                .unwrap();
+            let failed = hand_in_on(&store, hers, "typed", 5, || {});
+            assert!(failed.is_err(), "{fails}");
+            assert_eq!(queues_of(&store), Vec::<String>::new(), "{fails}");
+            assert_eq!(lineage_of(&store), [], "{fails}");
+            let drop = "DROP TRIGGER fails;";
+            store.execute_tag_sql_for_test(drop).unwrap();
+        }
+        accepted(hand_in(&store, hers, "typed"));
+        assert_eq!(lineage_of(&store), given);
+        assert_eq!(store.load("session").unwrap().row_version, None);
+        assert!(store.knows_session("session").unwrap());
+        accepted(hand_in_on(&store, hers, "later", 9, || {}).unwrap());
+        assert_eq!(lineage_of(&store), given);
+
+        // A day ahead of the end of retention both rows stand, and a day behind it neither does.
+        const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+        for (days, left) in [(29, &given[..]), (31, &[])] {
+            let now_ms = 5 + days * DAY_MS;
+            let recent = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('recent','/{days}',{now_ms});"
+            );
+            store.execute_tag_sql_for_test(&recent).unwrap();
+            store.prune_transform_session_roots(Some(now_ms)).unwrap();
+            assert_eq!(lineage_of(&store), left, "{days}");
+        }
+
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, route_of("/acme", None), "typed"));
+        assert_eq!(lineage_of(&store), given[..1]);
+        store.delete_session("session", "/notes").unwrap();
+        assert_eq!(lineage_of(&store), []);
+
+        // A root that reads as a credential is no durable text, so its session stays with none.
+        accepted(hand_in(
+            &store,
+            route_of("/password=root-secret", None),
+            "typed",
+        ));
+        assert_eq!(lineage_of(&store), []);
+    }
+
+    /// What lands between the look at the roots and the enqueue counts: the question is asked in the enqueue's own
+    /// transaction. Fails for an answer that is kept from the look.
+    #[test]
+    fn lineage_that_lands_behind_the_look_at_the_roots_still_refuses() {
+        let (_dir, store) = session_of(&[], &[]);
+        let pass = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','/globex',1);";
+        let first = || store.execute_tag_sql_for_test(pass).unwrap();
+        let answer = hand_in_on(&store, route_of("/acme", None), "typed", 5, first);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        assert_eq!(queues_of(&store), Vec::<String>::new());
+
+        let (_dir, store) = session_of(&[], &[]);
+        let first = || drop(accepted(hand_in(&store, route_of("/acme", ALICE), "hers")));
+        let answer = hand_in_on(&store, route_of("/acme", BOB), "his", 5, first);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        let hers = format!("{ACME}:principal:alice");
+        assert_eq!(queues_of(&store), [hers.clone(), hers], "hers and a record");
+    }
+
+    /// The look at the roots resolves each with the store's connection released, and the enqueue behind it resolves none: it
+    /// runs under the capture gate, where a file system that does not answer would hold every other session. Fails for a
+    /// question that asks the file system in the transaction.
+    #[test]
+    fn an_enqueue_asks_no_file_system() {
+        let (_dir, store) = session_of(&["/acme/link", "/globex"], &[]);
+        let store = std::rc::Rc::new(store);
+        let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (asked, seen) = (store.clone(), resolved.clone());
+        crate::BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| {
+            seen.borrow_mut()
+                .push(asked.knows_session("session").is_ok());
+        })));
+        let mut looked = 0;
+        let ahead = || looked = resolved.borrow().len();
+        let answer = hand_in_on(&store, route_of("/acme", ALICE), "typed", 5, ahead);
+        crate::BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        let resolved = resolved.borrow();
+        assert!(resolved.iter().all(|is_free| *is_free), "{resolved:?}");
+        assert_eq!(resolved.len(), looked);
+        assert!(looked >= 4, "the route's root and both stored ones");
+    }
+
+    /// A root goes by what it names. A session that an earlier build stored under a link's spelling is the project's own;
+    /// one of a directory that a link has replaced since the bind is not the route's, whichever project the link leads to;
+    /// and a route that was bound through a link above a removed directory has what was stored under either name. Fails for
+    /// a comparison of the spellings, and for one that asks the file system for the route's root anew.
+    #[cfg(unix)]
+    #[test]
+    fn a_hand_in_compares_the_roots_that_the_spellings_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = canonical_root(dir.path());
+        let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
+        let [app, other, link, up] = ["app", "other", "link", "up"].map(at);
+        std::fs::create_dir(&app).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&app, &link).unwrap();
+        std::os::unix::fs::symlink(&above, &up).unwrap();
+
+        let (_dir, store) = session_of(&[&link], &[]);
+        accepted(hand_in(&store, route_of(&app, None), "typed"));
+        let [bound, gone] = ["up/gone", "gone"].map(at);
+        let route = RouteLineage {
+            bound: Path::new(&bound),
+            ..route_of(&gone, None)
+        };
+        for stored in [&bound, &gone] {
+            let (_dir, store) = session_of(&[stored], &[]);
+            accepted(hand_in(&store, route, "typed"));
+        }
+
+        std::fs::remove_dir(&app).unwrap();
+        std::os::unix::fs::symlink(&other, &app).unwrap();
+        for stored in [&app, &other] {
+            let (_dir, store) = session_of(&[stored], &[]);
+            let refused = hand_in(&store, route_of(&app, None), "typed");
+            assert_eq!(refused, CaptureEnqueue::ProjectMismatch, "{stored}");
         }
     }
 
@@ -7247,7 +7587,7 @@ mod tests {
                 ..source(&text[cut..])
             };
             let beside = BesideFragment::of(&text, cut..text.len());
-            (store.enqueue_memory_capture_fragment(fragment, beside, 2)).unwrap()
+            (store.enqueue_memory_capture_fragment(fragment, beside, None, 2)).unwrap()
         };
         let refused = offer("/project:principal:alice");
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
@@ -7271,7 +7611,7 @@ mod tests {
             lead: "Another line. ",
             tail: "",
         };
-        let changed = store.enqueue_memory_capture_fragment(part, beside, 3);
+        let changed = store.enqueue_memory_capture_fragment(part, beside, None, 3);
         assert!(!is_replay(changed.unwrap()));
         assert_eq!(offer("/project"), replay);
     }
@@ -7418,22 +7758,20 @@ mod tests {
         }
     }
 
-    /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it
-    /// counts as lineage that is on neither project: beside it a source is taken, and alone it lets a proven deletion take
-    /// every queue. Fails for a rule that reads the roots as text.
+    /// A lineage root that is stored as bytes and is no text keeps no session from its deletion, and it counts as lineage
+    /// that is on neither project: beside the route's own root a source is taken, and alone it refuses one and lets a proven
+    /// deletion take every queue. Fails for a rule that reads the roots as text.
     #[test]
     fn a_root_that_is_no_text_keeps_no_session_from_its_deletion() {
         for roots in [&["/acme"][..], &[]] {
             let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
             let root = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);";
             store.execute_tag_sql_for_test(root).unwrap();
-            let offer = CaptureSource {
-                project: ACME,
-                ..source("Run the linter before each commit.")
-            };
-            accepted(store.enqueue_memory_capture(offer, 2).unwrap());
+            let answer = hand_in(&store, route_of("/acme", None), "typed");
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, roots.is_empty(), "{roots:?}");
             let deleted = delete_on(&store, &[ACME.to_owned()], true);
-            assert_eq!(deleted.unwrap().rows, 3 + roots.len(), "{roots:?}");
+            assert_eq!(deleted.unwrap().rows, 2 + 2 * roots.len(), "{roots:?}");
             assert_eq!(queues_of(&store), Vec::<String>::new(), "{roots:?}");
         }
     }

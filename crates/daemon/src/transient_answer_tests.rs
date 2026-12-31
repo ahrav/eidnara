@@ -1850,7 +1850,7 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 async fn the_holds_of_all_routes_share_one_budget() {
     let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
-    core.hold_budget = host_runtime::wire::ByteBudget::new(1_100);
+    core.hold_budget = host_runtime::wire::ByteBudget::new(2_400);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,
@@ -1858,7 +1858,7 @@ async fn the_holds_of_all_routes_share_one_budget() {
         );
     }
     assert_eq!(held(&handler, 7), ["m0"]);
-    let shown: Vec<_> = (0..20).map(|number| format!("m{number}")).collect();
+    let shown: Vec<_> = (0..40).map(|number| format!("m{number}")).collect();
     let shown: Vec<_> = shown.iter().map(|id| (id.as_str(), "step, say")).collect();
     pass(&handler, shown_as("opencode", &shown)).await;
     assert_eq!(queued(&dir), [""; 0]);
@@ -1989,7 +1989,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 };
                 let beside = memory_store::memory_capture::BesideFragment { lead: "", tail: "" };
                 store
-                    .enqueue_memory_capture_fragment(source, beside, now_ms())
+                    .enqueue_memory_capture_fragment(source, beside, None, now_ms())
                     .unwrap();
             }
         };
@@ -2106,6 +2106,56 @@ async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refus
     assert_eq!(text_of(&dir, "u0"), "");
 }
 
+/// What a route of another project holds is not stored where a pass of the session's own project shows it, and the same
+/// fragment on that project's route is. A person's held fragment is refused so as well and leaves its record. The hand-ins
+/// themselves were `accepted` with no job. Fails for a release that asks the lineage rule for no route.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    for (route, id) in [(7, "m0"), (8, "m1")] {
+        assert_eq!(
+            offer_on(&handler, route, json!([assistant(id, "say")])).await,
+            0
+        );
+        assert_eq!(held(&handler, route), [id]);
+    }
+    let shown = [("m0", "step, say"), ("m1", "step, say")];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    assert_eq!(queued(&dir), ["m0"]);
+    assert_eq!((held(&handler, 7), held(&handler, 8)), (vec![], vec![]));
+
+    let (handler, store, dir, project) = {
+        drop((handler, dir, project));
+        bound(Arc::default(), "opencode", &[VAULT]).await
+    };
+    let [hers, his] = ["alice", "bob"].map(|name| {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.principal = Some(name.to_owned());
+        bound
+    });
+    let her_queue = hers.reader().reader_key();
+    handler.bind_route(test_route(7), hers);
+    handler.bind_route(test_route(8), his);
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    pass(&handler, shown_as("opencode", &shown)).await;
+    assert_eq!(
+        (queued(&dir), held(&handler, 8)),
+        (vec!["m0".to_owned()], vec![])
+    );
+    let record = "SELECT project||' '||text||last_error FROM memory_capture_jobs";
+    let record: String = store
+        .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
+        .unwrap();
+    assert_eq!(record, format!("{her_queue} refused_for_principal"));
+}
+
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
 /// route of another project offers under the same id behind it waits as any other, and the pass that shows its message
 /// durable queues it. A road that asks the list of deleted sessions by the id alone drops it there.
@@ -2138,7 +2188,8 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
-/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
+/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. The session
+/// has moved from the one to the other. A held
 /// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
 /// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,
 /// the fragment is queued, and no hold keeps it. Rejects a pass that takes the last restore of its own route for all that
@@ -2153,6 +2204,14 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
         let other = dir.path().join("other");
         std::fs::create_dir(&other).unwrap();
         bind(&handler, 8, &other, "opencode", &[VAULT]);
+        for root in [&project, &other] {
+            let row = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',{});",
+                canonical_root(root).display(),
+                now_ms()
+            );
+            store.execute_tag_sql_for_test(&row).unwrap();
+        }
         let mut said = assistant("m0", "say");
         said["created_at_ms"] = json!(now_ms());
         assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);

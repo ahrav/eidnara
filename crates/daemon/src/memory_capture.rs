@@ -54,8 +54,8 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
-    ToldGivenUp, queue_project,
+    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
+    GIVEN_UP_ERRORS, ToldGivenUp, queue_project,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2489,6 +2489,16 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     queues
 }
 
+/// The route of `reader` as the capture queue asks the lineage rule for it; `None` for a root that is not UTF-8, for which
+/// it asks nothing. This can wait for a file system, so it stands ahead of the gate that a deletion waits for.
+fn capture_route<'a>(
+    store: &MemoryStore,
+    session: &str,
+    reader: &'a ProjectBinding,
+) -> Option<CaptureRoute<'a>> {
+    crate::route_lineage(reader).map(|route| store.capture_route(session, route))
+}
+
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
 /// together. The plugins give the whole call 15 seconds.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2522,6 +2532,7 @@ pub(crate) struct CaptureCheckpoint {
     commit_gate: Arc<CommitGate>,
     project: String,
     queues: Vec<String>,
+    reader: ProjectBinding,
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
@@ -2538,6 +2549,7 @@ impl CaptureCheckpoint {
             commit_gate,
             project,
             queues,
+            reader,
             harness,
             pin,
             fragments,
@@ -2555,6 +2567,7 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let kept = session_in(&project, &session);
+            let route = capture_route(&store, &session, &reader);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
             // behind it. Its passes offer the same again, at the price of their copies.
@@ -2588,6 +2601,7 @@ impl CaptureCheckpoint {
                         text: &fragment.source.text[fragment.range.clone()],
                     },
                     BesideFragment::of(&fragment.source.text, fragment.range.clone()),
+                    route.as_ref(),
                     now_ms(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
@@ -2750,6 +2764,7 @@ impl HandlerCore {
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
             queues: capture_queues(binding),
+            reader: binding.reader(),
             harness: binding.harness.clone(),
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
@@ -2870,6 +2885,7 @@ impl HandlerCore {
         let queue = Arc::new(Queue {
             project: capture_project(&binding),
             queues: capture_queues(&binding),
+            reader: binding.reader(),
             harness: binding.harness.clone(),
             session,
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
@@ -2890,6 +2906,7 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
+            let route = capture_route(&store, &queue.session, &queue.reader);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains_in(&queue.session, &queue.queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2919,7 +2936,7 @@ impl HandlerCore {
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store) {
+                match offered.enqueue(&store, route.as_ref()) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -2928,7 +2945,7 @@ impl HandlerCore {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store);
+                            let _ = further.enqueue(&store, route.as_ref());
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
