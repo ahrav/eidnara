@@ -101,6 +101,8 @@ export interface RustModeModuleClient {
         body: unknown;
         signal?: AbortSignal;
         generationSensitive?: boolean;
+        /** The name that the route which carries the call has to go by. Over a route of another name nothing is sent. */
+        expectedPerson?: { name: string | undefined };
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;
@@ -2592,6 +2594,10 @@ export function createTransformSessionClient(
             const flags = source.sessionFlags?.();
             const hostLength = host.length;
             const previous = lastOutput() && retainedOutputs.get(sessionId);
+            // The pass goes out over a route of this name alone, and its output is kept as this person's. A name that is
+            // asked for behind the answer can be another's: a second lane of the session can open the route anew while this
+            // one waits, and the answer still comes over the old route.
+            const person = personNow();
             const isAtBasis = previous !== undefined && sameBoundary(previous.basis, boundary);
             const isWhole =
                 rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent === true;
@@ -2856,13 +2862,14 @@ export function createTransformSessionClient(
                             body: page,
                             signal,
                             generationSensitive: paged && index > 0,
+                            expectedPerson: { name: person },
                         });
                     } catch (error) {
                         if (paged && isTransformPageAttemptMismatch(error))
                             return restart("attempt_mismatch");
                         throw error;
                     }
-                    if (paged && isModuleTransportGenerationChangedResult(moduleResponse))
+                    if (isModuleTransportGenerationChangedResult(moduleResponse))
                         return restart("reconnect");
                     if (paged && isTransformPageAttemptMismatch(moduleResponse))
                         return restart("attempt_mismatch");
@@ -2932,7 +2939,6 @@ export function createTransformSessionClient(
             if (!boundary || !sameBoundary(state.boundary ?? null, boundary))
                 state.boundary = undefined;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
-            const person = personNow();
             // A pass that a newer one took the place of says nothing over what that one has learned.
             const isLatest = !lease.signal.aborted;
             if (response.status === "boundary_unknown") {
