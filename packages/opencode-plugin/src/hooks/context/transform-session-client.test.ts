@@ -1,10 +1,11 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { HostCallError } from "../../shared/host-client";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
+import { forgetRequestShown, noteRequestBegun, requestShownOf } from "../../shared/request-shown";
 import { canonicalJsonLength } from "./edit-recipe";
 import { chargeInvocation } from "./invocation-budget";
 import { untilAborted } from "./module-transport";
@@ -468,6 +469,74 @@ describe("transform session client over plain data", () => {
             kind: "applied",
             boundary: null,
             ...told,
+        });
+    });
+
+    describe("on a route that lists a tool", () => {
+        afterEach(() => forgetRequestShown("ses"));
+
+        const result = (id: string, toolName: string) =>
+            ({ id, message: { role: "toolResult", toolName } }) as never;
+        const lost = () => {
+            throw new Error("the answer was lost");
+        };
+        function session(transform: Reply[], boundary: Reply = () => ({ anchors: [] })) {
+            const transport = fakeTransport({
+                "transform.boundary": Array.from({ length: 9 }, () => boundary),
+                transform,
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const host = plainHost(3);
+            const send = async () => {
+                noteRequestBegun("ses", true);
+                await pass(client, admission, host);
+                return requestShownOf("ses");
+            };
+            return { client, admission, host, send };
+        }
+
+        it("keeps the end that each served pass has shown, and names each result behind it where one failed behind its capture", async () => {
+            const { client, host, send } = session([foldReply(null), lost, lost, foldReply(null)]);
+            expect(await send()).toEqual({ end: "m3#0", results_behind: [] });
+            host.values.push(result("m4", "vault"));
+            expect(await send()).toEqual({ end: "m3#0", results_behind: ["vault"] });
+            host.values.push(result("m5", "read"));
+            expect(await send()).toEqual({ end: "m3#0", results_behind: ["vault", "read"] });
+            expect(await send()).toEqual({ end: "m5#0", results_behind: [] });
+            client.clear("ses");
+            expect(requestShownOf("ses")).toBeUndefined();
+        });
+
+        it("names one unknown result where a pass fails ahead of its capture", async () => {
+            const { host, send } = session([], lost);
+            // The walk for a boundary has no answer, so the host's messages are not read.
+            expect(await send()).toEqual({ end: null, results_behind: [""] });
+            expect(host.windows).toEqual([]);
+        });
+
+        it("takes an answer that hands the window through for none, since the daemon keeps nothing of it", async () => {
+            const handsThrough: Reply = (body) => ({
+                ...(foldReply(null)(body) as object),
+                action: "PASSTHROUGH",
+            });
+            const { host, send } = session([foldReply(null), handsThrough]);
+            await send();
+            host.values.push(result("m4", "vault"));
+            expect(await send()).toEqual({ end: "m3#0", results_behind: ["vault"] });
+        });
+
+        it("leaves what a newer request names to that request", async () => {
+            const answer = Promise.withResolvers<never>();
+            const { admission, host, send } = session([foldReply(null), () => answer.promise]);
+            await send();
+            host.values.push(result("m4", "vault"));
+            const older = send();
+            await Bun.sleep(1);
+            noteRequestBegun("ses", true);
+            admission.requestCancel("ses", "a newer request");
+            await older;
+            expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [""] });
         });
     });
 
@@ -4715,6 +4784,10 @@ describe("transform session client over a host longer than the window cap", () =
 
     it("sends the host from its first message to the cap and leaves the rest behind it, fold by fold", async () => {
         const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS + 10);
+        const said = { role: "assistant", toolName: undefined };
+        const listed = { role: "toolResult", toolName: "vault" };
+        for (const value of host.values)
+            Object.assign(value, { message: value === host.values.at(-1) ? listed : said });
         const first = { mid: `m${HALF_CAP_BLOCKS}`, sequence: 1 };
         const second = { mid: `m${CAP_BLOCKS}`, sequence: 2 };
         const { send } = walk([null, first, second, second]);
@@ -4725,12 +4798,18 @@ describe("transform session client over a host longer than the window cap", () =
             [first, HALF_CAP_BLOCKS - 1, HALF_CAP_BLOCKS + CAP_BLOCKS],
             [second, CAP_BLOCKS - 1, host.values.length],
         ] as const) {
+            noteRequestBegun("ses", true);
             const sent = await send(sizedSource(host));
             expect(sent.boundary).toEqual(boundary);
             expect(ids(sent.native_messages)).toEqual(ids(host.values.slice(from, to)));
             expect(sent.suffix_follows).toBe(to < host.values.length ? true : undefined);
             // This daemon folds nothing away, so each message from the window on is in the request.
             expect(ids(host.published.at(-1))).toEqual(ids(host.values.slice(from)));
+            // A write names the window's last message, and the result that stands on the host's newest one behind it.
+            expect(requestShownOf("ses")).toEqual({
+                end: `${host.values[to - 1]?.id}#0`,
+                results_behind: to < host.values.length ? ["vault"] : [],
+            });
         }
     });
 
@@ -5118,6 +5197,7 @@ const CLIENT_MODULES = [
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",
+    "shared/request-shown.ts",
     "shared/runner-offer.ts",
     "shared/safe-ancestor.ts",
     "shared/setup-answers.ts",

@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::codec;
@@ -42,6 +44,8 @@ pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this reques
 
 const MAX_ENTRIES: usize = 64;
 const MAX_ENTRY_BYTES: usize = 256;
+/// The most names in `results_behind` of a write's `request_shown`.
+const MAX_RESULTS_BEHIND: usize = 1024;
 const NO_NAME: &str = "is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references";
 
 /// The transient tools of a route, and which paths have told the log that they left a result of one out.
@@ -490,6 +494,63 @@ pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> O
 pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     let behind = meta.transient_behind.as_deref();
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
+}
+
+/// What a memory or note write names of the request that its step answers (Section 7.21).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RequestShown {
+    #[serde(deserialize_with = "Option::deserialize")]
+    end: Option<String>,
+    results_behind: Vec<String>,
+}
+
+/// Reads the member `request_shown` and holds it to its bounds.
+pub(crate) fn read_shown<'de, D: Deserializer<'de>>(
+    member: D,
+) -> Result<Option<RequestShown>, D::Error> {
+    let shown = RequestShown::deserialize(member)?;
+    let mut strings = shown.end.iter().chain(&shown.results_behind);
+    let is_bounded = shown.results_behind.len() <= MAX_RESULTS_BEHIND
+        && strings.all(|string| string.len() <= MAX_ENTRY_BYTES);
+    if !is_bounded {
+        return Err(D::Error::custom("request_shown is beyond its bounds"));
+    }
+    Ok(Some(shown))
+}
+
+/// Whether the step that writes can answer a result of one of `tools`, those that its route lists. A write that names nothing is judged by the newest committed window, whichever request that was of. One that names what its host has `shown` of its own request answers none only where the daemon holds that very end, no result waited there and none of a listed tool stands behind it.
+pub(crate) fn may_answer(
+    meta: &ModuleMeta,
+    tools: &TransientTools,
+    shown: Option<&RequestShown>,
+) -> bool {
+    let Some(shown) = shown else {
+        return step_answers(meta);
+    };
+    meta.shown_end != shown.end.as_deref().map(place_of)
+        || meta.transient_behind.is_some()
+        || shown.results_behind.iter().any(|tool| tools.matches(tool))
+}
+
+/// What the session's state keeps of the end of the window of `request` on a route that lists a tool ([`ModuleMeta::shown_end`]).
+pub(crate) fn shown_end(request: &TransformRequest) -> Option<String> {
+    let tools = &request.transient_tools;
+    if tools.is_empty() {
+        return None;
+    }
+    let native = request.native_messages.as_deref().unwrap_or_default();
+    let (id, parts) = match native.last() {
+        Some(row) => {
+            let parts = row.get("parts").and_then(Value::as_array);
+            (row_id(row, tools)?, parts.map_or(0, Vec::len))
+        }
+        None => {
+            let last = request.messages.last()?;
+            (Cow::Borrowed(&*last.mid), last.ck.content().len())
+        }
+    };
+    Some(place_of(&format!("{id}#{parts}")))
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

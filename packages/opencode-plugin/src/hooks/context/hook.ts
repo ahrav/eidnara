@@ -75,6 +75,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { noteRequestBegun, requestShownOf } from "../../shared/request-shown";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -255,6 +256,8 @@ export interface EidnaraDeps {
     };
     /** The loader's word on the files that `config` came from. */
     admission: ConfigAdmission;
+    /** Whether the user's list of transient tools names one or cannot be read. */
+    withholdsResults?: boolean;
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
@@ -1453,6 +1456,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             offset,
             noteId,
         }) => {
+            const shown = requestShownOf(sessionId);
             const projectRoot = await projectRootForLiveSession(sessionId);
             const memoryProject = resolveProjectIdentityForSession(
                 projectRoot,
@@ -1478,6 +1482,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
+                    request_shown: shown,
                 },
             });
         },
@@ -1843,6 +1848,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
+        noteRequestBegun(sessionId, deps.withholdsResults === true);
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;

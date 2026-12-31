@@ -144,6 +144,7 @@ import {
     watchAddresses,
 } from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
+import { noteRequestBegun } from "@eidnara/opencode/shared/request-shown";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
     KEEPS_FAILING_NOTICE,
@@ -1375,6 +1376,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         offerTyped(sessionId, ctx);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
+            noteRequestBegun(sessionId, deps.withholdsResults);
             const eidnaraFolds = isCompactionEnabled(deps.config);
             if (!isReduceOffered(deps.config) && !deps.projectIdentity) {
                 showPass(ctx, sessionId, false);

@@ -7696,6 +7696,7 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
+    meta.shown_end = crate::transient::shown_end(req);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection

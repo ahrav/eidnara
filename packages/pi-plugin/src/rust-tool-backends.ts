@@ -1,5 +1,6 @@
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
+import { requestShownOf } from "@eidnara/opencode/shared/request-shown";
 import {
     type SummarySearch,
     summariesCall,
@@ -75,6 +76,7 @@ export function createPiRustToolBackends(moduleClient: RustModeModuleClient): Pi
                         offset,
                         note_id: noteId,
                     },
+                    request_shown: requestShownOf(sessionId),
                 },
                 ...(signal ? { signal } : {}),
             }),

@@ -2657,7 +2657,7 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
 }
 
 /// A pass of a conversation that goes on under a new key, over a stored fold. One that hands its window through shows
-/// nothing, also where it commits. One that asks nothing of the folds still stores the word of an answer whose number a
+/// nothing, also where it commits, and keeps the end of the window before it. One that asks nothing of the folds still stores the word of an answer whose number a
 /// fold has, or a later pass does not know it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_hands_through() {
@@ -2688,6 +2688,9 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         let served = pass(&handler, switched).await;
         assert_eq!(served["action"], action);
         assert_eq!(served["committed"], true, "{action}");
+        let end = if hands_through { "m2#1" } else { "m10#1" };
+        let meta = store.load(SESSION).unwrap().meta;
+        assert_eq!(meta.shown_end, Some(place_of(end)), "{action}");
         let queued = queued(&dir);
         assert_eq!(queued.is_empty(), hands_through, "{queued:?}");
         let stored = store.all_block_identities_for_test(SESSION);
@@ -2695,3 +2698,6 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         assert_eq!(stored.contains_key(newest), !hands_through);
     }
 }
+
+#[path = "transient_write_tests.rs"]
+mod transient_write_tests;

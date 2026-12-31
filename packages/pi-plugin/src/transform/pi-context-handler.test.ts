@@ -9,10 +9,15 @@ import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
-import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import {
+    HostModuleTransport,
+    isModuleCallBodyValid,
+} from "@eidnara/opencode/hooks/context/module-transport";
+import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
+import { fakeKernelResolver } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { observePiSystemPrompt, piSystemPromptStateFor } from "../system-prompt";
@@ -753,6 +758,80 @@ describe("Pi context handler under createAgentSession", () => {
             const ids = (sent.native_messages as { id: string }[]).map((row) => row.id);
             expect(ids).toEqual(expect.arrayContaining(custom));
             expect(transforms).toHaveLength(2);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a handler that begins no request or loses the list on the way, a door that names nothing, and a plugin whose
+    // own check of the note's body refuses the member.
+    it.each([
+        ["a tool is listed", ["vault"], true],
+        ["the list cannot be read", "vault", true],
+        ["none is listed", [], false],
+    ])("a memory and a note of Pi's model name what the daemon was shown of the request while %s", async (_when, transient_tools, names) => {
+        const settings = {
+            history_summarizer: { model: "fixture/deterministic" },
+            retention: { transient_tools },
+        };
+        writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
+        const { kernel } = fakeKernelResolver();
+        const written: unknown[] = [];
+        const sent: string[][] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                if (input.method === "transform.boundary") return { anchors: [] };
+                if (input.method === "transform") {
+                    const rows = body.native_messages as { id: string }[];
+                    sent.push(rows.map((row) => row.id));
+                    // The daemon is away for the pass that brings the result.
+                    if (sent.length === 2) throw new Error("no daemon");
+                    return keepWindow(body);
+                }
+                if (input.method === "kernel.commit" || input.method === "eidnara_note") {
+                    expect(isModuleCallBodyValid(input.method, body)).toBe(true);
+                    written.push(body.request_shown ?? "nothing");
+                }
+                if (input.method === "eidnara_note")
+                    return { content: [{ type: "text", text: "Noted." }] };
+                return kernel.reply(input as KernelTransportCall);
+            },
+        );
+        const addsVault = (pi: { registerTool: (tool: object) => void }) =>
+            pi.registerTool({
+                name: "vault",
+                label: "vault",
+                description: "made",
+                parameters: Type.Object({}),
+                execute: async () => ({ content: [{ type: "text", text: "a lantern hums" }] }),
+            });
+        const memory = { action: "create", category: "CONSTRAINTS", content: "Keep it lit." };
+        const writes = () =>
+            fauxAssistantMessage(
+                [
+                    fauxToolCall("eidnara_memory", memory),
+                    fauxToolCall("eidnara_note", { action: "write", content: "made" }),
+                ],
+                { stopReason: "toolUse" },
+            );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["vault", "eidnara_memory", "eidnara_note"],
+                extensionFactories: [addsVault as never, eidnaraPiExtension],
+            });
+            harness.respond([
+                fauxAssistantMessage(fauxToolCall("vault", {}), { stopReason: "toolUse" }),
+                writes(),
+                writes(),
+                fauxAssistantMessage("done"),
+            ]);
+            await harness.session.prompt("look");
+            const unshown = { end: `${sent[0]?.at(-1)}#0`, results_behind: ["vault"] };
+            const whole = { end: `${sent[2]?.at(-1)}#0`, results_behind: [] };
+            const named = [unshown, unshown, whole, whole];
+            expect(written).toEqual(names ? named : named.map(() => "nothing"));
         } finally {
             call.mockRestore();
         }

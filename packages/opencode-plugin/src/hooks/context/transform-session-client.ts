@@ -15,6 +15,7 @@ import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notic
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import type { NamedPerson } from "../../shared/named-person";
+import { forgetRequestShown, noteRequestWindow, requestShownOf } from "../../shared/request-shown";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -2136,6 +2137,8 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
+        /** Whether the request holds more than `sentMembers`. */
+        let goesOn = true;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2678,6 +2681,7 @@ export function createTransformSessionClient(
             // Later reads use the captured window; the live array is only rechecked against it.
             const messages = captured.members;
             sentMembers = messages;
+            goesOn = end < hostLength;
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -3179,11 +3183,17 @@ export function createTransformSessionClient(
                           model: source.askedModel?.(),
                       })
                     : undefined;
+                // Read ahead of the publication, which can write into the host's own array.
+                const isNamed = goesOn && requestShownOf(sessionId) !== undefined;
+                const behind = isNamed ? source.liveWindow(end, hostLength, hostLength) : [];
                 // Publication and state promotion are synchronous from here to the lease release.
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
+                // The daemon keeps nothing of a window that it hands through.
+                const isShown = response.action !== "PASSTHROUGH";
+                noteRequestWindow(sessionId, messages, behind, isShown);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
@@ -3284,6 +3294,9 @@ export function createTransformSessionClient(
                     });
                 }
             }
+            // The request of a pass that a newer one took the place of is over.
+            if (!lease.signal.aborted)
+                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : [], false);
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
@@ -3497,6 +3510,7 @@ export function createTransformSessionClient(
         clear(sessionId) {
             const routeRoot = states.get(sessionId)?.routeRoot ?? null;
             states.delete(sessionId);
+            forgetRequestShown(sessionId);
             retainedOutputs.release(sessionId);
             return routeRoot;
         },

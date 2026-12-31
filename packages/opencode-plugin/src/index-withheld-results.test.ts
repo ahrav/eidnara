@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostModuleTransport } from "./hooks/context/module-transport";
+import { HostModuleTransport, isModuleCallBodyValid } from "./hooks/context/module-transport";
 import type { KernelTransportCall } from "./shared/kernel-client";
 import { FakeKernel } from "./shared/kernel-client-testing/fake-kernel";
 import * as rpcServer from "./shared/rpc-server";
@@ -99,6 +99,113 @@ test.each([
             }
             expect(replies[0]).toBe(replies[1]);
         }
+    } finally {
+        await (hooks.dispose as () => Promise<void>)();
+    }
+});
+
+/** The transform's reply of a daemon that keeps the window as it came. */
+function keptWindow(body: Record<string, unknown>) {
+    const count = (body.native_messages as unknown[]).length;
+    const kept = { op: "keep", source: "input", start: 0, count };
+    const { base_revision } = body;
+    return {
+        status: "ok",
+        action: "SOFT",
+        boundary: null,
+        base_revision,
+        output_revision: `out-${base_revision}`,
+        operations: [kept],
+    };
+}
+
+// Rejects an entry that loses the list on the way to the hook, a hook that begins no request, a door that names nothing,
+// and a plugin whose own check of the note's body refuses the member.
+test.each([
+    ["a tool is listed", ["vault"], true],
+    ["the list cannot be read", "vault", true],
+    ["none is listed", [], false],
+])("a memory and a note of OpenCode's model name what the daemon was shown of the request while %s", async (_when, transient_tools, names) => {
+    const directory = join(root, "project");
+    const settings = {
+        history_summarizer: { model: "fixture/made" },
+        retention: { transient_tools },
+    };
+    writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
+    for (const spy of spies.splice(1)) spy.mockRestore();
+    const kernel = new FakeKernel();
+    let isAway = false;
+    const written: unknown[] = [];
+    spies.push(
+        spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
+            const body = call.body as Record<string, unknown>;
+            if (call.method === "transform.boundary") return { anchors: [] };
+            if (call.method === "transform") {
+                if (isAway) throw new Error("no daemon");
+                return keptWindow(body);
+            }
+            if (call.method === "kernel.commit" || call.method === "eidnara_note") {
+                expect(isModuleCallBodyValid(call.method, body)).toBe(true);
+                written.push(body.request_shown ?? "nothing");
+            }
+            if (call.method === "eidnara_note")
+                return { content: [{ type: "text", text: "Noted." }] };
+            return kernel.reply(call as KernelTransportCall);
+        }),
+    );
+    const time = { created: 1, completed: 2 };
+    const asked = {
+        info: { id: "msg_1", sessionID: "ses-names", role: "user", time },
+        parts: [{ id: "p1", type: "text", text: "look" }],
+    };
+    const state = {
+        status: "completed",
+        input: {},
+        output: "a lantern hums",
+        time: { start: 1, end: 2 },
+    };
+    const answered = {
+        info: { id: "msg_2", sessionID: "ses-names", role: "assistant", parentID: "msg_1", time },
+        parts: [
+            { id: "p2", type: "step-start" },
+            { id: "p3", type: "tool", callID: "c1", tool: "vault", state },
+        ],
+    };
+    const client = {
+        config: { providers: async () => ({ data: { providers: [] } }) },
+        session: {
+            list: async () => [],
+            messages: async () => ({ data: [] }),
+            get: async () => ({ data: { directory } }),
+        },
+    };
+    const server = await freshPluginServer();
+    const hooks = await server({ directory, client });
+    try {
+        const send = hooks["experimental.chat.messages.transform"] as (
+            input: object,
+            output: { messages: unknown[] },
+        ) => Promise<void>;
+        const tools = hooks.tool as Record<
+            string,
+            { execute: (args: object, context: object) => Promise<string> }
+        >;
+        let calls = 0;
+        const write = async () => {
+            const callID = `call-${calls++}`;
+            const context = { sessionID: "ses-names", directory, callID };
+            const memory = { action: "create", category: "CONSTRAINTS", content: "Keep it lit." };
+            await tools.eidnara_memory?.execute(memory, context);
+            await tools.eidnara_note?.execute({ action: "write", content: "made" }, context);
+            return written.splice(0);
+        };
+        await send({}, { messages: [asked] });
+        const whole = names ? { end: "msg_1#1", results_behind: [] } : "nothing";
+        expect(await write()).toEqual([whole, whole]);
+        isAway = true;
+        await send({}, { messages: [asked, answered] });
+        const unshown = names ? { end: "msg_1#1", results_behind: ["vault"] } : "nothing";
+        expect(await write()).toEqual([unshown, unshown]);
     } finally {
         await (hooks.dispose as () => Promise<void>)();
     }

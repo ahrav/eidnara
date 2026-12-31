@@ -12,6 +12,7 @@ import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } fr
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
+import { type RequestShown, requestShownOf } from "../request-shown";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -198,6 +199,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     assertedTaintClass?: string;
     /** `false` leaves the tokens of the receipt out of the token cache. */
     cacheTokens?: boolean;
+    /** Set by the client as the call begins: a later attempt still belongs to the step that made the call. */
+    requestShown?: RequestShown | undefined;
     /** {@link KernelTransportCall.expectedPerson} of the name that the commit was previewed under. Over a route of another name the commit is not sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of it lost its answer. The read that fetches a missing token asks for no name. */
     expectedPerson?: KernelTransportCall["expectedPerson"];
 }
@@ -853,6 +856,7 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
+            request_shown: args.requestShown,
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),
@@ -981,6 +985,7 @@ export class KernelClient {
                 ? {}
                 : { tokens: input.tokens.map((token) => ({ ...token })) }),
             ...(input.expectedPerson && { expectedPerson: { ...input.expectedPerson } }),
+            requestShown: requestShownOf(this.sessionId),
         };
         // The key fields are hashed under the separator; a field carrying it is refused here so the derivation's `RangeError` never escapes into the tool.
         const producer = args.producer ?? this.producer;
@@ -1028,6 +1033,7 @@ export class KernelClient {
         const args: PreviewArgs = {
             ...input,
             operations: JSON.parse(JSON.stringify(input.operations)) as DispositionOperation[],
+            requestShown: requestShownOf(this.sessionId),
         };
         const producer = args.producer ?? this.producer;
         if (![producer, args.actor].every(isSeparatorFree)) {

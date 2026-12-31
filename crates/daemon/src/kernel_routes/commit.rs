@@ -149,6 +149,8 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+    #[serde(default, deserialize_with = "crate::transient::read_shown")]
+    request_shown: Option<crate::transient::RequestShown>,
 }
 
 impl CommitRequest {
@@ -1621,7 +1623,8 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
+        let shown = parsed.request_shown.as_ref();
+        if parsed.is_the_models_own() && self.refuses_a_write(channel, shown).await {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {

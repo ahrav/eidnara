@@ -2671,6 +2671,12 @@ pub struct ModuleMeta {
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
+    /// The end of the window of the newest committed pass on a route whose user lists a transient tool: the beginning of
+    /// the digest of the id of its last message and the count of that message's parts. A memory or note write that names
+    /// what its host has shown of its request is judged by `transient_behind` only where it names this end. A reset of the
+    /// folds leaves none, so such a write waits for the next pass. It is only compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_end: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
