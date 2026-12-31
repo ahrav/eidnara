@@ -49,9 +49,10 @@ of the summarizer fails.
 - `records/logs.tar.xz`: the plugin's logs (or their `fact` lines where a log is 16 MiB) and the daemon's logs.
 - Runs: `m1`-`m3` the six kinds of session with every doctor cell; `u1`-`u3` the second package; `n1`-`n3` the
   neighbor; `r1`-`r3` the log set aside; `c1`-`c3` the held passes; `x1`-`x3` two Pi processes on one session and
-  the cells of the documents' sentences; `s1`-`s3` the failing summarizer; `oc1`-`oc3` OpenCode.
-- `proto/p1`-`p3`, `q1`-`q3`, `checks.txt`, `checks-2.txt`: the reports with the prototypes and the ends of the
-  checks' logs.
+  the cells of the documents' sentences; `s1`-`s3` the failing summarizer; `k1`-`k3` the daemon ended for two turns with automatic capture on
+  (`H416_CAPTURE=1`); `oc1`-`oc3` OpenCode; `ocp1`-`ocp3` OpenCode with a pasted description (`H416_PASTE=1`).
+- `proto/p1`-`p3` (the two codes), `q1`-`q3` and `kp1`-`kp3` (both prototypes), `checks.txt`, `checks-2.txt`: the
+  reports with the prototypes and the ends of the checks' logs.
 - `requests/`: the seat's requests to the lead as they stood at its end.
 
 ## Limits

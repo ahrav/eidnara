@@ -121,11 +121,11 @@ try {
     const title = "The agent lost the plan after a fold";
     const description = "Behind step twelve the agent no longer knew the first steps. I expected the summary to hold them.";
     const environment = { ...openCodeChildEnv(harness.env, { fixtureKey: true, extraEnv: { EIDNARA_LOG_PATH: logPath } }), PATH: `${bin}:${process.env.PATH ?? ""}` };
-    const doctor = async (name: string, downs: number): Promise<void> => {
+    const doctor = async (name: string, downs: number, told = description): Promise<void> => {
         const before = new Set(readdirSync(tmpdir()).filter((entry) => entry.startsWith("eidnara-issue-")));
         const steps: TtyStep[] = [
             { after: "Issue title", send: `${title}<ENTER>` },
-            { after: "Issue description", send: `${description}<ENTER>` },
+            { after: "Issue description", send: `${told}<ENTER>` },
             ...(sessions.length > 1 ? [{ after: "Which session", send: `${"<DOWN>".repeat(downs)}<ENTER>` }] : []),
             { after: "Post it?", send: "<ENTER>" },
         ];
@@ -142,6 +142,8 @@ try {
     await doctor("one", 0);
     for (let at = 1; at < sessions.length; at += 1) await doctor(`session-${at + 1}`, at);
     await doctor("all", sessions.length);
+    // A description of four lines, pasted with line feeds, as in the Pi cell of the same name.
+    if (process.env.H416_PASTE === "1") await doctor("paste", 0, "The agent lost the plan.\nIt happened behind step twelve.\nyes\nI expected the summary to hold the first steps.");
 } catch (error) {
     record.failure = { message: (error as Error).message.slice(0, 2000), stack: (error as Error).stack?.slice(0, 1500) };
     console.error(`${NAME} failed: ${(error as Error).message.slice(0, 600)}`);

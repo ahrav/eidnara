@@ -1,0 +1,36 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Issue Report
+│
+◆  Issue title
+│  Short summary of the problem
+└
+│  T█│  Th█│  The█│  The █│  The a█│  The ag█│  The age█│  The agen█│  The agent█│  The agent █│  The agent l█│  The agent lo█│  The agent los█│  The agent lost█│  The agent lost █│  The agent lost t█│  The agent lost th█│  The agent lost the█│  The agent lost the █│  The agent lost the p█│  The agent lost the pl█│  The agent lost the pla█│  The agent lost the plan█│  The agent lost the plan █│  The agent lost the plan a█│  The agent lost the plan af█│  The agent lost the plan aft█│  The agent lost the plan afte█│  The agent lost the plan after█│  The agent lost the plan after █│  The agent lost the plan after a█│  The agent lost the plan after a █│  The agent lost the plan after a f█│  The agent lost the plan after a fo█│  The agent lost the plan after a fol█│  The agent lost the plan after a fold█◇  Issue title
+│  The agent lost the plan after a fold
+│
+◆  Issue description
+│  Describe what happened, what you expected, and repro steps
+└
+│  T█│  Th█│  The█│  The █│  The a█│  The ag█│  The age█│  The agen█│  The agent█│  The agent █│  The agent l█│  The agent lo█│  The agent los█│  The agent lost█│  The agent lost █│  The agent lost t█│  The agent lost th█│  The agent lost the█│  The agent lost the █│  The agent lost the p█│  The agent lost the pl█│  The agent lost the pla█│  The agent lost the plan█│  The agent lost the plan.█│  Describe what happened, what you expected, and repro steps│  I█│  It█│  It █│  It h█│  It ha█│  It hap█│  It happ█│  It happe█│  It happen█│  It happene█│  It happened█│  It happened █│  It happened b█│  It happened be█│  It happened beh█│  It happened behi█│  It happened behin█│  It happened behind█│  It happened behind █│  It happened behind s█│  It happened behind st█│  It happened behind ste█│  It happened behind step█│  It happened behind step █│  It happened behind step t█│  It happened behind step tw█│  It happened behind step twe█│  It happened behind step twel█│  It happened behind step twelv█│  It happened behind step twelve█│  It happened behind step twelve.█│  Describe what happened, what you expected, and repro steps│  y█│  ye█│  yes█│  Describe what happened, what you expected, and repro steps│  I█│  I █│  I e█│  I ex█│  I exp█│  I expe█│  I expec█│  I expect█│  I expecte█│  I expected█│  I expected █│  I expected t█│  I expected th█│  I expected the█│  I expected the █│  I expected the s█│  I expected the su█│  I expected the sum█│  I expected the summ█│  I expected the summa█│  I expected the summar█│  I expected the summary█│  I expected the summary █│  I expected the summary t█│  I expected the summary to█│  I expected the summary to █│  I expected the summary to h█│  I expected the summary to ho█│  I expected the summary to hol█│  I expected the summary to hold█│  I expected the summary to hold █│  I expected the summary to hold t█│  I expected the summary to hold th█│  I expected the summary to hold the█│  I expected the summary to hold the █│  I expected the summary to hold the f█│  I expected the summary to hold the fi█│  I expected the summary to hold the fir█│  I expected the summary to hold the firs█│  I expected the summary to hold the first█│  I expected the summary to hold the first █│  I expected the summary to hold the first s█│  I expected the summary to hold the first st█│  I expected the summary to hold the first ste█│  I expected the summary to hold the first step█│  I expected the summary to hold the first steps█│  I expected the summary to hold the first steps.█◇  Issue description
+│  I expected the summary to hold the first steps.
+│
+◇  Diagnostics collected
+│
+◇  Report written to /data/tsw/tmp/h416.wCvYYA/t-oc/eidnara-issue-20261231-085544.md
+│
+◆  This posts the report at /data/tsw/tmp/h416.wCvYYA/t-oc/eidnara-issue-20261231-085544.md as a public issue on GitHub under your name. You may not be able to delete it yourself. Read the 
+│  report. Eidnara hides what looks like a secret and cannot know all of them. Post it?
+│  ○ Yes / ● No
+└
+◇  This posts the report at /data/tsw/tmp/h416.wCvYYA/t-oc/eidnara-issue-20261231-085544.md as a public issue on GitHub under your name. You may not be able to delete it yourself. Read the 
+│  report. Eidnara hides what looks like a secret and cannot know all of them. Post it?
+│  No
+│
+●  Open this URL and paste the contents of /data/tsw/tmp/h416.wCvYYA/t-oc/eidnara-issue-20261231-085544.md into the Diagnostics field:
+│
+●  https://github.com/ahrav/eidnara/issues/new?title=The%20agent%20lost%20the%20plan%20after%20a%20fold&template=bug_report.yml
+│
+└  Issue report ready
+
+
+--- exit 0

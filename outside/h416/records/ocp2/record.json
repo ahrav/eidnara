@@ -1,0 +1,112 @@
+{
+ "cell": "ocp2",
+ "sessions": [
+  {
+   "name": "plain",
+   "session": "ses_d34b06347ffeewRgG3SB3gkKLU",
+   "steps": [
+    {
+     "typed": "RULE Always run the linter before a commit.",
+     "ms": 1084,
+     "requests": 2
+    },
+    {
+     "typed": "Step 1 of the build. The build reads its settings from a fil",
+     "ms": 65,
+     "requests": 1
+    },
+    {
+     "typed": "Step 2 of the build. The build reads its settings from a fil",
+     "ms": 130,
+     "requests": 1
+    },
+    {
+     "typed": "Step 3 of the build. The build reads its settings from a fil",
+     "ms": 111,
+     "requests": 1
+    }
+   ],
+   "marks": [],
+   "requests": [
+    {
+     "n": 1,
+     "messages": 1,
+     "bytes": 2560,
+     "has_session_history": false,
+     "history_in_system": false,
+     "first_roles": "user",
+     "steps_held": 0
+    },
+    {
+     "n": 2,
+     "messages": 1,
+     "bytes": 49022,
+     "has_session_history": true,
+     "history_in_system": true,
+     "first_roles": "user",
+     "steps_held": 0
+    },
+    {
+     "n": 3,
+     "messages": 3,
+     "bytes": 53842,
+     "has_session_history": true,
+     "history_in_system": true,
+     "first_roles": "user,assistant,user",
+     "steps_held": 1
+    },
+    {
+     "n": 4,
+     "messages": 3,
+     "bytes": 58580,
+     "has_session_history": true,
+     "history_in_system": true,
+     "first_roles": "user,assistant,user",
+     "steps_held": 2
+    },
+    {
+     "n": 5,
+     "messages": 3,
+     "bytes": 63317,
+     "has_session_history": true,
+     "history_in_system": true,
+     "first_roles": "user,assistant,user",
+     "steps_held": 3
+    }
+   ],
+   "facts": [
+    "[2026-12-31T08:55:22.718Z] [eidnara][ses_d34b06347ffeewRgG3SB3gkKLU] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":180,\"daemon_ms\":102,\"messages\":3}",
+    "[2026-12-31T08:55:23.179Z] [eidnara][ses_d34b06347ffeewRgG3SB3gkKLU] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":26,\"daemon_ms\":19,\"messages\":5}",
+    "[2026-12-31T08:55:23.309Z] [eidnara][ses_d34b06347ffeewRgG3SB3gkKLU] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":101,\"daemon_ms\":79,\"messages\":5}",
+    "[2026-12-31T08:55:23.421Z] [eidnara][ses_d34b06347ffeewRgG3SB3gkKLU] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":84,\"daemon_ms\":78,\"messages\":5}"
+   ],
+   "daemon_passes": 8
+  }
+ ],
+ "doctors": [
+  {
+   "name": "one",
+   "exit": 0,
+   "reports": [
+    "eidnara-issue-20261231-085526.md"
+   ]
+  },
+  {
+   "name": "all",
+   "exit": 0,
+   "reports": [
+    "eidnara-issue-20261231-085528.md"
+   ]
+  },
+  {
+   "name": "paste",
+   "exit": 0,
+   "reports": [
+    "eidnara-issue-20261231-085530.md"
+   ]
+  }
+ ],
+ "paths": {
+  "log": "/data/tsw/tmp/h416.wCvYYA/t-oc/opencode-e2e-mybbw84nxwp0/data/eidnara/eidnara-e2e.log"
+ }
+}

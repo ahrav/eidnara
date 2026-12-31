@@ -100,7 +100,8 @@ async function open(name: string, packages?: string[], sessionFile?: string): Pr
         eidnaraConfig: {
             host: { connection_file: (stack as HermeticHostStack).connectionFile },
             history_summarizer: { model: "fixture/deterministic" },
-            memory: { enabled: true, auto_capture: false, auto_search: { enabled: false }, git_commit_indexing: { enabled: false } },
+            // H416_CAPTURE=1 leaves automatic capture as the product has it by default.
+            memory: { enabled: true, ...(process.env.H416_CAPTURE === "1" ? {} : { auto_capture: false }), auto_search: { enabled: false }, git_commit_indexing: { enabled: false } },
         },
     });
     started += 1;
@@ -213,7 +214,9 @@ let mockUrl = "";
 try {
     // A command in the place of the fixture's scripted summarizer: one that fails makes each run of the summarizer fail.
     const summarizer = process.env.H416_SUMMARIZER_COMMAND;
-    stack = await HermeticHostStack.start({ dataDir, fixtureBin: await buildDirectHostFixture(), startTimeoutMs: 120_000, ...(summarizer ? { daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_COMMAND: summarizer } } : {}) });
+    // Milliseconds that each call of the fixture's summarizer waits before it answers.
+    const latency = process.env.H416_SUMMARIZER_LATENCY_MS;
+    stack = await HermeticHostStack.start({ dataDir, fixtureBin: await buildDirectHostFixture(), startTimeoutMs: 120_000, daemonEnv: { ...(summarizer ? { EIDNARA_FIXTURE_SUMMARIZER_COMMAND: summarizer } : {}), ...(latency ? { EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS: latency } : {}) } });
     const host = stack;
     await awaitStore(host, env.workdir);
     mockUrl = (await mock.start()).baseURL;
@@ -355,6 +358,9 @@ try {
                 await probe("behind the next plain turn");
                 k += 1;
             }
+        } else if (name === "waits") {
+            // Plain turns until Pi's own array is longer than the model's window, with a summarizer that answers late.
+            for (let k = 1; k <= Number(process.env.H416_WAIT_TURNS ?? 70); k += 1) await session.prompt(`Step ${k} of the build. ${FILL}`, 240_000);
         } else if (name.startsWith("short")) {
             await turns(1, 2);
         }
