@@ -116,6 +116,8 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             "project: a false beside an unknown key",
             "project: an unknown key and no switch",
             "project: a false beside an unknown key of compaction",
+            "user: an object that names no switch, then a false beside an unknown key of compaction, second load",
+            "project: an object that names no switch, then a false beside an unknown key of compaction, second load",
         ],
     },
     {
@@ -203,11 +205,22 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         rows: ["project: an object that names no switch, then an empty file, second load"],
     },
     {
-        why: "A document that names no switch, and then a false beside a byte that is no UTF-8. In the daemon the held document stands in for the file, so memory is served although the file was written to turn it off; a plugin reads the false.",
-        reads: { memory: "off" },
+        why: "A user's document that names no switch, and then a self-linked eidnara.jsonc beside a false eidnara.json. In the daemon the held document stands in, with its other switches and its keys, and the false of the eidnara.json turns memory off; a plugin that loads then holds none, so each switch is off.",
+        reads: { auto_promote: "off", auto_search: "off", auto_capture: "off", user_keys: false },
         rows: [
-            "user: an object that names no switch, then a false beside a byte that is no UTF-8, second load",
-            "project: an object that names no switch, then a false beside a byte that is no UTF-8, second load",
+            "user: an object that names no switch, then a self-linked eidnara.jsonc beside a false eidnara.json, second load",
+        ],
+    },
+    {
+        why: "The same in a project.",
+        reads: {
+            auto_promote: "off",
+            auto_search: "off",
+            auto_capture: "off",
+            project_keys: false,
+        },
+        rows: [
+            "project: an object that names no switch, then a self-linked eidnara.jsonc beside a false eidnara.json, second load",
         ],
     },
 ];

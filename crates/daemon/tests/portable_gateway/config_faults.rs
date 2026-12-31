@@ -222,7 +222,9 @@ async fn a_binding_made_over_a_link_out_of_reach_beside_a_whole_json_serves_noth
 }
 
 /// The document that the daemon holds stands in for the emptied file, and it leaves memory on. A gate that takes
-/// every file it cannot read whole for an opt-out fails here.
+/// every file it cannot read whole for an opt-out fails here. Then the file says `false` and lacks its last brace: the
+/// daemon finds that in the bytes it read, and a binding made then serves nothing. A gate that goes by the held
+/// document alone serves there.
 #[tokio::test]
 async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_on_is_served() {
     let daemon = Daemon::start().await;
@@ -233,6 +235,8 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     Fault::Empty.begin(&file);
     let request = mapped("b-1", "ws-fault", &project);
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    std::fs::write(&file, &OFF[..OFF.len() - 1]).unwrap();
+    assert_none(&served(&daemon, &request, KEPT).await);
 }
 
 /// The file is repaired to a document that leaves memory on: a new binding is served, and the one made over the
@@ -287,8 +291,8 @@ async fn a_plugins_route_over_an_unread_jsonc_beside_a_held_json_reads_memory_as
 }
 
 /// The daemon keeps the last whole document of a tier it read, and answers a file it cannot read or parse from
-/// that document. These two hold that fallback at the gateway: a loader that takes such a file for no file fails
-/// them.
+/// that document, but for a `false` that it finds in the bytes of the file. These two hold that fallback at the gateway:
+/// a loader that takes such a file for no file fails them.
 #[tokio::test]
 async fn a_binding_made_inside_a_rewrite_of_the_users_file_in_place_serves_nothing() {
     a_binding_made_inside(Fault::Empty, user_tier, Before::Whole).await;

@@ -440,8 +440,8 @@ async fn a_pass_on_a_route_opened_inside_a_save_of_the_projects_file_composes_no
     daemon.shutdown().await;
 }
 
-/// A project's file that gives no object may hold an opt-out that nobody can read, so a daemon that starts beside one
-/// serves no stored memory there. The file that reads is the control: the same rule is in its prompt.
+/// A project's file that gives no object may hold an opt-out that nobody can read or that its bytes still show, so a daemon
+/// that starts beside one serves no stored memory there. The file that reads is the control: the same rule is in its prompt.
 #[tokio::test]
 async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt() {
     let off = br#"{"memory": {"enabled": false}} "#.as_slice();

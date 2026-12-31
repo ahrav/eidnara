@@ -28,7 +28,7 @@
 //! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
 //! `memory.auto_capture`, and for `memory.auto_search.enabled` where no project turns that on again. Each of the four
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
-//! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
+//! one of the same file to stand in for it, turns them off in the same way, and one whose bytes say other than `true` for `memory.enabled` ([`says_memory_off`]) turns memory off in either case. A route's load takes the file of a held document that
 //! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
 //! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
@@ -665,6 +665,8 @@ pub struct TierConfig {
     /// True when the read file kept that stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`], and `missed` is not set.
     settled: bool,
     value: Option<Value>,
+    /// Whether `value` is the opt-out that [`says_memory_off`] found in a file that gives no value. A look at the user's file for capture still counts such a file as unread.
+    scanned: bool,
     /// Records an unreadable file, malformed JSONC or a [`home_fault`]. A missing file records nothing.
     warning: Option<String>,
     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
@@ -709,12 +711,12 @@ impl TierConfig {
         fell_through || (self.is_absent() && one_tier)
     }
 
-    /// A file that is there and gives no JSON object: it replaces no admission, and may hold an opt-out that nobody can read.
+    /// A file that is there and gives no JSON object: it replaces no admission, and may hold an opt-out that nobody can read, also where `value` holds the one that its bytes gave.
     fn gives_no_object(&self) -> bool {
         self.warning.is_some() || self.value.as_ref().is_some_and(|value| !value.is_object())
     }
 
-    /// A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier from that file stands in for it; one of the tier's other filename gives the settings alone, and a load that found no file nothing.
+    /// A file that gives no object may hold an opt-out that nobody can read. An object admitted earlier from that file stands in for it, but for an opt-out that its bytes do give ([`says_memory_off`]), which the merge holds over that object; one of the tier's other filename gives the settings alone, and a load that found no file nothing.
     fn may_hold_an_opt_out(&self, held: Option<&Self>) -> bool {
         let stands_in = held.is_some_and(|held| held.value.is_some() && held.path == self.path);
         self.gives_no_object() && !stands_in
@@ -1985,7 +1987,7 @@ impl CaptureConsent {
         (read, self.held) = read_discovered(None, discover_user_tier(base.into()), &self.held);
         let in_jsonc = read.path.extension() == Some("jsonc".as_ref());
         let is_yes = |value: &Value| value.as_bool() == Some(true);
-        let tier = self.held.value.as_ref();
+        let tier = self.held.value.as_ref().filter(|_| !self.held.scanned);
         let holds_a_no = tier.is_some_and(|tier| {
             let mut keys = KEYS.iter().map(|key| tier.pointer(key.pointer()));
             !(tier.get("enabled").is_none_or(is_yes)
@@ -2216,7 +2218,8 @@ fn read_bounded_config(path: &Path, link: FinalLink) -> io::Result<(String, File
 }
 
 /// Reads at most `limit` bytes from `path` and returns them with the stamp of
-/// the opened file; a longer file is `InvalidData`. The bound is enforced on
+/// the opened file; a longer file is `InvalidData`, and its error holds the
+/// first `limit` bytes ([`bytes_read`]). The bound is enforced on
 /// bytes read, not on a size sampled beforehand, so a file growing under the
 /// read cannot exceed it.
 fn read_bounded_file(path: &Path, limit: u64, link: FinalLink) -> io::Result<(Vec<u8>, FileStamp)> {
@@ -2255,12 +2258,37 @@ fn read_bounded_file(path: &Path, limit: u64, link: FinalLink) -> io::Result<(Ve
     );
     file.take(limit + 1).read_to_end(&mut raw)?;
     if raw.len() as u64 > limit {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("config file exceeds {limit} bytes"),
-        ));
+        raw.pop();
+        return Err(io::Error::new(io::ErrorKind::InvalidData, OverLimit(raw)));
     }
     Ok((raw, FileStamp::of(&metadata)))
+}
+
+/// The cause of a refused read of a file over its limit, with the bytes up to that limit.
+#[derive(Debug)]
+struct OverLimit(Vec<u8>);
+
+impl std::fmt::Display for OverLimit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "config file exceeds {} bytes", self.0.len())
+    }
+}
+
+impl std::error::Error for OverLimit {}
+
+/// The bytes that a failed [`read_bounded_config`] read of a file over the limit or of one that is no UTF-8, and none for
+/// any other failure.
+fn bytes_read(error: &io::Error) -> &[u8] {
+    let Some(error) = error.get_ref() else {
+        return &[];
+    };
+    let over_limit = error.downcast_ref().map(|OverLimit(bytes)| &**bytes);
+    let not_utf8 = || {
+        error
+            .downcast_ref()
+            .map(std::string::FromUtf8Error::as_bytes)
+    };
+    over_limit.or_else(not_utf8).unwrap_or_default()
 }
 
 /// Whether a failed tier read reads as a missing tier: the open reports `NotFound` at no link that [`leads_nowhere`], or the `NOFOLLOW` open reports `ELOOP` for a link that is gone by now. Every other failure sets `warning`, and a tier holding a warning is read again at each lookup.
@@ -2313,11 +2341,11 @@ fn read_discovered(
         let (other, stands) = SourceIdentity::looked_up(other, link);
         let other = (stands || other.error).then(|| read_source(project_root, other, held));
         if let Some(other) = other.filter(|other| !other.1.is_absent()) {
-            let off = read.1.turns_memory_off();
+            let (off, scanned) = (read.1.turns_memory_off(), read.1.scanned);
             read = other;
             if off && read.1.value.is_none() {
-                let off = serde_json::json!({ "memory": { "enabled": false } });
-                Arc::make_mut(&mut read.1).value = Some(off);
+                let tier = Arc::make_mut(&mut read.1);
+                (tier.value, tier.scanned) = (Some(memory_off()), scanned);
             }
         }
     }
@@ -2403,6 +2431,12 @@ fn read_tier_cached(
     cache.path = path.to_path_buf();
     cache.shown = shown.to_string();
     cache.repeated_keys.clear();
+    let refused = |fault: String, bytes: &[u8]| {
+        let off = says_memory_off(bytes).then(memory_off);
+        let unless = if off.is_some() { "" } else { UNLESS_HELD };
+        let warning = format!("config file {shown} {fault}; {REFUSED_FILE}{unless}");
+        (off, None, Some(warning))
+    };
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(TierDocument(value, repeated)) => {
@@ -2414,29 +2448,70 @@ fn read_tier_cached(
                 cache.repeated_keys = repeated.into_iter().map(told).collect();
                 (Some(value), Some(stamp), None)
             }
-            Err(error) => (
-                None,
-                None,
-                Some(format!(
-                    "config file {shown} is not valid JSONC ({error}); {REFUSED_FILE}"
-                )),
-            ),
+            Err(error) => refused(format!("is not valid JSONC ({error})"), raw.as_bytes()),
         },
         Err(error) if reads_as_missing(&error, path) => (None, None, None),
-        Err(error) => (
-            None,
-            None,
-            Some(format!(
-                "config file {shown} could not be read ({error}); {REFUSED_FILE}"
-            )),
-        ),
+        Err(error) => refused(format!("could not be read ({error})"), bytes_read(&error)),
     };
+    cache.scanned = cache.value.is_some() && cache.warning.is_some();
     cache.settled = cache.stamp == identity.stamp && identity.changed_before(settled);
     cache.value.clone()
 }
 
 /// What follows for memory where a tier's file cannot be read whole.
-const REFUSED_FILE: &str = "it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it";
+const REFUSED_FILE: &str = "it turns memory off for every session that starts before it reads";
+/// What [`REFUSED_FILE`] goes on with, but for a file whose bytes turn memory off themselves.
+const UNLESS_HELD: &str = ", unless an earlier version that this daemon accepted stands in for it";
+
+/// A document that turns memory off and says nothing else.
+fn memory_off() -> Value {
+    serde_json::json!({ "memory": { "enabled": false } })
+}
+
+/// Whether the bytes of a file that gives no value say other than `true` for `memory.enabled`. A lost brace can leave the
+/// switch at another depth than its own, so a key `memory` counts at any depth where its value begins with no `{`, and a
+/// key `enabled` directly inside the object of any `memory`, each in the spellings of [`switch_keys`], as does
+/// `memory.enabled` as one key. One such key suffices, beside others that say `true`, and a value that is cut short or
+/// missing is no `true`. A key in a comment, in a string or in another object does not count, nor does the product's own
+/// `enabled`. A block comment that nothing closes is read as text.
+fn says_memory_off(bytes: &[u8]) -> bool {
+    let text = strip_jsonc(&String::from_utf8_lossy(bytes));
+    // `open` says of each open object or array whether it is the object of a `memory`.
+    let (mut rest, mut open, mut opens_memory) = (text.as_str(), Vec::new(), false);
+    while let Some(at) = rest.find(['"', '{', '}', '[', ']']) {
+        let mark = rest.as_bytes()[at];
+        rest = &rest[at + 1..];
+        match mark {
+            b'{' | b'[' => open.push(std::mem::take(&mut opens_memory)),
+            b'}' | b']' => drop(open.pop()),
+            _ => {
+                let mut escaped = false;
+                let end = rest.bytes().position(|byte| {
+                    let ends = byte == b'"' && !escaped;
+                    escaped = byte == b'\\' && !escaped;
+                    ends
+                });
+                let Some(end) = end else { break };
+                let key = &rest[..end];
+                rest = &rest[end + 1..];
+                let Some(value) = rest.trim_start().strip_prefix(':') else {
+                    continue;
+                };
+                let value = value.trim_start();
+                let is_switch =
+                    is_memory_enabled(key) || is_enabled(key) && open.last() == Some(&true);
+                let ends = |next: char| next.is_whitespace() || ",}]".contains(next);
+                opens_memory = is_memory(key);
+                if opens_memory && !value.starts_with('{')
+                    || is_switch && value.split(ends).next() != Some("true")
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
 
 #[cfg(test)]
 fn merge_tiers(user: Option<&Value>, project: Option<&Value>) -> DaemonConfig {
@@ -2959,19 +3034,12 @@ fn memory_enabled_at(tier: &Value) -> Option<bool> {
 /// letters with anything but an object. The names are compared without letter case, and `enabled` with or without its
 /// last letter.
 fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value, Option<bool>)> {
-    let is_memory = |name: &str| name.eq_ignore_ascii_case("memory");
-    let is_enabled = |name: &str| {
-        ["enabled", "enable"]
-            .iter()
-            .any(|own| name.eq_ignore_ascii_case(own))
-    };
     let entries = tier.as_object().into_iter().flatten();
-    entries.flat_map(move |(key, value)| {
-        let one_key = |(block, name)| is_memory(block) && is_enabled(name);
+    entries.flat_map(|(key, value)| {
         let off = if is_memory(key) {
             (key != "memory").then_some(!value.is_object())
         } else {
-            let switch = is_enabled(key) || key.split_once('.').is_some_and(one_key);
+            let switch = is_enabled(key) || is_memory_enabled(key);
             switch.then_some(value != true)
         };
         let block = value.as_object().filter(|_| is_memory(key));
@@ -2982,6 +3050,22 @@ fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value
         });
         std::iter::once((None, key.as_str(), value, off)).chain(inside)
     })
+}
+
+/// Whether `name` is `memory` in any letter case.
+fn is_memory(name: &str) -> bool {
+    name.eq_ignore_ascii_case("memory")
+}
+
+/// Whether `name` is `enabled` in any letter case, with or without its last letter.
+fn is_enabled(name: &str) -> bool {
+    name.eq_ignore_ascii_case("enabled") || name.eq_ignore_ascii_case("enable")
+}
+
+/// Whether `key` is `memory.enabled` written as one key, in the same spellings.
+fn is_memory_enabled(key: &str) -> bool {
+    let one_key = |(block, name)| is_memory(block) && is_enabled(name);
+    key.split_once('.').is_some_and(one_key)
 }
 
 /// `memory.auto_promote` written as one key at the top level of a tier. Anything but a `true` turns promotion off.
@@ -6374,7 +6458,13 @@ mod tests {
         );
         let repeats = warnings.clone();
         let warnings = &warnings[1..];
-        assert_eq!(warnings.len(), 5, "{warnings:?}");
+        assert_eq!(warnings.len(), 6, "{warnings:?}");
+        // The user's file says so itself. The directory in the project's place says nothing.
+        assert_eq!(
+            warnings[0],
+            "/memory/enabled in the rejected user tier reads as false and still holds; memory is off"
+        );
+        let warnings = &warnings[1..];
         assert_eq!(
             warnings[..2],
             [
@@ -7127,6 +7217,7 @@ mod memory_switch {
     const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier reads as false and still holds; memory is off";
 
     const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    const OFF_CUT: &str = r#"{ "memory": { "enabled": false }"#;
     const OFF_ELSEWHERE: &str = r#"{ "memory.enabled": false }"#;
     const ON: &str = r#"{ "memory": { "enabled": true } }"#;
     const STRING: &str = r#"{ "memory": { "enabled": "false" } }"#;
@@ -7260,7 +7351,7 @@ mod memory_switch {
                 "a plain user file, then one that says false and is cut short",
                 &[
                     user("{}", true, true, &[]),
-                    user(r#"{ "memory": { "enabled": false }"#, true, false, &[]),
+                    user(OFF_CUT, false, false, &[USER_HOLDS]),
                 ],
             ),
             (
@@ -8808,6 +8899,7 @@ mod memory_switch {
             (Some(("eidnara.json", "{}")), JSON_OFF, false, false),
             (Some(("eidnara.jsonc", "{}")), JSON_OFF, false, true),
             (Some(("eidnara.jsonc", "{}")), OFF_ELSEWHERE, false, true),
+            (Some(("eidnara.jsonc", "{}")), OFF_CUT, false, true),
             (Some(("eidnara.jsonc", "{}")), JSON_ON, true, true),
             (Some(("eidnara.jsonc", OFF)), JSON_ON, false, true),
         ] {
@@ -9628,7 +9720,7 @@ mod memory_switch {
     fn put_without_object(file: &Path, how: &str) {
         std::fs::remove_file(file).ok();
         let text = match how {
-            "cut short" => br#"{ "memory": { "enabled": false }"#.to_vec(),
+            "cut short" => OFF_CUT.as_bytes().to_vec(),
             "an array" => b"[]".to_vec(),
             "Latin-1" => [OFF.as_bytes(), b" // d\xe9sactiv\xe9"].concat(),
             "over the limit" => {
@@ -9641,9 +9733,10 @@ mod memory_switch {
         std::fs::write(file, text).unwrap();
     }
 
-    /// Such a file may hold an opt-out that nobody can read, so memory is off until it reads, on a first load and behind one that found no file. An object that an earlier load admitted stands in for it, with the switches as that object had them.
+    /// Such a file may hold an opt-out that nobody can read, so memory is off until it reads, on a first load and behind one that found no file. An object that an earlier load admitted stands in for it, with the switches as that object had them, but for an opt-out that the bytes of the file still give: that one holds, with the log's line on it. A daemon that goes by the object alone fails in the three legs whose bytes say `false`, and one that takes every such file for an opt-out in the other three.
     #[test]
-    fn a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in() {
+    fn a_file_that_gives_no_object_turns_memory_off_where_no_earlier_object_stands_in_or_its_bytes_say_so()
+     {
         for tier in ["user", "project"] {
             for how in GIVES_NO_OBJECT {
                 let dir = tempfile::tempdir().unwrap();
@@ -9665,15 +9758,26 @@ mod memory_switch {
                 );
                 let load = |cache: &mut ConfigCache| {
                     let (config, warnings) = cache.effective_with_warnings(Some(&user), &project);
-                    let told = warnings.iter().filter(|warning| **warning == off).count();
-                    ((config.memory_enabled, config.auto_promote), told)
+                    let told = |line: &str| warnings.iter().filter(|told| *told == line).count();
+                    let holds = told(USER_HOLDS) + told(PROJECT_HOLDS);
+                    (
+                        (config.memory_enabled, config.auto_promote),
+                        told(&off),
+                        holds,
+                    )
                 };
+                let says_off = ["cut short", "Latin-1", "over the limit"].contains(&how);
+                let holds = usize::from(says_off);
 
                 let mut found_none = ConfigCache::default();
-                assert_eq!(load(&mut found_none), ((true, true), 0), "{tier}, no file");
+                assert_eq!(
+                    load(&mut found_none),
+                    ((true, true), 0, 0),
+                    "{tier}, no file"
+                );
                 put_without_object(&file, how);
                 for cache in [&mut found_none, &mut ConfigCache::default()] {
-                    assert_eq!(load(cache), ((false, false), 1), "{tier}, {how}");
+                    assert_eq!(load(cache), ((false, false), 1, holds), "{tier}, {how}");
                 }
                 if how == "a directory" {
                     std::fs::remove_dir(&file).unwrap();
@@ -9681,15 +9785,128 @@ mod memory_switch {
                     std::fs::remove_file(&file).unwrap();
                 }
                 std::fs::write(&file, r#"{ "memory": { "auto_promote": false } }"#).unwrap();
-                assert_eq!(load(&mut found_none), ((true, false), 0), "{tier}, read");
+                assert_eq!(load(&mut found_none), ((true, false), 0, 0), "{tier}, read");
 
                 std::fs::remove_file(&file).unwrap();
                 put_without_object(&file, how);
                 assert_eq!(
                     load(&mut found_none),
-                    ((true, false), 0),
+                    ((!says_off, false), 0, holds),
                     "{tier}, {how} behind an object"
                 );
+            }
+        }
+    }
+
+    /// What the bytes of a refused file say of `memory.enabled`, row by row, each worked by hand from docs/host-wire-protocol.md. Each is read behind an accepted `true`, for either tier. The last member says whether memory stays on by that version. The earlier version's other switches stay in each row, and the refusal names that version as the one that decides only where it does. A search for the text of the opt-out, a scan of one depth alone, one that holds the depth of one `memory`, one by which the last of two keys wins, and one that takes a quotation mark behind any backslash for part of its string fail here.
+    #[test]
+    fn a_refused_file_turns_memory_off_where_its_bytes_say_so() {
+        let limit = usize::try_from(MAX_CONFIG_TIER_BYTES).unwrap();
+        let latin_1 = [OFF.as_bytes(), b" // d\xe9sactiv\xe9"].concat();
+        let inside_the_limit = [OFF_CUT.as_bytes(), &vec![b' '; limit]].concat();
+        let behind_the_limit = [b"{", &*vec![b' '; limit], &OFF_CUT.as_bytes()[1..]].concat();
+        let text = |text: &'static str, on| (text, text.as_bytes().to_vec(), on);
+        let rows = [
+            text(OFF_CUT, false),
+            text(r#"{"memory":{"enabled":true}"#, true),
+            text(r#"{"smart_drops": true"#, true),
+            text(
+                "{ // \"memory\": { \"enabled\": false }\n /* \"memory\": false */ \"memory\": { \"enabled\": true }",
+                true,
+            ),
+            text(r#"{"memory":{"auto_inject":{"enabled":false}},"#, true),
+            text(r#"{"other":{"memory":{"enabled":false}}"#, false),
+            text(r#"{"note":"\"memory\":{\"enabled\":false}""#, true),
+            text(r#"{"note":"a\\","memory":{"enabled":false}"#, false),
+            text(
+                r#"{"memory":{"enabled":true},"memory":{"enabled":false}"#,
+                false,
+            ),
+            text(
+                r#"{"memory":{"enabled":false},"memory":{"enabled":true}"#,
+                false,
+            ),
+            text(r#"{"memory":{"enabled":fals"#, false),
+            text(r#"{"memory":{"enabled":"#, false),
+            text(r#"{"memory":"#, false),
+            text(r#"{"memory":{"enabled""#, true),
+            text(r#"{"memory":{"enabled":true"#, true),
+            text(r#"{"memory":{"enabled":"false"}"#, false),
+            ("a byte that is no UTF-8", latin_1, false),
+            ("over the limit", inside_the_limit, false),
+            ("behind the limit", behind_the_limit, true),
+            text(r#"{"enabled": false"#, true),
+            text(r#"{"memory": false"#, false),
+            text("", true),
+            text(
+                r#"{"compaction": {"enabled": true, "memory": {"enabled": false}}"#,
+                false,
+            ),
+            text(r#"{"memory":{"x":{"memory":{}},"enabled":false}"#, false),
+            text(r#"{"memory":{"memory":{},"enabled":false}"#, false),
+            text(
+                r#"{"memory":{"x":[{"enabled":false}],"enabled":true}"#,
+                true,
+            ),
+            text(r#"{"a": "x, "memory": {"enabled": false}}"#, true),
+            text(
+                r#"{"memory": {"auto_inject": {"enabled": true, "enabled": false}}"#,
+                true,
+            ),
+            text(
+                "{ \"note\": \"abc\n\"memory\": { \"enabled\": false }",
+                true,
+            ),
+            text(r#"{"memory":{"enabled":true"x"}"#, false),
+            text(
+                r#"{"memory":{"enabled":true}, /* "memory":{"enabled":false}"#,
+                false,
+            ),
+            text(r#"[{"memory":{"enabled":false}}]"#, true),
+            text("{\"memory\":{\"enabled\":\u{a0}true}", true),
+            // The other spellings of the switch, by the rule for a file that reads.
+            text(r#"{"Memory":{"enabled":false}"#, false),
+            text(r#"{"memory":{"Enable":false}"#, false),
+            text(r#"{"MEMORY": 1"#, false),
+            text(r#"{"memory.enabled": false"#, false),
+            text(r#"{"compaction": {"Memory.enable": null"#, false),
+            text(
+                r#"{"memory.enabled": true, "Memory": {"Enable": true}"#,
+                true,
+            ),
+            text(r#"{"Enable": false"#, true),
+        ];
+        for (tier, user_tier) in [("user", true), ("project", false)] {
+            for (name, bytes, on) in &rows {
+                let row = format!("{tier}: {name}");
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                let mut cache = ConfigCache::default();
+                let mut load =
+                    || cache.effective_for_env(home.path().to_str(), None, project.path());
+                write_tier(dir.clone(), Some(ON), 1_000);
+                assert!(load().0.memory_enabled, "{row}");
+                std::fs::write(dir.join("eidnara.jsonc"), bytes).unwrap();
+
+                let (config, warnings) = load();
+
+                assert_eq!(config.memory_enabled, *on, "{row}");
+                assert_ne!(config.admission, ConfigAdmission::Admitted, "{row}");
+                assert!(config.auto_promote && config.memory_auto_capture, "{row}");
+                assert!(config.auto_search.enabled, "{row}");
+                let holds = if user_tier { USER_HOLDS } else { PROJECT_HOLDS };
+                let told = warnings.iter().any(|warning| warning == holds);
+                assert_eq!(told, !on, "{row}: {warnings:?}");
+                let refusal = warnings
+                    .iter()
+                    .find(|warning| warning.starts_with("config file "));
+                if let Some(refusal) = refusal {
+                    let by_the_version = refusal.ends_with(" accepted stands in for it");
+                    assert_eq!(by_the_version, *on, "{row}: {refusal}");
+                } else {
+                    assert!(name.starts_with('['), "{row}: {warnings:?}");
+                }
             }
         }
     }
@@ -9698,9 +9915,10 @@ mod memory_switch {
     #[test]
     fn the_logs_line_tells_the_state_of_the_users_file_and_what_follows_for_memory() {
         const CUT: &str = r#"{ "memory": { "enabled": "#;
+        const CUT_ELSEWHERE: &str = r#"{ "memory": { "#;
         const ON_REJECTED: &str = r#"{ "memory": { "enabled": true }, "compaction": 5 }"#;
         type Row<'a> = (&'a [(&'a str, &'a str)], &'a str, &'a str);
-        let rows: [Row; 10] = [
+        let rows: [Row; 11] = [
             (&[], "jsonc", "is absent and leaves memory on"),
             (
                 &[("jsonc", ON)],
@@ -9718,12 +9936,18 @@ mod memory_switch {
                 "was not read whole and turns memory off",
             ),
             (
-                &[("jsonc", ON), ("jsonc", CUT)],
+                &[("jsonc", ON), ("jsonc", CUT_ELSEWHERE)],
                 "jsonc",
                 "was not read whole; the configuration accepted before it stands in and leaves memory on",
             ),
+            // The switch is there and says no `true`, whatever stands in.
             (
-                &[("jsonc", OFF), ("jsonc", CUT)],
+                &[("jsonc", ON), ("jsonc", CUT)],
+                "jsonc",
+                "was not read whole and turns memory off",
+            ),
+            (
+                &[("jsonc", OFF), ("jsonc", CUT_ELSEWHERE)],
                 "jsonc",
                 "was not read whole; the configuration accepted before it stands in and turns memory off",
             ),
@@ -10036,7 +10260,7 @@ mod memory_switch {
         }
     }
 
-    /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no.
+    /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no, and as an unread one, also where its bytes hold a `false`: the user is told of the broken file, and a look at a file half written settles nothing.
     #[test]
     fn consent_to_capture_is_what_the_users_file_says_now() {
         // A no under another name. A session that starts now is refused for it, and one that is open is not told.
@@ -10076,6 +10300,7 @@ mod memory_switch {
             (Some(OF_THE_SUMMARIZER), false),
             (Some("[]"), false),
             (Some("{"), false),
+            (Some(OFF_CUT), false),
         ] {
             let home = tempfile::tempdir().unwrap();
             let user_dir = home.path().join("eidnara");
@@ -10097,7 +10322,7 @@ mod memory_switch {
                 );
                 let unread = matches!(
                     document,
-                    Some("[]" | "{" | AT_THE_TOP | IN_MEMORY | OF_THE_SUMMARIZER)
+                    Some("[]" | "{" | OFF_CUT | AT_THE_TOP | IN_MEMORY | OF_THE_SUMMARIZER)
                 );
                 assert_eq!(
                     word == CaptureSetting::No {
@@ -13351,7 +13576,7 @@ mod interleaved_loads {
         }
     }
 
-    /// The rules of the mark by given times, so nothing here waits. The file of the opt-out is missed by a lookup from 0 to 10 ms. A read of the file that began ahead of that miss's end leaves the mark, as does one that finds the file broken behind it. A miss that begins inside the wait has memory off, and does not move it: one that begins at its end has not. A mark as old as an open can wait is dropped, and a whole file ends one at once, also where its lookup began as the miss ended.
+    /// The rules of the mark by given times, so nothing here waits. The file of the opt-out is missed by a lookup from 0 to 10 ms. A read of the file that began ahead of that miss's end leaves the mark, as does one that finds the file broken behind it, also where its bytes hold a `false`. A miss that begins inside the wait has memory off, and does not move it: one that begins at its end has not. A mark as old as an open can wait is dropped, and a whole file ends one at once, also where its lookup began as the miss ended.
     #[test]
     fn the_mark_of_a_given_up_opt_out_goes_by_the_times_of_the_lookups() {
         let start = Instant::now();
@@ -13374,11 +13599,16 @@ mod interleaved_loads {
         let ms = Duration::from_millis;
         let end = ms(10) + REMOVAL_WAIT;
         let old = end + crate::OPEN_LOAD_BOUND;
+        let says_off = TierConfig {
+            value: Some(memory_off()),
+            ..broken.clone()
+        };
         let mut cache = ConfigCache::default();
         for (row, given_up, read, began, ended, misses, marks) in [
             ("given up", true, &absent, ms(0), ms(10), true, 1),
             ("seen ahead", false, &whole, ms(9), ms(20), false, 1),
             ("broken", false, &broken, ms(11), ms(20), false, 1),
+            ("says off", false, &says_off, ms(11), ms(20), false, 1),
             ("in the wait", false, &absent, end - ms(1), end, true, 1),
             ("behind it", false, &absent, end, end + ms(1), false, 1),
             ("old", false, &absent, end, old, false, 0),

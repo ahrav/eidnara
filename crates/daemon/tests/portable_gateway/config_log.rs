@@ -62,7 +62,7 @@ async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
             "cut short",
             Some(r#"{ "memory": { "enabled": "#),
             "was not read whole and turns memory off",
-            4,
+            5,
         ),
     ] {
         let began = clock();
