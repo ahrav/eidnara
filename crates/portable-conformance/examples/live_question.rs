@@ -23,11 +23,13 @@
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
-//! `fetched_at_ms`, the Unix time at which the records were asked for. A record that repeats a key, or whose key,
-//! revision or text is out of the contract's bounds, is not sent, and the word is then `partial` too. Where the service
-//! denies her at any request, the word is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`,
-//! and it is asked nothing more. Behind the Find, that alone costs one Find more, without the records, so that they
-//! leave no gap in the list. The line then holds what the second Find gave, which a memory written in between can change.
+//! `fetched_at_ms`, the Unix time at which the records were asked for. Where the list holds 32 results, `complete` does
+//! not say that every matching record is in it: a memory that holds as many terms stands ahead of a record, and a record
+//! behind the cut is not shown. A record that repeats a key, or whose key, revision or text is out of the contract's
+//! bounds, is not sent, and the word is then `partial` too. Where the service denies her at any request, the word is
+//! `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. Where she
+//! is denied or the service fails behind the Find, the example sends one Find more, without the records, so that they
+//! leave no gap in the list. The line then holds what that Find gave, which a memory written in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where the service gives more than
 //! 1,024 records or a line over 8 MiB, or a memory changes at every Read. An end with 1 says what failed on standard

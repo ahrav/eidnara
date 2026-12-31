@@ -303,6 +303,7 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
 }
 
 /// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
+/// Her third record holds as many terms as the memories ahead of it, falls behind the cut and moves no word of the report.
 #[tokio::test]
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
@@ -314,7 +315,10 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
         let results = answer["results"].as_array().expect("results").iter();
         results.filter(|shown| shown["source"] == "memory").count()
     };
-    assert_eq!(memories(&host.ask(&service, "ada").await), 30);
+    let full = host.ask(&service, "ada").await;
+    assert_eq!(memories(&full), 30);
+    assert!(!full.to_string().contains(CRANE), "{full}");
+    assert_eq!(full["sources"][1]["outcome"], "complete");
     service.held().change = Some(("record", |held| held.readers.clear()));
     let ended = host.ask(&service, "ada").await;
     assert_eq!(memories(&ended), 32);
