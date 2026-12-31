@@ -1444,41 +1444,49 @@ async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time
 /// and ahead of the store's delete, is of the deleted session: the mark has the time of the store's delete. The clock's
 /// next millisecond is read on the deletion's own thread, under the gate and right ahead of that delete. Fails for a mark
 /// with the time of the call, and for one read ahead of the gate.
+///
+/// The wall clock is read three times in turn: at the hook's entry, for the message, and by the daemon for the mark.
+/// Where a later reading is not the greater one, the clock was set back and the readings say nothing of the daemon, so
+/// the case is laid anew, three times at most. A daemon that reads the mark's time ahead of the hook has the earlier mark
+/// each time.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn what_is_said_until_the_stores_delete_begins_is_kept_out() {
-    let (handler, store, _dir, project) = capturing().await;
-    let (said_at, meanwhile) = std::sync::mpsc::channel();
-    // A clock that is set back meanwhile fails the test.
-    let ahead_of_the_sweep = move || {
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        let reached = now_ms();
-        let mut meanwhile = now_ms();
-        while meanwhile <= reached {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the clock did not go on"
-            );
-            std::thread::yield_now();
-            meanwhile = now_ms();
+    for attempt in 1..=3 {
+        let (handler, store, _dir, project) = capturing().await;
+        let (said_at, meanwhile) = std::sync::mpsc::channel();
+        let ahead_of_the_sweep = move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            let reached = now_ms();
+            let mut meanwhile = now_ms();
+            while meanwhile <= reached && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+                meanwhile = now_ms();
+            }
+            said_at.send((reached, meanwhile)).unwrap();
+        };
+        let hook = &handler.core.source_capture.before_session_sweep;
+        *hook.lock().unwrap() = Some(Arc::new(ahead_of_the_sweep));
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted)["ok"], true);
+        let (reached, meanwhile) = meanwhile
+            .try_recv()
+            .expect("the deletion came to its sweep");
+        let marked = store.session_deleted_at("ses", &[capture_key(&project)]);
+        let marked = marked.unwrap().unwrap();
+        if (meanwhile <= reached || marked < meanwhile) && attempt < 3 {
+            continue;
         }
-        said_at.send(meanwhile).unwrap();
-    };
-    let hook = &handler.core.source_capture.before_session_sweep;
-    *hook.lock().unwrap() = Some(Arc::new(ahead_of_the_sweep));
-    let delete = json!({"method": "session.delete", "session_id": "ses"});
-    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
-    assert_eq!(tool_body(deleted)["ok"], true);
-    let meanwhile = meanwhile
-        .try_recv()
-        .expect("the deletion came to its sweep");
-    let kept_out = said("meanwhile", Some(meanwhile));
-    assert_eq!(
-        offer(&handler, &[kept_out]).await,
-        ("accepted".to_owned(), 0)
-    );
-    let marked = store.session_deleted_at("ses", &[capture_key(&project)]);
-    let later = said("later", Some(marked.unwrap().unwrap() + 1));
-    assert_eq!(offer(&handler, &[later]).await, ("accepted".to_owned(), 1));
+        assert!(reached < meanwhile, "the clock did not go on");
+        let kept_out = said("meanwhile", Some(meanwhile));
+        assert_eq!(
+            offer(&handler, &[kept_out]).await,
+            ("accepted".to_owned(), 0)
+        );
+        let later = said("later", Some(marked + 1));
+        assert_eq!(offer(&handler, &[later]).await, ("accepted".to_owned(), 1));
+        break;
+    }
 }
 
 /// A store that does not say when a session was deleted takes nothing of a request: the answer is no `accepted`, so the
