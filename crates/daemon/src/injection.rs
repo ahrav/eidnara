@@ -381,6 +381,17 @@ impl TodoOwner {
     }
 }
 
+/// Forgets the text of a superseded list. Its message and its hash stay, by which an undo of its turn finds the pair. The
+/// store masks the text and not the hash, so a pair that was made of the masked text leaves that text's own hash.
+pub(crate) fn forget_the_list(meta: &mut ModuleMeta) {
+    let list = (meta.last_todo_state.take()).and_then(|list| normalize_todo_state_json(&list));
+    let hash = list.map(|list| todo_state_hash(&list));
+    let pair = meta.synthetic_todo.as_ref().map(|pair| &pair.call_id);
+    if pair.is_some() && pair == hash.as_deref().map(call_id_of_hash).as_ref() {
+        meta.last_todo_state_hash = hash;
+    }
+}
+
 /// Notes where the message of the list stands and what stands around it. What a window that begins behind a fold does not
 /// show of that stays as it was.
 pub(crate) fn note_the_place_of_the_list(meta: &mut ModuleMeta, messages: &MessageProjection<'_>) {
@@ -689,7 +700,7 @@ fn todo_state_hash(state_json: &str) -> String {
     format!("{digest:x}")
 }
 
-fn todo_state_from_input(input: &serde_json::Value) -> Option<String> {
+pub(crate) fn todo_state_from_input(input: &serde_json::Value) -> Option<String> {
     let todos = input.get("todos").unwrap_or(input);
     let todos_json = serde_json::to_string(todos).ok()?;
     normalize_todo_state_json(&todos_json)

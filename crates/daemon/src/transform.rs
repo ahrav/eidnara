@@ -6716,15 +6716,18 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
 
-    if todo_active && !shows_a_list(meta.coverage_ordinal) {
-        // The pair that stands stays in its place, and with the message of that place behind a fold it stands nowhere.
-        let pair = meta.synthetic_todo.as_ref();
-        let anchor = pair.and_then(|pair| pair.anchor_mid.as_deref());
-        let is_folded = |mid| !tail_contains_mid(req, meta.coverage_ordinal, mid);
-        if is_bust_pass && anchor.is_some_and(is_folded) {
-            meta.synthetic_todo = None;
-        }
-    } else if todo_active {
+    // A pass that sees a withheld call takes the stored list for superseded. It forgets the list, or a pass behind a fold
+    // of that call would show it to the model as the newest. A window that a suffix follows can end ahead of a newer list,
+    // whose message no fold covers.
+    let is_superseded = newest_todo_call_is_withheld(&live, loaded.meta.coverage_ordinal);
+    let place = meta.last_todo_state_place.as_ref();
+    let fold_takes_the_list = is_superseded
+        && coverage_advanced(loaded.meta.coverage_ordinal, meta.coverage_ordinal)
+        && (todo_active || place.is_none_or(|at| !is_tail(at.ordinal, meta.coverage_ordinal)));
+    if fold_takes_the_list || (todo_active && is_superseded) {
+        crate::injection::forget_the_list(&mut meta);
+    }
+    if todo_active && shows_a_list(meta.coverage_ordinal) {
         let todo_started_at = Instant::now();
         advance_synthetic_todo(
             &mut meta,
@@ -6884,18 +6887,19 @@ fn apply_once(
 
     // An anchor that is absent can stand behind a window that a suffix follows, and the pair waits
     // for it. One that a fold has covered has no place in the request any more: nothing moves the pair
-    // to the newest message while that is not here, and the pass that sees it makes the pair anew.
+    // to the newest message while that is not here, and a pass that holds a list makes the pair anew.
+    // A pass that defers can still serve a folded message, and the pair with it. A pair with no anchor
+    // stands ahead of the tail, and goes with a fold once a withheld call has superseded its list.
     if meta
         .synthetic_todo
         .as_ref()
-        .and_then(|pair| pair.anchor_mid.as_deref())
-        .is_some_and(|anchor| {
-            let is_here = req.messages.iter().any(|message| message.mid == anchor);
-            if req.suffix_follows {
-                is_here && !tail_contains_mid(req, meta.coverage_ordinal, anchor)
-            } else {
-                !is_here
+        .is_some_and(|pair| match pair.anchor_mid.as_deref() {
+            None => fold_takes_the_list,
+            Some(anchor) if tail_contains_mid(req, meta.coverage_ordinal, anchor) => false,
+            Some(anchor) if req.messages.iter().any(|message| message.mid == anchor) => {
+                req.suffix_follows || is_bust_pass
             }
+            Some(_) => !req.suffix_follows,
         })
     {
         meta.synthetic_todo = None;
@@ -9511,11 +9515,13 @@ fn anchor_folded_by_coverage(
 }
 
 /// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
-/// older one is superseded, so no pass shows the model one of those behind it.
+/// older one is superseded, so no pass shows the model one of those behind it. A call whose input holds no list, as an aborted
+/// one can, supersedes none, and the capture passes over it too.
 fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
     let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
     let newest = tail.find(|block| {
-        matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
+        matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, input, .. }
+            if is_injected_todo_tool(name) && crate::injection::todo_state_from_input(input).is_some())
     });
     newest.is_some_and(|block| block.transient)
 }
