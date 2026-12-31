@@ -14,3 +14,8 @@ tree-lib-tests-*.txt         `cargo test --locked -p daemon --lib`, once with KE
                              themselves with the switch on (`--test-threads=4`, 23:27 UTC).
 plugin tests                 `bun test src/outside-h379-cut-answer.test.ts` in packages/pi-plugin: 8 pass, 0 fail, 22
                              expectations (00:11 UTC on 31 December, commit 4d8a6cfe96 and later).
+the environment's switch     `cargo test --locked -p daemon --lib h379_the_switch -- --ignored --nocapture
+                             --test-threads=1`, once plain and once with EIDNARA_CAPTURE_KEEP_CUT=1 ahead of it
+                             (00:27 UTC on 31 December):
+                             H379|S|EIDNARA_CAPTURE_KEEP_CUT=unset|told=processed|taken=0|failures=4
+                             H379|S|EIDNARA_CAPTURE_KEEP_CUT=1|told=processed|taken=2|failures=0

@@ -1140,3 +1140,39 @@ async fn h379_table_f_the_size_of_the_messages() {
         }
     }
 }
+
+/// The switch of the environment: with no override of the state, a daemon keeps the whole decisions of a cut
+/// answer where `EIDNARA_CAPTURE_KEEP_CUT=1` stands in its environment, and none without it. Run once each way; the
+/// row holds the variable's value and the sources that the store took of an answer cut behind its second decision.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_the_switch_of_the_environment() {
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    let shape = Shape {
+        turns: 2,
+        rules: 2,
+        reply_bytes: 200,
+    };
+    let mut rules = Rules::new();
+    for i in 0..shape.turns {
+        host.offer(&turn(shape, i, &mut rules)).await;
+    }
+    let work = host.next().await;
+    assert_eq!(work["state"], "work", "{work}");
+    let (answer, edges) = scripted(&work, &rules);
+    let told = host
+        .submit(&work, json!({"output": &answer[..edges[1]]}))
+        .await;
+    println!(
+        "H379|S|EIDNARA_CAPTURE_KEEP_CUT={}|told={}|taken={}|failures={}",
+        std::env::var("EIDNARA_CAPTURE_KEEP_CUT").unwrap_or_else(|_| "unset".to_owned()),
+        told["state"].as_str().unwrap_or("?"),
+        taken(&store),
+        count(
+            &store,
+            "SELECT COALESCE(SUM(failures),0) FROM memory_capture_jobs"
+        ),
+    );
+}

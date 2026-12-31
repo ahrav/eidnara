@@ -12,10 +12,11 @@ again.
 ## What stands where
 
 - `crates/daemon/src/memory_capture.rs`: `whole_decisions_of_cut`, the reader, and `holds_a_whole_decision`.
-- `crates/daemon/src/memory_capture/native.rs`: the two switches (`KEEPS_WHOLE_DECISIONS_OF_A_CUT`,
+- `crates/daemon/src/memory_capture/native.rs`: the two switches (`KEEPS_WHOLE_DECISIONS_OF_A_CUT`, which a daemon
+  started with `EIDNARA_CAPTURE_KEEP_CUT=1` in its environment has on as well,
   `SIZES_BEHIND_A_CUT`, both off), the member `cut` of `memory.capture.submit`, and the count of a call whose cut is
   named beside its text.
-- `crates/daemon/src/outside_h379_cut_answer_tests.rs`: the tables A to F (ignored, run by hand) and five tests.
+- `crates/daemon/src/outside_h379_cut_answer_tests.rs`: the tables A to F and the row of the environment's switch (ignored, run by hand), and four tests.
 - `packages/opencode-plugin/src/shared/memory-capture.ts` and `packages/pi-plugin/src/memory-capture-native.ts`: the
   host's side, under `EIDNARA_CAPTURE_KEEP_CUT=1`.
 - `packages/pi-plugin/src/outside-h379-cut-answer.test.ts`: the host's side at the tip and under the switch.

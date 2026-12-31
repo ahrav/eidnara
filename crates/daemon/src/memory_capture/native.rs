@@ -25,7 +25,8 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 // Two prototypes of the outside seat h379. Both are off, so this build answers as the tip does; a measurement turns
-// one on through the state's override, as `compact_for_test` does for the references.
+// one on through the state's override, as `compact_for_test` does for the references, and a daemon started with
+// `EIDNARA_CAPTURE_KEEP_CUT=1` in its environment has the first on.
 //
 // With the first on, an extraction answer that ends ahead of its document's end is read for the decisions that stand
 // whole in it ([`super::whole_decisions_of_cut`]): each is settled as a whole answer's is, and a source behind the cut
@@ -124,7 +125,9 @@ impl CaptureWaits {
 
 impl NativeCaptureState {
     fn keeps_cut(&self) -> bool {
-        let on = KEEPS_WHOLE_DECISIONS_OF_A_CUT;
+        // The plugins hand a cut answer back under the same variable, so one setting turns the road on at both ends.
+        let on = KEEPS_WHOLE_DECISIONS_OF_A_CUT
+            || std::env::var_os("EIDNARA_CAPTURE_KEEP_CUT").is_some_and(|value| value == "1");
         #[cfg(test)]
         let on = self.keeps_cut_for_test.unwrap_or(on);
         on
