@@ -17,7 +17,7 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
-import { noteFile, noteOpened, type Place } from "../opened-sessions";
+import { noteFile, noteOpened, otherFilesOf, type Place } from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
 import type { CtxStatusEntryData } from "./pi-command-utils";
 
@@ -487,5 +487,43 @@ describe("the note of where Pi keeps a session", () => {
         expect(new Set(files).size).toBe(4);
         for (const file of files) expect(existsSync(file)).toBe(true);
         expect(notes()).toHaveLength(count + 4);
+    });
+});
+
+describe("another Pi session file of one id", () => {
+    // Two people of one data root who each chose `--session-id standup`, each with a Pi directory. Rejects a
+    // silent open: the daemon keeps the two files as one session, and nothing said so.
+    it("names the files of the id that the same reader noted in this project and that are there", () => {
+        const [hers, his] = [folder("pi-mira"), folder("pi-otto")];
+        const first = opened("standup", { sessionFile: fileIn(hers, "standup") });
+        const mine = fileIn(his, "standup");
+        const asked = { sessionId: "standup", projectRoot: project };
+        // The second person's Pi has made no file yet, and then has one.
+        expect(otherFilesOf(asked, mine)).toEqual([first.sessionFile]);
+        opened("standup", { sessionFile: mine });
+        expect(otherFilesOf(asked, mine)).toEqual([first.sessionFile]);
+        expect(otherFilesOf(asked, first.sessionFile)).toEqual([mine]);
+        // Her own session, opened again, has no other: a link to her file is her file.
+        rmSync(mine);
+        expect(otherFilesOf(asked, first.sessionFile)).toEqual([]);
+        const linked = join(his, "linked.jsonl");
+        symlinkSync(first.sessionFile, linked);
+        expect(otherFilesOf(asked, linked)).toEqual([]);
+    });
+
+    it("names no file of another id, of another project, of another reader, or one that is gone", () => {
+        const [hers, his] = [folder("pi-mira"), folder("pi-otto")];
+        const mine = fileIn(his, "standup");
+        const asked = { sessionId: "standup", projectRoot: project };
+        opened("other-id", { sessionFile: fileIn(hers, "other-id") });
+        opened("standup", { projectRoot: folder("other"), sessionFile: fileIn(hers, "elsewhere") });
+        opened("standup", { principal: "mira", sessionFile: fileIn(hers, "named") });
+        gone("standup", { sessionFile: fileIn(hers, "gone") });
+        expect(otherFilesOf(asked, mine)).toEqual([]);
+        expect(otherFilesOf({ ...asked, principal: "mira" }, mine)).toEqual([
+            fileIn(hers, "named"),
+        ]);
+        // An id that can be OpenCode's or the gateway's is no id that a person chose in Pi.
+        expect(otherFilesOf({ sessionId: "ses_1", projectRoot: project }, mine)).toEqual([]);
     });
 });

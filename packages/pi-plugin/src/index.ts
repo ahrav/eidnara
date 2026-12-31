@@ -170,7 +170,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { noteOpened } from "./opened-sessions";
+import { noteOpened, otherFilesOf } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -1259,6 +1259,31 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectRoot: rootOfProject,
     });
     info("registered /eidnara-forget");
+    // Pi takes any id by `--session-id`. A second Pi session file of one id in one project is the same session to the
+    // daemon: each holder's notes reach the other, and a fold of one is undone by the other. Say so before a message.
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const [sessionId, projectRoot] = [sessionIdFromContext(ctx), rootOfProject(ctx)];
+            if (!sessionId || !projectRoot) return;
+            const principal = moduleClient.personOf?.(sessionId, projectRoot)?.name;
+            const [other] = otherFilesOf(
+                { sessionId, projectRoot, principal },
+                ctx.sessionManager.getSessionFile?.(),
+            );
+            if (other === undefined) return;
+            ctx.ui.notify(
+                `Eidnara: another Pi session file in this folder has this session's id, ${shownFilePath(other)}. Eidnara keeps a session by its id, so the two are one session to it: each agent reads and writes the other's session notes, and a summary of one is undone by the other. Start this session under another id.`,
+                "warning",
+            );
+        } catch (error) {
+            warnFailed(
+                readableSessionId(ctx),
+                "notice of another file of the id not shown:",
+                error,
+            );
+        }
+    });
     registerEidnaraMemoryMarkCommand(pi, {
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,

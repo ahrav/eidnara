@@ -121,3 +121,45 @@ export function goneSessions(
     gone.sort((a, b) => nameOf(b).localeCompare(nameOf(a)));
     return { gone, elsewhere: all.length - gone.length };
 }
+
+/**
+ * The files of other Pi sessions that the same reader noted under this id in this project and that are still there.
+ * Pi takes any id by `--session-id`, and the daemon keeps a session by its id, the project and the reader: two files of
+ * one id are one session to it, so each holder's notes reach the other and a fold of one is undone by the other. The
+ * file of the asking session, by either of its paths, is not another's.
+ */
+export function otherFilesOf(
+    { sessionId, projectRoot, principal }: Pick<Place, "sessionId" | "projectRoot" | "principal">,
+    ownFile: string | undefined,
+): string[] {
+    if (canBeAnothers(sessionId) || !existsSync(directory())) return [];
+    const own = new Set<string>();
+    if (ownFile !== undefined) {
+        own.add(ownFile);
+        try {
+            own.add(realpathSync(ownFile));
+        } catch {
+            // Pi makes the file with the first message: until then the path alone names it.
+        }
+    }
+    const head = `${hash(sessionId)}-`;
+    const files = new Set<string>();
+    for (const name of readdirSync(directory()).sort()) {
+        if (!name.startsWith(head) || !name.endsWith(".json")) continue;
+        const place = read(join(directory(), name));
+        if (!place || place.projectRoot !== projectRoot || place.principal !== principal) continue;
+        if (own.has(place.sessionFile) || own.has(place.resolvedFile)) continue;
+        // A file that cannot be looked at is not named: the notice says of the file that it is there.
+        if (![place.sessionFile, place.resolvedFile].some((file) => isThere(file))) continue;
+        files.add(place.sessionFile);
+    }
+    return [...files];
+}
+
+function isThere(file: string): boolean {
+    try {
+        return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+        return false;
+    }
+}
