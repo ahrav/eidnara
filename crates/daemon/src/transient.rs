@@ -13,7 +13,7 @@
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
 //! what a transient one held: that of a later call whose arguments name the file to which the harness saved the whole of a
-//! transient result that it shortened.
+//! transient result that it shortened, and the report of a subagent whose session still waits for the answer to one.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -214,15 +214,28 @@ pub(crate) struct TransientAnswers {
 }
 
 impl TransientAnswers {
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out. Without a listed tool there is none.
-    ///
-    /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
+    /// [`Self::walk`] where no subagent's session waits.
+    #[cfg(test)]
     pub(crate) fn of(
         messages: &[Arc<IngressMessage>],
         native: &[Arc<Value>],
         tools: &TransientTools,
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
+    ) -> Self {
+        Self::walk(messages, native, tools, known, last, &|_| false)
+    }
+
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out. Without a listed tool there is none. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later.
+    ///
+    /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
+    fn walk(
+        messages: &[Arc<IngressMessage>],
+        native: &[Arc<Value>],
+        tools: &TransientTools,
+        known: &BTreeMap<String, Vec<BlockIdentity>>,
+        last: LastWindow<'_>,
+        waits: &dyn Fn(&str) -> bool,
     ) -> Self {
         if tools.is_empty() {
             return Self::default();
@@ -291,10 +304,12 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
+                    let is_new = stored.get(index).is_none();
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let brings_one = !tools.marks(block)
                         && (naming.get(call) == Some(&true)
-                            || (!is_of_an_answer && was_withheld(content, stored, index)));
+                            || (!is_of_an_answer && was_withheld(content, stored, index))
+                            || (is_new && reporting_session(row, call).is_some_and(waits)));
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
                     }
@@ -384,7 +399,10 @@ impl TransientAnswers {
         last.is_reset &= taken_over.is_none();
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
-        Ok(Self::of(&request.messages, native, tools, &known, last))
+        // A state that cannot be read counts as one that waits.
+        let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
+        let messages = &request.messages;
+        Ok(Self::walk(messages, native, tools, &known, last, &waits))
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold something withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
@@ -628,6 +646,11 @@ fn saved_copies<'r>(row: Option<&'r Value>, call: &str) -> Vec<&'r str> {
     };
     copies.retain(|copy| Path::new(copy).is_absolute() && Path::new(copy).file_name().is_some());
     copies
+}
+
+/// The session of the subagent whose answer the result of `call` in `row` brings, where the harness names one.
+fn reporting_session<'r>(row: Option<&'r Value>, call: &str) -> Option<&'r str> {
+    codec::opencode::reporting_session(row?, call)
 }
 
 /// Whether a text of a call's `arguments` holds `path`.

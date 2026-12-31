@@ -14,6 +14,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::injection::SYNTHETIC_TIMESTAMP;
+use crate::tool_vocabulary::TASK_TOOL;
 use crate::transform::RESERVED_ID_PREFIX;
 use crate::transient::{TransientTools, UNNAMED_TOOL};
 use crate::wire::{
@@ -1538,11 +1539,22 @@ fn find_signature(value: &Value) -> Option<String> {
     }
 }
 
+/// The tool part of the row `message` that holds `call`.
+fn tool_part<'m>(message: &'m Value, call: &str) -> Option<&'m Value> {
+    let mut parts = message.get("parts")?.as_array()?.iter();
+    parts.find(|part| part.get("callID").and_then(Value::as_str) == Some(call))
+}
+
 /// The file to which OpenCode saved the whole of the result of `call` in the row `message`, where it shortened that.
 pub(crate) fn saved_copy<'m>(message: &'m Value, call: &str) -> Option<&'m str> {
-    let mut parts = message.get("parts")?.as_array()?.iter();
-    let part = parts.find(|part| part.get("callID").and_then(Value::as_str) == Some(call))?;
+    let part = tool_part(message, call)?;
     part.pointer("/state/metadata/outputPath")?.as_str()
+}
+
+/// The session of the subagent whose answer the result of `call` in the row `message` brings.
+pub(crate) fn reporting_session<'m>(message: &'m Value, call: &str) -> Option<&'m str> {
+    let part = tool_part(message, call).filter(|part| tool_name(part) == TASK_TOOL)?;
+    part.pointer("/state/metadata/sessionId")?.as_str()
 }
 
 pub(crate) fn tool_name(part: &Value) -> String {

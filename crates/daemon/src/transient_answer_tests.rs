@@ -2664,3 +2664,153 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         assert_eq!(stored.contains_key(newest), !hands_through);
     }
 }
+
+const CHILD: &str = "child";
+
+/// The parent's turn in OpenCode: a call of `tool` whose result repeats [`RESULT`] and names `session` as its subagent's,
+/// and what the model says of it.
+fn reported(tool: &str, session: Option<&str>) -> [Value; 3] {
+    let mut asked = row("opencode", "m1", &format!("step, call {tool}"));
+    let state = &mut asked["parts"][1]["state"];
+    (state["output"], state["metadata"]) = (json!(RESULT), json!({ "sessionId": session }));
+    let said = opencode_row(
+        "m2",
+        "assistant",
+        AT_MS,
+        json!([{ "type": "step-start" }, { "type": "text", "text": VALUE }]),
+    );
+    [row("opencode", "m0", "ask"), asked, said]
+}
+
+/// The window of a subagent that has run the listed tool, and one of a subagent that took a further step behind it.
+const WAITING: &[(&str, &str)] = &[("c0", "ask"), ("c1", "step, call vault")];
+const GONE_ON: &[(&str, &str)] = &[WAITING[0], WAITING[1], ("c2", "step, say, call lathe")];
+
+/// A daemon with the parent's route and one of the subagent's session, both of which list [`VAULT`].
+async fn with_a_child(is_native: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    for (route, session) in [(7, SESSION), (8, CHILD)] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+        bound.config = keeping(listed(&[VAULT]));
+        if is_native {
+            bound.config.model_chain.clear();
+        }
+        handler.bind_route(test_route(route), bound);
+    }
+    (handler, store, dir)
+}
+
+async fn child_pass(handler: &Handler, shown: &[(&str, &str)]) {
+    let mut request = shown_as("opencode", shown);
+    request["session_id"] = json!(CHILD);
+    request["is_subagent"] = json!(true);
+    source_capture_tests::pass_on(handler, test_route(8), request).await;
+    settled(handler).await;
+}
+
+/// The result by which OpenCode's `task` brings a subagent's answer is withheld where the subagent's session still waits for
+/// the answer to a listed result, and so is what the parent says of it. The model gets it all the same. One whose subagent
+/// took a further step is kept, and so is one that names no session, one whose session the store does not hold, and that of
+/// another tool. A rule by a listed tool anywhere in the subagent's session takes the second along, and one for every `task`
+/// the next two.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent() {
+    let planted = [RESULT, VALUE].map(|text| (text.to_owned(), text.as_bytes().to_vec()));
+    let digests = planted.clone().map(|(text, bytes)| {
+        let half = hex(&sha2::Sha256::digest(&bytes)[1..16]);
+        (format!("the digest of {text}"), half.into_bytes())
+    });
+    let needles = [&planted[..], &digests].concat();
+    for (child, tool, session, is_withheld) in [
+        (WAITING, "task", Some(CHILD), true),
+        (GONE_ON, "task", Some(CHILD), false),
+        (WAITING, "task", None, false),
+        (WAITING, "task", Some("another"), false),
+        (WAITING, "lathe", Some(CHILD), false),
+    ] {
+        let case = format!("{child:?}, {tool}, {session:?}");
+        let (handler, store, dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported(tool, session);
+        for shown in [2, 3, 3] {
+            let served = pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+            assert!(served.to_string().contains(RESULT), "{case}: {served}");
+            let waits = store.load(SESSION).unwrap().meta.transient_behind.is_some();
+            assert_eq!(waits, is_withheld && shown == 2, "{case}");
+        }
+        let found = found_below(dir.path(), &needles);
+        assert_eq!(found.is_empty(), is_withheld, "{case}: {found:#?}");
+        for (text, _) in planted.iter().filter(|_| !is_withheld) {
+            let place = format!("store.db:tags.source_bytes: {text}");
+            assert!(
+                found.iter().any(|found| found.ends_with(&place)),
+                "{case}: {found:#?}"
+            );
+        }
+    }
+    // A state of the subagent's session that cannot be read counts as one that waits.
+    let (handler, store, dir) = with_a_child(false).await;
+    child_pass(&handler, GONE_ON).await;
+    rusqlite::Connection::open(store_file(&dir.path().join("data")))
+        .unwrap()
+        .execute(
+            "UPDATE cache_state SET meta='[]' WHERE session_id=?1",
+            [CHILD],
+        )
+        .unwrap();
+    assert!(store.load_transient_wait(CHILD).is_err());
+    let rows = reported("task", Some(CHILD));
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+    assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
+}
+
+/// The class of a report is the one that its first stored row has, whatever its subagent's session does later. A kept one
+/// that was the turn's newest message has no row yet, so the next pass decides. A reset deletes the row of a kept one, and a
+/// session that the harness folds has none, so there each pass asks again. A daemon that asks at each pass, or that never asks
+/// twice, fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
+    let rows = reported("task", Some(CHILD));
+    // Who folds; what the subagent has done at the first pass; whether the report was the turn's newest message then, and
+    // whether the folds are reset behind it; whether the report is withheld at the first pass and at the second.
+    for (is_native, child, is_newest, is_reset, withheld) in [
+        (false, WAITING, false, false, [true, true]),
+        (false, WAITING, true, false, [true, true]),
+        (false, WAITING, false, true, [true, true]),
+        (true, WAITING, false, false, [true, true]),
+        (false, GONE_ON, false, false, [false, false]),
+        (false, GONE_ON, true, false, [false, true]),
+        (false, GONE_ON, false, true, [false, true]),
+        (true, GONE_ON, false, false, [false, true]),
+    ] {
+        let case = format!("{is_native}, {child:?}, {is_newest}, {is_reset}");
+        let (handler, store, _dir) = with_a_child(is_native).await;
+        let is_withheld = || {
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            report.is_some_and(|report| report.byte_fingerprint == TRANSIENT_DIGEST)
+        };
+        child_pass(&handler, child).await;
+        let mut first = request("opencode", &rows[..2], 0, 1_000);
+        first["mid_turn"] = json!(is_newest);
+        pass(&handler, first).await;
+        assert_eq!(is_withheld(), withheld[0], "{case}");
+        if is_reset {
+            let version = store.load(SESSION).unwrap().row_version;
+            store.reset_session_for_recomp(SESSION, version).unwrap();
+        }
+        // The other way round now: a waiting subagent has gone on, and one that had gone on waits again.
+        let again = [GONE_ON, &[("c3", "step, call vault")]].concat();
+        let next = if withheld[0] { GONE_ON } else { &again };
+        child_pass(&handler, next).await;
+        assert_eq!(store.load_transient_wait(CHILD).unwrap(), !withheld[0]);
+        for _ in 0..2 {
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            assert_eq!(is_withheld(), withheld[1], "{case}");
+        }
+        child_pass(&handler, &[&again[..], &[("c4", "step, say")]].concat()).await;
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        assert_eq!(is_withheld(), withheld[1], "{case}, later");
+    }
+}

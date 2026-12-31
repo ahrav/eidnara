@@ -496,8 +496,9 @@ Open questions:
   how it ended and the output's size, so an edit can make these stale.
 - Update, 2026-12-31 (#2396): nor of the result of a call that names the file to
   which the harness saved a transient result that it shortened, whatever its tool
-  (`crates/daemon/src/transient.rs#TransientAnswers`), which has the fixed
-  word, and the summarizer is shown it as it is shown a listed tool's result,
+  (`crates/daemon/src/transient.rs#TransientAnswers`), nor of the result by which
+  OpenCode's `task` brings a subagent's answer to a transient result: each has the
+  fixed word, and the summarizer is shown it as it is shown a listed tool's result,
   so an edit can make the same stale. A result that a pass has withheld has the word
   under a changed list too, as long as that names a tool
   (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`),

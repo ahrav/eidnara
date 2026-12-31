@@ -10379,7 +10379,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself.
+    /// to fail on that row itself, but for the look at another session's wait.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -10412,6 +10412,13 @@ impl MemoryStore {
             }
             Some((true, _, field)) => decode(field),
         }
+    }
+
+    /// Whether `meta.transient_behind` holds a wait, without deserializing the row: absent and JSON `null` hold none.
+    pub fn load_transient_wait(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.load_meta_scalar(session_id, "$.transient_behind", |field| {
+            Ok(field.is_some_and(|(kind, _)| kind != "null"))
+        })
     }
 
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
