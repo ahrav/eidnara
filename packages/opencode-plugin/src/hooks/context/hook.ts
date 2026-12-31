@@ -75,6 +75,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { requestShownMember } from "../../shared/request-shown";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -1449,6 +1450,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
+                    ...requestShownMember(sessionId),
                 },
             });
         },

@@ -8404,22 +8404,30 @@ impl HandlerCore {
     }
 
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
-    /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
+    /// ([`memory_store::ModuleMeta::transient_behind`]), or may do so by what the write names that its host has `shown`
+    /// ([`transient::refuses_a_write`]). A state that cannot be read counts as such a step.
     /// Without a listed tool there is none, whatever an earlier list left.
-    pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
-        let session = {
+    pub(crate) async fn transient_result_waits(
+        &self,
+        channel: RouteHandle,
+        shown: Option<&transient::Shown>,
+    ) -> bool {
+        let (session, tools) = {
             let bindings = self.bindings.lock().expect("bindings mutex");
             let listed = bindings.get(&channel);
             let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
             let Some(binding) = listed else {
                 return false;
             };
-            binding.session.clone()
+            (
+                binding.session.clone(),
+                binding.config.transient_tools.clone(),
+            )
         };
         let store = self.store();
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
-            Ok(Some(Ok(meta))) => transient::step_answers(&meta),
+            Ok(Some(Ok(meta))) => transient::refuses_a_write(&meta, &tools, shown),
             unread => {
                 if let Ok(Some(Err(error))) = unread {
                     reportln!(
@@ -15491,8 +15499,20 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
+        let shown = match request
+            .get("request_shown")
+            .map(<transient::Shown as serde::Deserialize>::deserialize)
+        {
+            Some(Ok(shown)) if shown.is_bounded() => Some(shown),
+            None => None,
+            Some(_) => {
+                return invalid_params_error(
+                    "eidnara_note names a request_shown that cannot be read",
+                );
+            }
+        };
         // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if is_mutation && self.transient_result_waits(channel).await {
+        if is_mutation && self.transient_result_waits(channel, shown.as_ref()).await {
             // Of a session of another root the answer tells nothing but that.
             if let Ok(binding) = self.facade_binding(channel)
                 && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await

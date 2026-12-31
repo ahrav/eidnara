@@ -4946,7 +4946,25 @@ it was applied. A result that no committed pass has shown the daemon refuses not
 window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool `todo_state.set` stores nothing
+write in a later turn and without what the result said.
+
+A `kernel.commit` and a facade call of `eidnara_note` can carry `request_shown`, which says how far the consumer has
+shown the daemon the request that the writing step answers. It is an object of two optional members. `end` is a string
+`<id>#<count>`: the id of the last message of the newest window that the consumer was served for the session, and the
+count of that message's `parts`, 0 for a message that has no such member; it is `null` or absent where the consumer was
+served no pass of the session. `results_behind` is an array of at most 1,024 strings: the name on each tool result that
+stands behind that message in the array of the request, none where the window went to the array's end. A string holds
+at most 256 bytes, and a member beyond these bounds, or of another shape, is `invalid_params`. On a route with a
+transient tool a write that carries the member is refused as above unless all three hold: the newest committed window of
+the session ended on the message and count that `end` names; no transient result waited at that end, whether or not
+later messages followed the window; and no name in `results_behind` is a transient tool's. So such a write is refused
+beside a result that no committed pass has shown the daemon and beside a window that a suffix follows, where the request
+can hide a result that waits, and it is refused in the same bytes. A consumer knows both members also where its pass
+did not come back or its window ended at the cap. One that has not read what stands behind `end`, as behind a pass that
+brought no answer, names one result with an empty name: on a route that lists any tool the daemon takes a result that
+names no tool for a transient tool's. A write without the member is judged by the newest committed window,
+as above. The daemon keeps the beginning of a digest of `end` with the session's state and compares it alone. On a
+route with a transient tool `todo_state.set` stores nothing
 and answers `ok` where it would have stored the list, since the list can be an argument of a transient answer that no
 pass has shown. When the route's tool list is nonempty, invalid or unreadable, `state_sync` uses the stored
 `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears the anchor

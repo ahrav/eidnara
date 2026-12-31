@@ -1879,8 +1879,10 @@ matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has th
 unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
-memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
-the result yet or where later messages already followed it. It keeps the call with its arguments as it keeps any call,
+memory or a note that the model writes inside that answer is refused. Where a request did not reach Eidnara, or a long
+conversation reached it only in part, it refuses the model's memory and note writes as well for as long as a listed
+tool's result can stand in what it has not seen, and the agent is told to make the write in a later turn. It keeps
+the call with its arguments as it keeps any call,
 unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
 summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out

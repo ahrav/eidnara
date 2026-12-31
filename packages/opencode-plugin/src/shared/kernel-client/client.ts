@@ -12,6 +12,7 @@ import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } fr
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
+import { requestShownMember } from "../request-shown";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -845,6 +846,8 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
+            // What this host has shown the daemon of the request that the writing step answers.
+            ...requestShownMember(this.sessionId),
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),

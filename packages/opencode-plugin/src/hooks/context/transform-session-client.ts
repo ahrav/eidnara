@@ -15,6 +15,7 @@ import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notic
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import type { NamedPerson } from "../../shared/named-person";
+import { forgetRequestShown, noteRequestBegun, noteRequestShown } from "../../shared/request-shown";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -1585,6 +1586,8 @@ export function createTransformSessionClient(
         };
         const { host } = source;
         const state = ensureState(states, sessionId);
+        // Until this pass is served, a write names what stands behind the end that was served last as not read.
+        noteRequestBegun(sessionId);
         const timings = rerun?.timings ?? emptyRustPassTimings();
         let inputCount = 0;
         let decision = "error";
@@ -3153,11 +3156,15 @@ export function createTransformSessionClient(
                       })
                     : undefined;
                 // Publication and state promotion are synchronous from here to the lease release.
+                // Read ahead of the publication, which can move the host's slots.
+                const behindWindowRows =
+                    end < hostLength ? source.liveWindow(end, hostLength, hostLength) : [];
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
                 const endId = source.idOf(messages.at(-1));
+                noteRequestShown(sessionId, endId, messages.at(-1), behindWindowRows);
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
                 if (newestId !== undefined && !source.summarizes && !source.turn?.aborted) {
@@ -3467,6 +3474,7 @@ export function createTransformSessionClient(
         clear(sessionId) {
             const routeRoot = states.get(sessionId)?.routeRoot ?? null;
             states.delete(sessionId);
+            forgetRequestShown(sessionId);
             retainedOutputs.release(sessionId);
             return routeRoot;
         },

@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
 import * as logger from "../logger";
+import { forgetRequestShown, noteRequestShown } from "../request-shown";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -436,6 +437,23 @@ describe("KernelClient transport mapping", () => {
         const result = await client(transport).read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
         expect(transport.calls).toHaveLength(2);
+    });
+
+    test("a commit names what its session's passes have shown the daemon, and nothing where no pass began", async () => {
+        const bare = new FakeTransport().queue(commitReply(5, false, "decision-object-1"));
+        await client(bare).create(spec, intent);
+        expect(bare.bodies("kernel.commit")[0]).not.toHaveProperty("request_shown");
+        // The session was served a window that ended on a message of three parts, and one result stands behind it.
+        const last = { info: { id: "msg_2" }, parts: [{}, {}, {}] };
+        const result = { id: "e9", message: { role: "toolResult", toolName: "read" } };
+        noteRequestShown(SESSION, "msg_2", last, [result]);
+        const named = new FakeTransport().queue(commitReply(6, false, "decision-object-1"));
+        await client(named).create(spec, intent);
+        forgetRequestShown(SESSION);
+        expect(named.bodies("kernel.commit")[0]?.request_shown).toEqual({
+            end: "msg_2#3",
+            results_behind: ["read"],
+        });
     });
 
     test("outcome_unknown on a write is reissued once with identical bytes", async () => {

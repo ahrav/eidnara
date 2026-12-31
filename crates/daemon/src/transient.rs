@@ -196,6 +196,8 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
     pub(crate) waits_behind: Option<String>,
+    /// The end of the window as a write names it ([`Shown`]).
+    pub(crate) ends_at: Option<String>,
 }
 
 impl TransientAnswers {
@@ -303,6 +305,7 @@ impl TransientAnswers {
             blocks: Arc::new(blocks),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
+            ends_at: end_of(messages, native),
         }
     }
 
@@ -397,6 +400,7 @@ impl TransientAnswers {
             + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
             + self.not_ended.iter().map(String::capacity).sum::<usize>()
             + self.waits_behind.as_ref().map_or(0, String::capacity)
+            + self.ends_at.as_ref().map_or(0, String::capacity)
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -490,6 +494,68 @@ pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> O
 pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     let behind = meta.transient_behind.as_deref();
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
+}
+
+/// What a memory or note write names of the request that its step answers: how far its host has shown the daemon that
+/// request's array, and which tools' results stand behind that. A host knows both also where its pass did not come back
+/// or its window ended at the cap.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Shown {
+    /// The id of the last message of the newest window that the host was served, and the count of that message's parts,
+    /// 0 where it has none, as `<id>#<count>`. None where the host was served no pass of the session.
+    #[serde(default)]
+    end: Option<String>,
+    /// The name on each tool result that stands behind that end in the array of the request.
+    #[serde(default)]
+    results_behind: Vec<String>,
+}
+
+impl Shown {
+    /// Whether the names keep to the bounds of a tool's name and of a message's id.
+    pub(crate) fn is_bounded(&self) -> bool {
+        let is_short = |name: &String| name.len() <= MAX_ENTRY_BYTES;
+        self.end.iter().all(is_short)
+            && self.results_behind.len() <= MAX_RESULTS_BEHIND
+            && self.results_behind.iter().all(is_short)
+    }
+}
+
+/// More results than a window holds blocks stand behind no end.
+const MAX_RESULTS_BEHIND: usize = 1024;
+
+/// Whether a memory or note write of the step under way is refused on a route that lists `tools`. A write that names
+/// nothing is judged by the end of the newest committed window, whichever request that was. One that names what its
+/// host has `shown` is taken only where the daemon holds that very end, no result waited there, and no listed tool's
+/// result stands behind it: what the daemon was not shown may hide a result that waits.
+pub(crate) fn refuses_a_write(
+    meta: &ModuleMeta,
+    tools: &TransientTools,
+    shown: Option<&Shown>,
+) -> bool {
+    let Some(shown) = shown else {
+        return step_answers(meta);
+    };
+    meta.shown_end != shown.end.as_deref().map(place_of)
+        || meta.transient_behind.is_some()
+        || shown.results_behind.iter().any(|tool| tools.matches(tool))
+}
+
+/// The end of a window as a write names it: the [`place_of`] the id of its last message and the count of that message's
+/// parts. A row of a harness is read as its host reads it, by its own id.
+fn end_of(messages: &[Arc<IngressMessage>], native: &[Arc<Value>]) -> Option<String> {
+    let named = match native.last() {
+        Some(row) => {
+            let id = row.pointer("/info/id").or_else(|| row.get("id"))?;
+            let parts = row.get("parts").and_then(Value::as_array);
+            format!("{}#{}", id.as_str()?, parts.map_or(0, Vec::len))
+        }
+        None => {
+            let last = messages.last()?;
+            format!("{}#{}", last.mid, last.ck.content().len())
+        }
+    };
+    Some(place_of(&named))
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

@@ -149,6 +149,9 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+    /// What the host has shown the daemon of the request that the writing step answers (Section 7.21).
+    #[serde(default)]
+    request_shown: Option<crate::transient::Shown>,
 }
 
 impl CommitRequest {
@@ -1621,7 +1624,13 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
+        let shown = parsed.request_shown.as_ref();
+        if shown.is_some_and(|shown| !shown.is_bounded()) {
+            return crate::invalid_params_error(format!(
+                "{OPERATION} names a request_shown beyond its bounds"
+            ));
+        }
+        if parsed.is_the_models_own() && self.transient_result_waits(channel, shown).await {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {

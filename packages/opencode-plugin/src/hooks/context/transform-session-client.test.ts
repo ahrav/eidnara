@@ -5,6 +5,7 @@ import { HostCallError } from "../../shared/host-client";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
+import { requestShownOf } from "../../shared/request-shown";
 import { canonicalJsonLength } from "./edit-recipe";
 import { chargeInvocation } from "./invocation-budget";
 import { untilAborted } from "./module-transport";
@@ -469,6 +470,27 @@ describe("transform session client over plain data", () => {
             boundary: null,
             ...told,
         });
+    });
+
+    it("keeps what each pass has shown the daemon of its request, for a memory or note write of the answering step", async () => {
+        const host = plainHost(3);
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [foldReply(null)],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        expect((await pass(client, admission, host)).kind).toBe("applied");
+        // The window went to the array's end: its last message, which has no parts, and no result behind it.
+        expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [] });
+        // The next request brings the model's call and a tool's result, and its pass brings no answer.
+        const result = { role: "toolResult", toolName: "vault" };
+        host.values.push({ id: "m4", text: "message 4" }, { id: "m5", message: result } as never);
+        expect((await pass(client, admission, host)).kind).toBe("declined");
+        // The end that was served last stands, and what is behind it is one result that cannot be told.
+        expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [""] });
+        client.clear("ses");
+        expect(requestShownOf("ses")).toBeUndefined();
     });
 
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
@@ -4514,6 +4536,13 @@ describe("transform session client over a host longer than the window cap", () =
             expect(sent.suffix_follows).toBe(to < host.values.length ? true : undefined);
             // This daemon folds nothing away, so each message from the window on is in the request.
             expect(ids(host.published.at(-1))).toEqual(ids(host.values.slice(from)));
+            // A write of the answering step names the window's last message and what stands behind it: a row of
+            // neither harness is one result that cannot be told.
+            const behind = host.values.length - to;
+            expect(requestShownOf("ses")).toEqual({
+                end: `${host.values[to - 1]?.id}#0`,
+                results_behind: Array.from({ length: behind }, () => ""),
+            });
         }
     });
 
@@ -4901,6 +4930,7 @@ const CLIENT_MODULES = [
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",
+    "shared/request-shown.ts",
     "shared/runner-offer.ts",
     "shared/safe-ancestor.ts",
     "shared/setup-answers.ts",
