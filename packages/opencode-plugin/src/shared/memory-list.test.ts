@@ -2231,6 +2231,27 @@ describe("renderMemoryList", () => {
             expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
             expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
         });
+
+        // Rejects a list that drops the gate of the legend for "no room in block": its mark is applied there and the
+        // shorter statement is not captured, so the rule leaves the block with nothing in its place.
+        test("where the daemon tells the room, keeps the row's word and gives no advice to mark a rule stale and state it again", async () => {
+            const [off, on] = [harness(false), harness()];
+            for (const h of [off, on]) {
+                for (const n of [1, 2]) h.capture(n, `User stated: Rule ${n}.`, false);
+                h.kernel.blockLeftOut = [id(1)];
+            }
+            for (const args of ["list", "list --all"]) {
+                const [first, ...rest] = (await off.list(args)).split("\n");
+                expect(first).toBe(`${FIRST} The 2 memories listed here are given to no session.`);
+                expect(rest).toContain("  no room in block: User stated: Rule 1.");
+                expect(rest.filter((line) => /stale.* state it /.test(line))).toEqual([]);
+                // Of the lines with memory on, the two legends of the block alone are left out.
+                const others = (await on.list(args)).split("\n");
+                const ofBlock = others.filter((line) => /^"(no room in )?block": /.test(line));
+                expect(ofBlock).toHaveLength(2);
+                expect(rest).toEqual(others.filter((line) => !ofBlock.includes(line)));
+            }
+        });
     });
 
     test("lists the stored rows while the search index lags", async () => {

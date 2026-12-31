@@ -671,7 +671,8 @@ async function renderPage(
         ...(!isTold && !isOff && rows.some(entersBlock)
             ? ["Whether each of these finds room in the block cannot be told now."]
             : []),
-        ...(isTold && rows.some(findsNoRoom)
+        // Where memory is off nothing that is stated again is stored, so the legend goes with its advice. The row keeps its word.
+        ...(isTold && !isOff && rows.some(findsNoRoom)
             ? [
                   `"no room in block": it can enter the block and finds no room there, so your next session here starts without it${searched ? " and the agent has to search for it" : ""}. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. ` +
                       (name === undefined
