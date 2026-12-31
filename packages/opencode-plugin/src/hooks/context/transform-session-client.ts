@@ -26,6 +26,7 @@ import {
 import {
     endsInHistory,
     endsInMemory,
+    holdsMemory,
     isPlaceholder,
     lacksHistory,
     summariesSince,
@@ -1117,6 +1118,11 @@ export interface TransformPassSource {
     /** `false` where the harness's own array goes out on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
+     * The instance's own reading of `memory.enabled`. At `false` the last applied output goes out without the
+     * `<project-memory>` block that `textAhead` shows in it, or not at all.
+     */
+    readonly memoryEnabled?: boolean;
+    /**
      * Publishes `values` in the place of the host slots before `end`, and leaves the slots from `end`
      * on behind them. `window` is the capture of the slots from `boundaryIndex` to `end`. A failure
      * names its cause.
@@ -2167,8 +2173,8 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
-         * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
-         * so it goes out only where the whole of it would.
+         * With `isWithoutMemory`, and where this instance has memory off, the project's memory of that time stays out of
+         * it. It is judged at the size that it had, so it goes out only where the whole of it would.
          */
         const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
@@ -2233,7 +2239,10 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isWithoutMemory && !cutMemory(source, served)) return false;
+                const [m0 = ""] = textsAhead(served);
+                // With memory off a text without a mark of the block goes out as it is, also one that `cutMemory` would not take.
+                const holdsBarred = source.memoryEnabled === false && holdsMemory(m0);
+                if ((isWithoutMemory || holdsBarred) && !cutMemory(source, served)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;

@@ -851,6 +851,7 @@ export function createRustModeTransform(
                     !deps.isSubagentSession(sessionId) || servedAsSubagent.get(sessionId) === true
                 );
             },
+            memoryEnabled: deps.memoryEnabled,
             readWindow: slots,
             sessionFlags,
             // The window ends at the cap only where Eidnara folds, since a fold moves the next one on.

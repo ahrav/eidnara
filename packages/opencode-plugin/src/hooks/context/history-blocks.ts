@@ -18,6 +18,13 @@ const areUnread = (summaries: string): boolean =>
 /** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
 export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
 
+/**
+ * Whether an m0 text holds that block, or a part of it. A mask over a secret can take the end or the beginning of the
+ * block along, so either mark counts, also where a covered system message quotes it.
+ */
+export const holdsMemory = (m0: string): boolean =>
+    endsInMemory(m0) || /(?:^|\n\n)<project-memory>\n/.test(m0);
+
 /** Whether an m0 text without that block is whole up to its end, where its history stands, also an empty one. */
 export const endsInHistory = (m0: string): boolean => m0.endsWith("</session-history>");
 
