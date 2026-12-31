@@ -69,3 +69,20 @@ for (const [compiler, cargo, args, names] of [
         expect(lost).toEqual([]);
     });
 }
+
+test("the native addon job runs both fixture shards and the payload", () => {
+    const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
+        jobs: Record<string, {
+            strategy: { matrix: { part: string[] } };
+            steps: { if?: string; env?: Record<string, string>; run?: string }[];
+        }>;
+    };
+    const job = workflow.jobs["native-addon"];
+    expect(job?.strategy.matrix.part.toSorted()).toEqual(["fixture-1", "fixture-2", "payload"]);
+    const steps = job?.steps.filter((step) => step.run?.includes("test:rust --part")) ?? [];
+    expect(steps).toHaveLength(2);
+    expect(steps.find((step) => step.if === "matrix.part == 'payload'")?.run).toContain("test:rust --part payload");
+    const fixture = steps.find((step) => step.if === "matrix.part != 'payload'");
+    expect(fixture?.env?.FIXTURE_PART).toBe("${{ matrix.part }}");
+    expect(fixture?.run).toContain('test:rust --part "$FIXTURE_PART"');
+});
