@@ -124,6 +124,9 @@ const ALPHA_SCOPE: &str =
 const BETA_ROOT: &str =
     "/proc/eidnara-workspace/./7e74d5c1a3cc041353e93dc2450eb6d378fcb7c7d7d0f8a1288a8bb1fbc81e33";
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
+/// What stands behind a workspace's scope in the id of the scope of the rows that `p-1` alone reads: `:principal:` and
+/// `{ printf 'eidnara.principal.v1'; printf '\0\0\0\0\0\0\0\003'; printf 'p-1'; } | sha256sum`.
+const P1_OWN: &str = ":principal:f258001786e35b2d9119c1a2fe4c68972711b11e91f9bf356338540f6411ebe3";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
 

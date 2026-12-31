@@ -17,8 +17,8 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::{
-    ALPHA_ROOT, ALPHA_SESSION, BETA_ROOT, Daemon, ScriptedHost, bind_request, handle_of,
-    insert_decision, seeded,
+    ALPHA_ROOT, ALPHA_SCOPE, ALPHA_SESSION, BETA_ROOT, Daemon, ScriptedHost, bind_request,
+    handle_of, insert_decision, seeded,
 };
 
 /// A put as the memory tool writes one, by `agent:test`.
@@ -717,7 +717,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
                 "source_kind": "assistant",
                 "source_revision": 2,
             },
-            "scope_id": "project:scope",
+            "scope_id": ALPHA_SCOPE,
             "visibility": "visible",
         }],
     });

@@ -17,7 +17,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{after_last, bind_request, handle_of};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of};
 
 /// The wall time every Find here is received at.
 const NOW_MS: u64 = 1_800_000_000_000;
@@ -57,7 +57,7 @@ impl Entry {
                 "source_kind": "assistant",
                 "source_revision": 1,
             },
-            "scope_id": "project:scope",
+            "scope_id": ALPHA_SCOPE,
             "visibility": "visible",
         })
     }

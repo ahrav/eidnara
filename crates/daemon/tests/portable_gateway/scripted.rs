@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use super::{ALPHA_SCOPE, P1_OWN, after_last, bind_request, handle_of, served_to_tools};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -2464,7 +2464,7 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
     }
 
     // Each result keeps its own row's revision, label, scope and author when the keys turn the rows.
-    let own = format!("{ALPHA_SCOPE}:principal:1");
+    let own = format!("{ALPHA_SCOPE}{P1_OWN}");
     let told = |seq, id: &str, revision: i64, author: &str, scope: &str| {
         let mut row = row(seq, id, "memory", Some(("DECISION", "alpha")), revision);
         row["decision"]["payload"]["author"] = json!(author);

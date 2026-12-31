@@ -26,8 +26,8 @@ use super::scripted::{
 };
 use super::sequences::Rng;
 use super::{
-    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, scope_of,
-    seeded, start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, P1_OWN, ScriptedHost, bind_request, decoded, handle_of, put,
+    scope_of, seeded, start,
 };
 use crate::support::gateway_process::private_dir;
 
@@ -1805,9 +1805,10 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
     assert!(!wire.close_beside(&alias).await, "the connection has ended");
 }
 
-/// A version 2 answer names the shared scope and a principal's own by the forms of their ids. A row under any other, as
-/// of a root that the daemon resolved elsewhere, makes the page none: the source answers `unavailable`, and no word that
-/// would be wrong.
+/// A version 2 answer names the shared scope and the binding's principal's own, each by the id that the gateway works
+/// out from the root and the principal it opened the route with. A row under any other, as of a root that the daemon
+/// resolved elsewhere or of another principal's own, makes the page none: the source answers `unavailable`, and no
+/// word that would be wrong.
 #[tokio::test]
 async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
     let double = Workspaces::default();
@@ -1817,7 +1818,8 @@ async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
     let unavailable = json!({"source": "memory", "outcome": "unavailable"});
     for (scope, word) in [
         (None, Some("workspace")),
-        (Some(":principal:0a"), Some("principal")),
+        (Some(P1_OWN), Some("principal")),
+        (Some(":principal:0a"), None),
         (Some("project:0a"), None),
         (Some(":team:0a"), None),
     ] {
