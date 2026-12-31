@@ -167,9 +167,12 @@ const tempDirs: string[] = [];
 const unregisterProviders: Array<() => void> = [];
 const originalXdgDataHome = process.env.XDG_DATA_HOME;
 
-/** An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. */
+/**
+ * An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. It is resolved, since
+ * a data home below a link can be refused and then has no connection file.
+ */
 function useTempDataHome(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     process.env.XDG_DATA_HOME = dir;
     return dir;
@@ -6353,7 +6356,7 @@ describe("eidnara hook", () => {
                 asked,
                 sent,
             }) => {
-                const home = realpathSync(useTempDataHome("capture-stores-"));
+                const home = useTempDataHome("capture-stores-");
                 const [noted, store] = ["a.json", name].map((file) => join(home, file));
                 // The file of the client's own store stands, which tells the two apart.
                 writeFileSync(store, "");
@@ -6384,9 +6387,7 @@ describe("eidnara hook", () => {
 
             it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
                 const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
-                // A data home below a link can be refused, and then has no connection file.
-                const home = realpathSync(process.env.XDG_DATA_HOME as string);
-                process.env.XDG_DATA_HOME = home;
+                const home = process.env.XDG_DATA_HOME as string;
                 mkdirSync(join(home, "eidnara/run"), { recursive: true });
                 symlinkSync(home, join(home, "link"));
                 const refuse = async () => {
@@ -13894,7 +13895,7 @@ describe("rust-mode guidance fetch", () => {
                     live?: ReturnType<typeof createLiveSessionState>;
                 } = {},
             ) {
-                const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
+                const home = client.home ?? useTempDataHome("hook-noted-");
                 process.env.XDG_DATA_HOME = home;
                 const project = join(home, "repo");
                 const failing = new Map<string, Error>();
