@@ -62,6 +62,10 @@ Release 1's own example `client_filter`, built from the tag, reads the same in t
 51/0/0 and `scripted-varied` 0/51/0 (48 cases at a handle of no byte, 3 at a key of no byte). It and h133's client
 pass the tag's own suite with its seven variations, 37 of 37 each (`results/suite/tag-suite.log`; the finding
 `OUTSIDE-explore-release-1-client-at-the-tip`).
+Each variation alone in the tip's suite (`H461_VARY=<name> suite-run ... scripted-varied`, `results/suite/vary-alone.log`):
+under `Order`, `Space`, `Escapes`, `Members`, `Words`, `Discarded` and `Unreadable` both clients of release 1 pass
+51 of 51; under `Entries` each passes 1 and fails 50; under `OutOfBounds` the tag's example fails 51 and h133's client
+passes 51; under `Unfit` each fails 51.
 
 ## The timed tester (`timed-tester run`, 1,486 schedules, 48 at a time)
 

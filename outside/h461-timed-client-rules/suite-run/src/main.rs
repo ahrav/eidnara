@@ -4,7 +4,8 @@
 //! `suite-run <scratch dir> <label> <mode> [--env NAME=VALUE]... -- <program> [<argument>...]`
 //!
 //! Modes: `scripted-plain`, the release set on the suite's scripted provider with each answer line as sent;
-//! `scripted-varied`, the same behind far ends that write each line under every `Variation`; `release`, the release
+//! `scripted-varied`, the same behind far ends that write each line under every `Variation`, or under those that
+//! `H461_VARY` names; `release`, the release
 //! set on the pinned build of release 1 (`BuildProvider::from_release`), with a data root of its own inside the scratch
 //! directory, which the run removes once the daemon is stopped; `release-varied`, the same behind varied far ends;
 //! `release-place`, the program in a gateway's place on the pinned build behind a launcher, as the README gives it.
@@ -55,6 +56,17 @@ fn differing(at_interface: &Report, through: &Report) -> Vec<String> {
         .collect()
 }
 
+/// The variations of a varied road: every one, or those that `H461_VARY` names, as `Entries,Unfit`.
+fn chosen() -> Vec<Variation> {
+    let Ok(names) = std::env::var("H461_VARY") else {
+        return Variation::ALL.to_vec();
+    };
+    (Variation::ALL.iter())
+        .copied()
+        .filter(|one| names.split(',').any(|name| name == format!("{one:?}")))
+        .collect()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let split = args
@@ -91,8 +103,9 @@ fn main() {
             assert!(at_interface.passed, "the run at the interface passes");
             let provider =
                 ThroughProgram::new(ScriptedProvider::new(), program, env, pipes.clone());
+            let chosen = chosen();
             let vary: &[Variation] = if mode == "scripted-varied" {
-                Variation::ALL
+                &chosen
             } else {
                 &[]
             };
