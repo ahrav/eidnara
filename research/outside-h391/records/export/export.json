@@ -1,0 +1,76 @@
+[
+ {
+  "step": "a new session before the archive",
+  "saw": {
+   "blockBytes": 1349,
+   "given": [
+    "ops/secret-plan.md",
+    "src/a.rs"
+   ],
+   "notices": []
+  }
+ },
+ {
+  "step": "workspace archive",
+  "saw": {
+   "command": "eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686409448-9qiwtj/p/export --operator seat-h391",
+   "status": 0,
+   "stdout": "{\"state\":\"archived\",\"at\":\"2026-12-31T03:06:53Z\"}\n",
+   "stderr": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-sQ2Evj/data\n"
+  }
+ },
+ {
+  "step": "a new session while the project is archived",
+  "saw": {
+   "blockBytes": 0,
+   "given": [],
+   "notices": []
+  }
+ },
+ {
+  "step": "workspace export",
+  "saw": {
+   "command": "eidnara-host workspace export --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686409448-9qiwtj/p/export --operator seat-h391 --to /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686409448-9qiwtj/export.out",
+   "status": 0,
+   "stdout": "{\"records\":0,\"revisions\":0,\"retired\":0,\"kept_for_one_person\":0,\"left_out\":{\"hidden\":0,\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0},\"state\":\"written\"}\n",
+   "stderr": "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-sQ2Evj/data\n"
+  }
+ },
+ {
+  "step": "the exported file",
+  "saw": {
+   "bytes": 136,
+   "holdsSrcA": false,
+   "holdsSecretPlan": false,
+   "holdsNfu": false,
+   "head": "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n{\"lines\":0,\"sha256\":\"f985fe2e19f35bf21ac79b49c6631192cf2acdecc7f19c37ae6e90dd69f7c224\"}\n"
+  }
+ },
+ {
+  "step": "the records while archived",
+  "saw": [
+   "src/a.rs invalidated=null",
+   "ops/secret-plan.md invalidated=null"
+  ]
+ },
+ {
+  "step": "workspace restore",
+  "saw": {
+   "command": "eidnara-host workspace restore --workspace any --directory /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686409448-9qiwtj/p/export --operator seat-h391",
+   "status": 0,
+   "stdout": "{\"state\":\"open\"}\n",
+   "stderr": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h391.9Izomg/t/h391h-sQ2Evj/data\n"
+  }
+ },
+ {
+  "step": "a new session behind the restore",
+  "saw": {
+   "blockBytes": 1349,
+   "given": [
+    "ops/secret-plan.md",
+    "src/a.rs"
+   ],
+   "notices": []
+  }
+ }
+]
