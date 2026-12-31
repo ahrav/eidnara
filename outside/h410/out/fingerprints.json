@@ -1375,6 +1375,51 @@
    "memory_capture": 59
   }
  },
+ "so-oc195-r2": {
+  "what": "OpenCode 1.19.5: another release; setup's first question (Continue with setup anyway?) answered yes",
+  "harness": "1.19.5",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 62,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: ",
+   "S3 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 16,692 / 150,000 tokens | - HistorySegments: 0 | - Pending: 0 drops, 3 tags, m1 delta none | - HistorySummarizer publish health: ok (0 consecutive publish failures) | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 65,
+   "memory_capture": 62
+  }
+ },
  "so-oc196": {
   "what": "OpenCode 1.19.6: the pinned release (the control)",
   "harness": "1.19.6",
@@ -1418,6 +1463,52 @@
    "title": 4,
    "conversation": 65,
    "memory_capture": 62,
+   "block_order": 2
+  }
+ },
+ "so-oc196-r2": {
+  "what": "OpenCode 1.19.6: the pinned release (the control)",
+  "harness": "1.19.6",
+  "setupAsksToFetch": false,
+  "setupExit": "--- exit 0",
+  "eidnaraToolsOffered": "",
+  "capture": {
+   "extractionRequests": 61,
+   "s2Block": "?b[]",
+   "s4Block": "?b[]"
+  },
+  "selection": {
+   "blockInFirstRequestOfS2": 0,
+   "afterFirstCutOfS3": "no cut",
+   "sortingRequests": 0
+  },
+  "summarization": {
+   "summarizerRequests": 0,
+   "harnessCompactionAtLongTurn": null,
+   "harnessCompactionRequests": 0,
+   "refusedTooLong": 0,
+   "largestRequest": 0
+  },
+  "edit": {
+   "requestsBehindTheMarkThatStillHoldTheOutput": 0,
+   "outputLeftAtLongTurn": null
+  },
+  "retrieval": [],
+  "explicit": [],
+  "toldAtOpen": [
+   "S1 opened: ",
+   "S3 opened: "
+  ],
+  "toldAtWall": [],
+  "statusS1": "",
+  "statusS3": "- Usage: 16,692 / 150,000 tokens | - HistorySegments: 0 | - Pending: 0 drops, 3 tags, m1 delta none | - HistorySummarizer publish health: ok (0 consecutive publish failures) | - Daemon applied (session.status): Eidnara folds | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "doctorAfterSetup": "◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│  Summary: PASS 10 / WARN 0 / FAIL 0",
+  "doctorAtEnd": "",
+  "callsByCaller": {
+   "refused-host": 8,
+   "title": 4,
+   "conversation": 65,
+   "memory_capture": 61,
    "block_order": 2
   }
  },

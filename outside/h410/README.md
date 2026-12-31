@@ -31,8 +31,10 @@ Walked on 31 December 2026 from 05:19 UTC on a build of `origin/main` at
 - `rig/mix.ts`, `rig/lane-mix.sh`: two harnesses of one person on one data root, in the order of their opening.
 - `rig/up.ts`, `rig/lane-up.sh`: the install that the status names, followed to the letter (`-r2`: at a person's pace).
 - `rig/edit.ts`, `rig/lane-edit.sh`: the agent's mark on a spent output, turns, a pause of 320 s, two turns
-  (`-r2`: four turns of 40 KB before the pause; `-r3`: ten).
+  (`-r2`: four turns of 40 KB before the pause; `-r3`: ten; `-r4`: ten, and six turns 30 s apart in the pause's place).
 - `rig/sort.ts`, `rig/lane-sort.sh`: thirty standing rules, thirty newer remarks, and the block of a new session.
+- `rig/restart.sh`: the daemon's own commands (status, restart, stop, start) behind one headless run, on a harness
+  with and without a copy (`out/rs-*/`).
 - `rig/sum.ts`, `rig/table.ts`: the fingerprint of each hour and the three tables.
 - `rig/steps-*.json`, `rig/oc-*.json`: the keys typed at `eidnara setup` (Pi: a summarizer chosen, the fetch
   answered with Enter or with `y`; OpenCode 1.19.5: "Continue with setup anyway?" answered with `y` or Enter).

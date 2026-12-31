@@ -247,7 +247,9 @@ async function daemonUp(what: string): Promise<void> {
 
 const BIG = /-r\d+$/.test(cell);
 // The third form (cells that end in -r3): ten turns of 40 KB behind the mark, about two thirds of what the session may fill.
-const TURNS = /-r3$/.test(cell) ? 10 : 4;
+const TURNS = /-r[34]$/.test(cell) ? 10 : 4;
+// The fourth form (cells that end in -r4): behind the ten turns no pause of 320 s, but six turns of 8 KB 30 s apart.
+const PACE = /-r4$/.test(cell);
 // ==== Seat h410: the edit alone. One session: a tool's output, the mark on it (eidnara_reduce), two turns at once, then
 // the person is away for 320 s (longer than the default cache_ttl of five minutes), then two more turns. For each request:
 // its bytes, the bytes of tool output in it, and whether the marked output still stands in it.
@@ -272,11 +274,18 @@ const TURNS = /-r3$/.test(cell) ? 10 : 4;
     await one("at once, turn 2", 2);
     if (BIG) for (let n = 3; n <= TURNS; n++) await one(`at once, turn ${n}`, n);
     await command(s, label, "status before the wait", "/eidnara-status");
-    steps.push({ step: "the person is away for 320 s", at: now() });
-    save();
-    await sleep(320_000);
-    await one(`320 s later, turn ${TURNS + 1}`, TURNS + 1);
-    await one(`320 s later, turn ${TURNS + 2}`, TURNS + 2);
+    if (PACE) {
+        for (let n = 1; n <= 6; n++) {
+            await sleep(30_000);
+            await one(`30 s apart, turn ${TURNS + n}`, TURNS + n);
+        }
+    } else {
+        steps.push({ step: "the person is away for 320 s", at: now() });
+        save();
+        await sleep(320_000);
+        await one(`320 s later, turn ${TURNS + 1}`, TURNS + 1);
+        await one(`320 s later, turn ${TURNS + 2}`, TURNS + 2);
+    }
     await command(s, label, "status at the end", "/eidnara-status");
     await s.quit();
     const stopped = eidnara(["daemon", "stop"], env, repo).out;

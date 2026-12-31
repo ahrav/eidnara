@@ -37,11 +37,11 @@ if (which === "2") {
 if (which === "3") {
     console.log("| cell | host and the person's file | turns behind the mark before the pause | request behind the pause: tool output in it, bytes | status at the end |");
     console.log("|---|---|---|---|---|");
-    for (const name of ["ed-pi12", "ed-pi91-no", "ed-pi91-off", "ed-pi12-off", "ed-oc196", "ed-oc195", "ed-pi12-r2", "ed-pi91-no-r2", "ed-pi91-off-r2", "ed-pi12-off-r2", "ed-oc196-r2", "ed-oc195-r2", "ed-pi12-off-r3", "ed-pi91-off-r3", "ed-pi91-no-r3", "ed-oc195-r3"]) {
+    for (const name of ["ed-pi12", "ed-pi91-no", "ed-pi91-off", "ed-pi12-off", "ed-oc196", "ed-oc195", "ed-pi12-r2", "ed-pi91-no-r2", "ed-pi91-off-r2", "ed-pi12-off-r2", "ed-oc196-r2", "ed-oc195-r2", "ed-pi12-off-r3", "ed-pi91-off-r3", "ed-pi91-no-r3", "ed-oc195-r3", "ed-pi12-off-r4", "ed-pi91-no-r4", "ed-oc195-r4"]) {
         const c = read(name) as { what: string; requests: string[]; steps: Array<Record<string, any>> } | undefined;
         if (!c?.requests) continue;
         const before = c.requests.filter((r) => r.startsWith("at once"));
-        const after = c.requests.filter((r) => r.startsWith("320 s later"));
+        const after = c.requests.filter((r) => r.startsWith("320 s later") || r.startsWith("30 s apart"));
         const bytes = (r: string): string => `${/ (\d+)b toolOutput/.exec(r)?.[1]} bytes of request, ${/toolOutput=(\d+)b/.exec(r)?.[1]} of tool output`;
         const status = String(c.steps.find((s) => /status at the end/.test(String(s.step)))?.said ?? "").split("\n").filter((l) => /Usage|Pending|Reclaimable|Eidnara makes/.test(l)).map((l) => l.replace(/^- /, "").trim()).join("; ");
         console.log(`| \`${name}\` | ${c.what} | ${before.length}: last ${bytes(before.at(-1) as string)} | ${bytes(after[0] as string)} | ${status} |`);
@@ -49,7 +49,7 @@ if (which === "3") {
     console.log("");
     console.log("| cell | harness | sorting requests | block of the new session: bytes; rules of s001 to s030; remarks of e001 to e030 | ids in the block's order |");
     console.log("|---|---|---|---|---|");
-    for (const name of ["so-pi12", "so-pi91-no", "so-oc196", "so-oc195"]) {
+    for (const name of ["so-pi12", "so-pi12-r2", "so-pi91-no", "so-pi91-no-r2", "so-oc196", "so-oc196-r2", "so-oc195", "so-oc195-r2"]) {
         const c = read(name) as Record<string, any> | undefined;
         if (!c?.blockOfS3) continue;
         console.log(`| \`${name}\` | ${c.harnessVersion} | ${c.sortingRequests ?? "?"} | S3: ${n(c.blockOfS3.bytes)}; ${c.blockOfS3.standingRules}; ${c.blockOfS3.remarks}. S4: ${c.blockOfS4 ? `${n(c.blockOfS4.bytes)}; ${c.blockOfS4.standingRules}; ${c.blockOfS4.remarks}` : "?"} | ${c.blockOfS3.order} |`);
