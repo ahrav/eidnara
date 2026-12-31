@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -45,6 +46,7 @@ import {
 } from "../eidnara-search/bounds";
 import {
     CAPTURE_LABEL,
+    contestMemoryId,
     isCaptureRow,
     PASTED_LABEL,
     readObjectRowsChunked,
@@ -228,8 +230,9 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
  * such a build delivered a call first and this build delivers it again:
- * - a create derives another id under the same operation key, so the daemon
- *   answers `operation_key_reused` and writes nothing;
+ * - a create of `content` that the record still holds is answered with it, where
+ *   `findEqualMemory` finds it; any other create derives another id under the same
+ *   operation key, so the daemon answers `operation_key_reused` and writes nothing;
  * - an archive has no derived id in its operation, so it replays and reports
  *   success;
  * - a revise or a merge never reaches the commit: it looks for its successor
@@ -424,6 +427,10 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput, reason: st
         note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.${unstored}`,
     };
 }
+
+/** What the `note` of a create says behind its other words where the look for an equal memory could not compare the project's. */
+const NOT_COMPARED =
+    " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
 
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =
@@ -806,6 +813,97 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, writte
     });
 }
 
+/** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
+const EQUAL_ROWS_ASKED = 64;
+
+/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. */
+function foldedText(text: string): string {
+    return text
+        .split(/\p{White_Space}+/u)
+        .filter(Boolean)
+        .join(" ");
+}
+
+/** Whether a stored row reaches everyone that the memory of `spec` would reach. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
+function reachesReadersOf(spec: DecisionSpecInput, row: ReadRow): boolean {
+    return keptFor(row) === "project" || (spec.principal_only === true && isOwnRow(row));
+}
+
+/**
+ * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
+ * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category and the text of
+ * `spec`, whatever its reason, that the route is served, that reaches everyone whom `spec` would reach, and that no mark
+ * holds stale or disputed. It is "not_compared" where the daemon did not serve every row or every mark that the answer
+ * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
+ * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
+ */
+async function findEqualMemory(
+    client: KernelClient,
+    spec: DecisionSpecInput,
+    signal?: AbortSignal,
+): Promise<ReadRow | "not_compared" | undefined> {
+    // The rows are compared and dropped, so their tokens stay out of the cache.
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    if (!isAvailable(read)) return "not_compared";
+    if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
+    if (read.truncated) return "not_compared";
+    const text = foldedText(spec.payload.summary);
+    const equal = read.rows.filter(
+        (row) =>
+            isMemoryDecisionRow(row) &&
+            row.object.source_id === spec.source_id &&
+            row.decision.decision_kind === spec.decision_kind &&
+            foldedText(row.decision.payload.summary) === text &&
+            reachesReadersOf(spec, row),
+    );
+    // Only a labeled row can be marked.
+    const unlabeled = equal.find((row) => !row.labeled);
+    if (unlabeled) return unlabeled;
+    const asked = equal.slice(0, EQUAL_ROWS_ASKED);
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, asked, signal, undefined, disputed);
+    if (stale === undefined) return "not_compared";
+    const unmarked = asked.find(
+        ({ object: { object_id } }) => !stale.has(object_id) && !disputed.has(object_id),
+    );
+    return unmarked ?? (asked.length < equal.length ? "not_compared" : undefined);
+}
+
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. */
+function renderStoredOutcome(
+    client: KernelClient,
+    action: EidnaraMemoryAction,
+    spec: DecisionSpecInput,
+    row: ReadRow,
+): string {
+    const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
+    const id = contestMemoryId(objectId);
+    const stands = { ...spec, object_id: objectId, principal_only: isOwnRow(row) };
+    const written = writtenMemory(client, stands, undefined);
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word.
+    const isFinding = rowCategory(row) === FINDING_CATEGORY;
+    const needed = [
+        ...(isFinding ? ["evidence"] : []),
+        ...(client.person() !== undefined && !isOwnRow(row) ? ["forProject: true"] : []),
+    ].join(" and ");
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.`;
+    return JSON.stringify({
+        action,
+        outcome: "already stored",
+        commitSeq,
+        knownAsOf: row.token.known_as_of,
+        ...written,
+        rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
+        note: `${written.note} These words are stored already as ${id}; nothing was written. ${reason}`,
+        objects: [objectId],
+    });
+}
+
 /** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
 async function readNewestVersions(
     client: KernelClient,
@@ -953,8 +1051,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
+        const equal = args.antiMemory ? undefined : await findEqualMemory(client, spec, signal);
+        if (typeof equal === "object") return renderStoredOutcome(client, action, spec, equal);
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec, args.reason);
+        if (equal === "not_compared") written.note += NOT_COMPARED;
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
@@ -975,7 +1076,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
         }
         const answer = renderCommit(action, result, [], written);
-        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        // A create sent again as a new call stores a second memory where no look for an equal one was made or it could not compare, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
         const outcomeUnknown = stateKey(result.state) === "unavailable:outcome_unknown";
         return isOwn && result.state.kind === "unavailable" && !outcomeUnknown
