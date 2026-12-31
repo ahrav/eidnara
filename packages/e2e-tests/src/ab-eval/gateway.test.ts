@@ -1270,6 +1270,16 @@ describe("what a request offers and what its turn did", () => {
                     count: 0,
                     forwarded: 0,
                 });
+                const second = [
+                    { role: "assistant", content: [use("t2", "bash", { command: "ls two" })] },
+                    { role: "user", content: [result("t2", "two")] },
+                ];
+                expect(await answered(steps, [...messages, ...second])).toEqual({
+                    events: expect.stringContaining('"text":"Two files."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
             });
 
             it("forwards and counts a request that holds the turn's prompt nowhere", async () => {
