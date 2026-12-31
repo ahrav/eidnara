@@ -619,7 +619,9 @@ for the production search route, on a checkout that is not clean, with a harness
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name. Build the isolation
+test set there too, by the command that `docs/evaluator.md` gives, so that the manifest names the `eidnara-host` that its cases
+run on.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
