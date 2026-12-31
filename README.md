@@ -865,8 +865,11 @@ What a fresh install does:
   you delete the session and run `/eidnara-forget`, or the store is removed.
 
   From a shell, `eidnara projects` shows up to 256 projects of your data root, with their stored memory counts and what
-  waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
-  root's path, and the command prints the path where the store keeps one. Moving a project leaves its memories under the
+  waits in each, says how many more were not shown, and opens no session. Its first line names the data root that it
+  asked. The store names a project by a digest of its
+  root's path, and the command prints the path where the store keeps one: it keeps a path with a session of Pi or
+  OpenCode, so a project whose sessions you deleted, and one that only a host with tool access wrote to, is named by
+  its digest. `eidnara projects --directory <dir>` prints the one line of the project that holds a directory, also then. Moving a project leaves its memories under the
   old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
   stored, also those that you rejected. A memory that the agent archived is counted apart, as `archived, text kept`, until
   you erase it. It asks the daemon of the shell's own data home: for a harness that has another
