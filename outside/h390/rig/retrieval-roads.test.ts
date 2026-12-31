@@ -82,7 +82,7 @@ describe.skipIf(!PAYLOAD_DIR)("h390: three roads to one store's memory", () => {
         const tool = await askTool(launcher, oc.env.dataDir, oc.env.workdir, ids, find);
         // The prototype's orders, each a gateway process and a tool server of its own on the same store.
         const orders: Json = {};
-        for (const order of ["matching", "append", "any"]) {
+        for (const order of ["matching", "append", "any", "behind"]) {
             const ordered = await askFind(launcher, oc.env.dataDir, oc.env.workdir, ids, order);
             const served = await askTool(
                 launcher,
@@ -108,6 +108,7 @@ describe.skipIf(!PAYLOAD_DIR)("h390: three roads to one store's memory", () => {
             ["matching", "matching"],
             ["append", "append"],
             ["any", "any"],
+            ["behind", "behind"],
             ["off_b", undefined],
         ] as const) {
             times[name] = await timeFind(launcher, oc.env.dataDir, oc.env.workdir, order);

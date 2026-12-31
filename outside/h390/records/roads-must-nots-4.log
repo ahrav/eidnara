@@ -1,0 +1,20 @@
+03:17:13Z
+9bfe67ca46a03a8bb1c9df7869ae4ce13feb8f62
+bun test v1.3.14 (0d9b296a)
+
+../../outside/h390/rig/route-order-must-nots.test.ts:
+(pass) h390: what an order by the search route must not do > answers the same Find the same way, five passes in one process and in two processes [80224.09ms]
+(pass) h390: what an order by the search route must not do > orders a version 2 binding's Find as a version 1 binding's [38133.08ms]
+(pass) h390: what an order by the search route must not do > leaves another workspace's memory out, though it holds the words of a wanted one [6332.90ms]
+(pass) h390: what an order by the search route must not do > leaves an archived memory out, at once and once the projection has caught up [4654.62ms]
+(pass) h390: what an order by the search route must not do > serves a revised memory under its key at its head, or not at all [4612.33ms]
+(pass) h390: what an order by the search route must not do > leaves a rejected approach out once it has expired, though the projection ranked it while it stood [28105.99ms]
+(pass) h390: what an order by the search route must not do > serves a memory marked stale with its label, behind the rows that the route ranks [2431.29ms]
+(pass) h390: what an order by the search route must not do > finds nothing through a binding made while the project's memory is off [1000.75ms]
+
+ 8 pass
+ 0 fail
+ 9899 expect() calls
+Ran 8 tests across 1 file. [234.00s]
+exit=0
+03:21:07Z

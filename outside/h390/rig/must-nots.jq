@@ -13,3 +13,16 @@ cell("revised, at once"; .revised.at_once),
 cell("revised, caught up"; .revised.caught_up),
 cell("memory off"; .memory_off),
 cell("memory on again"; .memory_on_again)
+,
+(if .expired then
+  cell("expired, while it stood, asked by no word of it"; .expired.while_it_stood.apart),
+  cell("expired, while it stood, asked by three of its words"; .expired.while_it_stood.sharing),
+  cell("expired, behind its expiry, asked by no word of it"; .expired.expired.apart),
+  cell("expired, behind its expiry, asked by three of its words"; .expired.expired.sharing),
+  cell("the standing rejected approach"; .expired.the_standing_one)
+ else empty end),
+(if .marked_stale then
+  cell("marked stale, before"; .marked_stale.before),
+  cell("marked stale, at once"; .marked_stale.at_once),
+  cell("marked stale, caught up"; .marked_stale.caught_up)
+ else empty end)

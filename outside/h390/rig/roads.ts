@@ -203,9 +203,10 @@ export async function askPlugin(
     search: (query: string, limit: number) => Promise<string>,
     ids: readonly string[],
     limit: number,
+    questions: readonly (readonly [string, number])[] = QUESTIONS,
 ): Promise<PluginRoad> {
     const road: PluginRoad = { ranks: [], bytes: [], not_set_up: 0, fallback: 0, lanes: [] };
-    for (const [question, target] of QUESTIONS) {
+    for (const [question, target] of questions) {
         const result = await search(question, limit);
         const id = ids[target] as string;
         road.ranks.push(rankOf(rankedIds(result), id));
@@ -257,6 +258,7 @@ export async function askFind(
     ids: readonly string[],
     order?: string,
     versions: readonly number[] = [1],
+    questions: readonly (readonly [string, number])[] = QUESTIONS,
 ) {
     const gateway = new Gateway(spawn(launcher, ["gateway"], { env: gatewayEnv(dataDir, order) }));
     const road: FindRoad = {
@@ -282,7 +284,7 @@ export async function askFind(
             directory,
             existing_project: true,
         });
-        for (const [index, [question, target]] of QUESTIONS.entries()) {
+        for (const [index, [question, target]] of questions.entries()) {
             const find = (limit: number) =>
                 gateway.exchange("find", {
                     request_id: `f${limit}-${index}`,

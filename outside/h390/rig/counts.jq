@@ -15,6 +15,7 @@ row("ranked tool limit 32"; .ranked.tool.ranks),
   row("ranked find order=matching"; .ranked.orders.matching.find.ranks),
   row("ranked find order=append"; .ranked.orders.append.find.ranks),
   row("ranked find order=any"; .ranked.orders.any.find.ranks),
+  (if .ranked.orders.behind then row("ranked find order=behind"; .ranked.orders.behind.find.ranks), row("standard find order=behind"; .standard.orders.behind.find.ranks) else empty end),
   row("standard find order=matching"; .standard.orders.matching.find.ranks),
   row("standard find order=append"; .standard.orders.append.find.ranks),
   row("standard find order=any"; .standard.orders.any.find.ranks)

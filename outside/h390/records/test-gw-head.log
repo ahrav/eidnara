@@ -1,0 +1,13 @@
+3:     Running unittests src/lib.rs (target/debug/deps/portable_gateway-f92b2c67c5738d0a)
+24:test serve::tests::an_input_that_fails_behind_an_answered_line_ends_serve_with_its_error ... ok
+25:test serve::tests::an_ingress_whose_read_fails_hands_the_error_on_once_and_ends ... ok
+26:test serve::tests::an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged ... ok
+27:test serve::tests::an_input_that_fails_behind_a_line_ends_serve_arrivals_with_its_error ... ok
+28:test serve::tests::an_output_whose_flush_fails_ends_serve_with_its_error_and_no_answer_logged ... ok
+29:test serve::tests::an_ingress_whose_reader_panics_ends_with_an_error ... ok
+49:test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+51:     Running tests/one_decode.rs (target/debug/deps/one_decode-77fc912f67197793)
+57:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+59:     Running tests/root_parity.rs (target/debug/deps/root_parity-c7b4b3d0f72b6001)
+64:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+70:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -29,6 +29,7 @@ import {
     waitForSearchCaughtUp,
 } from "../../../packages/e2e-tests/src/rust-runner/payload-host";
 import { rustPrereqs } from "../../../packages/e2e-tests/src/rust-scenario-support";
+import { MOCK_MODEL_ID } from "../../../packages/e2e-tests/src/opencode-runner/spawn";
 import { runScriptedToolCall } from "../../../packages/e2e-tests/src/scripted-tool-call";
 import { git } from "../../../packages/e2e-tests/src/source-corpus/materialize";
 import { managedSubtreePath } from "../../../packages/opencode-plugin/src/shared/host-lifecycle/paths";
@@ -49,7 +50,7 @@ import {
     timeFind,
 } from "./roads";
 
-const ORDERS = [undefined, "matching", "append", "any"] as const;
+const ORDERS = [undefined, "matching", "append", "any", "behind"] as const;
 const nameOf = (order: string | undefined) => order ?? "tip";
 
 /** Question 7 and its memory, which the dense lane alone ranks; question 9, which the route ranks first; question 19. */
@@ -330,6 +331,91 @@ describe.skipIf(!PAYLOAD_DIR)("h390: what an order by the search route must not 
                 at_once,
                 caught_up: await byOrder(question, id),
                 projection: lag,
+            };
+            save();
+        },
+        SUITE_TIMEOUT_MS,
+    );
+
+    it(
+        "leaves a rejected approach out once it has expired, though the projection ranked it while it stood",
+        async () => {
+            // Two rejected approaches: one that expires 25 s from now, one that stands for 30 days.
+            const brief = Date.now() + 25_000;
+            const reject = async (antiMemory: Json) =>
+                createdId(
+                    await tool("eidnara_memory", {
+                        action: "create",
+                        category: "REJECTED_APPROACH",
+                        antiMemory,
+                    }),
+                );
+            const expiring = await reject({
+                trigger: "Speeding up the nightly spreadsheet export",
+                rejectedStrategy: "Building the CSV inside the request handler",
+                rejectionReason: "It timed out for the largest accounts",
+                expiresAt: brief,
+            });
+            const standing = await reject({
+                trigger: "Speeding up the dashboard",
+                rejectedStrategy: "Keeping the dashboard totals in Redis for an hour",
+                rejectionReason: "Stale totals confused the finance team",
+                expiresAt: Date.now() + 30 * 86_400_000,
+            });
+            // One question with no word of the record beyond a stop word, and one that holds three of its words.
+            const apart = "why did we stop generating big downloads synchronously";
+            const sharing = "CSV request handler";
+            await caughtUp();
+            const while_it_stood = {
+                apart: await byOrder(apart, expiring),
+                sharing: await byOrder(sharing, expiring),
+            };
+            const stood_ms = brief - Date.now();
+            await Bun.sleep(Math.max(0, brief - Date.now()) + 1_500);
+            report.expired = {
+                stood_ms_behind_the_first_finds: stood_ms,
+                while_it_stood,
+                expired: {
+                    apart: await byOrder(apart, expiring),
+                    sharing: await byOrder(sharing, expiring),
+                },
+                the_standing_one: await byOrder("why not cache the dashboard totals", standing),
+                projection: (await caughtUp()).progress,
+            };
+            save();
+        },
+        SUITE_TIMEOUT_MS,
+    );
+
+    it(
+        "serves a memory marked stale with its label, behind the rows that the route ranks",
+        async () => {
+            const [question, target] = QUESTIONS[9] as readonly [string, number];
+            const id = ids[target] as string;
+            const before = await byOrder(question, id);
+            const session_api = oc.client.session as typeof oc.client.session & {
+                command: (opts: {
+                    path: { id: string };
+                    body: { command: string; arguments: string; model: string };
+                }) => Promise<{ error?: unknown; response?: { status?: number } }>;
+            };
+            const marked = await session_api.command({
+                path: { id: session },
+                body: {
+                    command: "eidnara-memory-mark",
+                    arguments: `mark_stale ${id} --yes`,
+                    model: `mock-anthropic/${MOCK_MODEL_ID}`,
+                },
+            });
+            const at_once = await byOrder(question, id);
+            const lag = (await caughtUp()).progress;
+            report.marked_stale = {
+                command_answer: String(marked.error).slice(0, 300),
+                before,
+                at_once,
+                caught_up: await byOrder(question, id),
+                projection: lag,
+                plugin_rank_behind: rankedIds(await search(question)).indexOf(id) + 1,
             };
             save();
         },

@@ -1,0 +1,1547 @@
+{
+ "projection": {
+  "blocked": null,
+  "checkpoint": 66,
+  "lag_commits": 0,
+  "rebuilds": {
+   "completed": 1,
+   "recorded": 1,
+   "renewed": 0
+  },
+  "tip": 66
+ },
+ "same_find_twice": {
+  "tip": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ]
+  },
+  "matching": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    1,
+    1,
+    null,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    null,
+    null,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "append": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    1,
+    1,
+    10,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    19,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "any": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    7,
+    1,
+    1,
+    9,
+    7,
+    4,
+    1,
+    1,
+    1,
+    7,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    14,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "behind": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    8,
+    3,
+    10,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    19,
+    6,
+    2,
+    2,
+    1,
+    1,
+    1
+   ]
+  }
+ },
+ "version_2": {
+  "tip": {
+   "ranks_version_1": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  },
+  "matching": {
+   "ranks_version_1": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    1,
+    1,
+    null,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    null,
+    null,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    1,
+    1,
+    null,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    null,
+    null,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  },
+  "append": {
+   "ranks_version_1": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    1,
+    1,
+    10,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    19,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    1,
+    1,
+    10,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    19,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  },
+  "any": {
+   "ranks_version_1": [
+    1,
+    7,
+    1,
+    1,
+    9,
+    7,
+    4,
+    1,
+    1,
+    1,
+    7,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    14,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    7,
+    1,
+    1,
+    9,
+    7,
+    4,
+    1,
+    1,
+    1,
+    7,
+    2,
+    1,
+    2,
+    1,
+    null,
+    2,
+    14,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  },
+  "behind": {
+   "ranks_version_1": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    8,
+    3,
+    10,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    19,
+    6,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    11,
+    1,
+    1,
+    10,
+    13,
+    6,
+    1,
+    8,
+    3,
+    10,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    19,
+    6,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  }
+ },
+ "other_workspace": {
+  "in_the_projects_find": {
+   "tip": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "the_projects_own_memory": {
+   "tip": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 6,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Background jobs run on a Redis-backed queue; a failed job retries three times with exponential backoff."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 4,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Background jobs run on a Redis-backed queue; a failed job retries three times with exponential backoff."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 6,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Background jobs run on a Redis-backed queue; a failed job retries three times with exponential backoff."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "in_its_own_find": {
+   "tip": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  }
+ },
+ "archived": {
+  "tool_answer": "{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":69,\"knownAsOf\":69,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_ad29bad94578811eee473eb738af5113\"]}",
+  "before": {
+   "tip": {
+    "rank": 8,
+    "results": 10,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 1,
+    "results": 10,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 1,
+    "results": 21,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 21,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 8,
+    "results": 21,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "at_once": {
+   "tip": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "caught_up": {
+   "tip": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 70,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 70
+  },
+  "plugin_rank_behind": 0
+ },
+ "revised": {
+  "tool_answer": "{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":71,\"knownAsOf\":71,\"objectId\":\"mem_9b8c3daa11be9b20583e6c5ba3a17819\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessi",
+  "wanted_summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login.",
+  "before": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 5,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with argon2id; bcrypt hashes from the old system are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with argon2id; bcrypt hashes from the old system are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 5,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with argon2id; bcrypt hashes from the old system are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "at_once": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "caught_up": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 16,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 2,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 16,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 2,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 16,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 2,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 72,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 72
+  }
+ },
+ "expired": {
+  "stood_ms_behind_the_first_finds": 19542,
+  "while_it_stood": {
+   "apart": {
+    "tip": {
+     "rank": null,
+     "results": 4,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "matching": {
+     "rank": null,
+     "results": 4,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "append": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "any": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "behind": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    }
+   },
+   "sharing": {
+    "tip": {
+     "rank": 1,
+     "results": 8,
+     "report": "complete/current",
+     "revision": 1,
+     "label": "inferred",
+     "read": {
+      "outcome": "content",
+      "summary": "Trigger: Speeding up the nightly spreadsheet export\nRejected strategy: Building the CSV inside the request handler\nRejection reason: It timed out for the largest accounts\nExpires at: 1798687259996"
+     },
+     "reads_not_content": 0
+    },
+    "matching": {
+     "rank": 6,
+     "results": 8,
+     "report": "complete/current",
+     "revision": 1,
+     "label": "inferred",
+     "read": {
+      "outcome": "content",
+      "summary": "Trigger: Speeding up the nightly spreadsheet export\nRejected strategy: Building the CSV inside the request handler\nRejection reason: It timed out for the largest accounts\nExpires at: 1798687259996"
+     },
+     "reads_not_content": 0
+    },
+    "append": {
+     "rank": 6,
+     "results": 18,
+     "report": "complete/current",
+     "revision": 1,
+     "label": "inferred",
+     "read": {
+      "outcome": "content",
+      "summary": "Trigger: Speeding up the nightly spreadsheet export\nRejected strategy: Building the CSV inside the request handler\nRejection reason: It timed out for the largest accounts\nExpires at: 1798687259996"
+     },
+     "reads_not_content": 0
+    },
+    "any": {
+     "rank": 8,
+     "results": 18,
+     "report": "complete/current",
+     "revision": 1,
+     "label": "inferred",
+     "read": {
+      "outcome": "content",
+      "summary": "Trigger: Speeding up the nightly spreadsheet export\nRejected strategy: Building the CSV inside the request handler\nRejection reason: It timed out for the largest accounts\nExpires at: 1798687259996"
+     },
+     "reads_not_content": 0
+    },
+    "behind": {
+     "rank": 1,
+     "results": 18,
+     "report": "complete/current",
+     "revision": 1,
+     "label": "inferred",
+     "read": {
+      "outcome": "content",
+      "summary": "Trigger: Speeding up the nightly spreadsheet export\nRejected strategy: Building the CSV inside the request handler\nRejection reason: It timed out for the largest accounts\nExpires at: 1798687259996"
+     },
+     "reads_not_content": 0
+    }
+   }
+  },
+  "expired": {
+   "apart": {
+    "tip": {
+     "rank": null,
+     "results": 4,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "matching": {
+     "rank": null,
+     "results": 4,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "append": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "any": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "behind": {
+     "rank": null,
+     "results": 18,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    }
+   },
+   "sharing": {
+    "tip": {
+     "rank": null,
+     "results": 7,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "matching": {
+     "rank": null,
+     "results": 7,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "append": {
+     "rank": null,
+     "results": 17,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "any": {
+     "rank": null,
+     "results": 17,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    },
+    "behind": {
+     "rank": null,
+     "results": 17,
+     "report": "complete/current",
+     "revision": null,
+     "label": null,
+     "read": null,
+     "reads_not_content": 0
+    }
+   }
+  },
+  "the_standing_one": {
+   "tip": {
+    "rank": 1,
+    "results": 5,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Trigger: Speeding up the dashboard\nRejected strategy: Keeping the dashboard totals in Redis for an hour\nRejection reason: Stale totals confused the finance team\nExpires at: 1801279235434"
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 1,
+    "results": 5,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Trigger: Speeding up the dashboard\nRejected strategy: Keeping the dashboard totals in Redis for an hour\nRejection reason: Stale totals confused the finance team\nExpires at: 1801279235434"
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 1,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Trigger: Speeding up the dashboard\nRejected strategy: Keeping the dashboard totals in Redis for an hour\nRejection reason: Stale totals confused the finance team\nExpires at: 1801279235434"
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Trigger: Speeding up the dashboard\nRejected strategy: Keeping the dashboard totals in Redis for an hour\nRejection reason: Stale totals confused the finance team\nExpires at: 1801279235434"
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 1,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Trigger: Speeding up the dashboard\nRejected strategy: Keeping the dashboard totals in Redis for an hour\nRejection reason: Stale totals confused the finance team\nExpires at: 1801279235434"
+    },
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 75,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 75
+  }
+ },
+ "marked_stale": {
+  "command_answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the s",
+  "before": {
+   "tip": {
+    "rank": 3,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 1,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 1,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 3,
+    "results": 17,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "at_once": {
+   "tip": {
+    "rank": 3,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 3,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 3,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 18,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 3,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "caught_up": {
+   "tip": {
+    "rank": 3,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 3,
+    "results": 3,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 3,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 18,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   },
+   "behind": {
+    "rank": 3,
+    "results": 18,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "outdated",
+    "read": {
+     "outcome": "content",
+     "summary": "The payment webhook handler is idempotent because the provider redelivers events."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 76,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 76
+  },
+  "plugin_rank_behind": 0
+ },
+ "memory_off": {
+  "tip": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "matching": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "append": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "any": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "behind": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  }
+ },
+ "memory_on_again": {
+  "tip": {
+   "rank": 1,
+   "results": 12,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "matching": {
+   "rank": 1,
+   "results": 12,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "append": {
+   "rank": 1,
+   "results": 21,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "any": {
+   "rank": 1,
+   "results": 21,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "behind": {
+   "rank": 1,
+   "results": 21,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  }
+ }
+}

@@ -9,22 +9,29 @@ and 24 paraphrased questions; and a prototype in which the gateway's Find follow
 
 ## What stands where
 
-- `crates/portable-gateway/src/find.rs`, `route.rs`: the prototype, two commits on this branch (`ef666aed09`,
-  `810c33f25b`). A gateway whose launch sets `EIDNARA_H390_FIND_ORDER` to `matching`, `append` or `any` asks
-  `retrieval.query` on the binding's route and orders a Find's results by it. Unset, the Find is the default branch's.
+- `crates/portable-gateway/src/find.rs`, `route.rs`: the prototype, three commits on this branch (`ef666aed09`,
+  `810c33f25b`, `9bfe67ca46`). A gateway whose launch sets `EIDNARA_H390_FIND_ORDER` to `matching`, `append`, `any`
+  or `behind` asks `retrieval.query` on the binding's route and orders a Find's results by it. Unset, the Find is the
+  default branch's. `behind` is the order the seat's third finding proposes: the default branch's order for the rows
+  that hold a term of the query, and behind them the rows that the route ranks and that hold none.
 - `rig/retrieval-roads.test.ts`: the three roads (plugin search in OpenCode and Pi, the gateway's Find, the tool
   mode's `memory_find`) in two states of one daemon of the built payload (a standard installation; search admission
-  installed and the projection caught up), with the prototype's three orders and the time of a Find under each.
-- `rig/route-order-must-nots.test.ts`: six things an order by the route must not do, each under every order.
+  installed and the projection caught up), with the prototype's orders and the time of a Find under each.
+- `rig/route-order-must-nots.test.ts`: eight things an order by the route must not do, each under every order.
+- `rig/keyword-queries.test.ts`, `rig/keyword-queries.ts`: the roads and the orders asked by words, four sets of 60
+  queries made by rule from the memories.
 - `rig/trace-version-2.test.ts`: the route's answer to a version 1 and a version 2 binding. Its first run had a trace
   on standard error in the working tree, which is in no commit; on the branch's head it prints the results alone.
 - `rig/roads.ts`: what the test files share. `rig/paraphrase-set.ts`: the two lists, copied by sed from
   `packages/e2e-tests/tests/fixture-production-search.test.ts`. `rig/shared-terms.ts`: the count by hand of the terms
   each question shares with its memory.
-- `rig/counts.jq`, `rig/table.jq`, `rig/must-nots.jq`: the tables of the requests from the reports.
+- `rig/counts.jq`, `rig/table.jq`, `rig/must-nots.jq`, `rig/keyword-counts.jq`: the tables of the requests from the
+  reports.
 - `rig/*.sh`: the commands as they ran on the seat's host, with its paths.
 - `records/`: each run's report and log. `roads-tip-1`, `roads-tip-2`: the default branch's build. `roads-proto-1`,
-  `roads-must-nots-1`: the first prototype commit. `roads-proto-2`, `roads-must-nots-2`: the second.
+  `roads-must-nots-1`: the first prototype commit. `roads-proto-2`, `roads-must-nots-2`, `-3`, `roads-keywords-1`: the
+  second. `roads-proto-3`, `roads-must-nots-4`, `roads-keywords-2`, `-3`: the third. `roads-release-1`: the third as a
+  release build in a production payload, for the times.
   `baseline-fixture-production-search.log`: the repository's own test of the plugin's two search routes, unchanged.
 - `requests/`: the seat's requests as filed, with the lead's answers that had come.
 

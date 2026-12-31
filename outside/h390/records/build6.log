@@ -1,0 +1,17 @@
++ date -u +%H:%M:%SZ
+03:12:43Z
++ cargo build -p daemon --bin eidnara-host --locked
++ tail -4
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.31s
++ date -u +%H:%M:%SZ
+03:13:02Z
++ bun run payload:dev
++ tail -3
+$ bun scripts/build-host-payload.ts --dev
+built development payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest ba03444998307fb5efea0265562808315e4c5b106ef13417e3cac7b68c304045, launcher sha256 29e2862c6e777c8d6e7bc0a82ebc79563cf2b57faea780975400d9363a061498)
++ date -u +%H:%M:%SZ
+03:13:10Z
++ echo BUILD3-DONE
+BUILD3-DONE

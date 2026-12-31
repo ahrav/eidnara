@@ -1,0 +1,40 @@
+02:53:20Z
+fmt exit=0
+02:53:40Z
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.91s
+clippy exit=0
+02:53:41Z
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it ... ok
+test own::a_seeding_line_names_its_author_and_its_reader ... ok
+test tools::an_answer_without_a_label_is_as_today ... ok
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer ... ok
+test process::a_name_whose_line_escapes_a_letter_is_the_decoded_name ... ok
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids ... ok
+test tools::a_server_keeps_the_memory_switch_its_launch_found ... ok
+test seeder::a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none ... ok
+test process::seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope ... ok
+test tools::a_finds_sentence_goes_by_its_report_and_its_results ... ok
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... ok
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... ok
+test tools::a_call_that_the_launch_withheld_is_denied ... ok
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 ... ok
+test process::no_working_directory_leads_a_statement_past_the_latch ... ok
+test process::a_mapped_statement_is_written_under_the_mapped_scope_with_its_values ... ok
+test process::a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs ... ok
+test resumed::behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record ... ok
+test tools::an_empty_find_reads_the_same_for_every_cause ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it ... ok
+test matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys ... ok
+test process::lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving ... ok
+test conformance::every_case_file_runs_through_the_library ... ok
+test conformance::every_case_of_version_2_that_the_library_serves_passes_through_it ... ok
+test matching::a_find_through_matching_pages_answers_as_a_scan_of_every_row ... ok
+test matching::generated_queries_answer_through_ranked_pages_as_through_whole_pages ... ok
+test read::a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not ... ok
+
+test result: ok. 373 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.25s
+
+portable_gateway exit=0
+02:54:58Z
+CHECKS-DONE

@@ -15,6 +15,7 @@ def r: if . == null then "-" else tostring end;
       ($c.ranked.orders.matching.find.ranks[.] | r),
       ($c.ranked.orders.append.find.ranks[.] | r),
       ($c.ranked.orders.any.find.ranks[.] | r),
+      ($c.ranked.orders.behind.find.ranks[.] // null | r),
       ($c.ranked.plugin_opencode_10.lanes[.] // "-")
     ] | join(" | ")
   )

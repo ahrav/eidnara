@@ -1,0 +1,19 @@
+03:45:02Z
+9bfe67ca46a03a8bb1c9df7869ae4ce13feb8f62
+fmt exit=0
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.94s
+clippy exit=0
+     Running unittests src/lib.rs (target/debug/deps/portable_gateway-f92b2c67c5738d0a)
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+     Running tests/one_decode.rs (target/debug/deps/one_decode-77fc912f67197793)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/root_parity.rs (target/debug/deps/root_parity-c7b4b3d0f72b6001)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+crate tests exit=0
+test result: ok. 373 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.56s
+portable_gateway exit=0
+comment markers exit=0
+03:46:54Z
+CHECKS-DONE

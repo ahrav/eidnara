@@ -1,0 +1,14 @@
+03:17:13Z
+9bfe67ca46a03a8bb1c9df7869ae4ce13feb8f62
+bun test v1.3.14 (0d9b296a)
+
+../../outside/h390/rig/keyword-queries.test.ts:
+(pass) h390: the roads asked by words > asks by words on a standard installation [97409.39ms]
+(pass) h390: the roads asked by words > asks by words once search admission is installed and the projection has caught up [392265.03ms]
+
+ 2 pass
+ 0 fail
+ 16444 expect() calls
+Ran 2 tests across 1 file. [519.04s]
+exit=0
+03:25:52Z
