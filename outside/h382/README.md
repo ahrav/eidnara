@@ -79,3 +79,5 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 | `nextest-h382-6-tipcode.log` | as the line above, with the search at the end alone: four places |
 | `nextest-probe-steps.log` | two more windows of OpenCode: an answer in the row of its result, and a step that broke off with the provider's error; 10 markers in what is withheld, none kept |
 | `nextest-h382-9.log` | the seat's five tests on the prototype with those two windows in the test of every leaf: five pass |
+| `census-at-eidnara-2026.12.29.log` | `run.sh` at the newest release's tag (`64398ec5ba`): 382 reads, 122 functions, 11 that name the mark, 31 places that ask it, 5 of the 12 doors not there yet |
+| `census-at-head.log` | `run.sh` at `7f9d1aafd3` of this branch: 390 reads, 125 functions, 22, 60 |

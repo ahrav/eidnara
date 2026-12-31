@@ -1,0 +1,17 @@
+no such door at this commit: FlatBlock::kept_input()
+no such door at this commit: FlatBlock::shown_text()
+no such door at this commit: TransientAnswers::cut_from()
+no such door at this commit: TransientAnswers::hold()
+no such door at this commit: TransientAnswers::include()
+marked 25 stored fields, 5 of the flat block and 7 doors of the mark
+commit 64398ec5ba
+places that name a content field: 397, of which bind nothing: 15
+functions that read content: 122, of which name the mark: 11
+places that ask the mark: 31
+functions that the table does not know (file, function, reads, how it asks):
+functions of the table that read no content now:
+  transform.rs	newest_todo_call_is_withheld
+  transient.rs	is_mark
+  wire.rs	shown_text
+the tables stand in /data/tsw/tmp/h382-census.6YVfkH
+exit=0
