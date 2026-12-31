@@ -1,0 +1,47 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/create-said-again-two-harnesses.test.ts:
+H463 OpenCode, first call: §2§ {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_45f63995be7ea43cd416f51bc474a271","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_45f63995be7ea43cd416f51bc474a271"]}
+H463 OpenCode, the same session, a new tool call: §5§ {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_33b20c78b80df99d1d0e151bbd80261e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_33b20c78b80df99d1d0e151bbd80261e"]}
+H463 OpenCode, a second session: §2§ {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_30bab01f815becc4c41dbd0dc5471dbf","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_30bab01f815becc4c41dbd0dc5471dbf"]}
+H463 Pi, the same directory: {"action":"create","outcome":"applied","commitSeq":7,"knownAsOf":7,"objectId":"mem_987fda8876f8d73f4b792fd8e42c47a2","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_987fda8876f8d73f4b792fd8e42c47a2"]}
+H463 rows of the kernel store that hold the word (all|live): 4|4
+H463 a later session's search: §2§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 4 results for "quillonberry":
+
+[1] [memory] score=1.00 id=mem_987fda8876f8d73f4b792fd8e42c47a2 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Run the quillonberry check before every release.
+  the user asked the agent to remember it
+
+[2] [memory] score=1.00 id=mem_30bab01f815becc4c41dbd0dc5471dbf category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Run the quillonberry check before every release.
+  the user asked the agent to remember it
+
+[3] [memory] score=1.00 id=mem_33b20c78b80df99d1d0e151bbd80261e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Run the quillonberry check before every release.
+  the user asked the agent to remember it
+
+[4] [memory] score=1.00 id=mem_45f63995be7ea43cd416f51bc474a271 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Run the quillonberry check before every release.
+  the user asked the agent to remember it
+150 |             query: WORD,
+151 |             sources: ["memory"],
+152 |         });
+153 |         console.log(`H463 a later session's search: ${found}`);
+154 | 
+155 |         expect(rows(WORD)).toBe("1|1");
+                                 ^
+error: expect(received).toBe(expected)
+
+Expected: "1|1"
+Received: "4|4"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/create-said-again-two-harnesses.test.ts:155:28)
+(fail) an explicit create said again, in OpenCode and in Pi, one project > is stored once, whichever agent says it again, and each is told the memory that stands [3661.82ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [7.45s]

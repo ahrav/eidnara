@@ -1,0 +1,21 @@
+{"arm":"check","writers":2,"trial":0,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":1,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":2,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":3,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":4,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":5,"rows":"1|1","answers":["applied","already stored"],"late":[1,2]}
+{"arm":"check","writers":2,"trial":6,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":7,"rows":"1|1","answers":["applied","already stored"],"late":[2,1]}
+{"arm":"check","writers":2,"trial":8,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":9,"rows":"1|1","answers":["applied","already stored"],"late":[1,2]}
+{"arm":"check","writers":2,"trial":10,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":11,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":12,"rows":"1|1","answers":["applied","already stored"],"late":[1,2]}
+{"arm":"check","writers":2,"trial":13,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":14,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":15,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":16,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":17,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":18,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trial":19,"rows":"1|1","answers":["applied","already stored"],"late":[1,1]}
+{"arm":"check","writers":2,"trials":20,"trialsByLiveRows":{"1":20}}

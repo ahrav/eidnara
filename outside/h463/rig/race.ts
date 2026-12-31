@@ -1,6 +1,6 @@
 // race.ts: seat h463's table "the same create from several hands at one instant".
 //
-//   bun race.ts <data root> <arm: tip|proto|check> <trials> <writers>
+//   bun race.ts <data root> <arm: tip|proto|check> <trials> <writers> [ms between two writers' sends]
 //
 // The daemon runs already on <data root> (env.sh `up`). A trial has a made-up word of its own. Each writer is a process
 // of its own (tool.ts), alternately OpenCode's and Pi's actor, with a session of its own: it opens its route with a
@@ -10,7 +10,9 @@
 //   check  the default branch's plugin source behind a read of the project's memories and a comparison in the client
 // Effects are counted in the kernel store: live rows of `decisions` whose text holds the trial's word.
 // One JSON line a trial, then one line with the counts of trials by rows stored.
-const [root, arm, trialsText, writersText] = process.argv.slice(2);
+const [root, arm, trialsText, writersText, staggerText] = process.argv.slice(2);
+// The writers of a trial send `stagger` ms apart, in their order; 0 is one instant for all.
+const stagger = Number(staggerText ?? "0");
 const trials = Number(trialsText);
 const writers = Number(writersText);
 const HOME = process.env.HOME as string;
@@ -21,7 +23,7 @@ const SRC =
     arm === "proto"
         ? "/data/tsw/checkout/packages/opencode-plugin/src"
         : `${S}/tip/packages/opencode-plugin/src`;
-const project = `${S}/p/race-${arm}-${writers}`;
+const project = `${S}/p/race-${arm}-${writers}-${stagger}`;
 await Bun.$`mkdir -p ${project}`;
 
 function rows(word: string): string {
@@ -34,13 +36,13 @@ function rows(word: string): string {
 
 const byRows = new Map<number, number>();
 for (let trial = 0; trial < trials; trial += 1) {
-    const word = `zr${arm}w${writers}t${trial}x`;
+    const word = `zr${arm}w${writers}s${stagger}t${trial}x`;
     const args = { category: "PROJECT_RULES", content: `Use the ${word} runner for installs.`, reason: "the lockfile names it" };
     const at = Date.now() + 1200;
     const runs = Array.from({ length: writers }, (_, writer) => {
         const steps = [
             { label: "open", project, session: `ses-w${writer}`, kind: "memory", toolCallId: "g0", action: "get", args: { objectIds: ["mem_00000000000000000000000000000000"] } },
-            { label: "until", kind: "until", at },
+            { label: "until", kind: "until", at: at + writer * stagger },
             {
                 label: "create",
                 project,
