@@ -35,8 +35,7 @@ noting, but the pattern is unambiguous.
 
 ### Where paths leave through the response
 
-Site 1, built in the module. `crates/daemon/src/lib.rs:10471-10479`, inside
-`resolve_facade_scope`:
+Site 1, built in the module. `crates/daemon/src/lib.rs#resolve_facade_scope`:
 
     if requested_project.is_some_and(|requested| requested != authority_project) {
         return Err(PreparedOutcome::Error {
@@ -156,8 +155,8 @@ default prompt-surface preset is `Full` (`prompt_surface.rs:112-122`), so all fi
 1. A bound route whose `project_root` is a distinctive absolute path, for example
    a `tempdir` whose final component is a known marker string.
 2. An authority binding for that route naming a project that is NOT the path, so
-   the vocabulary check can fail. `store.bind_authority_route` is called from
-   `bind_facade_route_for_write` (`:10377-10382`), and the existing tests build
+   the vocabulary check can fail. `crates/daemon/src/lib.rs#bind_facade_route_for_write`
+   binds a route to a project that no other root is bound to, and the existing tests build
    authority state directly.
 3. Drive the mismatch both ways: a `eidnara_note` write with a disagreeing
    `memory_project` (site 1) and a write that reaches

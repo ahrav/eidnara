@@ -27,10 +27,10 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 31] = [
+const NAMES: [&str; 32] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
-    "6.26", "6.27", "6.28", "6.29", "6.40", "6.41",
+    "6.26", "6.27", "6.28", "6.29", "6.40", "6.41", "6.48",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -41,8 +41,8 @@ const NAMES: [&str; 31] = [
 /// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the second is refused
 /// each call of 6.11 to 6.21, and the first's session stands. Capture's queue keeps the messages of the two apart, but
 /// where the session has had passes on both. And a deletion by a project on which it has had a pass takes what waits of
-/// the other's under the id too. A project whose route names the other's root in an authority method reaches nothing of
-/// the other's.
+/// the other's under the id too. A project whose route names the other's root in an authority method or in a note write
+/// reaches nothing of the other's.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -872,12 +872,17 @@ async fn prepare(session: &Session<'_>, project: &Path) -> [String; 3] {
     said
 }
 
-/// Rows 6.40 and 6.41. A route of the second project sends an authority method that names the first's root as its
-/// project. Rejects a daemon that takes the project from the body.
+/// Rows 6.40, 6.41 and 6.48. A route of another project names the first's root as the project of an authority method, and
+/// of a note write. Rejects a daemon that takes the project from the body.
 async fn authority_by_name(site: &Site, table: &mut Table) {
     const OWN: &str = "Order the falcon labels by size.";
     const PLANTED: &str = "Order the heron labels by weight.";
-    const NOTES: [&str; 2] = ["Pack the heron crates first.", "Weigh the heron crates."];
+    const NOTES: [&str; 4] = [
+        "Pack the heron crates first.",
+        "Weigh the heron crates.",
+        "Label the heron crates.",
+        "Stack the falcon crates.",
+    ];
     let [acme, globex] = ["acme-authority", "globex-authority"].map(|name| site.project(name));
     let first = Session::open(site, &acme, PLUGINS[0], "s-authority-first", None).await;
     let second = Session::open(site, &globex, PLUGINS[0], "s-authority-second", None).await;
@@ -931,5 +936,32 @@ async fn authority_by_name(site: &Site, table: &mut Table) {
         "`authority_project_mismatch` three times, and the note is stored under the second's root; with its own root \
          the calls reach `MODULE`, and the note is stored there too",
         "the second's note is stored under its own root",
+    );
+
+    let acme_root = acme.to_str().expect("a root in UTF-8");
+    let clone = site.project("globex-clone");
+    let third = Session::open(site, &clone, PLUGINS[0], "s-authority-third", None).await;
+    let own = prepare(&first, &acme).await;
+    assert_eq!(own[2], "MODULE", "probe 6.48");
+    for (session, content) in [(&third, NOTES[2]), (&first, NOTES[3])] {
+        let write = json!({"action": "write", "content": content, "memory_project": acme});
+        note(session, write).await;
+    }
+    assert_eq!(
+        site.note_projects(NOTES[2]),
+        [clone.to_str().expect("a root in UTF-8")],
+        "probe 6.48"
+    );
+    assert_eq!(
+        site.note_projects(NOTES[3]),
+        [acme_root],
+        "the control of 6.48"
+    );
+    table.same(
+        "6.48",
+        "one data root: the first project's root holds a notes authority under its own path; a session of another project \
+         writes a note whose `memory_project` names that path, and then the first's session does",
+        "both saved, each under its own project's root",
+        "a note is stored under the project of the session that wrote it",
     );
 }

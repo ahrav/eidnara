@@ -14232,18 +14232,26 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return Err(store_unavailable_error());
         };
-        let authority = store
+        let (authority, roots) = store
             .facade_authority_for_project(requested_project, authority_domain)
+            .and_then(|held| Ok((held, store.authority_route_roots(requested_project)?)))
             .map_err(|error| PreparedOutcome::Error {
                 code: "authority_route_lookup_failed".to_string(),
                 message: error.to_string(),
             })?;
-        if let Some((context_store_uuid, project, state)) = authority {
+        // A project that stands for another root is not this route's to name: the write goes by the route's own root.
+        if let Some((context_store_uuid, project, state)) = authority
+            && roots.iter().all(|root| binding.accepts_project_root(root))
+        {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
             store
-                .bind_authority_route(&context_store_uuid, &project, &route_project_root)
+                .bind_authority_route_unless_owned(
+                    &context_store_uuid,
+                    &project,
+                    &route_project_root,
+                )
                 .map_err(|error| PreparedOutcome::Error {
                     code: "authority_route_bind_failed".to_string(),
                     message: error.to_string(),
@@ -44529,6 +44537,65 @@ mod tests {
             Some("git:notes-eval"),
             "a facade write naming another project must not re-point the route"
         );
+    }
+
+    /// A note write goes by its route's root: the `memory_project` of its body, which both plugins send, binds no root to a
+    /// project whose notes authority stands for another one, and the write is served all the same. A project that no root is
+    /// bound to is still bound by the first note that names it, unless the writer's root holds an authority already. Rejects a bind by
+    /// the body's member alone, no bind at all, a root moved off its memories authority, a refusal while the other's
+    /// authority drains, and a link to the bound root taken for another root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_write_binds_no_root_to_another_roots_authority_project() {
+        const IDENTITY: &str = "git:identity";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let project = project.canonicalize().unwrap();
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let [root, link] = [&project, &link].map(|path| path.to_str().unwrap());
+        for (channel, root) in [(7, root), (8, "/clone"), (9, link), (10, "/reviewed")] {
+            let bound = binding_with_harness(root, PI_HARNESS, "ses");
+            handler.bind_route(test_route(channel), bound);
+        }
+        activate_module_authority(&store, "ctx", IDENTITY, root, "notes");
+        let sql = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
+        sql("DELETE FROM authority_route_bindings");
+        // This root holds memories authority alone, and its note is sent while no root is bound to the named project.
+        activate_module_authority(&store, "ctx", "/reviewed", "/reviewed", "memories");
+        let send = async |channel: u16, mut note: Value| {
+            note["memory_project"] = json!(IDENTITY);
+            call_facade_on_channel(&handler, channel, "eidnara_note", note).await
+        };
+        let write = |content: &str| json!({"action": "write", "content": content});
+        let notes = [(10, "Stay."), (7, "Weigh."), (8, "Pack."), (9, "Count.")];
+        for (channel, content) in notes {
+            let answer = send(channel, write(content)).await;
+            assert!(!tool_is_error(answer), "{content}");
+        }
+        // The second note is the first root's, and one session id names the sessions of all roots.
+        let edit = json!({"action": "update", "note_id": 2, "content": "Burn."});
+        assert!(tool_is_error(send(8, edit).await));
+        sql("UPDATE authority SET state = 'DRAINING'");
+        assert!(!tool_is_error(send(8, write("Label.")).await));
+        let refused = send(7, write("Stack.")).await;
+        assert_eq!(error_code(refused), "authority_draining");
+        let held = |project: &str| {
+            let notes = store.notes_for_test(project, "ses").unwrap();
+            let mut texts: Vec<_> = notes.into_iter().map(|note| note.content).collect();
+            texts.sort_unstable();
+            texts
+        };
+        assert_eq!(held("/clone"), ["Label.", "Pack."]);
+        assert_eq!(held(IDENTITY), ["Count.", "Weigh."]);
+        assert_eq!(held("/reviewed"), ["Stay."]);
+        for (root, domain, holds) in [
+            ("/clone", "notes", None),
+            ("/reviewed", "memories", Some("/reviewed")),
+        ] {
+            let bound = store.authority_project_for_route(root, domain).unwrap();
+            assert_eq!(bound.as_deref(), holds, "{root}");
+        }
     }
 
     /// Each cell of the store below `dir`, as `table.column=value`.
