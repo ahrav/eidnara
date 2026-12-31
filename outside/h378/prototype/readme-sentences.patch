@@ -1,0 +1,26 @@
+diff --git a/README.md b/README.md
+index 70af6102b0..671dcf252f 100644
+--- a/README.md
++++ b/README.md
+@@ -12,7 +12,9 @@ sessions, and a long session keeps working inside its context window where the h
+ 
+ - **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing rules
+   and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write
+-  on a line count as your words too; an option that you choose does not. Eligible text already queued is also tried
++  on a line count as your words too; an option that you choose does not. An answer is read without the agent's
++  question, so one that is to stand as a rule has to say the whole rule: "always use pnpm here", and not "the second
++  one". What you type when you refuse a call of a subagent's is read for memory nowhere. Eligible text already queued is also tried
+   when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
+   OpenCode's terminal, or an `opencode run` of its own that goes on with a session. In a Pi session working in the
+   project's root, the daemon also records the project files that a user message named and the agent then opened with
+@@ -53,7 +55,9 @@ sessions, and a long session keeps working inside its context window where the h
+   summary, if there is room for it: such rules take up to a quarter of the block's budget, the newest first, and open
+   work and then the last statements give way to them. What you left open in this session does not come back this way. A
+   rule that you typed as an answer to the agent's question, or as a comment on a line, stays out of its own session,
+-  and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
++  and so does one in a message of more than 16 KiB: type it as a message of its own. An answer to the agent's question
++  is a tool's output in the conversation: the agent is asked not to drop it with `eidnara_reduce`, and where it does,
++  nothing holds that drop back as it holds back the drop of a message of yours. Behind a compaction by the harness
+   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
+   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
+   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.

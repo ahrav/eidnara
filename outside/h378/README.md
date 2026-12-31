@@ -42,7 +42,8 @@ The branch also holds two commits on the product's tree, both on `crates/daemon/
 (`an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue`, which fails at `7230f25668`) and a
 prototype that makes it pass (`split_user_text_drops` also refuses the drop of a result of the tool `question`).
 `records/prototype/` has the test's output at the tip and with the prototype, and `records/proto-*` the walks B and G
-run again on an install of the prototype.
+run again on an install of the prototype. `prototype/readme-sentences.patch` is a patch of the README's sentences on the
+answer box, kept as a file and not applied to the tree.
 
 `records/<walk>/` holds the small files as they were written (tables, lists, the words of each surface);
 `records/all-records.tar.xz` holds every file of every walk, the whole body of each request that the peer received among
