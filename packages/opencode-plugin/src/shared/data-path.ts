@@ -65,13 +65,14 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
  * The directory of the log under the harness's temporary directory, for the data home of this launch. A launch that
  * names a data home of its own has a daemon and a store of its own there, and its log lines stand apart from those of
  * another data home of the same login: the directory is named for the first twelve hexadecimal digits of the SHA-256
- * of the variable's value, taken as the daemon takes it, raw. A launch that names none keeps the harness's directory
- * itself, which is where its log stood before.
+ * of the path that the variable names, with a last slash and each `.` and `..` folded out, so two spellings of one
+ * directory that differ in those alone keep one log; a link is not followed. A launch that names none keeps the
+ * harness's directory itself, which is where its log stood before.
  */
 function getEidnaraLogDir(harness: HarnessId): string {
     const dataHome = configuredDataHome();
     if (dataHome === null) return getEidnaraTempDir(harness);
-    const named = createHash("sha256").update(dataHome).digest("hex").slice(0, 12);
+    const named = createHash("sha256").update(path.resolve(dataHome)).digest("hex").slice(0, 12);
     return path.join(getEidnaraTempDir(harness), `data-home-${named}`);
 }
 

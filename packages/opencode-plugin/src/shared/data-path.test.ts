@@ -303,9 +303,11 @@ describe("data-path", () => {
             "pi",
         );
         expect(getEidnaraLogPath("pi")).toBe(path.join(harnessDir, "eidnara.log"));
-        // The digits are the first twelve of `printf %s <value> | sha256sum`.
+        // The digits are the first twelve of `printf %s <value> | sha256sum`, for the value without its last slash.
         const homes = [
             ["/srv/acme/data", "474431a66a6f"],
+            ["/srv/acme/data/", "474431a66a6f"],
+            ["/srv/acme/./data", "474431a66a6f"],
             ["/srv/globex/data", "c562920cc83d"],
         ];
         for (const [home, digits] of homes) {
