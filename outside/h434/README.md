@@ -30,7 +30,7 @@ scripted model.
     `show.mjs`: one row, whole.
   - `build.sh`, `harness-install.sh`: the README's Install block in the build tree, and the two harnesses under a
     prefix each.
-- `out/rows.json`: one row a cell (90 and more cells): the counts of the scripted model's request log (extraction
+- `out/rows.json`: one row a cell (102 cells: 88 on the build of the tip, 14 on the prototype's): the counts of the scripted model's request log (extraction
   requests, summarizer requests, the block's bytes in the first request of the second and the fourth session, the
   tools offered), the rows of the capture queue at the end, and the words of each surface (what was told at a
   session's start, the status lines, the doctor's WARN and FAIL lines, setup's second run, the configuration lines
