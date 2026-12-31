@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
 /// their paths: the fifteen of the four words, the seventeen that send a `write` of `memory` which their binding allows, and
-/// the ten that send one of `host_references`, whose names begin `reference-`.
-const UNSERVED: [(&str, Operation); 42] = [
+/// the eleven that send one of `host_references`, whose names begin `reference-`.
+const UNSERVED: [(&str, Operation); 43] = [
     ("capture-alone", Operation::Capture),
     ("capture-answered", Operation::Capture),
     ("capture-by-no-author", Operation::Capture),
@@ -34,6 +34,7 @@ const UNSERVED: [(&str, Operation); 42] = [
     ("reference-read", Operation::Write),
     ("reference-stale", Operation::Write),
     ("reference-under-a-scan-bound", Operation::Write),
+    ("reference-with-a-member-beside-its-form", Operation::Write),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
     ("shared-case-2-second-harness-write", Operation::Write),
@@ -63,7 +64,7 @@ const UNSERVED: [(&str, Operation); 42] = [
 
 /// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
 /// does not hold, and holds the whole report: each case once, in
-/// order, passes but the forty-two of [`UNSERVED`],
+/// order, passes but the forty-three of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory` or on `host_references`.
 /// The names are pinned here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
@@ -72,7 +73,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 83);
+    assert_eq!(cases.len(), 85);
     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");

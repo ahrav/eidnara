@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "07074f4bd254f66304acc9045941771b6cea103ed54fe8f5db92726f1e111453",
+  "host_revision": "outside-h444 proto2 on the tip's build",
+  "cases": [
+    {
+      "name": "a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

@@ -7,7 +7,7 @@
   "host_revision": "outside-h444 probe proto",
   "cases": [
     {
-      "name": "a write that holds a member beside its form is refused and leaves nothing: a text or a class beside a refer, a workspace beside a put",
+      "name": "a refer that holds a member beside its form is refused and hands in nothing, a text and a class among them, and the same refer without the member is taken",
       "result": "pass"
     }
   ],

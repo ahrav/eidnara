@@ -261,6 +261,10 @@
       "result": "pass"
     },
     {
+      "name": "a refer that holds a member beside its form is refused and hands in nothing, a text and a class among them, and the same refer without the member is taken",
+      "result": "pass"
+    },
+    {
       "name": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
       "result": "not_served",
       "capability": {
@@ -429,7 +433,7 @@
       "result": "pass"
     },
     {
-      "name": "a write that holds a member beside its form is refused and leaves nothing: a text or a class beside a refer, a workspace beside a put",
+      "name": "a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there",
       "result": "pass"
     }
   ],

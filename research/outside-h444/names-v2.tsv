@@ -45,6 +45,7 @@ a refer takes effect above the last order of its key alone, one sent again answe
 a Read of host_references is denied alike for a key that stands, a retired key and one never handed in, and none of them is a key of memory	reference-read
 host_references reports stale wherever a term was searched, with a result and without, complete and current for a query with no term, and unavailable once the store is lost	reference-stale
 a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace, one that the binding reaches among them, or retired counts	reference-under-a-scan-bound
+a refer that holds a member beside its form is refused and hands in nothing, a text and a class among them, and the same refer without the member is taken	reference-with-a-member-beside-its-form
 a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike	select-alone
 a binding that lists select and edit and no infer lacks neither, and finds and reads as one that lists none of the words	select-and-edit-without-infer
 shared case 2, in a repository under a scan bound: another user who maps the repository is answered complete for the one record it may see, ahead of and behind the correction of a newer note of the first user's own that holds the same term, and the first user's own Find stops at the bound	shared-case-2-in-a-repository-under-a-scan-bound
@@ -81,4 +82,4 @@ a write is denied on a binding of version 1 whose Bind listed it, for a written,
 a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it	write-put
 a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put	write-retire
 a write under the handle of another gateway's binding is denied, for a written, a retired and an unwritten key alike, and changes nothing	write-under-another-handle
-a write that holds a member beside its form is refused and leaves nothing: a text or a class beside a refer, a workspace beside a put	write-with-a-member-beside-its-form
+a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there	write-with-a-member-where-no-write-is-listed

@@ -1,0 +1,11 @@
+{
+  "name": "a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_references"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "extra": {"text": "delta, the body of the record that the pointer names"}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "a put that names a workspace"}}}, "extra": {"workspace": "case-0-a"}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0}}}
+  ]
+}

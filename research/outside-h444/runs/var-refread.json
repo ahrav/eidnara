@@ -285,6 +285,12 @@
       "reason": "a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`"
     },
     {
+      "name": "a refer that holds a member beside its form is refused and hands in nothing, a text and a class among them, and the same refer without the member is taken",
+      "result": "fail",
+      "step": 1,
+      "reason": "a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`"
+    },
+    {
       "name": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
       "result": "fail",
       "step": 2,
@@ -501,7 +507,7 @@
       "reason": "a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`"
     },
     {
-      "name": "a write that holds a member beside its form is refused and leaves nothing: a text or a class beside a refer, a workspace beside a put",
+      "name": "a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there",
       "result": "fail",
       "step": 1,
       "reason": "a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`"

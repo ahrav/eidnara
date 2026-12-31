@@ -1,0 +1,37 @@
+base	keeps the sentences
+keydigest	the least store the class allows: behind a `retire` it drops the key and keeps its SHA-256
+keepretired	keeps the revision and the fields behind a `retire`
+keepold	keeps every earlier hand-in of a key
+keepdigest	keeps the byte length and SHA-256 of each hand-in's fields
+refkeeptime	keeps the time of the hand-in, its host session and `write_id` (no sentence either way)
+refertext	takes a `refer` with a `text` or `content` member and keeps it
+deleterefs	drops a workspace's pointers at an operator's delete (no sentence either way)
+refscankey	reads the pointers least key first under the bound (the provider's choice)
+refscanoldest	reads them oldest hand-in first (the provider's choice)
+norefs	lists no pointer source
+noclass	lists the source and names no class
+refread	lists `read` for the source and answers a Read from the fields
+refv1	lists and searches the source on a binding of version 1
+refput	takes a `put` or a `correct` of the source and keeps the text
+fieldsover	takes fields past 16 entries or 512 bytes
+refacross	matches a term across two fields
+refnomatch	returns a pointer that holds no term
+refotherprincipal	finds the pointers of every principal of the workspace
+refotherworkspace	finds the principal's pointers of every workspace
+sessionrefs	keeps a pointer for the host session that handed it in alone
+retiredfound	still finds a retired pointer
+refendserved	serves the source behind its `end`
+endretires	retires the principal's pointers at an `end` of the source
+anyorder	takes a `refer` at any order
+forgetorder	forgets a key's order at its `retire`
+samechanged	answers the standing `refer`, sent again, `changed`
+retireany	retires at any revision
+retiredmissing	answers a `retire` of a retired key `missing`
+writeidrefs	reads the `write_id` as it reads one of `memory`
+norestart	loses the pointers at a restart
+refnobound	holds the source to no scan bound
+refcurrent	reports `current` behind a term
+refstalenoterm	reports `stale` for a query with no term
+reflabel	a result carries a label
+refprov	a result carries a provenance
+reffields	a result carries the fields

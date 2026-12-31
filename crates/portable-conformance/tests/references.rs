@@ -47,6 +47,8 @@ enum Fault {
     /// was handed in under the project's other name is `missing`.
     BindsByTheName,
     RetiresByTheName,
+    /// A `write` is answered as if the members beside its form were left out.
+    PassesOverMembers,
     /// A `write` whose `write_id` its gateway has sent before is answered as the first of them.
     TellsByWriteId,
     /// A `write` that is `written` names this key, or a revision so far above the one sent.
@@ -384,6 +386,9 @@ impl Provider for Faulty {
     ) -> Result<WriteAnswer, ProviderError> {
         let request = &sent.request;
         let mut told = sent.clone();
+        if self.fault == Fault::PassesOverMembers {
+            told.extra.clear();
+        }
         let earlier = |of: &dyn Fn(&WriteRequest) -> bool| {
             let mut writes = self.writes.iter();
             writes.find(|(on, write, _)| on == gateway && of(write))
@@ -792,7 +797,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 86] = {
+const ROWS: [(Fault, &str, usize); 87] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -806,6 +811,7 @@ const ROWS: [(Fault, &str, usize); 86] = {
     let read = "reference-read";
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
+    let member = "reference-with-a-member-beside-its-form";
     [
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
@@ -826,6 +832,7 @@ const ROWS: [(Fault, &str, usize); 86] = {
             capability,
             1,
         ),
+        (Fault::PassesOverMembers, member, 2),
         (Fault::SendsALabel, capability, 3),
         (Fault::SendsAProvenance, capability, 3),
         (Fault::TrimsAKey, capability, 3),

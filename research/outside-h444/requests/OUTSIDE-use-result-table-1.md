@@ -27,47 +27,49 @@ For the statement: the sentences that #2544 landed are enough for a second imple
 
 ### B. What the first run did not ask of me
 
-Each row is a provider that departs from the documents in one thing (`SECOND_MUT=<name>`), run over the directory twice with equal lines. Counts are over the 84 files of the branch, the prototype's case file among them (`variants-84-run1.tsv`, `variants-84-run2.tsv`, and a third run at the provider's last text with `keydigest` added, `variants-84-run3.tsv`, its 36 earlier lines equal; `variants-84-summary.tsv`); the provider that keeps the sentences reads `63 pass, 6 fail, 15 not served` there. Over the tip's 83 files the first 32 rows were run twice as well (`variants-final-a.tsv`, `variants-final-b.tsv`): each count of passes is one lower, and `refertext` then fails nothing. "Files" names the case files that fail beyond the six of the unchanged provider, `reference-` left off.
+Each row is a provider that departs from the documents in one thing (`SECOND_MUT=<name>`), or reads an open sentence another way. All 37 were run twice over the default branch's 83 files (`variants-83-run1.tsv`, `variants-83-run2.tsv`, equal byte for byte; the 32 that I had run at 14:26 give the same lines as then) and twice over the 85 files of my branch, which holds the prototype's two case files (`variants-85-run1.tsv`, `variants-85-run2.tsv`, equal). Counts read pass / fail / not served. "Files that fail" names the case files that fail beyond the six of the unchanged provider, `reference-` left off.
 
-| variant | what the provider does | pass / fail / not served | files that fail |
-| --- | --- | --- | --- |
-| (none) | keeps the sentences | 63 / 6 / 15 | none |
-| `keydigest` | the least store the class allows: behind a `retire` it drops the key and keeps its SHA-256 | 63 / 6 / 15 | none, as is right |
-| `keepretired` | keeps the revision and the fields behind a `retire` | 63 / 6 / 15 | **none** |
-| `keepold` | keeps every earlier hand-in of a key | 63 / 6 / 15 | **none** |
-| `keepdigest` | keeps the byte length and SHA-256 of each hand-in's fields | 63 / 6 / 15 | **none** |
-| `refkeeptime` | keeps the time of the hand-in, its host session and `write_id` | 63 / 6 / 15 | **none** (no sentence either way) |
-| `refertext` | takes a `refer` with a `text` or `content` member and keeps it | 62 / 7 / 15 | `write-with-a-member-beside-its-form` (the prototype's; **none** over the tip's 83) |
-| `deleterefs` | drops a workspace's pointers at an operator's delete | 63 / 6 / 15 | **none** (no sentence either way) |
-| `refscankey` | reads the pointers least key first under the bound | 63 / 6 / 15 | **none** (the provider's choice) |
-| `refscanoldest` | reads them oldest hand-in first | 63 / 6 / 15 | **none** (the provider's choice) |
-| `norefs` | lists no pointer source | 52 / 6 / 26 | none: the ten and the prototype's are not served |
-| `noclass` | lists the source and names no class | 62 / 7 / 15 | `capability` |
-| `refread` | lists `read` for the source and answers a Read from the fields | 3 / 80 / 1 | 65 files: the suite's own rule on a Bind answer of version 2 |
-| `refv1` | lists and searches the source on a binding of version 1 | 53 / 17 / 14 | 11 files, `of-its-principal` and `version-1-binding` among them |
-| `refput` | takes a `put` or a `correct` of the source and keeps the text | 62 / 7 / 15 | `forms-of-each-source` |
-| `fieldsover` | takes fields past 16 entries or 512 bytes | 62 / 7 / 15 | `fields-bound` |
-| `refacross` | matches a term across two fields | 62 / 7 / 15 | `fields-bound` |
-| `refnomatch` | returns a pointer that holds no term | 58 / 11 / 15 | `fields-bound`, `forms-of-each-source`, `handed-in-again`, `of-its-principal`, `order` |
-| `refotherprincipal` | finds the pointers of every principal of the workspace | 61 / 8 / 15 | `of-its-principal`, `under-a-scan-bound` |
-| `refotherworkspace` | finds the principal's pointers of every workspace | 61 / 8 / 15 | `of-its-principal`, `under-a-scan-bound` |
-| `sessionrefs` | keeps a pointer for the host session that handed it in alone | 60 / 9 / 15 | `forms-of-each-source`, `handed-in-again`, `under-a-scan-bound` |
-| `retiredfound` | still finds a retired pointer | 59 / 10 / 15 | `handed-in-again`, `of-its-principal`, `order`, `under-a-scan-bound` |
-| `refendserved` | serves the source behind its `end` | 62 / 7 / 15 | `forms-of-each-source` |
-| `endretires` | retires the principal's pointers at an `end` of the source | 62 / 7 / 15 | `forms-of-each-source` |
-| `anyorder` | takes a `refer` at any order | 61 / 8 / 15 | `handed-in-again`, `order` |
-| `forgetorder` | forgets a key's order at its `retire` | 61 / 8 / 15 | `handed-in-again`, `order` |
-| `samechanged` | answers the standing `refer`, sent again, `changed` | 60 / 9 / 15 | `forms-of-each-source`, `of-its-principal`, `order` |
-| `retireany` | retires at any revision | 62 / 7 / 15 | `order` |
-| `retiredmissing` | answers a `retire` of a retired key `missing` | 62 / 7 / 15 | `order` |
-| `writeidrefs` | reads the `write_id` as it reads one of `memory` | 61 / 8 / 15 | `handed-in-again`, `order` |
-| `norestart` | loses the pointers at a restart | 62 / 7 / 15 | `handed-in-again` |
-| `refnobound` | holds the source to no scan bound | 62 / 7 / 15 | `under-a-scan-bound` |
-| `refcurrent` | reports `current` behind a term | 53 / 16 / 15 | all ten |
-| `refstalenoterm` | reports `stale` for a query with no term | 62 / 7 / 15 | `stale` |
-| `reflabel`, `refprov`, `reffields` | a result carries a label, a provenance, or the fields | 53 / 16 / 15 each | all ten |
+| variant | what the provider does | the tip's 83 files | files that fail there | the branch's 85 files | files that fail there beside |
+| --- | --- | --- | --- | --- | --- |
+| (none) | keeps the sentences | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `keydigest` | the least store the class allows: behind a `retire` it drops the key and keeps its SHA-256 | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `keepretired` | keeps the revision and the fields behind a `retire` | 62 / 6 / 15 | **none** | 64 / 6 / 15 | none |
+| `keepold` | keeps every earlier hand-in of a key | 62 / 6 / 15 | **none** | 64 / 6 / 15 | none |
+| `keepdigest` | keeps the byte length and SHA-256 of each hand-in's fields | 62 / 6 / 15 | **none** | 64 / 6 / 15 | none |
+| `refkeeptime` | keeps the time of the hand-in, its host session and `write_id` (no sentence either way) | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `refertext` | takes a `refer` with a `text` or `content` member and keeps it | 62 / 6 / 15 | **none** | 62 / 8 / 15 | the two new files |
+| `deleterefs` | drops a workspace's pointers at an operator's delete (no sentence either way) | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `refscankey` | reads the pointers least key first under the bound (the provider's choice) | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `refscanoldest` | reads them oldest hand-in first (the provider's choice) | 62 / 6 / 15 | none | 64 / 6 / 15 | none |
+| `norefs` | lists no pointer source | 52 / 6 / 25 | none | 53 / 6 / 26 | none |
+| `noclass` | lists the source and names no class | 61 / 7 / 15 | capability | 63 / 7 / 15 | none |
+| `refread` | lists `read` for the source and answers a Read from the fields | 3 / 79 / 1 | 64 files: the suite's own rule on a Bind answer of version 2 | 3 / 81 / 1 | the two new files |
+| `refv1` | lists and searches the source on a binding of version 1 | 52 / 17 / 14 | 11 files, `of-its-principal` and `version-1-binding` among them | 54 / 17 / 14 | none |
+| `refput` | takes a `put` or a `correct` of the source and keeps the text | 61 / 7 / 15 | forms-of-each-source | 63 / 7 / 15 | none |
+| `fieldsover` | takes fields past 16 entries or 512 bytes | 61 / 7 / 15 | fields-bound | 63 / 7 / 15 | none |
+| `refacross` | matches a term across two fields | 61 / 7 / 15 | fields-bound | 63 / 7 / 15 | none |
+| `refnomatch` | returns a pointer that holds no term | 57 / 11 / 15 | fields-bound, forms-of-each-source, handed-in-again, of-its-principal, order | 59 / 11 / 15 | none |
+| `refotherprincipal` | finds the pointers of every principal of the workspace | 60 / 8 / 15 | of-its-principal, under-a-scan-bound | 62 / 8 / 15 | none |
+| `refotherworkspace` | finds the principal's pointers of every workspace | 60 / 8 / 15 | of-its-principal, under-a-scan-bound | 62 / 8 / 15 | none |
+| `sessionrefs` | keeps a pointer for the host session that handed it in alone | 59 / 9 / 15 | forms-of-each-source, handed-in-again, under-a-scan-bound | 61 / 9 / 15 | none |
+| `retiredfound` | still finds a retired pointer | 58 / 10 / 15 | handed-in-again, of-its-principal, order, under-a-scan-bound | 60 / 10 / 15 | none |
+| `refendserved` | serves the source behind its `end` | 61 / 7 / 15 | forms-of-each-source | 63 / 7 / 15 | none |
+| `endretires` | retires the principal's pointers at an `end` of the source | 61 / 7 / 15 | forms-of-each-source | 63 / 7 / 15 | none |
+| `anyorder` | takes a `refer` at any order | 60 / 8 / 15 | handed-in-again, order | 62 / 8 / 15 | none |
+| `forgetorder` | forgets a key's order at its `retire` | 60 / 8 / 15 | handed-in-again, order | 62 / 8 / 15 | none |
+| `samechanged` | answers the standing `refer`, sent again, `changed` | 59 / 9 / 15 | forms-of-each-source, of-its-principal, order | 61 / 9 / 15 | none |
+| `retireany` | retires at any revision | 61 / 7 / 15 | order | 63 / 7 / 15 | none |
+| `retiredmissing` | answers a `retire` of a retired key `missing` | 61 / 7 / 15 | order | 63 / 7 / 15 | none |
+| `writeidrefs` | reads the `write_id` as it reads one of `memory` | 60 / 8 / 15 | handed-in-again, order | 62 / 8 / 15 | none |
+| `norestart` | loses the pointers at a restart | 61 / 7 / 15 | handed-in-again | 63 / 7 / 15 | none |
+| `refnobound` | holds the source to no scan bound | 61 / 7 / 15 | under-a-scan-bound | 63 / 7 / 15 | none |
+| `refcurrent` | reports `current` behind a term | 52 / 16 / 15 | all ten reference files | 53 / 17 / 15 | the new reference file |
+| `refstalenoterm` | reports `stale` for a query with no term | 61 / 7 / 15 | stale | 63 / 7 / 15 | none |
+| `reflabel` | a result carries a label | 52 / 16 / 15 | all ten reference files | 53 / 17 / 15 | the new reference file |
+| `refprov` | a result carries a provenance | 52 / 16 / 15 | all ten reference files | 53 / 17 / 15 | the new reference file |
+| `reffields` | a result carries the fields | 52 / 16 / 15 | all ten reference files | 53 / 17 / 15 | the new reference file |
 
-Read by what O3.2 rules out: of what a provider may not **serve** (a pointer under another principal, workspace or version, a retired one, one behind an `end`, an older hand-in behind a newer, a Read, a text put to the source, a field past the bounds, anything but the pair in a result), every variant fails a published file. Of what a provider may not **keep**, no variant fails a file at the tip: three stores that keep what the class rules out (`keepretired`, `keepold`, `keepdigest`) and one that takes a text beside the pair (`refertext`) pass as the right one does, and so does a fifth (`refkeeptime`) on which no sentence speaks. The expectation of the bet ("at least two wrong providers that keep or serve what O3.2 rules out and pass every published case") is met by four, all on the side of keeping; the two I named are among them.
+Read by what O3.2 rules out: of what a provider may not **serve** (a pointer under another principal, workspace, session or version, a retired one, one behind an `end`, an older hand-in behind a newer, a Read, a text put to the source, a field past the bounds, anything but the pair in a result), every variant fails a published file. Of what a provider may not **keep**, no variant fails a file at the tip: three stores that keep what the class rules out (`keepretired`, `keepold`, `keepdigest`) and one that takes a text beside the pair (`refertext`) pass as the right one does, and so does a fifth (`refkeeptime`) on which no sentence speaks. The expectation of the bet ("at least two wrong providers that keep or serve what O3.2 rules out and pass every published case") is met by four, all on the side of keeping; the two I named are among them. With the prototype's two files in the directory `refertext` fails both.
 
 ### C. The places where I chose with no sentence (the diary)
 

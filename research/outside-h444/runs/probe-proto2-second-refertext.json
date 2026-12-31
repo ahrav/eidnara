@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:58dff33e794b0e996c07abba84087c98f12551fbfa000997c4126b3aeff07cbd [SECOND_MUT=refertext]",
+  "host_revision": "outside-h444 probe proto2 refertext",
+  "cases": [
+    {
+      "name": "a write that holds a member beside its form is refused ahead of the check of its binding, also where its Bind listed no write, and a well-formed one is denied there",
+      "result": "fail",
+      "step": 2,
+      "reason": "expected the `write` to answer Refused(MalformedRequest), it answers denied"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}
