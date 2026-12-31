@@ -16639,32 +16639,35 @@ pub(crate) mod tests {
 
     #[test]
     fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        let request = req(
-            "auto-inject-toggle",
-            "cfg",
-            vec![item("u1", 1, "live prompt")],
-        );
-        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
-        ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
-            crate::kernel_routes::KernelOutcome::unavailable(
-                crate::kernel_routes::UnavailableReason::StoreStarting,
-            ),
-        ));
-        assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
-        lay_profile_in_stored_m0(
-            &store,
-            "auto-inject-toggle",
-            "Prefers short commit subjects.",
-        );
-        let on = transform(&store, &request, &ctx).unwrap();
-        assert_ne!(on.action, "HARD");
-        assert!(served_bytes(&on).contains("Prefers short commit subjects."));
-        ctx.memory_auto_inject = false;
-        let off = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(off.action, "HARD", "the switch alone rebuilds m0");
-        assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+        for folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let request = req(
+                "auto-inject-toggle",
+                "cfg",
+                vec![item("u1", 1, "live prompt")],
+            );
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ),
+            ));
+            assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
+            lay_profile_in_stored_m0(
+                &store,
+                "auto-inject-toggle",
+                "Prefers short commit subjects.",
+            );
+            let on = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(on.action, "HARD");
+            assert!(served_bytes(&on).contains("Prefers short commit subjects."));
+            ctx.memory_auto_inject = false;
+            let off = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(off.action, "HARD", "the switch alone, folds {folds}");
+            assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+        }
     }
 
     #[test]

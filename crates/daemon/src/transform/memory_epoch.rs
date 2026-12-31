@@ -1755,6 +1755,84 @@ fn a_version_raised_behind_the_last_pass_renders_m1_once() {
     }
 }
 
+/// With memory on, automatic injection switched off calls for a rebuild of m0. Where a failed anchor defers the pass, the
+/// stored m0 is served as it stands, the profile in it, and the first pass that can compose m0 takes the profile out. With
+/// memory off already, the switch alone rebuilds nothing. Rejects an m0 that is rebuilt on the deferred pass, and a switch
+/// that rebuilds under memory that is off.
+#[test]
+fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.ctx.memory_auto_inject = false;
+        let units = s.stored_units();
+        for pass in 1..=2 {
+            let answer = s.pass_over(&WINDOW, 1_000, false);
+            let deferred = ("SOFT+", Some("lineage_anchor_mismatch"), None);
+            assert_eq!(outcome(&answer), deferred, "{profile} {pass}");
+            assert_eq!(m0_bytes(&answer), units[0], "{profile} {pass}");
+            assert!(served(&answer).contains(PROFILE), "{profile} {pass}");
+            assert_eq!(s.stored_units(), units, "{profile} {pass}");
+        }
+        s.rewrite_meta(|meta| meta.descent_completed = false);
+        let rebuilt = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
+        for memory in MEMORIES {
+            assert!(!served(&rebuilt).contains(memory), "{profile} {memory}");
+        }
+
+        for folds in [false, true] {
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.memory_enabled = false;
+            ctx.project_memory = None;
+            let mut off = behind_a_fold(Session::with_context(profile, ctx));
+            let units = off.stored_units();
+            off.ctx.memory_auto_inject = false;
+            let pass = off.pass_over(&FOLDED_WINDOW, 1_000, false);
+            assert_eq!(outcome(&pass), STEADY, "{profile} {folds}");
+            assert_eq!(off.stored_units(), units, "{profile} {folds}");
+        }
+    }
+}
+
+/// Automatic injection was off before, and an earlier build left a row, a delta in m1 and a version that no m1 rendered. A
+/// `SOFT` that a note causes composes m1 with that note and without the delta.
+#[test]
+fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
+    const LATER_NOTE: &str = "Call Grace.";
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_auto_inject = false;
+        let s = behind_a_fold(Session::with_context(profile, ctx));
+        lay_row(&s.store);
+        add_ready_note(&s);
+        let soft = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(soft().action, "SOFT", "{case}");
+        s.lay_profile();
+        s.rewrite_meta(|meta| meta.user_profile_version = 1);
+        let m1 = s.stored_units().remove(1);
+        assert!(
+            m1.contains(NEWER_PROFILE) && m1.contains(SHOWN_NOTE),
+            "{case}"
+        );
+
+        super::deferred_notes::ready_note(&s.store, "git:proj", LATER_NOTE);
+        assert!(s.store.arm_soft_refresh("epoch").unwrap(), "{case}");
+        assert_eq!(soft().action, "SOFT", "{case}");
+        let m1 = s.stored_units().remove(1);
+        assert!(m1.contains(LATER_NOTE), "{case}: {m1}");
+        for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
+            assert!(!m1.contains(text), "{case} {text}: {m1}");
+        }
+    }
+}
+
 /// `s` with a summary of its first message, which a folding session has in m0: such a session refreshes m1 only behind a
 /// fold.
 fn behind_a_fold(s: Session) -> Session {
