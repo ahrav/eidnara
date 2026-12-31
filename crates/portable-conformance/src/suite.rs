@@ -71,7 +71,7 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
@@ -132,6 +132,14 @@ pub fn run_dir(
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs)
+}
+
+/// Runs cases as [`run`] does, for a provider whose `seed` applies a caution and a hide, the two marks, though its Bind
+/// lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): neither adds the need of that Find, and a Find of the
+/// source still does. A case fails at a mark that `seed` refuses, as `BuildProvider`'s does, and at a Find or a Read that
+/// returns a hidden memory all the same.
+pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs_without_marks)
 }
 
 /// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case

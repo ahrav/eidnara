@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, Case, CaseResult, Needed, NotServed, Report, ScriptedProvider, Sent, Step,
-    UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
+    UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir, run_with_marks,
 };
 use portable_contract::{
     Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
@@ -1213,12 +1213,14 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
         r#""source": "Derived", "operation""#,
     );
     let case: portable_conformance::Case = serde_json::from_str(&no_source_name).unwrap();
-    let report = run(&mut stub, &[case], HOST_REVISION);
-    assert!(
-        matches!(&report.cases[0].result, CaseResult::Fail { step: None, reason } if reason.contains("no source name")),
-        "{report:?}"
-    );
-    assert_eq!(stub.calls, 0);
+    for run in [run, run_with_marks] {
+        let report = run(&mut stub, std::slice::from_ref(&case), HOST_REVISION);
+        assert!(
+            matches!(&report.cases[0].result, CaseResult::Fail { step: None, reason } if reason.contains("no source name")),
+            "{report:?}"
+        );
+        assert_eq!(stub.calls, 0);
+    }
 }
 
 #[test]

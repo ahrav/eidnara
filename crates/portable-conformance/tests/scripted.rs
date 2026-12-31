@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use portable_conformance::{
     BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Memory,
     Needed, NotServed, Opened, Provider, ProviderError, ReadWord, Report, ScriptedProvider, Sent,
-    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
+    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir, run_with_marks,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, EndBody,
@@ -2548,6 +2548,29 @@ fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider
             case.name
         );
     }
+}
+
+/// A provider that is said to state a hide and files none fails the shared case behind a hide at its first Find behind
+/// the statement, where `run` sends it no hide and reports the case as not served. Rejects a suite that takes the
+/// caller's word.
+#[test]
+fn a_provider_said_to_state_a_hide_that_files_none_fails_at_the_first_find_behind_it() {
+    let mut cases = fixtures();
+    let name = named_in("shared-case-3-fresh-run-behind-a-hide.json");
+    cases.retain(|case| case.name == name);
+    let provider = || Broken {
+        inner: ScriptedProvider::memory_only(),
+        ..Broken::new(Rule::FindsHidden)
+    };
+    let capability = cautioned_find();
+    let asked = run(&mut provider(), &cases, HOST_REVISION);
+    assert_eq!(asked.cases[0].result, CaseResult::NotServed { capability });
+    let said = run_with_marks(&mut provider(), &cases, HOST_REVISION);
+    let result = &said.cases[0].result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(8), reason } if reason.contains("a result is hidden")),
+        "{result:?}"
+    );
 }
 
 /// A record of a workspace the binding does not reach fails on a second source as on `memory`: a copy that answers

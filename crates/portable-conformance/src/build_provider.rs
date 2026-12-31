@@ -479,6 +479,13 @@ impl BuildProvider {
         }
     }
 
+    /// The object id of the latest record that the open case stored under `key`, for a caller that files an event of the
+    /// product on it; `None` where the case holds no such record.
+    #[must_use]
+    pub fn head_object_id(&self, key: &str) -> Option<&str> {
+        (self.store.memories.get(key)).map(|kept| kept.head.object_id.as_str())
+    }
+
     /// Stops the daemon where a stop is owed, and returns whether the host command's `stop` says that it ended a running
     /// one.
     fn stop_daemon(&mut self) -> Result<bool, ProviderError> {
