@@ -1,0 +1,24 @@
+## the scripted provider against the model: depth 2, 4 writers, 116 steps to choose from
+histories 13338 | last steps that are a write 12992 | answers as the section says 12992 | answers that part 0 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+
+### rules that a last step exercised: count | rule
+28 | again.other.content
+320 | again.other.form
+112 | again.other.pair
+16 | again.same.correct
+12 | again.same.put
+16 | again.same.retire
+392 | anew.after-denied
+672 | anew.after-missing
+3248 | denied.binding-does-not-allow
+1600 | first.correct
+1320 | first.put
+800 | first.retire
+448 | id.written-under-by-another-principal
+280 | id.written-under-in-another-workspace
+144 | noeffect.changed
+5376 | noeffect.missing
