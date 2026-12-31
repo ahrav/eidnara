@@ -69,7 +69,7 @@ describe("carriersOf", () => {
             "updates",
             "summary",
             "hint",
-            "tool:eidnara_search",
+            "search:other",
             "history",
         ]);
     });
@@ -82,7 +82,7 @@ describe("carriersOf", () => {
         expect(holders("is 33")).toEqual(["updates"]);
         expect(holders("is 44")).toEqual(["history"]);
         expect(holders("is 55")).toEqual(["hint"]);
-        expect(holders("is 66")).toEqual(["tool:eidnara_search"]);
+        expect(holders("is 66")).toEqual(["search:other"]);
     });
 
     it("leaves the tag's name in the system text, which opens no block", () => {
@@ -118,6 +118,49 @@ describe("carriersOf", () => {
         ]);
         expect(offered.at(-2)?.text).toBe('{"name":"eidnara_search"}\n{"name":"eidnara_memory"}');
         expect(offered.at(-1)?.text).toBe('{"name":"read"}');
+    });
+
+    it("puts each result of the product's search under the source that the result names", () => {
+        const answer = [
+            'Found 2 results for "shelf":',
+            "",
+            "[1] [memory] score=1.00 id=mem_a category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled]",
+            "  the shelf count is 71",
+            "",
+            "[2] [memory] score=1.00 id=mem_b category=PROJECT_RULES match=lexical",
+            "  User stated: the shelf count is 72.",
+            '  {"anchor":"anchored","quote":"the shelf count is 72.","source":"memory_capture","speaker":"user"}',
+            "",
+            "A model wrote these summaries. A later message can have changed what they say.",
+            "",
+            "[messages 1-5] messages 1 to 5",
+            "  the shelf count is 73",
+        ].join("\n");
+        const searched = carriersOf({
+            messages: [
+                {
+                    role: "assistant",
+                    content: [{ toolUse: { toolUseId: "s", name: "eidnara_search", input: {} } }],
+                },
+                {
+                    role: "user",
+                    content: [{ toolResult: { toolUseId: "s", content: [{ text: answer }] } }],
+                },
+            ],
+        });
+        const holders = (value: string) =>
+            searched.filter(({ text }) => text.includes(value)).map(({ carrier }) => carrier);
+        expect(holders("is 71")).toEqual(["search:write"]);
+        expect(holders("is 72")).toEqual(["search:capture"]);
+        expect(holders("is 73")).toEqual(["search:summary"]);
+        expect(holders("Found 2 results")).toEqual(["tool:eidnara_search"]);
+        expect(searched.map(({ carrier }) => carrier)).toEqual([
+            "search:capture",
+            "search:summary",
+            "search:write",
+            "tool:eidnara_search",
+            "history",
+        ]);
     });
 
     it("gives a request with no message no part", () => {

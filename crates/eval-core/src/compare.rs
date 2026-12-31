@@ -286,6 +286,20 @@ pub struct ComparisonRow {
     pub tool_calls: Vec<ComparedToolCall>,
     pub stages: ComparedStages,
     pub upkeep: Upkeep,
+    /// A prototype of the outside seat h419: the task's last request in parts, each under the name
+    /// of what put it there. An arm that states none leaves the member out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Vec<CarriedPart>>,
+}
+
+/// One part of a task's last request: `carrier` names what put `text` there, as the block, a
+/// fold's summaries, a search hint, a result of the product's search by its source, or the
+/// harness's own history. The names are the writer's, and no reader checks them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarriedPart {
+    pub carrier: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -931,6 +945,14 @@ impl StageCounts {
     }
 }
 
+/// The correct tasks whose required value one carrier's part held: `alone` where no other part of
+/// the row held it, `with_others` where one did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedCount {
+    pub alone: usize,
+    pub with_others: usize,
+}
+
 /// The four scores of quality over a record's tasks, and the trace of its misses. The report's
 /// `WHAT_THE_SCORES_COUNT`, `WHAT_NO_SCORE_COUNTS` and `A_STOPPED_TASK` restate these rules for its
 /// reader.
@@ -958,6 +980,12 @@ pub struct QualityScores {
     ///
     /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
+    /// A prototype of the outside seat h419. For each carrier that a row names, the correct tasks
+    /// with a required value whose value that carrier's part held. A row that states no parts
+    /// counts nowhere, and a correct task whose value no part holds counts under no carrier. It
+    /// says what was shown and not what the answer needed: a second carrier can stand open.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub carried: BTreeMap<String, CarriedCount>,
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
@@ -995,7 +1023,9 @@ pub fn quality_scores(
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
-            if !current {
+            if current {
+                scores.count_carriers(row, required);
+            } else {
                 scores.trace_miss(row, label.entry, required, replaced);
             }
         }
@@ -1004,6 +1034,23 @@ pub fn quality_scores(
 }
 
 impl QualityScores {
+    /// Counts a correct task under each carrier whose part holds `required`.
+    fn count_carriers(&mut self, row: &ComparisonRow, required: &str) {
+        let parts = row.carried.iter().flatten();
+        let holders: BTreeSet<&str> = parts
+            .filter(|part| carries(&part.text, required))
+            .map(|part| part.carrier.as_str())
+            .collect();
+        for carrier in &holders {
+            let count = self.carried.entry((*carrier).to_string()).or_default();
+            if holders.len() == 1 {
+                count.alone += 1;
+            } else {
+                count.with_others += 1;
+            }
+        }
+    }
+
     /// `trace_miss` starts both folds at the label's `entry` stage.
     ///
     /// Folds one miss twice: a joint fold would name the entry of a replaced value in place of a

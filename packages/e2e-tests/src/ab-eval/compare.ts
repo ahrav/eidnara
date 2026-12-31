@@ -181,6 +181,11 @@ export interface RecordRow {
                   product_calls: number;
               };
           };
+    /**
+     * A prototype of the outside seat h419: the task's last request in parts, each under the name of what carried it
+     * there, which an arm with Eidnara states where the request was seen. The score `carried` counts by them.
+     */
+    carried?: Carried[];
 }
 
 /** The members of a record in the order of the form. `elapsed_ms` stands behind the tokens of a call and ahead of a row's calls. */
@@ -194,7 +199,8 @@ const ORDER = `
     task prompt_digest answer censored
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input final_action text unseen
-    log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
+    log bytes index store file wal shm processor_ms product_calls
+    carried carrier`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
 const OPEN = ["value", "search_admission"];
@@ -606,7 +612,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number; carried?: Carried[] }> {
+): Promise<{ row: RecordRow; stored?: number }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -650,10 +656,10 @@ async function taskRow(
                     : { unseen: timedOut ? "stopped at the deadline" : error },
         },
         upkeep: upkeepOf(arm, modelCalls),
+        // The prototype of the outside seat h419: the task's last request by what carried each part of it.
+        ...(runsEidnara(spec) && request && { carried: carriersOf(request) }),
     };
-    // The prototype of the outside seat h419: the task's last request by what carried each part of it.
-    const carried = runsEidnara(spec) && request ? carriersOf(request) : undefined;
-    return { row, stored, carried };
+    return { row, stored };
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -763,7 +769,6 @@ async function livedSessions(
     const { arm } = living;
     const { time } = inputs;
     const rows: RecordRow[] = [];
-    const carriers: { task: string; parts: Carried[] }[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
     let searchAdmission: unknown = null;
@@ -775,15 +780,8 @@ async function livedSessions(
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                const { row, stored, carried } = await taskRow(
-                    living,
-                    at,
-                    task,
-                    inputs,
-                    harness.name,
-                );
+                const { row, stored } = await taskRow(living, at, task, inputs, harness.name);
                 storedCount = stored;
-                if (carried) carriers.push({ task: task.id, parts: carried });
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
@@ -799,13 +797,13 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, carriers, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
-    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows" | "carriers">,
+    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
 ): LivedRun {
     const { searchAdmission, fusedSearches, workTurns } = told;
     return {
@@ -928,12 +926,6 @@ async function runArm(
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
-    // The prototype of the outside seat h419: beside the records, since the form of a record holds no such member.
-    if (lived.carriers.length > 0) {
-        mkdirSync(join(dir, "carriers"), { recursive: true });
-        const lines = lived.carriers.map((line) => `${JSON.stringify(line)}\n`).join("");
-        writeFileSync(join(dir, "carriers", `${name}.jsonl`), lines, { flag: "wx" });
-    }
     return {
         harness: harness.name,
         age,

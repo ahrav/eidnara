@@ -5,14 +5,14 @@
 use std::collections::BTreeSet;
 
 use eval_core::{
-    BinaryDigest, COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
-    ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedToolCall,
-    ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonStage,
-    LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute, MemoryMeans, PercentileBound,
-    Reachability, Stage, StageKind, StageText, StoreBytes, StoredMemories, TokensCost, Upkeep,
-    WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, cell_agreement, latency_cost,
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
-    upkeep_cost, upkeep_tokens_cost,
+    BinaryDigest, COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CarriedPart, CellDisagreement,
+    CensorReason, ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages,
+    ComparedToolCall, ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow,
+    ComparisonStage, LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute, MemoryMeans,
+    PercentileBound, Reachability, Stage, StageKind, StageText, StoreBytes, StoredMemories,
+    TokensCost, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, cell_agreement,
+    latency_cost, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 use serde_json::{Value, json};
 
@@ -41,6 +41,7 @@ fn row() -> ComparisonRow {
             final_action: seen(),
         },
         upkeep: Upkeep::None,
+        carried: None,
     }
 }
 
@@ -1108,4 +1109,33 @@ fn the_evaluator_document_names_the_schema_literals() {
     assert!(words.contains(&format!("| `schema` | `{labels}`. |")));
     assert!(words.contains(&format!("The output (`{scores}`)")));
     assert_eq!(stated, BTreeSet::from(schemas));
+}
+
+/// Rejects a reader that drops the parts of a row, one that takes a null where a row states none,
+/// and one that takes a member of a part that the form does not name. A prototype of the outside
+/// seat h419.
+#[test]
+fn a_row_states_the_parts_of_its_request_or_leaves_them_out() {
+    let end = r#""product_calls":1}}}"#;
+    let with = |carried: &str| {
+        let to = format!(r#""product_calls":1}}}},"carried":{carried}}}"#);
+        planted(RECORD, 1, end, &to)
+    };
+    let parts = r#"[{"carrier":"block","text":"- The port is 4100."}]"#;
+    let record = parse_comparison_record(&with(parts)).unwrap();
+    let block = CarriedPart {
+        carrier: "block".to_string(),
+        text: "- The port is 4100.".to_string(),
+    };
+    assert_eq!(record.rows[0].carried, Some(vec![block]));
+    assert_eq!(record.rows[1].carried, None);
+    assert_eq!(
+        parse_comparison_record(&with("null")).unwrap_err(),
+        refusal(1, "carried", ComparisonFault::Value)
+    );
+    let more = with(r#"[{"carrier":"block","text":"","note":1}]"#);
+    assert_eq!(
+        parse_comparison_record(&more).unwrap_err(),
+        refusal(1, "note", ComparisonFault::UnknownMember)
+    );
 }

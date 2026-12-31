@@ -31,6 +31,32 @@ const OFFERS = ["offer:product", "offer:harness"];
 /** Whether the tool `name` is one of the product's. */
 const isProducts = (name: string | undefined) => name?.startsWith("eidnara_") ?? false;
 
+const SEARCH = "eidnara_search";
+
+/**
+ * The answer of the product's search in parts: what stands ahead of its first result under the tool's own name, and
+ * each result under its source. A result opens with the head of a memory or with the range of a summary, and names
+ * its source in the product's own words: `source=eidnara_memory` in the head of a memory that the agent wrote, and
+ * `"source":"memory_capture"` in the record that capture writes behind a memory's text. The forms are copies, which
+ * change with the product's.
+ */
+function searched(answer: string): [string, string][] {
+    const opens = /^(?:\[\d+\] \[|\[messages [\d-]+\] )/;
+    const chunks = answer.split(new RegExp(`^(?=${opens.source.slice(1)})`, "m"));
+    // An answer that opens with a result has nothing ahead of it.
+    const results = opens.test(chunks[0] ?? "") ? chunks : chunks.slice(1);
+    const ahead = results.length === chunks.length ? "" : (chunks[0] ?? "");
+    const source = (result: string) => {
+        if (result.startsWith("[messages ")) return "summary";
+        if (/^\[\d+\] \[[^\]]*\] .*\bsource=eidnara_memory\b/.test(result)) return "write";
+        return result.includes('"source":"memory_capture"') ? "capture" : "other";
+    };
+    return [
+        [`tool:${SEARCH}`, ahead],
+        ...results.map((result): [string, string] => [`search:${source(result)}`, result]),
+    ];
+}
+
 /** A block of a message's content, by the members that a request of the gateways holds. */
 interface Block {
     text?: unknown;
@@ -42,7 +68,10 @@ interface Block {
 /**
  * The parts of `body`, one for each carrier that put a text there: `system` for the system text, `block` for the
  * project's memory, `updates` for the corrections of memory behind a fold, `summary` for a fold's summaries, `hint`
- * for a search hint, `tool:<name>` for the answers of a tool of the product, and `history` for all else, which is what
+ * for a search hint, `search:<source>` for each result of the product's search by the source that the result's own
+ * words name (`write` for a memory that the agent wrote, `capture` for one that capture recorded, `summary` for a
+ * summary of the session, `other` else), `tool:<name>` for what else a tool of the product answered, and `history`
+ * for all else, which is what
  * the harness shows by itself: what the user typed, what the model said and called, and the answers of the harness's
  * own tools. A frame is cut out of the text around it, which keeps a line break in its place. Behind them stand the
  * two parts that a request offers and does not show, which hold no value and count for what a capability costs:
@@ -79,7 +108,8 @@ export function carriersOf({ system, messages, toolConfig }: ConverseBody): Carr
         if (toolResult) {
             const name = names.get(toolResult.toolUseId);
             const answer = (toolResult.content ?? []).map(resultText).join("\n");
-            put(isProducts(name) ? `tool:${name}` : "history", answer);
+            if (name === SEARCH) for (const [carrier, part] of searched(answer)) put(carrier, part);
+            else put(isProducts(name) ? `tool:${name}` : "history", answer);
         }
     }
     for (const { toolSpec } of toolConfig?.tools ?? []) {
@@ -89,7 +119,7 @@ export function carriersOf({ system, messages, toolConfig }: ConverseBody): Carr
                 JSON.stringify(toolSpec),
             );
     }
-    const tools = [...parts.keys()].filter((name) => name.startsWith("tool:")).sort();
+    const tools = [...parts.keys()].filter((name) => /^(search|tool):/.test(name)).sort();
     return [...FIRST, ...tools, ...LAST, ...OFFERS].flatMap((carrier) => {
         const texts = parts.get(carrier);
         return texts ? [{ carrier, text: texts.join("\n") }] : [];
