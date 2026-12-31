@@ -33,7 +33,7 @@ import {
 export const MEMORY_MARK_COMMAND = "eidnara-memory-mark";
 
 export const MEMORY_MARK_DESCRIPTION =
-    "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
+    "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to become memories; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
 
 /** `--yes` skips the confirmation a visibility change would otherwise ask for. */
 export const MEMORY_MARK_CONFIRM_FLAG = "--yes";

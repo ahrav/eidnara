@@ -1613,7 +1613,7 @@ status 2 and erases nothing.
 
 For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
-you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes those of
+you said. Then drop the messages that wait to become memories, with `/eidnara-memory-mark drop-waiting`, which takes those of
 the project in that harness under the `principal` that you have set, or under none where you have set none. A message
 that waits under another name, or under none where you have set one, stays. End every session that typed the text or was
 shown it, or every session of the project where
