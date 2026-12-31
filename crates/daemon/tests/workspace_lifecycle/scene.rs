@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::process::Command;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{Value, json};
 
 use super::support::data_files::{holding, rows_holding};
+use super::support::gateway_process::ended;
 
 /// The Kernel store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
@@ -57,6 +59,20 @@ pub fn erased(answer: &Value) -> &Value {
     &answer["erase"]
 }
 
+/// The one line that a `workspace` command left on standard error, less its end, which has to name `root`.
+pub fn without_root(root: &Path, stderr: &str) -> String {
+    let end = format!("; data root: {}\n", root.display());
+    let said = stderr.strip_suffix(&end);
+    let said = said.unwrap_or_else(|| panic!("{stderr:?} does not end with {end:?}"));
+    format!("{said}\n")
+}
+
+/// Runs `command`, a `workspace` command under `root`: its status, its standard output, and its line [`without_root`].
+pub fn ended_under(root: &Path, command: Command) -> (i32, String, String) {
+    let (status, stdout, stderr) = ended(command);
+    (status, stdout, without_root(root, &stderr))
+}
+
 pub fn done() -> Value {
     json!({"state": "done", "joined": []})
 }
@@ -69,6 +85,11 @@ pub fn pending(cause: &str) -> Value {
 pub fn kernel(root: &Path) -> Connection {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     Connection::open_with_flags(root.join(KERNEL_STORE), flags).expect("the Kernel store opens")
+}
+
+/// One number of the Kernel store.
+pub fn count(root: &Path, sql: &str) -> i64 {
+    kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
 /// The stored payload of the decision `object_id`.

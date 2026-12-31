@@ -2,8 +2,8 @@
 //! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
 //! through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
 //!
-//! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
-//! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
+//! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
+//! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
 //! seeding mode one of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
@@ -668,11 +668,6 @@ impl Route {
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
-    }
-
-    /// The session the route was opened with.
-    pub(crate) fn session(&self) -> &str {
-        &self.session
     }
 
     /// A request body of `method` for the route's session and root.

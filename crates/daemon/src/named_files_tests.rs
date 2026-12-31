@@ -3,7 +3,7 @@
 
 use super::*;
 
-const NOTES: &str = "docs/release-notes.md";
+pub(super) const NOTES: &str = "docs/release-notes.md";
 const BODY: &str = "Tag the release before publishing the crate.";
 
 fn call(mid: &str, ordinal: u64, name: &str, input: Value) -> IngressMessage {
@@ -49,7 +49,7 @@ fn answer(mid: &str, ordinal: u64, name: &str, output: OutputKind) -> IngressMes
 }
 
 /// A call of `name` and the text the tool answered it with.
-fn answered(mid: &str, ordinal: u64, name: &str, input: Value) -> [IngressMessage; 2] {
+pub(super) fn answered(mid: &str, ordinal: u64, name: &str, input: Value) -> [IngressMessage; 2] {
     let done = OutputKind::Text {
         text: "done".into(),
     };
@@ -122,11 +122,12 @@ async fn project_with(files: &[(&str, &str)]) -> (Handler, tempfile::TempDir, Pa
     (handler, dir, project)
 }
 
-fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
+pub(super) fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
     record.write(
         &handler.kernel,
         &handler.capture_commit_gate,
         &handler.named_files,
+        || true,
     )
 }
 
@@ -400,6 +401,28 @@ async fn a_pass_records_only_named_files_a_read_or_a_command_used() {
     let said = "Show me docs/handover.md.";
     let calls = shell("a1", 2, "cat docs/handover.md");
     assert_eq!(turn(&handler, &project, "s5", said, calls), 0);
+
+    // Named, and read by a call that stands in the answer to a transient result, or by one without a result whose id that
+    // call has again.
+    let mut unanswered = call("a2", 2, "read", json!({ "path": NOTES }));
+    unanswered.mid = "a0".to_owned();
+    for (ahead, path) in [(vec![], NOTES), (vec![unanswered], "README.md")] {
+        let mut messages = vec![ck("u1", 1, &format!("Read {NOTES} first."))];
+        messages.extend(ahead);
+        messages.extend(answered("a1", 3, "vault", json!({})));
+        messages.extend(read("a2", 5, path));
+        let mut shown = window("s6", &messages);
+        let binding = session_binding(&project, "s6");
+        let tools = super::transient_tests::listed(&["vault"]);
+        shown.transient_answers = transient::TransientAnswers::of(
+            &shown.messages,
+            &[],
+            &tools,
+            &BTreeMap::new(),
+            transient::LastWindow::default(),
+        );
+        assert_eq!(pass(&handler, &binding, &shown), 0);
+    }
 
     assert!(stored_records(&handler, &project).is_empty());
     assert!(delivered_lines(&handler, &project, "s9").is_empty());
@@ -885,7 +908,7 @@ async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
 }
 
 /// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
-fn observed_use(
+pub(super) fn observed_use(
     handler: &Handler,
     project: &Path,
     session: &str,
@@ -1644,7 +1667,10 @@ async fn serve_pi_with(
 /// The user named the file while capture was off, and the agent read it: no record, also once
 /// capture is on again. A row that says no sure time of its input records nothing behind an off
 /// time and as before without one: the message that a handler changed, whose row has no `type`,
-/// and the one that the plugin could lay to no input.
+/// and the one that the plugin could lay to no input. A file that is named ahead of the last change
+/// of the user's own file has no record either, where no look met a no: that change, at 1,980, is over
+/// by 2,000. There the message's own time speaks against it, also where nobody knows when it was typed.
+/// A message that gives no time at all is taken.
 #[tokio::test]
 async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
     let message = || json!({ "type": "message", "parentId": null });
@@ -1654,22 +1680,29 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         row.as_object_mut().unwrap().extend(members);
         row
     };
-    for (since, made_at, members, records) in [
-        (Some(1), 1, message(), 0),
-        (Some(0), 1, message(), 1),
-        (Some(1), 2, message(), 1),
-        (Some(1), 2, with(json!({ "typedAt": 1 })), 0),
-        (Some(1), 2, with(json!({ "typedAt": "1" })), 0),
-        (Some(1), 2, json!({}), 0),
-        (None, 2, json!({}), 1),
-        (Some(1), 3, with(json!({ "userTyped": false })), 0),
-        (None, 3, with(json!({ "userTyped": false })), 1),
+    for (since, changed, made_at, members, records) in [
+        (Some(1), 0, Some(1), message(), 0),
+        (Some(0), 0, Some(1), message(), 1),
+        (Some(1), 0, Some(2), message(), 1),
+        (Some(1), 0, Some(2), with(json!({ "typedAt": 1 })), 0),
+        (Some(1), 0, Some(2), with(json!({ "typedAt": "1" })), 0),
+        (Some(1), 0, Some(2), json!({}), 0),
+        (None, 0, Some(2), json!({}), 1),
+        (Some(1), 0, Some(3), with(json!({ "userTyped": false })), 0),
+        (None, 0, Some(3), with(json!({ "userTyped": false })), 1),
         (
             Some(1),
-            3,
+            0,
+            Some(3),
             with(json!({ "userTyped": false, "typedAt": 2 })),
             1,
         ),
+        (None, 1_980, Some(2_000), message(), 0),
+        (None, 1_980, Some(2_001), message(), 1),
+        (None, 1_980, Some(2_000), json!({}), 0),
+        (None, 1_980, Some(2_000), with(json!({ "typedAt": "1" })), 0),
+        (None, 1_980, Some(2_001), json!({}), 1),
+        (None, 1_980, None, json!({}), 1),
     ] {
         let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
         handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
@@ -1680,14 +1713,59 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         };
         store.keep_capture_mark(mark).unwrap();
         let mut turn = pi_turn(true);
-        turn[0]["message"]["timestamp"] = json!(made_at);
-        let case = format!("since {since:?}, made at {made_at}, {members}");
+        let said = turn[0]["message"].as_object_mut().unwrap();
+        said.remove("timestamp");
+        said.extend(made_at.map(|at| ("timestamp".to_owned(), json!(at))));
+        let changed_ms = &handler.capture_changed_ms;
+        changed_ms.store(changed, std::sync::atomic::Ordering::SeqCst);
+        let case = format!("since {since:?}, {changed}, made at {made_at:?}, {members}");
         let opener = turn[0].as_object_mut().unwrap();
         opener.extend(members.as_object().unwrap().clone());
         let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
         assert_eq!(served["status"], "ok", "{served}");
         settle(&handler).await;
         assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
+    }
+}
+
+/// In a restored project a file that was named at the restore's time has no record, and one that was named behind it has
+/// one. Rejects a recorder that asks the user's file alone since when it may read.
+#[tokio::test]
+async fn a_file_that_was_named_ahead_of_a_restore_is_not_recorded() {
+    for (named_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let mut turn = pi_turn(true);
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend([
+            ("type".to_owned(), json!("message")),
+            ("parentId".to_owned(), Value::Null),
+        ]);
+        turn[0]["message"]["timestamp"] = json!(restored_at + named_behind);
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, records, "named {named_behind} ms behind it");
+    }
+}
+
+/// A record that waits at the capture commit gate while a restore sets its time there is of a file that was named ahead of
+/// that time, and nothing is written. Nothing is under an archive that stands either. Rejects a recorder that takes the
+/// floor ahead of the gate.
+#[tokio::test]
+async fn a_file_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for restored in [true, false] {
+        let (mut handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let served = serve_pi(&handler, WRITER, "writer", &pi_turn(true)).await;
+        assert_eq!(served.unwrap()["status"], "ok");
+        settle(&handler).await;
+        act.join().unwrap();
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, 0, "restored {restored}");
     }
 }
 
@@ -1871,7 +1949,7 @@ fn store_row(
     store.tip().unwrap()
 }
 
-/// The facts of the block a pass of `session` reads, each as its id and its line's text.
+/// The facts of the block a pass of `session` reads, each as its id and its line's text with the mark behind it.
 fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(String, String)> {
     let binding = session_binding(project, session);
     let mut facts: Vec<(String, String)> = canonical_memory::read_project_memory(
@@ -1883,7 +1961,7 @@ fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(Str
     .rows()
     .iter()
     .filter(|row| row.category == "PROJECT_RULES")
-    .map(|row| (row.object_id.clone(), row.content.clone()))
+    .map(|row| (row.object_id.clone(), row.text_and_mark()))
     .collect();
     facts.sort();
     facts
@@ -2117,18 +2195,25 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
             .format("%Y-%m-%dT%H:%MZ")
             .to_string()
     };
+    let binding = session_binding(&project, "reader");
+    let mut lines: Vec<String> = canonical_memory::read_project_memory(
+        &handler.kernel,
+        &binding.kernel_project,
+        "reader",
+        binding.config.memory_budget_tokens,
+    )
+    .rows()
+    .iter()
+    .filter(|row| row.category == "PROJECT_RULES")
+    .map(memory_render::render_memory_line)
+    .collect();
+    lines.sort();
     assert_eq!(
-        delivered_facts(&handler, &project, "reader"),
+        lines,
         [
-            stored[0].clone(),
-            (
-                "mem-tabs".to_owned(),
-                format!("User stated: {tabs} [{}]", minute(tabs_seq))
-            ),
-            (
-                "mem-width".to_owned(),
-                format!("User stated: {width} [{}]", minute(width_seq))
-            ),
+            "mem-other: User stated: Tag every release.".to_owned(),
+            format!("mem-tabs [{}]: User stated: {tabs}", minute(tabs_seq)),
+            format!("mem-width [{}]: User stated: {width}", minute(width_seq)),
         ]
     );
     // The session that made a statement is delivered neither it nor its time.
@@ -2139,7 +2224,6 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
             .collect::<Vec<_>>(),
         ["mem-other", "mem-tabs"]
     );
-    let binding = session_binding(&project, "reader");
     let mut facts_alone: Vec<(String, String)> = canonical_memory::read_project_facts(
         &handler.kernel,
         &binding.kernel_project,
@@ -2149,16 +2233,16 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
     )
     .rows()
     .iter()
-    .map(|row| (row.object_id.clone(), row.content.clone()))
+    .map(|row| (row.object_id.clone(), row.text_and_mark()))
     .collect();
     facts_alone.sort();
     assert_eq!(facts_alone, stored);
 }
 
-/// Each statement's line takes the minute of the commit that first recorded it: its own
-/// commit, or the commit its settled record names, whenever its row was written. A line
-/// another mark rewrote, a statement whose commit has no time, and a row of another writer
-/// stay as they are.
+/// Each statement takes as its mark the minute of the commit that first recorded it: its own
+/// commit, or the commit its settled record names, whenever its row was written. A statement
+/// with another mark keeps that one, of a contest and of a replaced value alike, and a statement
+/// whose commit has no time and a row of another writer take none.
 #[tokio::test]
 async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -2176,6 +2260,8 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
         true,
     );
     store_statement(&handler, &project, ("mem-marked", "s3", "Sign tags."), true);
+    let replacing = ("mem-replacing", "s3", "Cut on Tuesdays.");
+    store_statement(&handler, &project, replacing, true);
     // A row written again after a contest settled names the commit that first recorded
     // its statement.
     let settled_seq = store_settled_statement(
@@ -2196,15 +2282,14 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     )
     .unwrap();
     let statements = named_files::user_statements(&response);
-    let marked = "User stated: Sign tags. (stated 2026-01-05; contested 2026-02-01 by m: \"x\")";
-    response
-        .decisions
-        .get_mut("mem-marked")
-        .unwrap()
-        .payload
-        .summary = marked.to_owned();
+    let marked = " (stated 2026-01-05; contested 2026-02-01 by m: \"x\")";
+    let replaced = " (stated 2026-01-05; it replaces a value recorded 2026-01-02 that the user had not stated)";
+    response.line_marks = HashMap::from([
+        ("mem-marked".to_owned(), marked.to_owned()),
+        ("mem-replacing".to_owned(), replaced.to_owned()),
+    ]);
     // 2026-03-01T09:30Z, two hours later, and four hours later. No time is held for the
-    // commits of the statement `mem-late` and of the marked one.
+    // commits of the statement `mem-late` and of the two marked ones.
     let first_ms = 1_772_357_400_000;
     let times = HashMap::from([
         (tabs_seq, first_ms),
@@ -2212,33 +2297,81 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
         (settled_seq, first_ms + 14_400_000),
     ]);
     named_files::mark_recorded(&mut response, &statements, &times);
-    let line = |response: &kernel_routes::read::ReadResponse, id: &str| {
-        response.decisions[id].payload.summary.clone()
+    let shown = |response: &kernel_routes::read::ReadResponse| -> Vec<(String, String)> {
+        let mut marks: Vec<_> = response.line_marks.clone().into_iter().collect();
+        marks.sort();
+        marks
     };
-    let line_of = |id: &str| line(&response, id);
-    assert_eq!(
-        line_of("mem-tabs"),
-        format!("User stated: {tabs} [2026-03-01T09:30Z]")
-    );
-    assert_eq!(
-        line_of("mem-width"),
-        format!("User stated: {width} [2026-03-01T11:30Z]")
-    );
-    assert_eq!(
-        line_of("mem-settled"),
-        "User stated: Squash merges. [2026-03-01T09:30Z]"
-    );
-    assert_eq!(line_of("mem-late"), "User stated: Pin versions.");
-    assert_eq!(line_of("mem-marked"), marked);
-    assert_eq!(line_of("mem-other"), "User stated: Tag every release.");
+    let entry = |id: &str, mark: &str| (id.to_owned(), mark.to_owned());
+    let mut expected = vec![
+        entry("mem-marked", marked),
+        entry("mem-replacing", replaced),
+        entry("mem-settled", " [2026-03-01T09:30Z]"),
+        entry("mem-tabs", " [2026-03-01T09:30Z]"),
+        entry("mem-width", " [2026-03-01T11:30Z]"),
+    ];
+    assert_eq!(shown(&response), expected);
 
-    // With a time for every commit the marked line stays as its mark wrote it.
+    // With a time for every commit the marked ones keep their marks.
     let every = HashMap::from_iter((1..=store.tip().unwrap()).map(|seq| (seq, first_ms)));
     named_files::mark_recorded(&mut response, &statements, &every);
-    assert_eq!(line(&response, "mem-marked"), marked);
+    expected.insert(0, entry("mem-late", " [2026-03-01T09:30Z]"));
+    assert_eq!(shown(&response), expected);
+}
+
+/// The read that finds a file dates the statements, also where the budget then admits no line of the file. A statement
+/// whose first commit has no time in the log takes no mark, and one with a lead stands with both of its spans.
+#[tokio::test]
+async fn a_statement_keeps_its_minute_where_the_budget_admits_no_file_and_none_without_a_time() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let tabs_seq = store_statement(
+        &handler,
+        &project,
+        ("mem-tabs", "s1", "Indent with tabs."),
+        true,
+    );
+    let rationale = json!({
+        "source": "memory_capture", "session": "s2", "lead": "Asked about tags", "stated_seq": 0
+    });
+    let store = handler.kernel.kernel_store().unwrap();
+    assert_eq!(store.commit_recorded_at(0).unwrap(), None);
+    store_row(
+        &handler,
+        &project,
+        ("mem-led", "Yes, always."),
+        Some(rationale),
+    );
+    record_use(&handler, &project, "s1", NOTES);
+
+    let budget = 200.0;
+    let named = delivered_lines(&handler, &project, "reader");
+    assert_eq!(named.len(), 1, "{named:?}");
+    let within = delivered_lines_within(&handler, &project, "reader", budget);
+    assert_eq!(within, Vec::<String>::new());
+    let binding = session_binding(&project, "reader");
+    let read = canonical_memory::read_project_memory(
+        &handler.kernel,
+        &binding.kernel_project,
+        "reader",
+        budget,
+    );
+    let facts = read
+        .rows()
+        .iter()
+        .filter(|row| row.category == "PROJECT_RULES");
+    let mut lines: Vec<String> = facts.map(memory_render::render_memory_line).collect();
+    lines.sort();
+    let at = store.commit_recorded_at(tabs_seq).unwrap().unwrap();
+    let at = chrono::DateTime::from_timestamp_millis(at).unwrap();
     assert_eq!(
-        line(&response, "mem-late"),
-        "User stated: Pin versions. [2026-03-01T09:30Z]"
+        lines,
+        [
+            "mem-led: User stated: Asked about tags […] Yes, always.".to_owned(),
+            format!(
+                "mem-tabs [{}]: User stated: Indent with tabs.",
+                at.format("%Y-%m-%dT%H:%MZ")
+            ),
+        ]
     );
 }
 

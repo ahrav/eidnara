@@ -9,6 +9,7 @@ import {
     readFileSync,
     readlinkSync,
     realpathSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,17 +26,28 @@ import {
 } from "../bedrock-peer/harness-runtime";
 import { type SpawnedOpencode, spawnOpencode } from "../opencode-runner/spawn";
 import { type PiRpcEvent, PiRpcProcess, PiRpcProtocol } from "../pi-runner/rpc-client";
-import { HermeticHostStack, processStartTimeMs } from "../rust-runner/hermetic-host";
+import {
+    HermeticHostStack,
+    processStartTimeMs,
+    START_TOLERANCE_MS,
+} from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
-import { BedrockGateway, type CallRecord, type TurnScope, type Upstream } from "./gateway";
+import {
+    BedrockGateway,
+    type CallRecord,
+    type ReportedUsage,
+    type TurnScope,
+    type Upstream,
+} from "./gateway";
 import { appendRow, CALLS_FILE, type KeyedRow, readUnlinked, TURNS_FILE } from "./keyed-log";
-import { running, stopOwnedTree } from "./procs";
+import { descendants, running, stopOwnedTree } from "./procs";
 import { PRICE } from "./results";
 import {
     ensureSandboxScript,
     nodeRoot,
     opencodeBinary,
+    runsEidnara,
     sandboxKeep,
     sandboxPath,
     shellQuote,
@@ -48,8 +60,17 @@ export const MODEL = "global.anthropic.claude-opus-5-6";
 export const MODEL_REF = `amazon-bedrock/${MODEL}`;
 export const CONTEXT_LIMIT = 200_000;
 
+/** The model of an arm's harness and of the product's own calls. The harness alone is told the limits. */
+export interface ArmModel {
+    id: string;
+    contextTokens: number;
+    outputTokens: number;
+}
+
+const DEFAULT_MODEL: ArmModel = { id: MODEL, contextTokens: CONTEXT_LIMIT, outputTokens: 8192 };
+
 /** A timed-out prompt gets this long to stop after its abort before the arm fails. */
-const DRAIN_MS = 60_000;
+export const DRAIN_MS = 60_000;
 
 const DUMMY_AWS = {
     AWS_ACCESS_KEY_ID: "AKIDABEVALPLACEHOLDER",
@@ -59,9 +80,13 @@ const DUMMY_AWS = {
 
 export interface ArmSpec {
     name: string;
-    harness: "pi" | "opencode";
-    /** Beside the harness: nothing, two tools over a plain log of the arm's turns, or Eidnara. */
-    memory: "none" | "keyed" | "eidnara";
+    /** `command` is a harness that its file alone describes: `CommandArm` runs it, and no arm of the table below does. */
+    harness: "pi" | "opencode" | "command";
+    /**
+     * Beside the harness: nothing, two tools over a plain log of the arm's turns, Eidnara, or
+     * Eidnara with its memory turned off in the user's file.
+     */
+    memory: "none" | "keyed" | "eidnara" | "eidnara_off";
     stripClosureTemperature: boolean;
 }
 
@@ -80,19 +105,19 @@ const ARM_SPECS: Record<string, Omit<ArmSpec, "name">> = {
 };
 
 /** The name each harness gives the keyed arm's tool server, and with it the server's tools. */
-const KEYED_SERVER = "keyed";
+export const KEYED_SERVER = "keyed";
 
-/** The name under which `harness` offers the model a tool of the keyed server. */
+/** The name under which Pi or OpenCode offers the model a tool of the keyed server. */
 export function keyedToolName(harness: ArmSpec["harness"], tool: "lookup" | "search"): string {
     return harness === "pi" ? `mcp__${KEYED_SERVER}__${tool}` : `${KEYED_SERVER}_${tool}`;
 }
 
+export const ARM_NAMES = Object.keys(ARM_SPECS);
+
 export function armSpec(name: string): ArmSpec {
-    const spec = ARM_SPECS[name];
+    const spec = ARM_NAMES.includes(name) && ARM_SPECS[name];
     if (!spec) {
-        throw new Error(
-            `unknown arm ${JSON.stringify(name)}; arms are ${Object.keys(ARM_SPECS).join(", ")}`,
-        );
+        throw new Error(`unknown arm ${JSON.stringify(name)}; arms are ${ARM_NAMES.join(", ")}`);
     }
     return { name, ...spec };
 }
@@ -101,6 +126,15 @@ export interface PromptResult {
     answer: string;
     ms: number;
     error?: string;
+    /** The turn was stopped at its timeout. */
+    timedOut?: true;
+    /** The tools that the harness says it called, from a harness whose output names them. */
+    calls?: string[];
+}
+
+/** A turn that broke off has no answer, whatever text came first, and neither has one that ended blank. */
+export function hasAnswer({ answer, error }: Pick<PromptResult, "answer" | "error">): boolean {
+    return error === undefined && answer.trim() !== "";
 }
 
 export interface ArmContext {
@@ -109,25 +143,29 @@ export interface ArmContext {
     workdir: string;
     /** Directory holding the sandbox script; empty when arms run unsandboxed. */
     sandboxDir: string;
-    /** Refuse main-harness requests past `CONTEXT_LIMIT`, as a model with that window does. */
+    /** `MODEL` by default. */
+    model?: ArmModel;
+    /** Refuse main-harness requests past the model's window, as a model with that window does. */
     enforceWindow: boolean;
-    onCall: (record: CallRecord) => void;
+    onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     fixtureBin: string;
+    /** A built payload's manifest, where the arm's daemon answers a search by the production route. */
+    productionSearchManifest?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
 }
 
-function eidnaraUserConfig(connectionFile: string): Record<string, unknown> {
+function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
     return {
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
         protected_tags: 20,
         history_budget_percentage: 0.15,
-        history_summarizer: { model: MODEL_REF },
-        context_researcher: { model: MODEL_REF },
+        history_summarizer: { model: modelRef },
+        context_researcher: { model: modelRef },
         memory: {
-            enabled: true,
+            enabled: spec.memory !== "eidnara_off",
             auto_promote: true,
             auto_capture: true,
             auto_search: { enabled: true },
@@ -156,6 +194,16 @@ function treeBytes(dir: string): number {
     return total;
 }
 
+/** The databases that every daemon has under its stores, each with a write-ahead log and a shared-memory file beside it. */
+const STORES = ["store.db", "kernel/kernel.sqlite"];
+
+/** Where the production search route keeps its index: the copy it serves, the seed of that copy, and one in the making. */
+const INDEXES = [
+    "search-families/*/search",
+    "eidnara/lifecycle/generations/*",
+    "search-lifecycle/replacement/search",
+];
+
 export abstract class Arm {
     readonly main: BedrockGateway;
     readonly closure: BedrockGateway;
@@ -163,18 +211,22 @@ export abstract class Arm {
     hostDataDir: string;
     /** Holds a keyed arm's log and its server's call log. */
     readonly keyedDir: string;
+    readonly model: ArmModel;
+    readonly modelRef: string;
 
     constructor(
         readonly spec: ArmSpec,
         readonly ctx: ArmContext,
     ) {
+        this.model = ctx.model ?? DEFAULT_MODEL;
+        this.modelRef = `amazon-bedrock/${this.model.id}`;
         const common = {
             arm: spec.name,
             workdir: ctx.workdir,
             dumpDir: ctx.resultsDir,
             onCall: ctx.onCall,
             upstream: ctx.upstream,
-            ...(ctx.enforceWindow ? { windowTokens: CONTEXT_LIMIT } : {}),
+            ...(ctx.enforceWindow ? { windowTokens: this.model.contextTokens } : {}),
         };
         this.main = new BedrockGateway({ ...common, role: "main", stripTemperature: false });
         this.closure = new BedrockGateway({
@@ -194,7 +246,7 @@ export abstract class Arm {
             for (const file of [TURNS_FILE, CALLS_FILE])
                 writeFileSync(join(this.keyedDir, file), "");
         }
-        if (this.spec.memory !== "eidnara") return;
+        if (!runsEidnara(this.spec)) return;
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(`harness runtime sources: ${sources.reason}`);
         const runtimeDir = join(this.ctx.root, "runtime");
@@ -216,10 +268,14 @@ export abstract class Arm {
         this.host = await HermeticHostStack.start({
             dataDir: this.hostDataDir,
             fixtureBin: this.ctx.fixtureBin,
+            productionSearchManifest: this.ctx.productionSearchManifest,
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
+            daemonConfig: {
+                history_summarizer: { module_model: this.modelRef },
+                ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
+            },
         });
     }
 
@@ -228,7 +284,7 @@ export abstract class Arm {
         return [process.execPath, join(import.meta.dir, "keyed-server.ts"), this.keyedDir];
     }
 
-    private keyedTools(): string[] {
+    keyedTools(): string[] {
         const tools = ["lookup", "search"] as const;
         return tools.map((tool) => keyedToolName(this.spec.harness, tool));
     }
@@ -262,11 +318,21 @@ export abstract class Arm {
         this.keyedFile(TURNS_FILE, (path) => appendRow(path, { ...turn, tools }));
     }
 
+    /** The log of a keyed arm as it stands. */
+    keyedLog(): Buffer {
+        return this.keyedFile(TURNS_FILE, readUnlinked);
+    }
+
+    /** The calls that the server of a keyed arm has answered. */
+    keyedCalls(): Buffer {
+        return this.keyedFile(CALLS_FILE, readUnlinked);
+    }
+
     /** Copies a keyed arm's call log to its results, whose own `calls.jsonl` holds the model calls. */
     saveCallLog(): void {
         if (this.spec.memory !== "keyed") return;
         const saved = join(this.ctx.resultsDir, "keyed-calls.jsonl");
-        writeFileSync(saved, this.keyedFile(CALLS_FILE, readUnlinked));
+        writeFileSync(saved, this.keyedCalls());
     }
 
     get connectionFile(): string {
@@ -292,7 +358,7 @@ export abstract class Arm {
             if (exe !== entry.executable) return undefined;
             const startedAt = processStartTimeMs(entry.pid);
             const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
-            if (startedAt === null || Math.abs(startedAt - recordedSecond) > 5_000)
+            if (startedAt === null || Math.abs(startedAt - recordedSecond) > START_TOLERANCE_MS)
                 return undefined;
             return entry.pid;
         } catch {
@@ -309,10 +375,11 @@ export abstract class Arm {
      */
     assertAlive(key: string, error?: string): void {
         const alive = (pid: number | undefined) => pid !== undefined && running(pid);
-        if (!alive(this.harnessPid())) {
+        // Between two prompts the driver `command` runs no process.
+        if (this.spec.harness !== "command" && !alive(this.harnessPid())) {
             throw new Error(`the harness is not running after turn ${key}`);
         }
-        if (this.spec.memory === "eidnara" && !alive(this.hostPid())) {
+        if (runsEidnara(this.spec) && !alive(this.hostPid())) {
             throw new Error(`the host is not running after turn ${key}`);
         }
         const offered = this.main.mainTurn(key)?.offered;
@@ -344,9 +411,26 @@ export abstract class Arm {
             // An arm without a daemon has none of these files, which count 0.
             eidnara: treeBytes(join(this.hostDataDir, "eidnara")),
             closures: treeBytes(join(this.hostDataDir, "harness-closures")),
-            keyedLog:
-                this.spec.memory === "keyed" ? this.keyedFile(TURNS_FILE, readUnlinked).length : 0,
+            keyedLog: this.spec.memory === "keyed" ? this.keyedLog().length : 0,
         };
+    }
+
+    /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
+    storeBytes(): { file: number; wal: number; shm: number } {
+        const stores = join(this.hostDataDir, "eidnara/context");
+        const paths = STORES.map((name) => join(stores, name));
+        for (const place of INDEXES) {
+            const index = new Bun.Glob(`${place}/search.sqlite`);
+            paths.push(...index.scanSync({ cwd: this.hostDataDir, absolute: true }));
+        }
+        const sum = (suffix: string) =>
+            paths.reduce((total, path) => {
+                const stat = statSync(`${path}${suffix}`, {
+                    throwIfNoEntry: suffix === "" && path.startsWith(stores),
+                });
+                return total + (stat?.size ?? 0);
+            }, 0);
+        return { file: sum(""), wal: sum("-wal"), shm: sum("-shm") };
     }
 
     /** Every teardown step runs; a harness or host that would not stop fails the arm afterwards. */
@@ -377,7 +461,7 @@ export function piOutcome(messages: Array<Record<string, unknown>>): Omit<Prompt
     const answer = textOf(last);
     const stop =
         last?.stopReason === "error"
-            ? String(last.errorMessage ?? "error")
+            ? String(last.errorMessage || "error")
             : last?.stopReason === "aborted"
               ? "aborted"
               : undefined;
@@ -400,6 +484,7 @@ class RpcOutputError extends Error {}
 export function piArmLaunch(
     spec: Pick<ArmSpec, "memory">,
     piInstall: string,
+    modelRef = MODEL_REF,
 ): { args: string[]; switches: Record<string, string> } {
     const args = [
         piClosureEntrypoint(piInstall),
@@ -410,10 +495,10 @@ export function piArmLaunch(
         "--no-prompt-templates",
         "--no-themes",
     ];
-    if (spec.memory === "eidnara") args.push("--extension", PI_PLUGIN_ROOT);
+    if (runsEidnara(spec)) args.push("--extension", PI_PLUGIN_ROOT);
     // `--no-extensions` turns Pi's own MCP client off with the rest.
     if (spec.memory === "keyed") args.push("--extension", "builtin:mcp");
-    args.push("--model", MODEL_REF);
+    args.push("--model", modelRef);
     // The main process writes its cache for five minutes, the duration that the reports price.
     return {
         args,
@@ -451,8 +536,8 @@ export class PiArm extends Arm {
         const settings = {
             packages: [],
             defaultProvider: "amazon-bedrock",
-            defaultModel: MODEL,
-            enabledModels: [MODEL_REF],
+            defaultModel: this.model.id,
+            enabledModels: [this.modelRef],
             compaction: { enabled: true },
             retry: { enabled: true },
             defaultThinkingLevel: "off",
@@ -466,13 +551,13 @@ export class PiArm extends Arm {
                     baseUrl: this.main.h2Url,
                     models: [
                         {
-                            id: MODEL,
+                            id: this.model.id,
                             name: "Claude Opus 5.6 (eval)",
                             api: "bedrock-converse-stream",
                             reasoning: false,
                             input: ["text"],
-                            contextWindow: CONTEXT_LIMIT,
-                            maxTokens: 8192,
+                            contextWindow: this.model.contextTokens,
+                            maxTokens: this.model.outputTokens,
                             cost: PRICE,
                         },
                     ],
@@ -480,10 +565,10 @@ export class PiArm extends Arm {
             },
         };
         writeFileSync(join(this.agentDir, "models.json"), JSON.stringify(models, null, 2));
-        if (this.spec.memory === "eidnara") {
+        if (runsEidnara(this.spec)) {
             const path = join(this.configDir, "eidnara", "eidnara.jsonc");
             mkdirSync(join(this.configDir, "eidnara"), { recursive: true });
-            writeFileSync(path, JSON.stringify(eidnaraUserConfig(this.connectionFile), null, 2));
+            writeFileSync(path, JSON.stringify(eidnaraUserConfig(this), null, 2));
         }
         if (this.spec.memory === "keyed") {
             const [command, ...args] = this.keyedCommand();
@@ -495,7 +580,7 @@ export class PiArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         this.writeConfigs();
-        const { args, switches } = piArmLaunch(this.spec, ensurePiInstall());
+        const { args, switches } = piArmLaunch(this.spec, ensurePiInstall(), this.modelRef);
         const env = inheritedHarnessEnv(process.env);
         Object.assign(env, DUMMY_AWS, {
             HOME: join(this.ctx.root, "home"),
@@ -544,24 +629,33 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const end = rpc.waitForEvent((event: PiRpcEvent) => event.type === "agent_end", {
-            timeoutMs: timeoutMs + 2 * DRAIN_MS,
-            label: "agent_end",
-            signal: cancel.signal,
-        });
-        end.catch(() => undefined);
-        // The command's own deadline sits past the turn's, so a Pi that stops answering the
-        // prompt command is aborted and drained by settleWithin rather than reported as a row
-        // error while its run may continue.
-        const work = this.command("prompt", { message: text }, timeoutMs + 2 * DRAIN_MS).then(
-            () => end,
-        );
-        try {
-            const outcome = await settleWithin(work, timeoutMs, {
-                abort: () => this.command("abort", {}, DRAIN_MS),
-                drainMs: DRAIN_MS,
+        const next = (type: string, ms: number) =>
+            rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
+                timeoutMs: ms,
+                label: type,
+                signal: cancel.signal,
             });
+        // The command and each event are waited for past what settleWithin gives them: the deadline, the
+        // abort and its drain, and for `agent_settled` all three once more. A wait that gave up first
+        // would pass a Pi that may still run for one that has stopped.
+        const pastDrain = timeoutMs + 3 * DRAIN_MS;
+        const end = next("agent_end", pastDrain);
+        end.catch(() => undefined);
+        // A Pi that exits behind `agent_end` leaves the turn's record whole, and `assertAlive` ends the arm.
+        const settled = next("agent_settled", 2 * pastDrain).catch(() => undefined);
+        const sent = this.command<{ disposition?: string }>("prompt", { message: text }, pastDrain);
+        let ended: PiRpcEvent | undefined;
+        const work = sent.then(async ({ disposition }) => {
+            // Pi starts no run for a prompt that an extension handled, and sends neither event.
+            if (disposition !== "handled") ended = await end;
+        });
+        const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
+        try {
+            const outcome = await settleWithin(work, timeoutMs, stop);
+            // The turn's answer, failure and time stand from here. Pi refuses a prompt until it has settled,
+            // so it gets the deadline once more to settle in, and past that the abort and the drain.
             const ms = performance.now() - started;
+            if (ended) await settleWithin(settled, timeoutMs, stop);
             // A line outside the RPC protocol on Pi's stdout, during startup or this turn, means
             // the plugin or the CLI broke the channel the arm reads its results through.
             const malformed = rpc.getMalformedLines();
@@ -570,9 +664,8 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
-            if (outcome.timedOut) return { answer: "", ms, error: "timeout" };
-            const messages =
-                (outcome.value.messages as Array<Record<string, unknown>> | undefined) ?? [];
+            if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
+            const messages = (ended?.messages as Array<Record<string, unknown>> | undefined) ?? [];
             return { ms, ...piOutcome(messages) };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
@@ -649,11 +742,11 @@ export class OpencodeArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         const extra: Record<string, unknown> = {
-            model: MODEL_REF,
-            small_model: MODEL_REF,
+            model: this.modelRef,
+            small_model: this.modelRef,
             share: "disabled",
         };
-        if (this.spec.memory !== "eidnara") {
+        if (!runsEidnara(this.spec)) {
             extra.plugin = [];
             extra.compaction = { auto: true, prune: true };
         }
@@ -679,19 +772,19 @@ export class OpencodeArm extends Arm {
             existingEnv: this.env,
             // An Eidnara arm brings its own host and no other arm has one.
             provisionHost: false,
-            modelContextLimit: CONTEXT_LIMIT,
-            modelOutputLimit: 8192,
-            modelId: MODEL,
+            modelContextLimit: this.model.contextTokens,
+            modelOutputLimit: this.model.outputTokens,
+            modelId: this.model.id,
             bedrock: {
                 baseURL: this.main.http1Url,
                 region: DUMMY_AWS.AWS_REGION,
-                model: MODEL,
+                model: this.model.id,
                 anthropicSentinelURL: this.main.http1Url,
             },
             openCodeConfigExtra: extra,
-            ...(this.spec.memory === "eidnara"
+            ...(runsEidnara(this.spec)
                 ? {
-                      eidnaraConfig: eidnaraUserConfig(this.connectionFile),
+                      eidnaraConfig: eidnaraUserConfig(this),
                       userHostConnectionFile: this.connectionFile,
                   }
                 : {}),
@@ -703,6 +796,16 @@ export class OpencodeArm extends Arm {
                 // server on 1.19.6 then reads the compiled one.
                 OPENCODE_DISABLE_MODELS_FETCH: "1",
                 OPENCODE_MODELS_PATH: "/dev/null",
+                // OpenCode asks npm's registry at its first start in an arm and installs packages that no arm loads:
+                // an arm that waits for them lives by what the registry serves in that minute. With the member the
+                // start fetches nothing there and can install only what npm's cache already holds, the caller's
+                // cache where its environment names one. The member stands in the environment of `opencode
+                // serve`, so every process that the arm starts has it for the arm's whole life, a task's own `npm`
+                // or `npx` among them, which then read npm's cache alone; those of a Pi arm do not. It is a setting
+                // of npm's, which a command's own word on it overrides, and it closes no network. Where the
+                // caller's npm user and global configuration name one file, npm's load throws, OpenCode goes on
+                // with no npm options, and the switch then does nothing.
+                npm_config_offline: "true",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
@@ -728,7 +831,7 @@ export class OpencodeArm extends Arm {
                 client.session.prompt({
                     path: { id: sid },
                     body: {
-                        model: { providerID: "amazon-bedrock", modelID: MODEL },
+                        model: { providerID: "amazon-bedrock", modelID: this.model.id },
                         parts: [{ type: "text", text }],
                     },
                 }),
@@ -736,7 +839,7 @@ export class OpencodeArm extends Arm {
                 { abort: () => client.session.abort({ path: { id: sid } }), drainMs: DRAIN_MS },
             );
             const ms = performance.now() - started;
-            if (outcome.timedOut) return { answer: "", ms, error: "timeout" };
+            if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
             const result = outcome.value;
             if (result.error)
                 return { answer: "", ms, error: JSON.stringify(result.error).slice(0, 2000) };
@@ -769,7 +872,7 @@ export class OpencodeArm extends Arm {
         await oc.kill();
     }
 
-    /** The `opencode serve` process for this arm's port; a cached PID is re-read by command line, since a PID can be reused. */
+    /** The `opencode serve` process for this arm's port, in the tree of the process that the arm started. */
     harnessPid(): number | undefined {
         if (!this.oc) return undefined;
         const port = String(this.oc.port);
@@ -782,14 +885,9 @@ export class OpencodeArm extends Arm {
             }
         };
         if (this.servePid !== undefined && serves(this.servePid)) return this.servePid;
-        this.servePid = undefined;
-        for (const entry of readdirSync("/proc")) {
-            if (!/^\d+$/.test(entry)) continue;
-            if (serves(Number(entry))) {
-                this.servePid = Number(entry);
-                break;
-            }
-        }
+        const started = this.oc.pid;
+        const tree = started === undefined ? [] : [started, ...descendants(started)];
+        this.servePid = tree.find(serves);
         return this.servePid;
     }
 

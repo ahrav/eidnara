@@ -1,0 +1,27 @@
+{
+  "name": "bob's record of a project is found behind a restart by alice, who corrects it, and behind another his first pair answers changed and its head the corrected text; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+  "steps": [
+    {"workspace": {"name": "other", "directory": "shop"}},
+    {"workspace": {"name": "shop", "directory": "shop", "existing_project": true}},
+    {"bind": {"gateway": "g", "workspace": "shop", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the decision as the first of them recorded it"}}}, "expect": {"written": {"memory": "decision"}}}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "h", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["decision"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "decision"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the decision as the second of them corrected it"}}}, "expect": {"written": {"memory": "decision"}}}},
+    {"close": {"gateway": "h"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "g", "workspace": "shop", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "decision"}, "content": {"category": "DECISION", "summary": "delta golf", "rationale": "a text that no answer holds"}}}, "expect": {"changed": {"memory": "decision"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "decision"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"bind": {"gateway": "k", "workspace": "other", "principal": "carol", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "n", "workspace": "other", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "n", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "n", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

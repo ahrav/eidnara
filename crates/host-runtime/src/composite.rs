@@ -21,6 +21,7 @@ use crate::handler::{
     RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
     RunnerQuestion,
 };
+use crate::projects::ProjectList;
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
 /// Diagnostics report only the `ShutdownError` message's byte length under protocol V24.
@@ -95,6 +96,14 @@ pub trait PrimaryComponent: CompositeComponent {
     /// `activate` defaults to `Ok(())` for components without deferred activation.
     fn activate(&self) -> impl Future<Output = Result<(), InitError>> + Send {
         async { Ok(()) }
+    }
+
+    /// [`crate::handler::HostHandler::projects`] by the one component that the composite asks.
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
     }
 }
 
@@ -185,7 +194,7 @@ pub(crate) fn discard_payload(payload: Box<dyn std::any::Any + Send + 'static>) 
 /// setup of a `fn -> impl Future` callback is caught as well as a panic while polling or
 /// dropping the future. Every panic during callback setup, polling, or future drop returns
 /// `Err(ChildPanic)`.
-async fn catch_child_panic<F: Future>(
+pub(crate) async fn catch_child_panic<F: Future>(
     callback: impl FnOnce() -> F,
 ) -> Result<F::Output, ChildPanic> {
     let future = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Box::pin(callback())))
@@ -387,6 +396,10 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             .lock()
             .expect("composite route map")
             .remove(&route);
+    }
+
+    async fn projects(&self, deadline: std::time::Instant) -> Option<ProjectList> {
+        self.primary.projects(deadline).await
     }
 
     async fn health(&self) -> HealthReport {

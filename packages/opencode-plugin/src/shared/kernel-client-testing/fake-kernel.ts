@@ -33,6 +33,7 @@ import {
     sha256Hex,
     type Visibility,
 } from "../kernel-client";
+import type { NamedPerson } from "../named-person";
 
 export type FakeDisposition =
     | "active"
@@ -391,6 +392,21 @@ function resolveClasses(
     return { sourceKind, taint };
 }
 
+/** Whether a commit of `operations` is one that a route whose memory is off serves. */
+function isUsersMark(operations: unknown): boolean {
+    const marks: readonly unknown[] = ["mark_stale", "explicit_reject", "quarantine"];
+    return (
+        Array.isArray(operations) &&
+        operations.length > 0 &&
+        (operations as Operation[]).every(
+            (sent) =>
+                sent?.op === "disposition" &&
+                marks.includes(sent.event) &&
+                (sent.approval_object_id ?? null) === null,
+        )
+    );
+}
+
 export class FakeKernel {
     tip = 0;
     readonly objects = new Map<string, FakeObject>();
@@ -419,12 +435,18 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
+    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a read that carries no `user_list` gets the empty page, a chain is `absent`, and a commit that is not of the user's marks is refused. `retrieval.query` answers by `routeReply` as before. */
+    memoryOff = false;
+    /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
+    blockLeftOut: string[] | undefined = [];
     /** Rows served per unfiltered read when set, standing in for the daemon's newest-rows cap; a read with an `object_ids` filter ignores it, as the daemon's cap never binds a filter-sized read. */
     readRowCap: number | null = null;
     /** Rows served per filtered read when set, standing in for the daemon's serialization byte budget: the `object_ids` filter bypasses the row cap but not the budget, and the budget keeps a newest-first prefix of the filtered rows. */
     filteredReadRowCap: number | null = null;
     /** Runs after the client's read and before the commit's token check, standing in for a concurrent writer. */
     beforeCommit: (() => void) | null = null;
+    /** The `scope_id` that a read serves for an object in place of its project's. */
+    readonly scopeIds = new Map<string, string | null>();
 
     private nextSeq(): number {
         this.tip += 1;
@@ -585,7 +607,21 @@ export class FakeKernel {
             }
         }
         const surface = body.surface;
+        if (body.user_list !== undefined && typeof body.user_list !== "boolean") {
+            throw invalidParams("invalid kernel.read: `user_list` must be a boolean");
+        }
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
+        if (this.memoryOff && body.user_list !== true) {
+            if (typeof body.as_of === "number" && body.as_of < 0) return invalid("invalid_input");
+            return {
+                state: { kind: "available" },
+                known_as_of: 0,
+                tip: 0,
+                gated: body.gated === true,
+                truncated: false,
+                rows: [],
+            };
+        }
         const forced =
             this.surfaceStates.get(surface as Surface) ??
             (body.gated === true ? this.gatedSurfaceStates.get(surface as Surface) : undefined);
@@ -634,7 +670,9 @@ export class FakeKernel {
                 object: row,
                 visibility,
                 labeled: visibility === "labeled",
-                scope_id: fakeProjectScopeId(project_root ?? projectRoot ?? ""),
+                scope_id: this.scopeIds.has(object.object_id)
+                    ? this.scopeIds.get(object.object_id)
+                    : fakeProjectScopeId(project_root ?? projectRoot ?? ""),
                 token: { object_id: object.object_id, known_as_of: asOf },
                 decision: decision ?? null,
             };
@@ -646,6 +684,9 @@ export class FakeKernel {
             gated: body.gated === true,
             truncated,
             rows,
+            ...(body.block_room === true && this.blockLeftOut !== undefined
+                ? { block_left_out: this.blockLeftOut }
+                : {}),
         };
     }
 
@@ -682,7 +723,10 @@ export class FakeKernel {
      * scripted state, the envelope limits, class resolution, then the receipt
      * lookup, so an over-declared class cannot replay a receipt.
      */
-    private commitPreflight(body: Record<string, unknown>):
+    private commitPreflight(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+    ):
         | { reply: WireReply }
         | {
               operations: Operation[];
@@ -691,6 +735,7 @@ export class FakeKernel {
               /** The resolved taint class, which decides whether a disposition may touch the user's authority. */
               taint: string;
               intent: { operation_key: string; request_digest: string };
+              receiptKey: string;
               replayed: Receipt | null;
           } {
         if (this.nextCommitState) {
@@ -714,7 +759,9 @@ export class FakeKernel {
             return { reply: invalid("invalid_input") };
         }
         const intent = body.intent as { operation_key: string; request_digest: string };
-        const replayed = this.receipts.get(intent.operation_key) ?? null;
+        // The daemon keeps the operation keys of two projects apart.
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
         }
@@ -724,14 +771,15 @@ export class FakeKernel {
             sourceKind: classes.sourceKind,
             taint: classes.taint,
             intent,
+            receiptKey,
             replayed,
         };
     }
 
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
-        const { operations, tokens, sourceKind, taint, intent, replayed } = preflight;
+        const { operations, tokens, sourceKind, taint, intent, receiptKey, replayed } = preflight;
         if (replayed) {
             return {
                 state: { kind: "available" },
@@ -912,7 +960,7 @@ export class FakeKernel {
             merged: [...merged].sort(),
             dispositions,
         };
-        this.receipts.set(intent.operation_key, receipt);
+        this.receipts.set(receiptKey, receipt);
         return {
             state: { kind: "available" },
             receipt: { commit_seq: seq, replayed: false },
@@ -964,7 +1012,7 @@ export class FakeKernel {
         ) {
             return { reply: invalid("admission_policy") };
         }
-        const cited = operation.approval_object_id;
+        const cited = operation.approval_object_id ?? undefined;
         if (cited !== undefined && typeof cited !== "string") {
             throw invalidParams("kernel.commit disposition approval is malformed");
         }
@@ -1006,7 +1054,7 @@ export class FakeKernel {
         if (operations.some((operation) => operation.op !== "disposition")) {
             throw invalidParams("kernel.commit preview supports disposition operations only");
         }
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         if (preflight.replayed) {
             return {
@@ -1068,7 +1116,7 @@ export class FakeKernel {
         if (ids.length === 0 || ids.length > 64)
             throw invalidParams("kernel.chain takes 1 to 64 ids");
         const held = (id: string): FakeObject | undefined => {
-            const object = this.objects.get(id);
+            const object = this.memoryOff ? undefined : this.objects.get(id);
             return object && FakeKernel.inProject(object, projectRoot) ? object : undefined;
         };
         const chains = ids.map((id) => {
@@ -1110,6 +1158,9 @@ export class FakeKernel {
                 checkQueryRequest(body);
                 return this.routeReply(body);
             case "kernel.commit":
+                if (this.memoryOff && !isUsersMark(body.operations)) {
+                    return invalid("admission_policy");
+                }
                 return body.preview === true
                     ? this.previewReply(body, projectRoot)
                     : this.commitReply(body, projectRoot);
@@ -1126,6 +1177,8 @@ export class FakeKernelTransport implements KernelTransport {
     rebinds = 0;
     /** Thrown by every call while set, standing in for a transport-level failure. */
     failWith: Error | null = null;
+    /** The person whose name each route was opened with. */
+    person: NamedPerson | undefined;
 
     constructor(readonly kernel: FakeKernel = new FakeKernel()) {}
 
@@ -1137,6 +1190,10 @@ export class FakeKernelTransport implements KernelTransport {
         this.calls.push(args);
         if (this.failWith) throw this.failWith;
         return this.kernel.reply(args);
+    }
+
+    personOf(): NamedPerson | undefined {
+        return this.person;
     }
 
     async ensureRoute(): Promise<void> {

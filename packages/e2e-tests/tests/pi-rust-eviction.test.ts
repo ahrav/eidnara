@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,6 +7,7 @@ import {
     type Binaries,
     buildBinaries,
     COVERED,
+    compactionEnd,
     openPiSession,
     pluginModules,
     segmentRanges,
@@ -16,6 +17,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs, PI_PLUGIN_ROOT, REPO_ROOT } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { writePiTier } from "../src/scale-report/pi-tier";
 
@@ -42,6 +44,8 @@ interface Harness {
     session: {
         prompt(text: string): Promise<void>;
         navigateTree(id: string): Promise<unknown>;
+        isCompacting: boolean;
+        subscribe(listener: (event: { type: string }) => void): () => void;
     };
     sessionManager: { getEntries(): Entry[]; getBranch(): Entry[] };
     requests: { messages: unknown[] }[];
@@ -60,6 +64,11 @@ async function eventually(check: () => boolean, budgetMs = 10_000): Promise<void
         if (Date.now() > deadline) throw new Error(`condition did not hold within ${budgetMs} ms`);
         await Bun.sleep(10);
     }
+}
+
+async function evictedOnce(harness: Harness): Promise<void> {
+    await eventually(() => compactions(harness).length === 1);
+    await compactionEnd(harness.session);
 }
 
 async function recordTransforms() {
@@ -114,7 +123,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     const roots: string[] = [];
     const startFixture = async (sessions: string[], root?: string) => {
         const fixture = await startSeededFixture(binaries, sessions, root);
-        roots.push(fixture.root);
+        if (root === undefined) roots.push(noteFixtureRoot(fixture.root));
         return fixture;
     };
 
@@ -123,7 +132,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("evicts through the rendered boundary, keeps m0 bytes, and leaves m0 text when the daemon is down", async () => {
@@ -140,7 +149,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const folded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             const [compaction] = compactions(harness);
             expect(compaction?.firstKeptEntryId).toBe(`m${COVERED}`);
             expect(compaction?.summary).toBe(folded[0] as string);
@@ -183,7 +192,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             const folded = (harness.requests.at(-1)?.messages ?? []).map(textOf);
             expect(segmentRanges(folded[0] as string)).toEqual(allRanges);
             expect(unpairedToolResults(harness.requests.at(-1)?.messages ?? [])).toEqual([]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             // Pi keeps the assistant message that carries the boundary result's call.
             expect(compactions(harness)[0]?.firstKeptEntryId).toBe(`m${COVERED - 1}`);
 
@@ -223,8 +232,12 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
             );
             const harness = run.harness as unknown as Harness;
             try {
+                // A refused compaction ends too, with no row.
+                const ended = new Promise<void>((resolve) => {
+                    harness.session.subscribe(({ type }) => type === "compaction_end" && resolve());
+                });
                 await harness.session.prompt("first");
-                await Bun.sleep(50);
+                await ended;
                 await harness.session.prompt("second");
                 served.push(textOf(harness.requests.at(-1)?.messages[0]));
                 expect(compactions(harness)).toHaveLength(settings === EVICTING ? 1 : 0);
@@ -246,7 +259,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const m0 = textOf(harness.requests.at(-1)?.messages[0]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             await harness.session.prompt("second");
 
             const sessionManager = (run.harness as unknown as { sessionManager: unknown })
@@ -298,7 +311,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         try {
             await harness.session.prompt("first");
             const folded = textOf(harness.requests.at(-1)?.messages[0]);
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
 
             await f.stack.stop();
             const fresh = await startFixture([], f.root);
@@ -348,7 +361,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
         const recorded = await recordTransforms();
         try {
             await harness.session.prompt("first");
-            await eventually(() => compactions(harness).length === 1);
+            await evictedOnce(harness);
             await harness.session.navigateTree("m30");
             const branch = harness.sessionManager.getBranch();
             expect(branch.some((entry) => entry.type === "compaction")).toBe(false);
@@ -438,7 +451,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     it("manages a cold 1M-message OpenCode session from its first message with one upload at the cap", async () => {
         const f = await startFixture([]);
         const project = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-cold-oc-")));
-        roots.push(project);
+        roots.push(noteFixtureRoot(project));
         const { adapter, transport, maps } = await pluginModules();
         const calls: { body: Json; answer: Json }[] = [];
         const client = transport.createHostModuleClient(f.stack.connectionFile);

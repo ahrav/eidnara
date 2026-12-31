@@ -108,14 +108,25 @@ export const REFUSED_ELSEWHERE_NOTICE =
     'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
     "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.";
 
-/** Both again where the daemon can make no summary for the session. OpenCode's own makes room at once. */
+/** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. OpenCode's own makes room at once. */
 export const REFUSED_UNFOLDED_NOTICE =
     "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-    'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+    "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
+    'one behind that, such as "go on".';
 export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
     "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-    "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
-    'as "go on".';
+    "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
+    'short one behind that, such as "go on".';
+
+/** Both again where the session's last summary run got no answer from its provider. A short message helps only once the provider answers again. */
+export const REFUSED_NO_ANSWER_NOTICE =
+    "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
+    'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
+export const REFUSED_NO_ANSWER_ELSEWHERE_NOTICE =
+    "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
+    'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
 
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a

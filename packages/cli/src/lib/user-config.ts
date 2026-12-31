@@ -1,4 +1,8 @@
-import { leadsNowhere, MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import {
+    homeFault,
+    leadsNowhere,
+    MAX_CONFIG_TIER_BYTES,
+} from "@eidnara/opencode/config/config-paths";
 import { stringify as stringifyJsonc } from "comment-json";
 import { type FileWrite, writeOverRead } from "./file-snapshot";
 import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
@@ -13,8 +17,18 @@ export interface UserConfig {
     readonly document: Record<string, unknown>;
 }
 
-/** Throws where the writer would refuse the file, so that setup asks nothing that it cannot write. */
+/** Throws where the home came to have a fault: its path stays the same, and no reader would read the answers there. */
+function assertHomeIsRead(): void {
+    const fault = homeFault();
+    if (fault) throw new Error(fault.sentence);
+}
+
+/**
+ * Throws where the writer would refuse the file, so that setup asks nothing that it cannot write, and under a home where
+ * no reader would read the answers.
+ */
 export function takeUserConfig(path: string): UserConfig {
+    assertHomeIsRead();
     const { text, value } = readUserConfig(path);
     return { path, text, document: value };
 }
@@ -51,6 +65,7 @@ export function oversizeOf(path: string, text: string): string | undefined {
  * another file with the same text is not seen.
  */
 function changeSince(taken: UserConfig, path: string | undefined): string | undefined {
+    assertHomeIsRead();
     if (path !== taken.path) {
         return `${path ?? "no file"} became the user configuration in place of ${taken.path}`;
     }

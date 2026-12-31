@@ -50,6 +50,15 @@ async fn quiet_transform(handler: &Handler, messages: Vec<IngressMessage>) -> Va
     call_transform_request(handler, request_with_usage(messages, 1_000, 50_000)).await
 }
 
+/// Establish the authority on a fresh row with no eligible head for a summary. A low usage number
+/// on a long history would still leave the test's next write racing a possible firing.
+async fn adopt_eidnara_without_firing(handler: &Handler, store: &MemoryStore) {
+    let response = quiet_transform(handler, vec![ck("m1", 1, "first turn")]).await;
+    assert_eq!(response["status"], "ok", "{response}");
+    assert_eq!(response["history_summarizer"]["fired"], false, "{response}");
+    assert_eq!(stored_authority(store), Some(true));
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn native_authority_skips_every_fold_step_even_with_a_live_chain() {
     let producer = Arc::new(ProducerState::default());
@@ -233,12 +242,16 @@ async fn an_unresolved_configuration_adopts_nothing() {
     unresolved.admission = config::ConfigAdmission::Unresolved {
         reason: "compaction.enabled is not a literal boolean".to_string(),
     };
-    bind_with(&handler, &project, 7, unresolved);
+    for unresolved in [with_edits(unresolved.clone()), unresolved] {
+        bind_with(&handler, &project, 7, unresolved);
 
-    let response = call_transform(&handler, big_messages()).await;
+        let response = call_transform(&handler, big_messages()).await;
 
-    assert_eq!(response["status"], "ok", "{response}");
-    assert_eq!(stored_authority(&store), None);
+        assert_eq!(response["status"], "ok", "{response}");
+        let no_fire = &response["history_summarizer"]["no_fire"];
+        assert_eq!(no_fire, "native_authority", "{response}");
+        assert_eq!(stored_authority(&store), None);
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -252,6 +265,7 @@ async fn a_quiescent_bind_changes_authority_in_both_directions_through_the_reset
 
     bind_with(&handler, &project, 7, default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(
@@ -311,14 +325,57 @@ async fn a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind() {
     assert_eq!(stored_authority(&store), Some(true));
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn status_names_no_failed_run_on_a_route_with_edits_and_no_summaries() {
+    use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    adopt_eidnara_without_firing(&handler, &store).await;
+    let loaded = store.load("ses").unwrap();
+    let mut failed = loaded.meta;
+    failed.history_summarizer.model_failures = Some(ModelFailures {
+        model_chain_digest: "a chain".to_string(),
+        models: vec![ModelFailure::new(
+            "test/model",
+            ModelFailureCause::Unavailable,
+        )],
+        runs: 1,
+        unexplained: false,
+    });
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &failed)
+        .unwrap();
+    handler
+        .summarizer_failures
+        .admit("opencode", "ses")
+        .gave_way(false);
+    for compaction_edits in [true, false] {
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            compaction_edits,
+            ..default_test_config()
+        };
+        bind_with(&handler, &project, 8, config);
+        let request = json!({ "method": "session.status", "session_id": "ses" });
+        let status = call_dispatch_request_on_channel(&handler, 8, request).await;
+        let is_pending = status_summary(&handler, 8)
+            .await
+            .contains("fold authority pending native");
+        assert_eq!(is_pending, !compaction_edits);
+        for member in ["model_failures", "gave_way"] {
+            let is_present = status["history_summarizer"].get(member).is_some();
+            assert_eq!(is_present, !compaction_edits, "{member}: {status}");
+        }
+    }
+}
+
 /// The configuration can name native folds while the last applied authority still has Eidnara fold the session.
 #[tokio::test(flavor = "current_thread")]
 async fn status_names_the_failed_models_by_the_applied_authority() {
     use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
-    assert_eq!(stored_authority(&store), Some(true));
+    adopt_eidnara_without_firing(&handler, &store).await;
     let fail = |store: &MemoryStore| {
         let loaded = store.load("ses").unwrap();
         let mut meta = loaded.meta;
@@ -330,6 +387,8 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
                 "test/model",
                 ModelFailureCause::Unavailable,
             )],
+            runs: 1,
+            unexplained: false,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -401,8 +460,7 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
 async fn a_busy_summarizer_keeps_the_change_pending_across_a_restart() {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
-    assert_eq!(stored_authority(&store), Some(true));
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
     let mut busy = loaded.meta.clone();
     busy.history_summarizer.state = HistorySummarizerPhase::AwaitingProducer;
@@ -439,14 +497,13 @@ async fn an_ordinary_recomp_reset_preserves_the_adopted_authority() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_rows_adopt_by_their_fold_artifacts() {
-    let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) =
-        handler_with_store(Arc::clone(&producer), default_test_config());
-    let _ = call_transform(&handler, big_messages()).await;
-    // Idle ahead of the run's start is the state of before it.
-    wait_for_count(&producer.starts, 1).await;
-    wait_for_idle(&store).await;
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let first = call_transform(&handler, big_messages()).await;
+    assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+    join_transform_firing(&handler).await;
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     let folded_identities = store.all_block_identities_for_test("ses");
     assert!(!folded_identities.is_empty());
@@ -785,11 +842,7 @@ async fn an_emergency_rerun_after_publication_keeps_the_change_pending() {
         handler.test_client_prepare_request(request_with_usage(messages, 48_000, 50_000));
     let mut blocked =
         Box::pin(handler.handle_transform_with_runner(test_route(7), emergency.clone(), &runner));
-    std::future::poll_fn(|cx| {
-        assert!(blocked.as_mut().poll(cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
+    blocking_unit_tests::park(&mut blocked).await;
     wait_for_count(&runner.completed, 1).await;
     producer.block_output.store(false, Ordering::SeqCst);
     producer.notify.notify_waiters();
@@ -826,11 +879,7 @@ async fn a_pass_whose_route_is_unbound_while_it_waits_keeps_its_binding_intent()
     let mut request = request(big_messages());
     request["session_id"] = json!(session);
     let mut waiting = Box::pin(call_transform_request_on_channel(&handler, 8, request));
-    std::future::poll_fn(|cx| {
-        assert!(waiting.as_mut().poll(cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
+    blocking_unit_tests::park(&mut waiting).await;
 
     handler.unbind_route(test_route(8));
     drop(units);
@@ -955,6 +1004,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     let (handler, store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     assert_eq!(folded.meta.eidnara_folds, Some(true));
     assert!(!store.all_block_identities_for_test("ses").is_empty());
@@ -973,10 +1023,543 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     let slice = big_messages_from(40);
     let response = quiet_transform(&handler, slice).await;
     assert_eq!(response["status"], "ok", "{response}");
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(eidnara.meta.revert_epoch, native.meta.revert_epoch + 1);
     assert_eq!(eidnara.meta.coverage_ordinal, None);
+}
+
+/// `compaction.edits` beside `config`, which names no summarizer or keeps Eidnara's compaction off.
+fn with_edits(mut config: DaemonConfig) -> DaemonConfig {
+    config.compaction_edits = true;
+    config
+}
+
+/// The user's file names a summarizer by now: the handler's own configuration does. The session keeps to its binding.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_stall() {
+    let compaction_off = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    for (config, no_fire) in [
+        (native_config(), "no_models"),
+        (compaction_off, "compaction_off"),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        bind_with(&handler, &project, 7, with_edits(config));
+        let _ = quiet_transform(&handler, big_messages()).await;
+        let loaded = store.load("ses").unwrap();
+        let mut stalled = loaded.meta.clone();
+        stalled.history_summarizer.last_no_fire = Some("no_models".to_string());
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &stalled)
+            .unwrap();
+
+        let at_the_wall = request_with_usage(big_messages(), 48_000, 50_000);
+        let response = call_transform_request(&handler, at_the_wall).await;
+
+        let diagnostics = &response["history_summarizer"];
+        assert_eq!(diagnostics["no_fire"], json!(no_fire), "{response}");
+        assert_eq!(stored_authority(&store), Some(true), "{no_fire}");
+        let status = status_summary(&handler, 7).await;
+        assert!(
+            status.starts_with("fold authority eidnara; user config "),
+            "{status}"
+        );
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let request = json!({ "method": "session.wrapup", "session_id": "ses" });
+        let wrapup = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert_eq!(wrapup["reason"], "native_authority", "{wrapup}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{no_fire}");
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{no_fire}");
+    }
+}
+
+/// A pause under a lifetime of 0 is any time at all, and two readings of the clock can be one.
+fn another_millisecond() {
+    let (last, until) = (now_ms(), Instant::now() + Duration::from_secs(5));
+    while now_ms() <= last {
+        assert!(Instant::now() < until, "the clock stands");
+        std::thread::yield_now();
+    }
+}
+
+/// A daemon ended in the middle of a run, and the user then turned Eidnara's summaries off: the run is given up, and a
+/// session that it folded earlier carries a drop out in an ordinary pass again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_that_an_ended_daemon_left_holds_back_no_drop_with_edits_alone() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "Hung the door.")])
+        .unwrap();
+    let served = async |tokens: u64| {
+        let window = (1..=6)
+            .map(|n| {
+                let role = if n % 2 == 1 { "user" } else { "assistant" };
+                wire_with_role(&format!("m{n}"), n, role, &format!("said {n}."))
+            })
+            .collect();
+        let mut request = request_with_usage(window, tokens, 50_000);
+        request["protected_tags"] = json!(0);
+        request["cache_ttl"] = json!("1h");
+        let response = call_transform_request(&handler, request).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        response["messages"].to_string()
+    };
+    assert!(served(1_000).await.contains("Hung the door."));
+    let loaded = store.load("ses").unwrap();
+    let mut left = loaded.meta;
+    left.history_summarizer.state = HistorySummarizerPhase::Firing;
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &left)
+        .unwrap();
+    store
+        .append_pending_agent_drops("ses", &["m4#0".to_string()], 1)
+        .unwrap();
+    let config = DaemonConfig {
+        compaction_enabled: false,
+        ..with_edits(default_test_config())
+    };
+    bind_with(&handler, &project, 7, config);
+
+    assert!(served(36_000).await.contains("said 4."), "the run stands");
+    let until = Instant::now() + Duration::from_secs(30);
+    while store.load_history_summarizer_phase("ses").unwrap() != HistorySummarizerPhase::Idle {
+        assert!(Instant::now() < until, "nobody ended the run");
+        tokio::task::yield_now().await;
+    }
+    let behind = served(36_000).await;
+    assert!(!behind.contains("said 4."), "{behind}");
+    assert!(behind.contains("said 3."), "{behind}");
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+}
+
+/// A route with the edits alone answers that it makes no summary, also while the daemon follows a run that the route
+/// did not begin. The status alone tells of that run. Here it is one that an earlier process left with its model: it is
+/// alive from the pass that takes it up until it has ended.
+#[tokio::test(flavor = "current_thread")]
+async fn the_status_alone_tells_of_a_run_that_was_left_on_a_route_with_edits_alone() {
+    let (producer, handler, store, _dir, project) = a_handler_whose_model_holds_its_answer();
+    let messages = big_messages();
+    seed_awaiting(&store, &messages);
+    bind_with(&handler, &project, 7, edits_without_compaction());
+    assert_eq!(is_run_alive(&handler).await, json!(false));
+
+    let taken_up = call_transform(&handler, messages).await;
+    let answered = &taken_up["history_summarizer"];
+    assert_eq!(answered["no_fire"], "compaction_off", "{taken_up}");
+    assert_eq!(is_run_alive(&handler).await, json!(true));
+
+    producer.block_output.store(false, Ordering::SeqCst);
+    let until = Instant::now() + TEST_WAIT_BUDGET;
+    while is_run_alive(&handler).await == json!(true) {
+        assert!(Instant::now() < until, "the run is still alive");
+        producer.notify.notify_waiters();
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+    }
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+}
+
+/// The same of a run that a pass of this process began, ahead of the bind that leaves the edits alone: its summary is
+/// stored once its model answers.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_from_before_the_bind_goes_on_and_stores_its_summary_with_edits_alone() {
+    let (producer, handler, store, _dir, project) = a_handler_whose_model_holds_its_answer();
+    let messages = big_messages();
+    let began = call_transform(&handler, messages.clone()).await;
+    assert_eq!(began["history_summarizer"]["fired"], true, "{began}");
+    wait_for_count(&producer.await_outputs, 1).await;
+    bind_with(&handler, &project, 7, edits_without_compaction());
+
+    let behind = call_transform(&handler, messages).await;
+    let answered = &behind["history_summarizer"];
+    assert_eq!(answered["no_fire"], "compaction_off", "{behind}");
+    assert_eq!(is_run_alive(&handler).await, json!(true));
+    assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    wait_for_idle(&store).await;
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+}
+
+/// A handler whose summarizer model has one answer, which it gives once the test lets it.
+fn a_handler_whose_model_holds_its_answer() -> (
+    Arc<ProducerState>,
+    Handler,
+    Arc<MemoryStore>,
+    tempfile::TempDir,
+    PathBuf,
+) {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let told = history_summarizer_output(1, 3, "what the run told");
+    producer.outputs.lock().unwrap().push_back(told);
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    (producer, handler, store, dir, project)
+}
+
+/// A summarizer is named, Eidnara's compaction is off, and the agent's drops are carried out.
+fn edits_without_compaction() -> DaemonConfig {
+    with_edits(DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    })
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_drop_is_carried_out_once_across_a_restart_a_later_summarizer_and_the_key_taken_out() {
+    const MESSAGES: u64 = 9;
+    // What a folding pass takes out by itself.
+    const REMINDER: &str = "\n\n<system-reminder>of the host</system-reminder>";
+    let window = || -> Vec<IngressMessage> {
+        let role = |n: u64| if n % 2 == 1 { "user" } else { "assistant" };
+        (1..=MESSAGES)
+            .map(|n| {
+                let reminder = if n == 1 { REMINDER } else { "" };
+                wire_with_role(
+                    &format!("m{n}"),
+                    n,
+                    role(n),
+                    &format!("said {n}.{reminder}"),
+                )
+            })
+            .collect()
+    };
+    let missing = async |handler: &Handler, is_behind_a_pause: bool| -> Vec<u64> {
+        let mut request = request_with_usage(window(), 1_000, 50_000);
+        request["protected_tags"] = json!(0);
+        request["serializer_profile"] = json!("opencode-aisdk");
+        request["provider_id"] = json!("anthropic");
+        request["cache_ttl"] = json!(if is_behind_a_pause { "0" } else { "1h" });
+        another_millisecond();
+        let response = call_transform_request(handler, request).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        let served = response["native_messages"].to_string();
+        assert!(served.contains("of the host"), "{response}");
+        (1..=MESSAGES)
+            .filter(|n| !served.contains(&format!("said {n}.")))
+            .collect()
+    };
+    let state = |store: &MemoryStore| {
+        let meta = store.load("ses").unwrap().meta;
+        let waiting = store.load_pending_agent_drops("ses").unwrap().len();
+        (meta.eidnara_folds, meta.revert_epoch, waiting)
+    };
+    let mark = |store: &MemoryStore, id: &str| {
+        store
+            .append_pending_agent_drops("ses", &[id.to_string()], 1)
+            .unwrap();
+    };
+    let edits = || with_edits(native_config());
+
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    bind_with(&handler, &project, 7, edits());
+    assert!(missing(&handler, false).await.is_empty());
+    mark(&store, "m4#0");
+    assert_eq!(missing(&handler, true).await, [4]);
+    let mut refused = edits();
+    refused.admission = config::ConfigAdmission::Unresolved {
+        reason: "an unknown key".to_string(),
+    };
+    bind_with(&handler, &project, 7, refused);
+    assert_eq!(missing(&handler, true).await, [4]);
+    bind_with(&handler, &project, 7, edits());
+    mark(&store, "m6#0");
+    drop((handler, store));
+
+    let (handler, store) = restarted(&dir).await;
+    for config in [edits(), default_test_config()] {
+        bind_with(&handler, &project, 7, config);
+        assert_eq!(missing(&handler, false).await, [4]);
+        assert_eq!(state(&store), (Some(true), 0, 1));
+    }
+
+    // Behind the reset the harness's own array goes out, and the drop that was never served still waits.
+    for _ in 0..2 {
+        bind_with(&handler, &project, 7, native_config());
+        assert!(missing(&handler, true).await.is_empty());
+        assert_eq!(state(&store), (Some(false), 1, 1));
+    }
+    bind_with(&handler, &project, 7, edits());
+    assert_eq!(missing(&handler, true).await, [6]);
+    assert_eq!(state(&store), (Some(true), 2, 0));
+}
+
+/// The user turns Eidnara's compaction off and sets the key: the session keeps the summaries that it has. A window that
+/// holds none of its messages resets it, as in a session that Eidnara folds.
+#[tokio::test(flavor = "current_thread")]
+async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_without_its_messages() {
+    const SUMMARY: &str = "Hung the door.";
+    for edits in [true, false] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        store
+            .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", SUMMARY)])
+            .unwrap();
+        let window = |session: &str| {
+            (1..=4)
+                .map(|n| ck(&format!("{session}{n}"), n, &format!("{session} says {n}")))
+                .collect::<Vec<_>>()
+        };
+        let folded = quiet_transform(&handler, window("m")).await;
+        assert!(folded.to_string().contains(SUMMARY), "{folded}");
+
+        bind_with(
+            &handler,
+            &project,
+            7,
+            DaemonConfig {
+                compaction_enabled: false,
+                compaction_edits: edits,
+                ..default_test_config()
+            },
+        );
+        let kept = quiet_transform(&handler, window("m")).await;
+        assert_eq!(kept.to_string().contains(SUMMARY), edits, "{kept}");
+        let before = store.load("ses").unwrap().meta.revert_epoch;
+        let disjoint = quiet_transform(&handler, window("other")).await;
+        let resets = store.load("ses").unwrap().meta.revert_epoch - before;
+        assert_eq!(resets, u64::from(edits));
+        assert_eq!(disjoint["boundary"], Value::Null, "{disjoint}");
+        if edits {
+            assert_eq!(disjoint["materialize_reason"], "first_render", "{disjoint}");
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+        }
+    }
+}
+
+/// Beside the agent's drops nothing new is stored: the numbers name blocks, and no row holds a text of one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_with_the_agents_drops_alone_stores_the_text_of_no_block() {
+    for (config, has_numbers) in [
+        (with_edits(native_config()), true),
+        (native_config(), false),
+    ] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_with(&handler, &project, 7, config);
+        let mut step = assistant_tool_call("call-1", 2);
+        let hangs = tool_result("result-1", 3, "It hangs.");
+        step.ck
+            .content_mut()
+            .extend(hangs.ck.content().iter().cloned());
+        let window = vec![
+            ck("m1", 1, "Hang the door."),
+            step,
+            wire_with_role("m3", 3, "assistant", "Done."),
+        ];
+        let mut request = request_with_usage(window, 1_000, 50_000);
+        request["tool_present"] = json!(true);
+        request["serializer_profile"] = json!("opencode-aisdk");
+        for _ in 0..2 {
+            let response = call_transform_request(&handler, request.clone()).await;
+            assert_eq!(response["status"], "ok", "{response}");
+        }
+        let rows = store.load_tags_for_session("ses").unwrap();
+        assert_eq!(!rows.is_empty(), has_numbers);
+        assert!(
+            rows.iter().all(|row| row.source_bytes.is_empty()),
+            "{rows:?}"
+        );
+        assert!(rows.iter().all(|row| row.token_count > 0), "{rows:?}");
+    }
+}
+
+/// The sentences that the ticket's ruled words bring into the guidance of a session with edits alone, as it is served.
+/// The first and the last stand in the full text alone: they are the halves of the sentence that the ruled ones part.
+const RULED_SENTENCES: [&str; 4] = [
+    "Marking is NOT an immediate delete — it queues the content.",
+    "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out.",
+    "While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request.",
+    "So mark a tool output as soon as you're done with it rather than hoarding the call for the end of the turn.",
+];
+
+/// `text` without the line of the day, which two answers tell differently around midnight.
+fn undated(text: &str) -> String {
+    let lines = text
+        .lines()
+        .filter(|line| !line.starts_with("Today's date:"));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// Nothing promises the model a summary where none is made, and what a user wrote as guidance stays as written.
+#[tokio::test(flavor = "current_thread")]
+async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_alone() {
+    let (handler, _store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let own = DaemonConfig {
+        prompt_surface_guidance_override: Some("Nothing is lost either way.".to_string()),
+        ..with_edits(native_config())
+    };
+    let guidance = async |config: DaemonConfig, session: &str, preset: &str| {
+        let mut bound = binding(project.to_str().unwrap(), session);
+        bound.config = config;
+        handler.bind_route(test_route(7), bound);
+        let request = json!({
+            "kind": "guidance.get",
+            "session_id": session,
+            "tool_present": true,
+            "prompt_surface_preset": preset,
+        });
+        let answer = call_dispatch_request(&handler, request).await;
+        answer["bytes"].as_str().unwrap().to_string()
+    };
+    for preset in ["full", "light"] {
+        let folding = guidance(default_test_config(), &format!("folds-{preset}"), preset).await;
+        let unset = guidance(native_config(), &format!("unset-{preset}"), preset).await;
+        assert_eq!(undated(&folding), undated(&unset), "{preset}");
+        let alone = guidance(
+            with_edits(native_config()),
+            &format!("alone-{preset}"),
+            preset,
+        )
+        .await;
+        for promise in ["automatically", "your full context", "either way"] {
+            assert!(folding.contains(promise), "{preset}: {promise}");
+            assert!(!alone.contains(promise), "{preset}: {promise}");
+        }
+        // A full window alone releases nothing there, and the text says what does.
+        assert!(!alone.contains("under pressure"), "{preset}");
+        assert_eq!(folding.contains("under pressure"), preset == "full");
+        for (text, is_said) in [(&alone, true), (&folding, false)] {
+            assert_eq!(text.contains("behind such a pause"), is_said, "{preset}");
+        }
+        // Sentences are gone, and none is added but the ruled ones: every other one stands in the folding text, in its
+        // order. A session whose summary still stands is served the same text, and there a full window releases.
+        let (served, standing) = (undated(&alone), undated(&folding));
+        let (mut rest, mut ruled) = (standing.as_str(), Vec::new());
+        let sentences = (served.lines())
+            .flat_map(|line| line.split_inclusive(". "))
+            .flat_map(|said| said.split_inclusive(".** "));
+        for sentence in sentences.map(str::trim).filter(|said| !said.is_empty()) {
+            if RULED_SENTENCES.contains(&sentence) {
+                ruled.push(sentence);
+                continue;
+            }
+            let at = rest.find(sentence);
+            let at = at.unwrap_or_else(|| panic!("{preset}: {sentence}"));
+            rest = &rest[at + sentence.len()..];
+        }
+        let brought = if preset == "full" {
+            &RULED_SENTENCES[..]
+        } else {
+            &RULED_SENTENCES[1..3]
+        };
+        assert_eq!(ruled, brought, "{preset}");
+        for kept in [
+            "The last 20 tags",
+            "\"1-5,8,12-15\"",
+            "NEVER drop assistant",
+        ] {
+            assert!(alone.contains(kept), "{preset}: {kept}");
+        }
+    }
+    let own = guidance(own, "own", "full").await;
+    assert!(own.contains("Nothing is lost either way."), "{own}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_with_the_agents_drops_alone_gets_no_list_of_tasks_that_nobody_made() {
+    let compaction_off = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    for (config, is_added) in [
+        (default_test_config(), true),
+        (with_edits(compaction_off), false),
+    ] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_with(&handler, &project, 7, config);
+        let mut listed = assistant_tool_call("call-1", 2);
+        listed.ck.content_mut()[0] = WireBlock::bare(BlockKind::ToolCall {
+            id: "call-1".to_string(),
+            name: "todowrite".to_string(),
+            input: json!({ "todos": [
+                { "content": "Hang the door", "status": "in_progress", "priority": "high" }
+            ] }),
+            provider_executed: false,
+        });
+        let window = vec![
+            ck("m1", 1, "Go on."),
+            listed,
+            tool_result("result-1", 3, "saved"),
+        ];
+        for _ in 0..2 {
+            let mut request = request_with_usage(window.clone(), 1_000, 50_000);
+            request["todo_tool_present"] = json!(true);
+            request["cache_ttl"] = json!("0");
+            another_millisecond();
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+        }
+        let added = store.load("ses").unwrap().meta.synthetic_todo;
+        assert_eq!(added.is_some(), is_added);
+    }
+}
+
+/// The key taken out asks for the reset, which waits for each of the three reasons and then comes once.
+#[tokio::test(flavor = "current_thread")]
+async fn the_key_taken_out_waits_for_a_sibling_a_later_bind_and_a_busy_summarizer() {
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let state = |store: &MemoryStore| {
+        let meta = store.load("ses").unwrap().meta;
+        (meta.eidnara_folds, meta.revert_epoch)
+    };
+    let pass = async |channel: u16| {
+        let request = request_with_usage(vec![ck("m1", 1, "first turn")], 1_000, 50_000);
+        let response = call_transform_request_on_channel(&handler, channel, request).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        response["history_summarizer"]["reason"].to_string()
+    };
+    bind_with(&handler, &project, 7, with_edits(native_config()));
+    pass(7).await;
+    assert_eq!(state(&store), (Some(true), 0));
+
+    bind_with(&handler, &project, 8, native_config());
+    let sibling = pass(8).await;
+    assert!(sibling.contains("another binding is open"), "{sibling}");
+    handler.unbind_route(test_route(7));
+    let later = pass(8).await;
+    assert!(later.contains("it applies at the next bind"), "{later}");
+
+    let loaded = store.load("ses").unwrap();
+    let mut busy = loaded.meta.clone();
+    busy.history_summarizer.state = HistorySummarizerPhase::AwaitingProducer;
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &busy)
+        .unwrap();
+    bind_with(&handler, &project, 8, native_config());
+    let summarizing = pass(8).await;
+    assert!(
+        summarizing.contains("the summarizer is busy"),
+        "{summarizing}"
+    );
+    assert_eq!(state(&store), (Some(true), 0));
+
+    let loaded = store.load("ses").unwrap();
+    let mut idle = loaded.meta.clone();
+    idle.history_summarizer.state = HistorySummarizerPhase::Idle;
+    store
+        .commit("ses", loaded.row_version, &loaded.core, &idle)
+        .unwrap();
+    for _ in 0..2 {
+        bind_with(&handler, &project, 8, native_config());
+        pass(8).await;
+        assert_eq!(state(&store), (Some(false), 1));
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1151,9 +1734,8 @@ async fn bounded_operation_histories_follow_the_authority_model() {
 async fn session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix() {
     let (handler, store, _dir, _project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
-    assert_eq!(loaded.meta.eidnara_folds, Some(true));
     let mut stalled = loaded.meta.clone();
     stalled.history_summarizer.last_no_fire = Some("no_models".to_string());
     store

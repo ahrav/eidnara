@@ -1,7 +1,8 @@
 //! `kernel.egress.decide`: whether an artifact may be handed to a provider,
-//! decided from stored facts, the caller's own sensitivity assertion, and the
-//! owning object's project scope. The decision is a value with no way to
-//! dispatch, so a refusal is also proof that no request was made.
+//! decided from the owning object first (live, under the route's project scope,
+//! citing the artifact), then from stored facts, the caller's own sensitivity
+//! assertion, and how the owner is served. The decision is a value with no way
+//! to dispatch, so a refusal is also proof that no request was made.
 
 use context_core::canonical_json::is_lower_hex;
 use host_runtime::RouteHandle;
@@ -12,7 +13,7 @@ use kernel::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::project::{ProjectBinding, ScopeFilter, stored_terms};
+use super::project::ProjectBinding;
 use super::{InvalidReason, KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -29,17 +30,23 @@ pub enum EgressDecision {
 pub enum RefusalReason {
     /// The caller asserted a class laxer than the stored one.
     UnderDeclared,
-    /// The owning object does not tie the artifact to the bound project: it is
-    /// scoped elsewhere, cites other evidence, or is no longer live.
+    /// The owning object is the route's own but backs no `Allowed`: no surface
+    /// serves it, or it cites the artifact by its events alone. For a local
+    /// destination also each case of `not_held`.
     WrongScope,
     /// The owning object's served class bars the destination: secret for any
     /// destination, or above normal for a remote one.
     OwnerSensitive,
+    /// The denial of the artifact's stored facts. `UnknownSensitive` is also the
+    /// answer for a remote destination in each case of `not_held`, whatever the
+    /// store holds of the digest.
     Eligibility(EligibilityDeniedReason),
 }
 
 impl RefusalReason {
-    /// Every refusal, so a wire test covers each one the route can answer.
+    /// Every refusal word, so a wire test covers the spelling of each. The route
+    /// gives all but `Tombstoned`: a purge leaves no live owner that cites the
+    /// digest.
     pub const ALL: &'static [Self] = &[
         Self::UnderDeclared,
         Self::WrongScope,
@@ -78,10 +85,15 @@ impl EgressDecision {
 /// than the stored class is refused as under-declaration before the
 /// destination-specific denial it would otherwise map to, so the caller
 /// learns its assertion was wrong rather than only that the destination was.
-pub fn decide_egress(
+/// `facts` are those of the route's project, and this judges its own owner
+/// alone: live, under the route's project scope and citing the digest.
+/// `owner_backs` says whether a surface serves it and its own row names the
+/// evidence. `Allowed` does not judge the class the owner is served with, which
+/// the caller does.
+fn decide_egress(
     facts: &ArtifactEgressFacts,
     asserted: Sensitivity,
-    scope_matches: bool,
+    owner_backs: bool,
 ) -> EgressDecision {
     if facts.eligibility == ArtifactEligibility::Denied(EligibilityDeniedReason::Secret) {
         return EgressDecision::Refused(RefusalReason::Eligibility(
@@ -98,7 +110,7 @@ pub fn decide_egress(
         ArtifactEligibility::Denied(reason) => {
             EgressDecision::Refused(RefusalReason::Eligibility(reason))
         }
-        ArtifactEligibility::Allowed if !scope_matches => {
+        ArtifactEligibility::Allowed if !owner_backs => {
             EgressDecision::Refused(RefusalReason::WrongScope)
         }
         ArtifactEligibility::Allowed => EgressDecision::Allowed,
@@ -122,48 +134,52 @@ fn parse_destination(value: &str) -> Option<ArtifactDestination> {
     }
 }
 
+/// The decision of a store that holds neither the artifact nor its owner. It
+/// answers a route whose memory is off, and one that names an owner that is not
+/// its own: unwritten, scoped elsewhere, not citing the artifact, or not live.
+/// It answers too for an owner of its own whose citation is of another
+/// project's evidence, where the project counts no live row of the bytes.
+fn not_held(destination: ArtifactDestination) -> EgressDecision {
+    EgressDecision::Refused(match destination {
+        ArtifactDestination::Local => RefusalReason::WrongScope,
+        ArtifactDestination::Remote | ArtifactDestination::ConfiguredModel => {
+            RefusalReason::Eligibility(EligibilityDeniedReason::UnknownSensitive)
+        }
+    })
+}
+
 fn evaluate(
     store: &KernelStore,
     project: &ProjectBinding,
     request: &EgressRequest,
     destination: ArtifactDestination,
 ) -> Result<EgressDecision, KernelOutcome> {
-    // The artifact's class and the owner's citation are read in one snapshot,
-    // so an ingest that reclassifies the digest cannot land between them.
-    let (_, mut candidates) = store
-        .egress_candidates(
-            &[(
-                request.owning_object_id.clone(),
-                Some(request.artifact_digest.clone()),
-            )],
-            destination,
-        )
-        .map_err(KernelOutcome::from)?;
-    let candidate = candidates.pop().ok_or(KernelError::Io)?;
+    // The Kernel judges the owner ahead of the served class and the facts, so
+    // an owner that is not the route's own answers alike whatever it cites.
+    let owner = store.egress_owner(
+        project.scope(),
+        &request.owning_object_id,
+        &request.artifact_digest,
+        destination,
+    )?;
+    let Some((candidate, cites_directly)) = owner else {
+        return Ok(not_held(destination));
+    };
     let facts = candidate.artifact.ok_or(KernelError::Io)?;
-    // Only a live, unsuperseded owner vouches. A retired or replaced object's
-    // registry row still carries its scope and citation, so a candidate
-    // retracted after selection would otherwise still be dispatched.
-    // `kernel.read` serves none of a hidden owner's rows either.
-    let served = candidate
+    // The owner cites live evidence, so the project reads a class of it unless
+    // the evidence is another project's, as an earlier build let an owner cite.
+    if facts.stored_class.is_none() {
+        return Ok(not_held(destination));
+    }
+    // An owner that no surface serves backs no otherwise allowed decision:
+    // `kernel.read` serves none of its rows. Nor does one that cites the bytes
+    // by its events alone, as a captured memory does: it is told their class
+    // where that refuses.
+    let owner_served = candidate
         .served
         .is_some_and(|served| served.visibility != SurfaceVisibility::Hidden);
-    let owner = candidate.state.as_ref().filter(|state| {
-        served
-            && state.object.invalidated_commit_seq.is_none()
-            && state.object.superseded_by.is_none()
-    });
-    // Without the citation check any own-project object id would authorize
-    // any digest.
-    let cites_artifact = owner
-        .and_then(|state| state.artifact_digest.as_deref())
-        .is_some_and(|digest| digest == request.artifact_digest);
-    let scope_id = owner.and_then(|state| state.scope_id.as_deref());
-    let scope_matches = cites_artifact
-        && ScopeFilter::new(project)
-            .matches(scope_id, &mut stored_terms(store))
-            .map_err(KernelOutcome::from)?;
-    let decision = decide_egress(&facts, request.asserted_sensitivity, scope_matches);
+    let owner_backs = cites_directly && owner_served;
+    let decision = decide_egress(&facts, request.asserted_sensitivity, owner_backs);
     // The owner is judged by the class the serving view gives it, as the
     // eligibility route judges a candidate: a normal artifact cited by an
     // owner admitted as sensitive does not go remote.
@@ -196,21 +212,14 @@ impl HandlerCore {
                 "{OPERATION} destination must be local or remote"
             ));
         };
-        // With memory off: the decision of a store that holds neither the artifact nor its owner, behind the store's own
-        // check of the digest.
+        // With memory off the store is not read, so its check of the digest is made here.
         let Some(scope) = scope else {
             if !is_lower_hex(&parsed.artifact_digest, 64) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
             }
-            let reason = match destination {
-                ArtifactDestination::Local => RefusalReason::WrongScope,
-                ArtifactDestination::Remote | ArtifactDestination::ConfiguredModel => {
-                    RefusalReason::Eligibility(EligibilityDeniedReason::UnknownSensitive)
-                }
-            };
             return kernel_response(
                 &KernelOutcome::Available,
-                json!({"decision": EgressDecision::Refused(reason).to_json()}),
+                json!({"decision": not_held(destination).to_json()}),
             );
         };
         let store = scope.store;
@@ -251,9 +260,9 @@ mod tests {
             Some((Sensitivity::Secret, ProviderEgress::RemoteAllowed)),
         );
         for asserted in Sensitivity::ALL {
-            for scope_matches in [true, false] {
+            for owner_backs in [true, false] {
                 assert_eq!(
-                    decide_egress(&secret, *asserted, scope_matches),
+                    decide_egress(&secret, *asserted, owner_backs),
                     EgressDecision::Refused(RefusalReason::Eligibility(
                         EligibilityDeniedReason::Secret
                     ))
@@ -303,16 +312,16 @@ mod tests {
     }
 
     #[test]
-    fn eligibility_denials_precede_scope_and_scope_precedes_allowed() {
+    fn eligibility_denials_precede_an_unserved_owner_which_precedes_allowed() {
         for reason in [
             EligibilityDeniedReason::UnknownSensitive,
             EligibilityDeniedReason::ProviderRestricted,
             EligibilityDeniedReason::Tombstoned,
         ] {
             let denied = facts(ArtifactEligibility::Denied(reason), None);
-            for scope_matches in [true, false] {
+            for owner_backs in [true, false] {
                 assert_eq!(
-                    decide_egress(&denied, Sensitivity::Normal, scope_matches),
+                    decide_egress(&denied, Sensitivity::Normal, owner_backs),
                     EgressDecision::Refused(RefusalReason::Eligibility(reason)),
                     "{reason:?}"
                 );

@@ -181,7 +181,7 @@ impl Envelope<'_> {
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let mut spec = RedactedDecision::new(spec, attribution)?;
         spec.sensitivity =
-            fold_cited_evidence_class(self.tx, spec.evidence_id.as_ref(), spec.sensitivity)?;
+            cited_class(self.tx, &spec.evidence_id, &spec.scope_id, spec.sensitivity)?;
         insert_decision(self.tx, self.commit_seq, &spec)?;
         let outcome = spec.outcome();
         self.changes.push(PendingChange {
@@ -219,7 +219,7 @@ impl Envelope<'_> {
     ) -> Result<ObservationWriteOutcome, KernelError> {
         let mut spec = RedactedObservation::new(spec)?;
         spec.sensitivity =
-            fold_cited_evidence_class(self.tx, spec.evidence_id.as_ref(), spec.sensitivity)?;
+            cited_class(self.tx, &spec.evidence_id, &spec.scope_id, spec.sensitivity)?;
         insert_observation(self.tx, self.commit_seq, &spec)?;
         let outcome = spec.outcome();
         self.changes.push(PendingChange {
@@ -412,9 +412,10 @@ impl Envelope<'_> {
         // correction cannot relabel content below the class it was admitted
         // under, so the replacement is at least as classified as what it
         // replaces, and no lower than the evidence it cites.
-        replacement.sensitivity = fold_cited_evidence_class(
+        replacement.sensitivity = cited_class(
             self.tx,
-            replacement.evidence_id.as_ref(),
+            &replacement.evidence_id,
+            &replacement.scope_id,
             replacement.sensitivity.restrictive(old.sensitivity),
         )?;
         // A replacement naming a decision that is already live folds the
@@ -544,9 +545,10 @@ impl Envelope<'_> {
         let mut replacement = RedactedObservation::new(replacement)?;
         // Succession carries the predecessor's classification forward, as for
         // a decision, and the cited evidence's class along with it.
-        replacement.sensitivity = fold_cited_evidence_class(
+        replacement.sensitivity = cited_class(
             self.tx,
-            replacement.evidence_id.as_ref(),
+            &replacement.evidence_id,
+            &replacement.scope_id,
             replacement.sensitivity.restrictive(old.sensitivity),
         )?;
         let old_scope = stored_scope(self.tx, "observations", &old.object_id)?;
@@ -636,38 +638,35 @@ impl Envelope<'_> {
         &self,
         object_id: &str,
     ) -> Result<Option<EvidenceStanding>, KernelError> {
-        let standing = self
-            .tx
+        self.tx
             .query_row_cached(
                 &format!(
-                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
-                     FROM evidence_meta e WHERE e.object_id=?1"
+                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL,
+                            g.object_kind='evidence' AND e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
+                     FROM evidence_meta e JOIN object_registry g ON g.object_id=e.object_id WHERE e.object_id=?1"
                 ),
                 [object_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| {
+                    Ok(EvidenceStanding {
+                        artifact_digest: row.get(0)?,
+                        live: row.get(1)?,
+                        retirable: row.get(2)?,
+                    })
+                },
             )
             .optional()
-            .map_err(map_sqlite)?;
-        let Some((artifact_digest, retirable)) = standing else {
-            return Ok(None);
-        };
-        let live_evidence = self
-            .tx
+            .map_err(map_sqlite)
+    }
+
+    /// Every live evidence object that names the artifact `digest`. The read passes each row of the digest, the ended ones too.
+    pub fn live_evidence_of(&self, digest: &str) -> Result<Vec<String>, KernelError> {
+        self.tx
             .prepare_cached(
                 "SELECT object_id FROM evidence_meta
                  WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
             )
-            .and_then(|mut statement| {
-                statement
-                    .query_map([&artifact_digest], |row| row.get(0))?
-                    .collect()
-            })
-            .map_err(map_sqlite)?;
-        Ok(Some(EvidenceStanding {
-            artifact_digest,
-            retirable,
-            live_evidence,
-        }))
+            .and_then(|mut statement| statement.query_map([digest], |row| row.get(0))?.collect())
+            .map_err(map_sqlite)
     }
 
     fn retire_evidence_inner(&mut self, object_id: &str) -> Result<RetirementOutcome, KernelError> {
@@ -753,12 +752,12 @@ impl Envelope<'_> {
 /// An evidence object as [`Envelope::evidence_standing`] reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceStanding {
+    /// The artifact's digest, or in a retired row the value behind its overwrite ([`crate::is_forgotten_address`]).
     pub artifact_digest: String,
-    /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
-    /// event or asserted edge cites it.
+    pub live: bool,
+    /// Whether [`Envelope::retire_evidence`] would retire it: it is live, its object is of the kind `evidence`, and no
+    /// live observation, decision, decision event or asserted edge cites it.
     pub retirable: bool,
-    /// Every live evidence object that names the same artifact, this one among them where it is live.
-    pub live_evidence: Vec<String>,
 }
 
 /// One retirement and the authority cascade it ran.
@@ -1086,29 +1085,35 @@ fn insert_decision(
     )
 }
 
-/// The class a row citing `evidence_id` must carry: at least the live
-/// evidence's own. A decision or observation cannot be classified below the
+/// The class a row citing `evidence_id` in the scope `scope_id` must carry: at least the live
+/// evidence's own, and the one that the scope's project has given the same bytes, whose row the
+/// evidence need not be. A decision or observation cannot be classified below the
 /// material that supports it, whatever the caller asserted. An absent or
 /// invalidated citation is left to `require_parents` to refuse.
-fn fold_cited_evidence_class(
+fn cited_class(
     tx: &Transaction<'_>,
-    evidence_id: Option<&RedactedField>,
+    evidence_id: &Option<RedactedField>,
+    scope_id: &Option<RedactedField>,
     asserted: Sensitivity,
 ) -> Result<Sensitivity, KernelError> {
-    let Some(evidence_id) = evidence_id.filter(|id| !id.text.trim().is_empty()) else {
-        return Ok(asserted);
-    };
-    let stored: Option<String> = tx
+    let [evidence_id, scope_id] = [evidence_id, scope_id].map(|id| id.as_ref().map(|id| &id.text));
+    let stored: Option<[String; 3]> = tx
         .query_row_cached(
-            "SELECT sensitivity_class FROM evidence_meta
+            "SELECT sensitivity_class,artifact_digest,COALESCE((SELECT exact_value FROM scope_term
+                    WHERE scope_id=?2 AND dimension='project'),'') FROM evidence_meta
              WHERE evidence_id=?1 AND invalidated_commit_seq IS NULL",
-            [evidence_id.text.as_str()],
-            |row| row.get(0),
+            // A blank id names nothing, also where a blank row stands.
+            [evidence_id.filter(|id| !id.trim().is_empty()), scope_id],
+            |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]),
         )
         .optional()
         .map_err(map_sqlite)?;
     Ok(match stored {
-        Some(class) => asserted.restrictive(Sensitivity::from_stored(&class)),
+        Some([class, digest, project]) => {
+            let class = asserted.restrictive(Sensitivity::from_stored(&class));
+            let class = (class, crate::ProviderEgress::LocalOnly);
+            crate::cas::class_given_by(tx, &project, &digest, class)?.0
+        }
         None => asserted,
     })
 }

@@ -5,7 +5,7 @@
  */
 
 import { ANTI_MEMORY_CATEGORY, MemoryInputError } from "../../shared/kernel-client/anti-memory";
-import { WRITABLE_MEMORY_CATEGORIES } from "./constants";
+import { FINDING_CATEGORY, WRITABLE_MEMORY_CATEGORIES } from "./constants";
 import type { EidnaraMemoryAction } from "./types";
 
 export interface EidnaraMemoryWriteShape {
@@ -13,6 +13,16 @@ export interface EidnaraMemoryWriteShape {
     content?: string;
     category?: string;
     antiMemory?: unknown;
+    evidence?: string;
+}
+
+/** A revise and a merge ask this of what they have inherited, so the shape check asks it of a create alone. */
+export function requireFindingEvidence(category?: string, evidence?: string): void {
+    if (category === FINDING_CATEGORY && !evidence?.trim()) {
+        throw new MemoryInputError(
+            "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
+        );
+    }
 }
 
 export function requireTaxonomyCategory(category: string | undefined): string | undefined {
@@ -31,6 +41,7 @@ export function assertEidnaraMemoryFieldTypes(args: EidnaraMemoryWriteShape): vo
         "content",
         "category",
         "reason",
+        "evidence",
         "objectId",
         "event",
         "evidenceId",
@@ -65,4 +76,5 @@ export function assertEidnaraMemoryWriteShape(args: EidnaraMemoryWriteShape): vo
     if (args.action === "create" && (!category || !args.content?.trim())) {
         throw new MemoryInputError("create requires non-empty content and category");
     }
+    if (args.action === "create") requireFindingEvidence(category, args.evidence);
 }

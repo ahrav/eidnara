@@ -18,7 +18,8 @@ Verified by reading the merged working tree. Symbol anchors below refer to
 are not retained. `dispatch_value_with_inbound_bytes` reaches
 `handle_memory_classifier_run_task` without a feature gate. This is
 default-production reachability, subject to the route's memory switch, which the
-handler asks ahead of the store, and its authority checks.
+handler asks ahead of the store, to the lineage rule of the route's root and of the
+person whom it names, which it asks behind it, and to its authority checks.
 
 - `handle_memory_classifier_run_task` validates the request shape (`ClassifyRequest::parse`:
   kernel object ids, a model chain, and a timeout; a

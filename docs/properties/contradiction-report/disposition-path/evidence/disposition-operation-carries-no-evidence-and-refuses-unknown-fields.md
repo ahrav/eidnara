@@ -75,16 +75,16 @@ binary is the enabling condition.
 ### Q: How does the TypeScript client surface a `kernel.commit` `invalid_params` transport error to the `/eidnara-memory-mark` user?
 
 - Sources examined: `memory-mark-command.ts:413-429`, `:495-499`
-  (`refused` with the returned state); `client.ts:331-342` (`Invoked`,
+  (`refused` with the returned state); `client.ts:332-343` (`Invoked`,
   `InvokeOptions`); `kernel-client/state.ts` was not read.
 - Findings: the command reports `refused` with whatever `state` the
   client returns; the mapping from a host-call `invalid_params` error to a
-  `MemoryState` lives in `client.ts:444-555` and `state.ts`, not read in
+  `MemoryState` lives in `client.ts:445-556` and `state.ts`, not read in
   this pass.
 - Missing evidence: the exact state key for a transport `invalid_params`
   on a mutating call.
-- Conclusion: unresolved, needs a read of `kernel-client/client.ts:444-
-  555` and `kernel-client/state.ts`.
+- Conclusion: unresolved, needs a read of `kernel-client/client.ts:445-
+  556` and `kernel-client/state.ts`.
 
 ### Q: Does the guarantee hold at the PR A tip?
 

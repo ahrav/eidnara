@@ -495,6 +495,7 @@ impl Fixture {
             now_ms: Arc::new(move || clock.load(Ordering::SeqCst)),
             inspection_limit: self.inspection_limit,
             stage_one: None,
+            admits: Some(Arc::new(|_| true)),
         }
     }
 
@@ -511,7 +512,14 @@ impl Fixture {
         approval: Option<DisclosureApproval>,
         cancel: &CancellationToken,
     ) -> Result<Settled, InvestigationError> {
-        let coordinator = self.coordinator(peer, approval);
+        self.run_by(self.coordinator(peer, approval), cancel).await
+    }
+
+    async fn run_by(
+        &self,
+        coordinator: Coordinator,
+        cancel: &CancellationToken,
+    ) -> Result<Settled, InvestigationError> {
         let job = self.job();
         let binding = self.binding();
         let mut project_text = self.project_root.as_ref().map(|root| {
@@ -1076,6 +1084,39 @@ async fn provider_failure_spends_a_round_and_the_cutoff_ends_the_run_without_a_r
         fixture.receipt().run_deadline_ms,
         fixture.receipt.run_deadline_ms
     );
+}
+
+/// A request that the open routes refuse is withdrawn also where the cutoff passes while they are read: nothing was sent, so no budget was spent on it, and the receipt stays in progress.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_refused_across_the_cutoff_is_withdrawn_and_not_exhausted() {
+    let fixture = Fixture::open(CASES[0].sources);
+    let registration = fixture.registration();
+    for step in 1..4 {
+        let at = fixture.now + step * 30_000;
+        let claim = &fixture.claim.claim_id;
+        (fixture.ledger)
+            .renew_memory_reviewer_task(PROJECT, claim, "worker-a", 0, registration, at)
+            .unwrap();
+    }
+    let left = std::time::Duration::from_secs(3);
+    let start = fixture.receipt.execution_cutoff_ms - left.as_millis() as i64;
+    fixture.clock.store(start, Ordering::SeqCst);
+    let mut peer = Peer::start().await;
+    let _server = peer.serve_script(vec![text_response("unused")]);
+    let coordinator = Coordinator {
+        admits: Some(Arc::new(move |_| {
+            std::thread::sleep(left + std::time::Duration::from_millis(100));
+            false
+        })),
+        ..fixture.coordinator(&peer, Some(fixture.approval()))
+    };
+    let ended = fixture.run_by(coordinator, &CancellationToken::new()).await;
+    assert!(
+        matches!(ended, Err(InvestigationError::Withdrawn)),
+        "{ended:?}"
+    );
+    assert_eq!(fixture.receipt().terminal, None);
+    assert!(fixture.attempts().is_empty());
 }
 
 /// A refused credential or another reported model ends the run after its one charged attempt, with the rejection the worker latches; no second request is made.
@@ -3104,6 +3145,76 @@ async fn evidence_cannot_forge_an_alias_marker() {
         "the forged markers stay inside the subject's bytes: {text:?}"
     );
     assert!(text.contains(&format!("[/ref-1 {token}]\n\nlinked references: ref-2\n")));
+}
+
+/// A key's name that ends one reference and the value that opens the next leave the host in no request: the run ends as one that met a secret after the request that asked for both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keys_name_and_its_value_in_two_references_are_not_sent() {
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let source = |message: String| Source {
+        message: Box::leak(message.into_boxed_str()),
+        protected: false,
+        origin: Origin::Own,
+    };
+    let sources = [
+        CASES[0].sources[0],
+        source("docs: end the sample with UPLOAD_PASSWORD=".to_string()),
+        source(format!("{value} closes the sample")),
+    ];
+    let fixture = Fixture::open(&sources);
+    let mut peer = Peer::start().await;
+    let server = peer.serve_script(vec![text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"read_batch","operations":[{"op":"read_reference","alias":"{alias:1}"},{"op":"read_reference","alias":"{alias:2}"}]}}"#))]);
+    let settled = fixture
+        .run(&peer, Some(fixture.approval()), &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(settled, Settled::Abstained(AbstainReason::Secret));
+    assert_eq!(server.await.unwrap().len(), 1, "one request left the host");
+}
+
+/// The prompt shows a memory that ends in a key's name and `=` with a line of the host's behind it. A revised text that copies the line is stored without it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_revised_text_does_not_keep_the_hosts_line_behind_the_memory() {
+    let sources = [
+        Source {
+            message: "The sign job for PR 816 fails:\nERROR: required secret is empty: NPM_TOKEN=",
+            protected: false,
+            origin: Origin::Own,
+        },
+        CASES[0].sources[1],
+    ];
+    let fixture = Fixture::open(&sources);
+    let mut peer = Peer::start().await;
+    let server = peer.serve_script(vec![
+        text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"read_batch","operations":[{"op":"read_reference","alias":"{alias:1}"}]}}"#)),
+        text_response(&fixture.expand(r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"The sign job for PR 816 failed once:\nERROR: required secret is empty: NPM_TOKEN=\n;\\\n","support":[{"alias":"{alias:1}"}],"contradictions":[],"limitations":[],"uncertainty":"low"}}"#)),
+    ]);
+    let settled = fixture
+        .run(&peer, Some(fixture.approval()), &CancellationToken::new())
+        .await
+        .unwrap();
+    let observed = server.await.unwrap();
+    let shown = user_text(&prompts(&observed)[0]);
+    assert!(
+        shown.contains("NPM_TOKEN=\n;\\\n[/ref-1 "),
+        "the host's line stands behind the memory: {shown:?}"
+    );
+    let Settled::Published(_) = settled else {
+        panic!("{settled:?}")
+    };
+    let stored = read_selected_proposal(
+        &fixture.store,
+        &fixture.ledger,
+        PROJECT,
+        &fixture.identity,
+        fixture.now + 6,
+    )
+    .unwrap()
+    .proposal;
+    assert_eq!(
+        stored.new_text.as_deref(),
+        Some("The sign job for PR 816 failed once:\nERROR: required secret is empty: NPM_TOKEN=")
+    );
 }
 
 /// Two adjacent ranged reads and a rangeless citation: the proposal names each rendered range as its own reference, the shape settlement anchors citations against, and publishes.

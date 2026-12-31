@@ -14,8 +14,8 @@ use crate::claim_facts::{
 };
 use crate::commit_read::CommitReadIncarnation;
 use crate::scope::{
-    CanonicalScope, Dimension, MatchOutcome, ScopeMatchContext, ScopeTermSpec, UnknownGraph,
-    load_scope_terms, scope_matches,
+    CanonicalScope, Dimension, MatchOutcome, ScopeMatchContext, ScopeTermSpec, TermValue,
+    UnknownGraph, load_scope_terms, scope_matches,
 };
 use crate::{KernelError, KernelStore, ObjectState, SurfaceVisibility};
 
@@ -81,6 +81,15 @@ impl ProjectScope {
         Ok(Self {
             context: ScopeMatchContext::new().with_value(Dimension::Project, project_digest),
         })
+    }
+
+    /// The project that the stored `terms` name: the digest in their one exact `project` term. A principal's `entity` term beside it is not read.
+    pub fn named_by(terms: &[ScopeTermSpec]) -> Option<Self> {
+        let scope = CanonicalScope::from_term_specs(terms).ok()?;
+        match scope.term(Dimension::Project)? {
+            TermValue::Exact(digest) => Self::new(digest).ok(),
+            _ => None,
+        }
     }
 
     /// The scope of a reader that also resolves the `entity` dimension to `value`: it names the scopes the project alone names and those whose exact `entity` term is `value`.
@@ -292,7 +301,7 @@ pub(crate) fn judge_with_states_in_tx(
             )
         })
         .collect();
-    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::WhenServed)?;
+    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Judged(project))?;
     let mut scopes = ScopeVerdicts {
         project,
         verdicts: HashMap::new(),
@@ -346,7 +355,7 @@ fn judge_surface_served_in_tx<'c>(
             )
         })
         .collect();
-    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::WhenServed)?;
+    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Judged(project))?;
     let mut scopes = ScopeVerdicts {
         project,
         verdicts: HashMap::new(),
@@ -651,7 +660,11 @@ impl ProjectScope {
     }
 
     /// [`Self::names_stored`] inside `tx`.
-    fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
+    pub(crate) fn names_stored_in(
+        &self,
+        tx: &Transaction<'_>,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
         let own = [Dimension::Project, Dimension::Entity]
             .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
         let another = |dimension: String, value: String| {

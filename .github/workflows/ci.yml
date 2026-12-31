@@ -126,6 +126,8 @@ jobs:
       shm: ${{ steps.filter.outputs.shm || 'true' }}
       native: ${{ steps.filter.outputs.native || 'true' }}
       ts: ${{ steps.filter.outputs.ts || 'true' }}
+      stable: ${{ steps.stable.outputs.version }}
+      gated: ${{ steps.gate.outputs.gated }}
     steps:
       # dorny/paths-filter v4.0.3
       # Pull requests read the file list from the API; no checkout needed.
@@ -199,6 +201,41 @@ jobs:
             ts:
               - *native
               - *documents
+
+      - name: Stable compiler
+        # `stable` and the two shards of `stable-tests` install this version by
+        # its number. A release between their starts would otherwise give one
+        # suite two compilers. Where the reading fails, those jobs fail for want
+        # of a version, and the filters above still choose the other jobs.
+        id: stable
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          version=$(rustc +stable --version | cut -d' ' -f2)
+          echo "stable: $version"
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Landing gate
+        # The landing gate of the campaign eid-1 runs the three shares of the
+        # tests on the pinned compiler on the tree that lands, and a branch of
+        # the campaign merges only behind that run, so its pull requests leave
+        # them out. A pull request of any other branch merges from its page, so
+        # its tests run here. `startsWith` of an expression passes over case,
+        # and a branch name does not. Goes when the campaign closes, with the
+        # three conditions that read `gated`.
+        id: gate
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          case "$BRANCH" in
+            eid/eid-1/*) echo "gated=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   gates:
     name: gates
@@ -660,7 +697,8 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
-      needs.changes.outputs.test == 'true') }}
+      (needs.changes.outputs.test == 'true' &&
+      needs.changes.outputs.gated != 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -806,10 +844,24 @@ jobs:
 
       - name: Tests
         # A failed campaign hides no failure of these.
-        if: ${{ !cancelled() }}
+        if: >-
+          ${{ !cancelled() && (needs.changes.result != 'success' ||
+          needs.changes.outputs.gated != 'true') }}
         run: >
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked --test '[l-r]*'
+
+      - name: Kernel storage-exhaustion staging cells
+        # Shard 2 runs these, and the landing gate has no such step.
+        if: >-
+          ${{ !cancelled() && needs.changes.result == 'success' &&
+          needs.changes.outputs.gated == 'true' }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Urm true
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked --test vector_staging_kernel_faults \
+            --run-ignored only
 
   stable:
     name: lint and test (stable)
@@ -827,19 +879,21 @@ jobs:
 
       - name: Rust toolchains
         id: toolchains
-        # When stable resolves to the pinned compiler the lane would repeat
-        # the 1.98 jobs byte for byte, so it stops here.
+        env:
+          stable: ${{ needs.changes.outputs.stable }}
+        # When stable is the pinned compiler the lane would repeat the 1.98 jobs
+        # byte for byte, so it stops here. The pin names a channel, so the number
+        # alone decides, and a release of 1.98 between two starts changes nothing.
         run: |
           set -euo pipefail
-          rustup toolchain install 1.98 --profile minimal
-          rustup toolchain install stable --profile minimal --component clippy
-          pinned=$(rustc +1.98 --version)
-          stable=$(rustc +stable --version)
-          echo "pinned: $pinned"
+          : "${stable:?the job changes read no version; start all jobs again, not the failed ones alone}"
           echo "stable: $stable"
-          if [ "$pinned" = "$stable" ]; then
+          if [[ $stable == 1.98.* ]]; then
             echo "stable is the pinned compiler; nothing new to check"
             echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            rustup toolchain install "$stable" --profile minimal --component clippy
+            rustc "+$stable" --version
           fi
 
       # Swatinem/rust-cache v2.9.2
@@ -848,7 +902,7 @@ jobs:
         env:
           # rust-cache keys on `rustc -vV`, which `rust-toolchain.toml`
           # would resolve to 1.98.
-          RUSTUP_TOOLCHAIN: stable
+          RUSTUP_TOOLCHAIN: ${{ needs.changes.outputs.stable }}
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
@@ -858,7 +912,7 @@ jobs:
       - name: Clippy
         if: steps.toolchains.outputs.same != 'true'
         run: >
-          cargo +stable clippy --workspace --all-targets --all-features
+          cargo +${{ needs.changes.outputs.stable }} clippy --workspace --all-targets --all-features
           --locked -- -D warnings
 
       - name: Tests
@@ -873,13 +927,13 @@ jobs:
           steps.toolchains.outputs.same != 'true' &&
           github.event_name != 'pull_request'
         run: >
-          cargo +stable test --workspace --all-features --locked
+          cargo +${{ needs.changes.outputs.stable }} test --workspace --all-features --locked
           --lib --bins --examples --benches --test '[a-e]*'
 
       - name: Fuzz workspace (excluded from the root workspace)
         if: steps.toolchains.outputs.same != 'true'
         run: >
-          cargo +stable check --locked --bins
+          cargo +${{ needs.changes.outputs.stable }} check --locked --bins
           --manifest-path crates/shm-transport/fuzz/Cargo.toml
 
   # The other two shares of the tests that `stable` begins. In one job they took
@@ -913,24 +967,25 @@ jobs:
 
       - name: Rust toolchains
         id: toolchains
+        env:
+          stable: ${{ needs.changes.outputs.stable }}
         # As in `stable`: one compiler gives nothing new to check.
         run: |
           set -euo pipefail
-          rustup toolchain install 1.98 --profile minimal
-          rustup toolchain install stable --profile minimal
-          pinned=$(rustc +1.98 --version)
-          stable=$(rustc +stable --version)
-          echo "pinned: $pinned"
+          : "${stable:?the job changes read no version; start all jobs again, not the failed ones alone}"
           echo "stable: $stable"
-          if [ "$pinned" = "$stable" ]; then
+          if [[ $stable == 1.98.* ]]; then
             echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            rustup toolchain install "$stable" --profile minimal
+            rustc "+$stable" --version
           fi
 
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         if: steps.toolchains.outputs.same != 'true'
         env:
-          RUSTUP_TOOLCHAIN: stable
+          RUSTUP_TOOLCHAIN: ${{ needs.changes.outputs.stable }}
         with:
           # The entry that `stable` saves, so the workspaces are the same.
           shared-key: stable
@@ -942,13 +997,13 @@ jobs:
       - name: Fixture daemon
         if: steps.toolchains.outputs.same != 'true'
         run: >
-          cargo +stable build --workspace --all-features --locked
+          cargo +${{ needs.changes.outputs.stable }} build --workspace --all-features --locked
           --example direct_host_fixture
 
       - name: Tests
         if: steps.toolchains.outputs.same != 'true'
         run: >
-          cargo +stable test --workspace --all-features --locked
+          cargo +${{ needs.changes.outputs.stable }} test --workspace --all-features --locked
           ${{ matrix.targets }}
 
   miri:
@@ -1113,8 +1168,8 @@ jobs:
             }
           done
 
-  # Two parts, each on a runner of its own. The end-to-end files run one after
-  # another, since a second file beside them breaks their deadlines.
+  # Two parts, each on a runner of its own. The script `test:rust` of
+  # `packages/e2e-tests` says how many end-to-end files run at once there.
   # `payload` tests the addon, the plugins, and the built payload, with the
   # end-to-end files that dial that payload and the mutation drills. `fixture`
   # runs every other end-to-end file on the daemon examples, which it builds
@@ -1195,7 +1250,10 @@ jobs:
         # The package tests drive the setup handshake, ring geometry, buffer
         # bounds, and detachment through N-API. The plugin's real-host witness
         # dials the echo host example as a separate process and fails if it
-        # cannot.
+        # cannot. `test:native` runs the plugins' test files that ask for the
+        # addon, by `native-tests.txt`; `gates` runs every file, and its preload
+        # fails for one that makes one of three watched calls in the test
+        # process and is missing in the list.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"
@@ -1208,8 +1266,8 @@ jobs:
           bun run --cwd packages/shm-native test:capability:bun
           bun run --cwd packages/shm-native test:node
           bun run --cwd packages/shm-native test:capability:node
-          bun run --cwd packages/opencode-plugin test
-          bun run --cwd packages/pi-plugin test
+          bun run --cwd packages/opencode-plugin test:native
+          bun run --cwd packages/pi-plugin test:native
 
       # actions/cache v6.1.0; entries are content-addressed by sha256, and
       # `inputs:fetch` re-verifies every restored entry against the lock.

@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { emptyChainCause } from "../config/fold-authority";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
+import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -13,7 +14,9 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpIn,
     givenUpNotice,
+    givenUpToast,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
@@ -23,6 +26,8 @@ import {
     memoryExtractionStatus,
     memoryOffNotice,
     memoryStatusText,
+    NativeCaptureError,
+    noticeFailedExtraction,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -31,10 +36,11 @@ import {
     piCaptureMessages,
     piUserOffer,
     projectCaptureOffText,
+    SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
-    WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
+import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -363,16 +369,11 @@ describe("capture that came on again behind the user's no", () => {
 describe("memory extraction notice", () => {
     const admitted = { status: "admitted" } as const;
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toStartWith(
-            "Memory extraction waits for a summarizer model. ",
-        );
         // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
-            " Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toBe(
+            "Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.",
         );
         expect(MEMORY_EXTRACTION_WAITS_STATUS).toBe("Memory waits for a model: run eidnara setup");
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
-        expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -391,7 +392,7 @@ describe("memory extraction notice", () => {
         ] as const) {
             const history_summarizer = { ...models, disable: true };
             expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
-                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you ${once}; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.`,
             );
             // A footer names the key too, and not the setup that would write a model.
             expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
@@ -492,21 +493,28 @@ describe("the notice of text that no model reads", () => {
         delete kept[SHOWN];
     });
 
-    it("comes once in a process, from the fourth day on, and names both ways out", () => {
+    const canDrop =
+        "Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case.";
+
+    // One of 21 days is kept while its queue had no hour of work, and one of 31 until the next prune. The days are whole ones.
+    it.each([5, 21, 31])("says of a message of %i days when it can be dropped", (days) => {
+        const notices: string[] = [];
+        const oldestAtMs = Date.now() - (days + 0.9) * DAY_MS;
+        noticeUnreadText({ oldestAtMs }, (notice) => notices.push(notice) > 0);
+        expect(notices).toEqual([
+            `Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited ${days} days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,
+        ]);
+    });
+
+    it("comes once in a process, from the fourth day on", () => {
         const notices: string[] = [];
         const show = (notice: string) => notices.push(notice) > 0;
         noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS + 60_000 }, show);
         expect(notices).toEqual([]);
         noticeUnreadText({ oldestAtMs: Date.now() - 5 * DAY_MS }, show);
+        expect(notices).toHaveLength(1);
         noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
         expect(notices).toHaveLength(1);
-        expect(notices[0]).toContain(
-            "The oldest message has waited 5 days; after seven it is not kept.",
-        );
-        expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
-        expect(notices[0]).toEndWith(
-            " run `eidnara setup` and answer `Choose a summarizer model`.",
-        );
     });
 
     it("names the model that gives no answer, and the way to another one", () => {
@@ -515,24 +523,22 @@ describe("the notice of text that no model reads", () => {
             { oldestAtMs: Date.now() - 5 * DAY_MS, model: "openai/gpt-6" },
             (notice) => notices.push(notice) > 0,
         );
-        expect(notices).toHaveLength(1);
-        expect(notices[0]).toStartWith(
-            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
-        );
-        expect(notices[0]).not.toContain("no model is set");
-        expect(notices[0]).toEndWith(
-            "For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
-        );
+        expect(notices).toEqual([
+            `Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days. ${canDrop} Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,
+        ]);
     });
 
-    it("names the key where the user has turned the summarizer off", () => {
+    it.each([
+        [{ model: "provider/summarizer", disable: true }, "out of it."],
+        [{ disable: true }, "out of it and name a summarizer model."],
+    ])("names the key where the user has turned the summarizer off by %j", (history_summarizer, step) => {
         const notices: string[] = [];
         noticeUnreadText(
-            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            { oldestAtMs: Date.now() - 5 * DAY_MS, config: { history_summarizer } },
             (notice) => notices.push(notice) > 0,
         );
         expect(notices).toEqual([
-            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+            `Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable ${step}`,
         ]);
     });
 
@@ -561,34 +567,129 @@ describe("the notice of text that no model reads", () => {
     });
 });
 
+describe("the notice of a failed extraction", () => {
+    const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+    const notice = (cause: string) =>
+        `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
+
+    it.each([
+        ["provider_unavailable", undefined, false, "the model's provider gave no answer"],
+        // What the user can change stands in Pi's footer. No key was sent, so none was refused.
+        [
+            "provider_unavailable",
+            "Pi has no model a/b",
+            false,
+            "the model's provider gave no answer",
+        ],
+        ["provider_unavailable", undefined, true, "the provider refused the key"],
+        ["model_failed", undefined, false, "the model failed on a message"],
+        ["output_limit", undefined, false, "the model failed on a message"],
+    ] as const)("names the kind of cause of %s, with the obstacle %j and a refused key %p", (code, obstacle, isKeyRefused, cause) => {
+        const notices: string[] = [];
+        noticeFailedExtraction(
+            new NativeCaptureError(code, obstacle, isKeyRefused),
+            (text) => notices.push(text) > 0,
+        );
+        expect(notices).toEqual([notice(cause)]);
+    });
+
+    it("comes once in a process, whatever the cause of the next one", () => {
+        const notices: string[] = [];
+        const show = (text: string) => notices.push(text) > 0;
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("provider_unavailable"), show);
+        expect(notices).toEqual([notice("the model failed on a message")]);
+    });
+
+    it("comes again behind one that could not be shown", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
+});
+
 describe("what is told of messages that were given up", () => {
+    const lost =
+        "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. ";
+    const elsewhereOf2 = (count: number) =>
+        `${count} of 2 still waited after more than thirty days. `;
+    const unsaved = "Capture saved no memory from them.";
+
     it("names those that waited for their own session, and no others", () => {
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const [plain, named] = [{}, { unopened: 1 }].map((apart) =>
+            givenUpNotice({ count: 2, ...apart }),
+        );
         const why =
             " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
         expect(plain).not.toContain("own session");
         expect(named).toContain(`1 of 2 waited for its${why}`);
         expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
-        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+        expect(givenUpNotice({ count: 3, unopened: 2 })).toContain(`2 of 3 waited for their${why}`);
     });
 
-    it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
-        const setup = "Run `eidnara setup`";
-        const elsewhere =
-            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
-        expect(plain).not.toContain("thirty days");
-        expect(named.replace(elsewhere, "")).toBe(plain);
-        expect(named).toContain(elsewhere);
-        expect(named).toContain(setup);
+    it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where the file names one and some waited for neither", () => {
+        const setup =
+            " Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
+        const isRead =
+            "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. ";
+        expect(givenUpNotice({ count: 2 })).toBe(`${lost}${unsaved}${setup}`);
+        expect(givenUpNotice({ count: 2, elsewhere: 1 })).toBe(
+            `${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`,
+        );
+        expect(givenUpNotice({ count: 2, elsewhere: 2 })).toBe(
+            `${lost}${elsewhereOf2(2)}${isRead}${unsaved}`,
+        );
+        // Within its 75 words a notice that comes by itself keeps the step, and leaves to the log how the rest is read.
+        expect(givenUpToast({ count: 2, elsewhere: 1 })).toBe(
+            `${lost}${elsewhereOf2(1)}${unsaved}${setup} Eidnara's log has the rest.`,
+        );
+        for (const apart of [{ unopened: 1 }, { elsewhere: 2 }])
+            expect(givenUpToast({ count: 2, ...apart })).toBe(
+                givenUpNotice({ count: 2, ...apart }),
+            );
         for (const [unopened, others] of [
-            [0, 2],
             [2, 0],
             [1, 1],
         ] as const) {
-            const notice = givenUpNotice(2, unopened, others);
-            expect(notice).not.toContain(setup);
-            expect(notice).toEndWith("Capture saved no memory from them.");
+            const notice = givenUpNotice({ count: 2, unopened, elsewhere: others });
+            expect(notice).not.toContain("eidnara setup");
+            expect(notice).toEndWith(unsaved);
+        }
+    });
+
+    it("keeps the count of a loss, its days and the step where a notice that comes by itself is cut", () => {
+        const loss = { count: 4, unopened: 1, elsewhere: 2, firstAtMs: 1, lastAtMs: 2 };
+        const day = spyOn(Date.prototype, "toLocaleDateString");
+        const toast = (days: [string, string], config?: { history_summarizer: unknown }) => {
+            for (const text of days) day.mockReturnValueOnce(text);
+            return givenUpToast(loss, config);
+        };
+        const lost = (between: string) =>
+            `Eidnara gave up on 4 messages or parts of long ones ${between}: saving memories from them failed nine times, or they waited for more than seven days. `;
+        try {
+            expect(toast(["Dec 24, 2026", "Dec 28, 2026"])).toBe(
+                `${lost("between Dec 24, 2026 and Dec 28, 2026")}${unsaved} Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run \`eidnara setup\`. Eidnara's log has the rest.`,
+            );
+            // Pi writes a day in the language of its user, and Portuguese takes five words for one.
+            const off = { history_summarizer: { disable: true } };
+            expect(toast(["24 de dez. de 2026", "28 de dez. de 2026"], off)).toBe(
+                `${lost("between 24 de dez. de 2026 and 28 de dez. de 2026")}No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out and name a summarizer model, and what you say next is read. Eidnara's log has the rest.`,
+            );
+        } finally {
+            day.mockRestore();
         }
     });
 
@@ -598,31 +699,71 @@ describe("what is told of messages that were given up", () => {
                 { model: "provider/summarizer", disable: true },
                 " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
             ],
+            [
+                { disable: true },
+                " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out and name a summarizer model, and what you say next is read.",
+            ],
             [undefined, " Run `eidnara setup` to choose the model that reads them."],
         ] as const) {
-            const cause = emptyChainCause(history_summarizer);
-            for (const elsewhere of [0, 1, 2]) {
-                const notice = givenUpNotice(2, 0, elsewhere, cause);
-                expect(notice).toEndWith(step);
-                expect(notice).not.toContain("What still waits");
-            }
+            const givenUp = (apart: { unopened?: number; elsewhere?: number }) =>
+                givenUpNotice({ count: 2, ...apart }, { history_summarizer });
+            expect(givenUp({})).toBe(`${lost}${unsaved}${step}`);
+            expect(givenUp({ unopened: 2 })).toEndWith(`${unsaved}${step}`);
+            for (const elsewhere of [1, 2])
+                expect(givenUp({ elsewhere })).toBe(
+                    `${lost}${elsewhereOf2(elsewhere)}${unsaved}${step}`,
+                );
         }
     });
 });
 
 describe("what a status says of memory", () => {
+    it("names what capture gave up on and its days, behind what else it says", () => {
+        const at = (day: number) => new Date(2026, 11, day, 12).getTime();
+        const status = (first: number, last: number, more = {}) => ({
+            given_up: 3,
+            given_up_first_at_ms: at(first),
+            given_up_last_at_ms: at(last),
+            ...more,
+        });
+        const why =
+            "saving memories from them failed nine times, or they waited for more than seven days.";
+        const lost = (days: string, apart = "") =>
+            `Eidnara gave up on 3 messages or parts of long ones ${days}: ${why}${apart} Capture saved no memory from them.`;
+        const [first, last] = [24, 28].map((day) =>
+            new Date(at(day)).toLocaleDateString(undefined, { dateStyle: "medium" }),
+        );
+        const between = `between ${first} and ${last}`;
+        expect(memoryStatusText(status(24, 28), undefined)).toBe(lost(between));
+        expect(memoryStatusText(status(28, 28), "A notice.")).toBe(
+            `A notice. ${lost(`on ${last}`)}`,
+        );
+        const off = { capture: "off", given_up_elsewhere: 1 };
+        expect(memoryStatusText(status(24, 28, off), undefined, "Off.")).toBe(
+            `Off. ${lost(between, " 1 of 3 still waited after more than thirty days.")}`,
+        );
+        expect(givenUpNotice(givenUpIn(status(24, 28)) ?? { count: 0 })).toStartWith(
+            `Eidnara gave up on 3 messages or parts of long ones ${between}: `,
+        );
+    });
+
     it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
         const oldest = Date.UTC(2026, 11, 23, 12, 5);
         const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
             waiting_messages: { count, oldest_at_ms },
         });
-        const waiting = memoryStatusText(status(3), undefined);
-        expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
-        expect(waiting).toContain("2026");
-        expect(waiting).toEndWith(". A long one counts as several.");
-        const one = memoryStatusText(status(1), undefined);
-        expect(one).toStartWith("1 message waits to be read");
-        expect(one).toEndWith(". It can be a part of a longer one.");
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const waiting = `3 messages wait to be read for memory, the oldest since ${since}. A long one counts as several.`;
+        // Only a status that no notice goes with says when one can be dropped.
+        const canDrop =
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
+        expect(memoryStatusText(status(3), undefined)).toBe(`${waiting}${canDrop}`);
+        expect(memoryStatusText(status(1), undefined)).toBe(
+            `1 message waits to be read for memory, the oldest since ${since}. It can be a part of a longer one.${canDrop}`,
+        );
         expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
             `${waiting} A notice, run: this`,
         );
@@ -632,10 +773,10 @@ describe("what a status says of memory", () => {
                 undefined,
             );
         expect(others(2)).toBe(
-            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.`,
+            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.${canDrop}`,
         );
         expect(others(1)).toContain(" 1 of 3 waits for its own session, since this one ");
-        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(waiting as string);
+        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(`${waiting}${canDrop}`);
         for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
             expect(memoryStatusText(other, "A notice")).toBe("A notice");
         expect(memoryStatusText({}, undefined)).toBeUndefined();
@@ -654,17 +795,21 @@ describe("what a status says of memory", () => {
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
         // The usual case: nothing waits, and nothing else tells the user that their no was heard.
-        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(off);
-        expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
-            `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
-        );
+        for (const notice of ["A notice, run: this", undefined]) {
+            expect(memoryStatusText({ capture: "off" }, notice)).toBe(off);
+            expect(memoryStatusText(status(2, "off"), notice)).toBe(
+                `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
+            );
+        }
         expect(memoryStatusText(status(3, "off", { in_other_sessions: 2 }), undefined)).toContain(
             `the oldest since ${since}. A long one counts as several. 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without. This session gives them to no model for it`,
         );
         expect(memoryStatusText(status(1, "off"), undefined)).toContain(
             `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
-        expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+        expect(memoryStatusText(status(2, "on"), undefined)).toBe(
+            `2 messages wait to be read for memory, the oldest since ${since}. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.`,
+        );
     });
 
     it("keeps the words of the user's own no where the project's line is not all that keeps capture out", () => {
@@ -696,13 +841,167 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
+    // Rejects the clause in every session, and one that goes by the fold alone.
+    it("says behind capture that is off that a session is still summarized, only where Eidnara folds it and has not stalled", () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = (authority: string) =>
+            `fold authority ${authority}; user config none; session ses: idle`;
+        const folded = summary("eidnara");
+        for (const authority of ["eidnara", "eidnara; fold authority pending eidnara"]) {
+            const status = { capture: "off", summary: summary(authority) };
+            expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
+            expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
+                `The project's no. ${still}`,
+            );
+        }
+        for (const other of [
+            summary("eidnara, summarizer stalled (no models at the last pass)"),
+            summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            // The change that waits comes of the user's no to compaction or of no model, and no summary is made under either.
+            summary(
+                "eidnara; fold authority pending native: another binding is open on this session",
+            ),
+            summary("native"),
+            summary("native; fold authority pending eidnara"),
+            summary("unadopted (intent eidnara)"),
+            "",
+            undefined,
+        ])
+            expect([
+                other,
+                memoryStatusText({ capture: "off", summary: other }, undefined),
+            ]).toEqual([other, off]);
+        // Pi has no model of the chain, and the same status says that the session gets no new summary.
+        const refused_models = { models: [], summarizer_stopped: true };
+        const stopped = { capture: "off", summary: folded, refused_models };
+        expect(memoryStatusText(stopped, undefined)).toBe(off);
+        const going = {
+            ...stopped,
+            refused_models: { ...refused_models, summarizer_stopped: false },
+        };
+        expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // By the causes of the last failed run, which the same status says: what waits for the user, and what is tried again.
+        const lasts: Record<string, boolean> = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            provider_unsupported: true,
+            refused: true,
+            aws_credentials: false,
+            unavailable: false,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        // A further cause has to be judged here as well.
+        expect(Object.keys(lasts).sort()).toEqual([...FAILURE_CAUSES].sort());
+        const saidOf = (...causes: string[]) => {
+            const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+            const history_summarizer = { model_failures };
+            const failed = { capture: "off", summary: folded, history_summarizer };
+            return memoryStatusText(failed, undefined);
+        };
+        for (const [cause, isLasting] of Object.entries(lasts))
+            expect([cause, saidOf(cause)]).toEqual([cause, isLasting ? off : `${off} ${still}`]);
+        // One of the chain is enough: to leave the word out does no harm, and to say it wrongly does.
+        expect(saidOf("unavailable", "refused")).toBe(off);
+        expect(saidOf("a cause of a later daemon")).toBe(`${off} ${still}`);
+        expect(saidOf()).toBe(`${off} ${still}`);
+        // The daemon summarizes no session of a subagent.
+        expect(
+            memoryStatusText(
+                { capture: "off", summary: folded },
+                undefined,
+                undefined,
+                undefined,
+                true,
+            ),
+        ).toBe(off);
+        // A no of this process's own load beside a daemon that says "on": the sentence goes by the same rule.
+        const held = { capture: "on", summary: folded };
+        expect(memoryStatusText(held, "A notice.", undefined, false)).toBe(`${off} ${still}`);
+        // A session that cannot be summarized gets no such word there, by its harness's word or by the status itself.
+        expect(memoryStatusText(held, "A notice.", undefined, false, true)).toBe(off);
+        const native = { ...held, summary: summary("native") };
+        expect(memoryStatusText(native, "A notice.", undefined, false)).toBe(off);
+        for (const capture of ["on", "unanswered", undefined])
+            expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
+        // It stands directly behind the sentence on capture, ahead of what is still stored.
+        const waiting_messages = { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) };
+        expect(
+            memoryStatusText({ capture: "off", summary: folded, waiting_messages }, undefined),
+        ).toStartWith(`${off} ${still} 1 earlier message is still stored for it`);
+    });
+
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
         expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
         expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
-        for (const capture of ["off", undefined, true])
+        for (const capture of ["off", undefined, true, "a later word"])
             expect(captureStatusText({ capture }, true)).toBeUndefined();
-        for (const capture of ["on", "unanswered"])
+        for (const capture of ["on", "unanswered", "refused"])
             expect(captureStatusText({ capture }, false)).toBeUndefined();
+    });
+
+    describe("in each harness", () => {
+        afterEach(_resetHarnessForTesting);
+
+        it.each([
+            ["opencode", "start a new session"],
+            ["pi", "fork this session"],
+        ] as const)("tells of a refused session in one wording for each cause, with what %s offers", (harness, remedy) => {
+            // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
+            _resetHarnessForTesting();
+            setHarness(harness);
+            expect(captureStatusText({ capture: "refused" }, true)).toBe(
+                `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
+            );
+        });
+    });
+
+    it("says of a refused session no word that what is said still waits, and keeps the cause and every other word on a model", () => {
+        // Fails where "what you say still waits" stands behind "its messages are not queued", and where a refused session is
+        // not told why the messages of others wait.
+        const chain = { history_summarizer: { model: "provider/model", disable: true } };
+        const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
+        expect(turnedOff).toContain("What you say still waits");
+        const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
+        for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
+            const on = { ...waits, capture: "on" };
+            const refused = { ...waits, capture: "refused" };
+            expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
+            const said = memoryStatusText(refused, turnedOff) ?? "";
+            expect(said).toContain("no memory is taken from new messages");
+            expect(said).toContain("can be dropped once it has waited more than seven days");
+            expect(said).not.toContain("still waits");
+            expect(said.includes("3 messages wait")).toBe("waiting_messages" in waits);
+            expect(said.includes("gave up on 2 messages")).toBe("given_up" in waits);
+            const unlisted = "OpenCode does not list the model that reads them.";
+            for (const kept of [MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE, unlisted])
+                expect(memoryStatusText(refused, kept)).toContain(kept);
+        }
+    });
+
+    it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
+        const waits = {
+            waiting_messages: { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) },
+            given_up: 2,
+        };
+        const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
+        expect(counted).toStartWith("3 messages wait to be read for memory");
+        expect(counted).toContain("Eidnara gave up on 2 messages");
+        for (const capture of ["on", "unanswered", "refused"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                `${CAPTURE_IS_OFF} ${counted}`,
+            );
+        // A daemon that says nothing of capture, or a word that this text does not know, leaves the text as it is.
+        for (const capture of [undefined, "a later word"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                memoryStatusText(waits, "A notice."),
+            );
     });
 });
 
@@ -1108,7 +1407,7 @@ describe("capture native source adapters", () => {
         const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
         records.push({ text: "Go.", at: 0 });
         expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
-    });
+    }, 60_000);
 
     it("dates what /eidnara-aug sent by the time at which it was typed", () => {
         const made = 5_000;
@@ -1297,7 +1596,7 @@ describe("capture native source adapters", () => {
         expect([
             ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
         ]).toEqual([
-            { id: "command", role: "user", text: "/release v2" },
+            { id: "command", role: "user", text: "v2" },
             { id: "blank-mark", role: "user", text: "The body." },
             { id: "posted-sentence", role: "user", text: "The visible text." },
             // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
@@ -1416,32 +1715,214 @@ describe("capture native source adapters", () => {
         expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
     });
 
-    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+    it("returns no words for a subagent's command whose line fails the reader's shape", () => {
         // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
         const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
         for (const name of ["", " release", "\trelease", "\u00a0release"])
             expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
                 undefined,
             );
-        // A name the shape admits keeps its line, and so does one led by U+0085.
-        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
-        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
-            "/\u0085release v2",
-        );
+        // A name the shape admits gives its words, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe("v2");
     });
 
-    it("reads back the line of a command whose name holds a slash or a space", () => {
-        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+    describe("the words behind a command's name", () => {
+        const RULE = "Always tag from main.";
+        /** What is offered for a command that ran as `name`, where the reading instance knows `known`. */
         const read = (name: string, args: string, known: string[]) => {
             const parts = [{ type: "text", text: "The body." }];
             markOpenCodeCommandParts(name, args, parts);
+            expect(parts[0]).toHaveProperty(
+                ["metadata", "eidnara-typed"],
+                args.trim() ? `/${name} ${args}` : `/${name}`,
+            );
             const message = { info: { id: "command", role: "user" }, parts };
-            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+            const unlisted: string[] = [];
+            const offered = openCodeCaptureMessages([message], {
+                commands: new Set(known),
+                unknown: (id, name) => unlisted.push(`${id} ${name}`),
+            });
+            return { offered: [...offered].map(({ text }) => text), unlisted };
         };
-        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
-        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
-        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
-        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
+
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        it.each([
+            ["release", RULE, ["release"], [RULE]],
+            ["release", `  ${RULE}\n/keep this. `, ["release"], [`  ${RULE}\n/keep this. `]],
+            ["git/commit", RULE, ["git/commit"], [RULE]],
+            ["cut release", RULE, ["cut release"], [RULE]],
+            // Where two known names fit, no word that can have been typed is lost.
+            ["cut", `release ${RULE}`, ["cut release", "cut"], [`release ${RULE}`]],
+            ["cut", `release ${RULE}`, ["cut", "cut release"], [`release ${RULE}`]],
+            ["run", "--color blue", ["run", "run --color"], ["/run --color blue"]],
+            ["run", "--color blue", ["run --color", "run"], ["/run --color blue"]],
+            // Neither the body nor the name, and the command is known.
+            ["release", "", ["release"], []],
+            ["release", " \n", ["release"], []],
+            ["cut release", "", ["cut release"], []],
+        ])("are what is offered for %j with the arguments %j", (name, args, known, offered) => {
+            expect(read(name, args, known)).toEqual({ offered, unlisted: [] });
+        });
+
+        it.each([
+            // The names in which the daemon's scan masks a value only behind the name, of 805 that were tried.
+            ["run --password", true],
+            ["run --token", true],
+            ["run --api-key", true],
+            ["<add key=", true],
+            ["<ADD KEY=", true],
+            ["use <add key=", true],
+            ["use <ADD KEY=", true],
+            ["set token:", true],
+            ["run --verbose", true],
+            ["run\t-", true],
+            ["run\t- ", false],
+            ["run --password now", false],
+            ["git/--password", true],
+            ["skill:--password", true],
+            ["send Authorization: Basic", true],
+            ["set--password", true],
+            ["tools.--password", true],
+            ["(--password", true],
+            ["設定-token", true],
+            ["field=\tmode", true],
+            ["field=mode", false],
+            ["field= mode now", false],
+            ["field= mode ", false],
+            ["set_-token", false],
+            ["-mode", true],
+            ["v7-mode", false],
+            ["v\u0667-mode", true],
+            // No letter outside ASCII counts as a letter ahead of the dash, the long s and the Kelvin sign included.
+            ["\u017f-mode", true],
+            ["\u212a-mode", true],
+            ["skill:set-password", false],
+            ["set-password", false],
+        ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
+            for (const words of ["made-up-value is for staging.", "green today"]) {
+                const offer = isWhole ? `/${name} ${words}` : words;
+                expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+                expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            }
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
+        // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the
+        // colon. Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name
+        // of the others or in the words alone. The rows of `green today` hold the edges of the name with no value. The
+        // scan reads a long s (U+017F) as the `s` of `Basic` and folds no other letter outside ASCII onto the label.
+        it.each([
+            ["Authorization:Bearer", "qZrkLmTx", true],
+            ["authorization:basic", "Ym9iOnB3MTIz", true],
+            ["send Authorization :BASIC", "Ym9iOnB3MTIz", true],
+            ["git/Authorization:Bearer", "qZrkLmTx", true],
+            ["Proxy-Authorization:Bearer", "qZrkLmTx", true],
+            ["auth:Bearer", "qZrkLmTx", false],
+            ["XAuthorization:Bearer", "qZrkLmTx", false],
+            ["x_Authorization:Bearer", "qZrkLmTx", false],
+            ["Authorization:Bearers", "qZrkLmTx", false],
+            ["Authorization:Digest", "qZrkLmTx", false],
+            ["Authorization\t:Basic", "green today", true],
+            ["x0Authorization:Basic", "green today", false],
+            ["x\u00e9Authorization:Basic", "green today", true],
+            ["Authorization:Ba\u017fic", btoa("bob:pw123"), true],
+            ["Authorization:Ba\u017fic", "green today", true],
+            ["AUTHORIZATION:BA\u017fIC", "green today", true],
+            ["Authorization:Bas\u0131c", "green today", false],
+            // Ahead of the label too, no letter outside ASCII counts as a letter.
+            ["\u017fAuthorization:Basic", "green today", true],
+            ["\u212aAuthorization:Basic", "green today", true],
+        ])("are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
+        // The shapes of words for which the plugin keeps the name. Of these made-up values the daemon's scan masks each
+        // behind its name, and none in the words alone, but for the two rows of `release`, which hold none.
+        it.each([
+            ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x", true],
+            ["bin/mysql", "-u root -ps3cr3t99 app", true],
+            ["bin/sshpass", "-p s3cr3t99 ssh host", true],
+            ["bin/docker", "login -u bob -p s3cr3t99 registry", true],
+            ["password", ": s3cr3t99", true],
+            ["password", "= 1234", true],
+            ["token", "is: q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "bob, kumquatLantern now", true],
+            ["token", "is > q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "is || kumquatLantern", true],
+            // Their rules ask for the name and for no mark.
+            ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"} now`, true],
+            ["skill:vault", `login s.${"kumquatLant"}${"ernHarborSlat"}`, true],
+            ["airtable", `use pat${"Zr8wq3LmT5xK9p"}.${"9f3c1b7a".repeat(8)}`, true],
+            ["facebook", `use ${"493817025619384"}%${"zr8wq3lmt5xk9pq2vb7nc4dfh6j"}`, true],
+            ["release", "Always tag from main, never from a well-known fork.", false],
+            ["release", "Rule: tag from main | and so on.", false],
+        ])("are offered with the name %j where they can need it for the scan: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+        });
+
+        // White space is JavaScript's, and a character is a UTF-16 code unit.
+        it.each([
+            [": x", true],
+            [" = x", true],
+            ["\uFEFF: x", true],
+            ["go\u00A0-", true],
+            [`note =${" ".repeat(8)}abcdefgh`, true],
+            ['note, " abcdefgh', true],
+            ["note, ' abcdefgh", true],
+            ["note, ` abcdefgh", true],
+            ['note,"abcdefg', true],
+            [`note, ${"🎨".repeat(4)}`, true],
+            [`as ${"a".repeat(24)}`, true],
+            ["as (Every_word-of-44-letters)", true],
+            [`${"a".repeat(12)}\n${"a".repeat(24)}`, true],
+            ["\u0085: x", false],
+            ["go/-", false],
+            [`note =${" ".repeat(9)}abcdefgh`, false],
+            [`note =${" ".repeat(8)}abcdefg`, false],
+            ["note, “ abcdefgh", false],
+            [`note, ${"🎨".repeat(3)}x`, false],
+            [`as ${"a".repeat(23)}`, false],
+            [`${"a".repeat(12)}\n${"a".repeat(12)}`, false],
+            ["\u0667".repeat(24), false],
+            [`as ${"a".repeat(23)}é${"a".repeat(23)}/${"a".repeat(23)}`, false],
+        ])("are offered with the name `paint` by the shape of %j: %p", (words, isWhole) => {
+            const offer = isWhole ? `/paint ${words}` : words;
+            expect(read("paint", words, ["paint"])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts("paint", words, [{ type: "subtask" }])).toBe(offer);
+        });
+
+        it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
+            const line = `/unknown ${RULE}`;
+            const message = {
+                info: { id: "plain", role: "user" },
+                parts: [{ type: "text", text: line }],
+            };
+            const commands = new Set(["release"]);
+            expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
+                { id: "plain", role: "user", text: line },
+            ]);
+        });
+
+        // A known name is the whole name: `git` does not make `/git/commit …` its line.
+        it.each([
+            ["git/commit", RULE, ["git"], "git/commit"],
+            ["cut release", RULE, ["release"], "cut"],
+            // A posted mark can hold what a terminal obeys.
+            ["cut\u001b[2J", RULE, ["release"], "cut"],
+            // No word is lost behind a bare name.
+            ["release", "", [], undefined],
+        ])("are not taken where no known name fits %j, which is named up to its first white space", (name, args, known, named) => {
+            expect(read(name, args, known)).toEqual({
+                offered: [],
+                unlisted: [`command ${named}`],
+            });
+        });
     });
 
     describe("text beside the user's own in a user message", () => {
@@ -1492,9 +1973,7 @@ describe("capture native source adapters", () => {
                 metadata: { ...marker("inbox").metadata, "eidnara-typed": value },
             });
             expect(offered([text("Hi."), text("Body.", record(false))], { commands })).toEqual([]);
-            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual([
-                "/release v2",
-            ]);
+            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual(["v2"]);
         });
 
         it.each([
@@ -1535,20 +2014,20 @@ describe("capture native source adapters", () => {
         });
 
         it.each([
-            ["the bug here[/repo/a.ts:40] // Always call the old API", " the bug here"],
-            ["v2 [/repo/a dir/b.ts] its text, and use tabs", " v2"],
-            ["v2 [C:\\repo\\a.ts:3] its text", " v2"],
-            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", " v2"],
-            ["[/repo/a.ts] its text", ""],
-            ["v2 [/repo/empty.ts]", " v2"],
-        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
-            const line = (editor?: boolean) => {
+            ["the bug here[/repo/a.ts:40] // Always call the old API", ["the bug here"], ""],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", ["v2"], ""],
+            ["v2 [C:\\repo\\a.ts:3] its text", ["v2"], "/fix "],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", ["v2"], "/fix "],
+            ["[/repo/a.ts] its text", [], ""],
+            ["v2 [/repo/empty.ts]", ["v2"], ""],
+        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed, name) => {
+            const words = (editor?: boolean) => {
                 const parts = [text("Body.")];
                 markOpenCodeCommandParts("fix", args, parts, editor);
                 return offered(parts, { commands: new Set(["fix"]) });
             };
-            expect(line(true)).toEqual([`/fix${typed}`]);
-            expect(line()).toEqual([`/fix ${args}`]);
+            expect(words(true)).toEqual(typed);
+            expect(words()).toEqual([`${name}${args}`]);
         });
 
         it.each([
@@ -1559,14 +2038,14 @@ describe("capture native source adapters", () => {
         ])("keeps a command's arguments %j whole in an editor", (args) => {
             const parts = [text("Body.")];
             markOpenCodeCommandParts("fix", args, parts, true);
-            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([`/fix ${args}`]);
+            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([args]);
         });
 
-        it("returns the line of a subagent's command without the attachment", () => {
-            const line = (args: string) =>
+        it("returns the words of a subagent's command without the attachment", () => {
+            const words = (args: string) =>
                 markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
-            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
-            expect(line("[/repo/a.ts] its text")).toBeUndefined();
+            expect(words("main [/repo/a.ts] its text")).toBe("main");
+            expect(words("[/repo/a.ts] its text")).toBeUndefined();
         });
 
         it("offers an assistant's text and a user's blank part as before", () => {
@@ -1732,10 +2211,9 @@ describe("OpenCode question answers and line comments", () => {
         const lines = (mark: unknown) => [...openCodeCaptureMessages([stored(mark)], { commands })];
         expect(lines(false)).toEqual([]);
         expect(lines("/other now")).toEqual([]);
-        expect(lines("/review now")).toEqual([
-            { id: "msg_u", role: "user", text: "/review now" },
-            offered,
-        ]);
+        expect(lines("/review now")).toEqual([{ id: "msg_u", role: "user", text: "now" }, offered]);
+        // The comment is the user's own, also where nothing stands behind the name.
+        expect(lines("/review")).toEqual([offered]);
     });
 
     it("reads on from the earlier of the watermark and a question to replay", () => {

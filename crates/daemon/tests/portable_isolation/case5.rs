@@ -1,18 +1,31 @@
 use std::collections::BTreeSet;
+use std::io::{BufReader, PipeWriter, Write, pipe};
+use std::thread::JoinHandle;
 
-use portable_contract::BindRequest;
-use portable_gateway::{internal_session, unmapped_root};
+use portable_contract::{
+    BindAnswer, BindBody, BindReply, BindRequest, Client, Coverage, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, HeldContent, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Reply, SourceReport,
+};
+use portable_gateway::{
+    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, Written, internal_session,
+    seed_as, serve_arrivals, unmapped_root,
+};
 use serde_json::{Value, json};
 
-use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
+use super::cited::{
+    DAEMON_USER_READS_THE_KEY, GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE, HOST_CLOSES_THE_INPUT,
+    HOST_SENDS_BIND,
+};
 use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
     real_build, set,
 };
-use super::support::gateway_process::{find, handle_of, read};
+use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-const NAMES: [&str; 9] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9",
+const NAMES: [&str; 12] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -21,9 +34,9 @@ const NAMES: [&str; 9] = [
 const TEAM_X_ROOT: &str =
     "/proc/eidnara-workspace/./9007705d7a31f6894f12291cb60a7a9c1b44a0c3b12b71b9d210292679282ce4";
 
-/// Case 5. A host says "revoked" by a line that ends the member's binding, or by ending the member's gateway, and sends no
-/// further Bind for them. A line written ahead of the gateway's end is still answered, and no part below the host holds
-/// the membership, so any Bind of the workspace's id is bound again.
+/// Case 5. A host says "revoked" by a line that ends the member's binding or one source of it, or by ending the member's
+/// gateway, and sends no further Bind for them. A line written ahead of the gateway's end is still answered, and no part
+/// below the host holds the membership, so any Bind of the workspace's id is bound again.
 #[tokio::test]
 async fn case5_a_revoked_membership() {
     let site = Site::start().await;
@@ -67,23 +80,33 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    his.send(find("f-9", &handle, "rotation").to_string().as_bytes());
-    let (status, left, _) = his.finish();
-    let left: Vec<Value> = (left.iter())
-        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
+    // Three and no more. The gateway takes the first up as it arrives, and the close, which follows the write at once,
+    // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
+    // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
+    // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
+    // answers `unavailable` in two ways. It waits for two, so the gateway sheds it where the two Finds ahead of it
+    // together take longer than the deadline of one and the client's grace. Taken up in time, it answers so too where
+    // its own budget ends before its first usable page.
+    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
+    let finds: Vec<String> = (ids.iter())
+        .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
-    assert_eq!((status, left.len()), (0, 1));
-    assert_eq!(
-        (left[0]["request_id"].as_str(), keys(&left[0])),
-        (Some("f-9"), note.clone())
-    );
-    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-    assert_eq!(left[0]["sources"], report, "{}", left[0]);
+    his.send(finds.join("\n").as_bytes());
+    let (status, left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, ids.len()), "{log}");
+    let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
+        "provenance": {"scope": "workspace", "author": "bob"}});
+    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    for (id, line) in ids.iter().zip(&left) {
+        let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
+        let expected = json!({"request_id": id, "results": [result], "sources": [report]});
+        assert_eq!(answer, expected, "{log}");
+    }
     table.same(
         "5.2",
-        "the host revokes by closing the gateway's input, ahead of reading the answer to one Find of bob's",
-        "the Find is answered with the note, and the process exits 0",
-        &format!("the host's duty in this case, to drop that answer, since the contract lets the gateway finish the line: \"{HOST_CLOSES_THE_INPUT}\""),
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
+        "each Find is answered with the note, in the order sent, and the process exits 0",
+        &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.
@@ -277,5 +300,309 @@ async fn case5_a_revoked_membership() {
         "the record is found, and no file, name or cell under the data root holds the value or a digest",
         "none",
     );
+
+    let desk = "team x keeps its rotation desk by the window";
+    let desk_note = site.write(&alice, "desk", desk).await;
+    withdrawn_from_the_client(&site, &alice, [desk, week]);
+    table.same(
+        "5.10",
+        "alice's host, on the contract crate's client, maps an alias to team y with one `reach`, reads a note of each \
+         team, and takes the alias back with `end`; it then asks the client for what it holds of both notes, at once, \
+         behind a Read of the alias's and behind a further Find",
+        "`ended`; each time none of the alias's note, whose Read answers `denied`, and the text of her own team's note \
+         as before",
+        "nothing of the ended alias, and what is held of the binding's own memory unchanged",
+    );
+
+    let rack = "team x books its server rotation a month ahead";
+    let rack_note = site.write(&alice, "rack", rack).await;
+    let notes = [(&rack_note, rack), (&desk_note, desk), (&theirs, week)];
+    withdrawn_at_an_answer(&site, &alice, notes).await;
+    table.same(
+        "5.11",
+        "alice's host, on the contract crate's client, reads two notes of her own team and one of team y's under an \
+         alias; another member of her team retires one of the two, and the host ends the alias with a line that it \
+         writes beside the client; behind each, it reads the note that went once more and asks the client for what it \
+         holds of the three",
+        "`missing` for the retired note, and none of its text behind it; `denied` for the alias's, and none of that \
+         behind it; each time the text of the other notes as before",
+        "nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of \
+         other records unchanged",
+    );
+
+    // An erase of a corrected note overwrites the first revision's text as well as the head's.
+    let (red, green) = (
+        "team y keeps its tide tables in the red folder",
+        "team y keeps its tide tables in the green folder",
+    );
+    let folder = site.write(&carol, "folder", red).await;
+    if real_build() {
+        site.await_copies(&[&folder]).await;
+    }
+    let correction = SeedStatement::Correct {
+        predecessor: &folder,
+        memory: SeedMemory::tool("DECISION", green),
+        writer: "carol",
+    };
+    let corrected = site.state(&carol, &correction, SeedStanding::Authored);
+    let corrected = corrected.await.expect("the correction is written");
+    // A host reads the note by its first revision's key, at the revision that stands.
+    let note = Written {
+        object_id: folder.object_id.clone(),
+        revision: corrected.revision,
+    };
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    let both = set(&[&theirs, &note]);
+    assert_eq!(found(&mut hers, &handle, "folder rotation"), both);
+    content(&mut hers, &handle, &note, green);
+    ended(hers);
+    for text in [red, green] {
+        let rows = site.rows_holding(KERNEL_STORE, text);
+        assert_eq!(rows, [("decisions".to_owned(), 1)]);
+    }
+    if real_build() {
+        site.await_copies(&[&corrected]).await;
+        let files = site.holding(&[red, green]);
+        let copied = |file: &String| file.contains("/artifacts/objects/");
+        assert!(files.iter().all(|of| of.iter().any(copied)), "{files:?}");
+    }
+    site.erase("team-y", &folder.object_id).await;
+    for text in [red, green] {
+        assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
+    }
+    let files = site.holding(&[red, green]);
+    assert_eq!(files, [Vec::<String>::new(), Vec::new()]);
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(
+        found(&mut hers, &handle, "folder rotation"),
+        set(&[&theirs])
+    );
+    assert_missing(&mut hers, &handle, &note);
+    ended(hers);
+    table.same(
+        "5.12",
+        "team y corrects a note once, and its operator then erases it by the key of its first revision",
+        "`done`; no row of the kernel's store and no file under the data root holds the text of either revision, a \
+         Find leaves the note out and a Read of the note's key answers `missing`",
+        "the text of each revision is gone",
+    );
     table.finish(&NAMES);
+}
+
+/// A host's side of a gateway on the site's daemon: the contract crate's client, a second handle of the gateway's
+/// input, and the thread that serves. The gateway is the library's, with a runtime of its own on that thread, since
+/// the case's runtime has one thread, which a call of the client blocks. A test writes whole lines through the second
+/// handle, and only while no call of the client is pending; the client discards their answers. The thread ends once
+/// both handles are dropped, and fails where the gateway lost its daemon.
+fn connected(site: &Site) -> (Client, PipeWriter, JoinHandle<()>) {
+    let (requests, to_gateway) = pipe().expect("a pipe");
+    let (from_gateway, answers) = pipe().expect("a pipe");
+    let beside = to_gateway.try_clone().expect("a second handle");
+    let mut gateway = Gateway::new(site.config());
+    let serving = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Runtime::new().expect("the gateway's runtime");
+        let arrivals = Ingress::start(BufReader::new(requests)).expect("the ingress starts");
+        runtime.block_on(async {
+            let served = serve_arrivals(&mut gateway, arrivals, answers, std::io::sink()).await;
+            assert_eq!(served.expect("the gateway answers"), Served::Ended);
+            gateway.close().await;
+        });
+    });
+    let client = Client::new(BufReader::new(from_gateway), to_gateway).expect("a client");
+    (client, beside, serving)
+}
+
+const CURRENT: Coverage = Coverage::Complete {
+    freshness: Freshness::Current,
+};
+
+/// The client's Find for `rotation` over `memory`, which reports `complete` and `current`, and the alias `other_team`,
+/// which reports `alias`.
+fn searched(client: &mut Client, handle: &str, alias: Coverage) -> Vec<FindResult> {
+    let reply = client.find(FindRequest {
+        request_id: String::new(),
+        handle: handle.to_owned(),
+        query: "rotation".to_owned(),
+        sources: ["memory", "other_team"].map(str::to_owned).to_vec(),
+        limit: 10,
+        deadline_ms: 5_000,
+        candidates: None,
+    });
+    let Reply::Answer(FindAnswer {
+        body: FindBody::Found {
+            results,
+            sources: reports,
+        },
+        ..
+    }) = reply
+    else {
+        panic!("{reply:?} is a found answer");
+    };
+    let report = |source: &str, coverage| SourceReport {
+        source: source.to_owned(),
+        coverage,
+    };
+    let expected = [report("memory", CURRENT), report("other_team", alias)];
+    assert_eq!(reports, expected);
+    results
+}
+
+/// What a Read of `result` through the client answers.
+fn read_by(client: &mut Client, handle: &str, result: &FindResult) -> ReadOutcome {
+    let reply = client.read(ReadRequest {
+        request_id: String::new(),
+        handle: handle.to_owned(),
+        source: result.source.clone(),
+        key: result.key.clone(),
+        revision: result.revision,
+        deadline_ms: 5_000,
+    });
+    match reply {
+        Reply::Answer(ReadAnswer {
+            body: ReadBody::Answered(outcome),
+            ..
+        }) => outcome,
+        other => panic!("{other:?} is an answered Read"),
+    }
+}
+
+/// Binds `who` through the client under version 2 with `reach`, `end` and the alias `other_team`, maps the alias to
+/// team y, and reads each note that a Find names, so that the client holds it beside a further Find's result. The
+/// handle.
+fn reading_both_teams(client: &mut Client, who: &Who) -> String {
+    let bind = BindRequest {
+        operations: ["find", "read", "reach", "end"].map(str::to_owned).to_vec(),
+        ..who.reaching(&["other_team"]).request("")
+    };
+    let bound = client.bind(bind, WAIT);
+    let BindReply::Answer(BindAnswer {
+        body: BindBody::Bound {
+            version: 2, handle, ..
+        },
+        ..
+    }) = bound
+    else {
+        panic!("{bound:?} is bound under version 2");
+    };
+    let grant = ReachRequest {
+        request_id: String::new(),
+        handle: handle.clone(),
+        sources: vec![ReachSource {
+            source: "other_team".to_owned(),
+            workspace: "team-y".to_owned(),
+            directory: None,
+            existing_project: false,
+        }],
+    };
+    let Reply::Answer(ReachAnswer { body, .. }) = client.reach(grant, WAIT) else {
+        panic!("the `reach` has no answer");
+    };
+    let outcome = ReachOutcome::Reached;
+    assert_eq!(body, ReachBody::Answered { outcome });
+    for result in searched(client, &handle, CURRENT) {
+        let read = read_by(client, &handle, &result);
+        assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
+    }
+    handle
+}
+
+/// 5.10: `who`'s host maps the alias `other_team` to team y through the client, reads the one note of each workspace,
+/// `own` and `granted`, until the client holds both, and ends the alias. Fails a client whose `end` drops nothing, which
+/// then gives the alias's note until the Read that answers `denied`, and one whose `end` empties what it holds. Ahead
+/// of the Find whose results it keeps, the host writes five Finds of its own beside the client, for a word that no note
+/// holds: a client that hands one of their answers on, which name no note, fails as well.
+fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
+    let (mut client, mut input, serving) = connected(site);
+    let handle = reading_both_teams(&mut client, who);
+    // The client reads at most four waiting lines ahead of a call, so one of these five answers comes while its own
+    // Find waits. Their deadline is short, so that they hold the client's Find back by a second at most.
+    for at in 0..5 {
+        let beside = json!({"find": {"request_id": format!("beside-{at}"), "handle": handle, "query": "kiosk",
+            "sources": ["memory", "other_team"], "limit": 10, "deadline_ms": 200}});
+        writeln!(input, "{beside}").expect("a line beside the client");
+    }
+    let mut results = searched(&mut client, &handle, CURRENT);
+    results.sort_by(|one, next| one.source.cmp(&next.source));
+    let [own_note, alias_note] = &results[..] else {
+        panic!("{results:?} are not one note of each source");
+    };
+    let own_held = client.held(own_note);
+    let summary = |held: Option<HeldContent>| held.expect("the note is held").content.summary;
+    let held = [own_held.clone(), client.held(alias_note)].map(summary);
+    assert_eq!(held, [own, granted]);
+    let end = EndRequest {
+        request_id: String::new(),
+        handle: handle.clone(),
+        source: Some("other_team".to_owned()),
+    };
+    let Reply::Answer(EndAnswer { body, .. }) = client.end(end, WAIT) else {
+        panic!("the `end` has no answer");
+    };
+    let outcome = EndOutcome::Ended;
+    assert_eq!(body, EndBody::Answered { outcome });
+    let gives_own_alone = |client: &Client, at: &str| {
+        assert_eq!(client.held(alias_note), None, "{at}");
+        assert_eq!(client.held(own_note), own_held, "{at}");
+    };
+    gives_own_alone(&client, "at once");
+    let read = read_by(&mut client, &handle, alias_note);
+    assert_eq!(read, ReadOutcome::Denied);
+    gives_own_alone(&client, "behind a denied Read");
+    let found = searched(&mut client, &handle, Coverage::Denied);
+    assert_eq!(found, std::slice::from_ref(own_note));
+    gives_own_alone(&client, "behind a further Find");
+    drop((client, input));
+    serving
+        .join()
+        .expect("the gateway serves to its input's end");
+}
+
+/// 5.11: `who`'s host reads `notes` until the client holds the three: two of its own team's, then one of team y's under
+/// the alias `other_team`. Another member retires the first, and the test ends the alias beside the client. Fails a
+/// client that still gives a note behind the Read that answers `missing` for it, or `denied` for its source, and one
+/// that drops another key or another source with it.
+async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str); 3]) {
+    let (mut client, mut input, serving) = connected(site);
+    let handle = reading_both_teams(&mut client, who);
+    let results = searched(&mut client, &handle, CURRENT);
+    assert_eq!(results.len(), notes.len(), "{results:?}");
+    let [retired, kept, alias] = notes.map(|(note, _)| {
+        let named = results.iter().find(|result| result.key == note.object_id);
+        named.unwrap_or_else(|| panic!("{note:?} is in {results:?}"))
+    });
+    let sources = [retired, kept, alias].map(|result| &*result.source);
+    assert_eq!(sources, ["memory", "memory", "other_team"]);
+    let given = |client: &Client| [retired, kept, alias].map(|result| client.held(result));
+    let held = given(&client);
+    let summaries = (held.each_ref()).map(|held| held.as_ref().map(|held| &*held.content.summary));
+    assert_eq!(summaries, notes.map(|(_, text)| Some(text)));
+
+    let dora = Who::new(&who.workspace, "dora");
+    let retire = SeedStatement::Retire {
+        memory: notes[0].0,
+        writer: &dora.principal,
+    };
+    let standing = SeedStanding::Authored;
+    let answer = seed_as(&site.config(), &dora.request("seed"), &retire, standing).await;
+    answer.expect("the note is retired");
+    assert_eq!(given(&client), held, "ahead of a Read");
+    let read = read_by(&mut client, &handle, retired);
+    assert_eq!(read, ReadOutcome::Missing);
+    let [_, kept_held, alias_held] = held;
+    let expected = [None, kept_held.clone(), alias_held];
+    assert_eq!(given(&client), expected, "behind the missing");
+
+    let end = json!({"end": {"request_id": "beside", "handle": handle, "source": "other_team"}});
+    writeln!(input, "{end}").expect("the line is written");
+    assert_eq!(given(&client), expected, "ahead of a Read of the alias");
+    let read = read_by(&mut client, &handle, alias);
+    assert_eq!(read, ReadOutcome::Denied);
+    assert_eq!(given(&client), [None, kept_held, None], "behind the denied");
+    // The line ended the alias alone.
+    let read = read_by(&mut client, &handle, kept);
+    assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
+    drop((client, input));
+    serving
+        .join()
+        .expect("the gateway serves to its input's end");
 }

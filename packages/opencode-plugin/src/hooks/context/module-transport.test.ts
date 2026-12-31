@@ -1,6 +1,7 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
     chmodSync,
+    cpSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -44,19 +45,26 @@ import {
 import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
+import { fetchedPiPath, fetchedPiRoots } from "../../shared/host-lifecycle/paths";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { KernelClient } from "../../shared/kernel-client";
+import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
+import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
+import { ALICE, memoryReadsAs } from "../../testing/named-person";
 import { createEidnaraCommandHandler } from "./command-handler";
+import { createKernelTransport } from "./kernel-transport";
 import {
     __moduleTransportTest,
     answersLater,
     buildManagedStartupEnvelope,
     configurePrincipal,
+    createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
     harnessForParentPackage,
@@ -498,9 +506,20 @@ describe("the connection of one process", () => {
     test("names the configured principal in each route's identity, and none where none is configured", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const identities: unknown[] = [];
+            // The name goes to the daemon byte for byte, its combining mark and its last blank with it.
+            const jose = { ...ALICE, name: "Jos\u{e9} Jose\u{301} " };
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-person-")));
+            const link = `${root}-link`;
+            symlinkSync(root, link);
             const { client } = servingClient({
-                routeOpen: async (_target: unknown, identity: unknown) => {
+                routeOpen: async (_target: unknown, identity: { session: string }) => {
                     identities.push(identity);
+                    if (identity.session === "named") {
+                        // The name is taken out of the file, and another instance loads it while the route opens.
+                        await Promise.resolve();
+                        configurePrincipal(undefined);
+                        expect(opened.personOf("named", root)).toBe(jose);
+                    }
                     return new RouteHandle(6 + identities.length, 1);
                 },
             });
@@ -509,23 +528,344 @@ describe("the connection of one process", () => {
             const call = (sessionId: string) =>
                 opened.call({
                     sessionId,
-                    projectRoot: "/srv/project",
+                    projectRoot: root,
                     method: "session.status",
                     body: { method: "session.status", session_id: sessionId },
                 });
+            const persons = () => ["plain", "named"].map((id) => opened.personOf(id, link));
             try {
                 await call("plain");
-                configurePrincipal("alice");
-                await call("named");
+                configurePrincipal(jose);
+                expect(persons()).toEqual([undefined, jose]);
+                // A route that was opened under no name is used again once a name is configured.
                 await call("plain");
+                expect(persons()).toEqual([undefined, jose]);
+                await call("named");
+                expect(persons()).toEqual([undefined, jose]);
+                await call("named");
+                expect(persons()).toEqual([undefined, jose]);
+                opened.closeSession("named");
+                expect(persons()).toEqual([undefined, undefined]);
+            } finally {
+                configurePrincipal(undefined);
+                rmSync(link);
+                rmSync(root, { recursive: true });
+            }
+            const plain = { project_root: root, harness: "opencode", session: "plain" };
+            expect(identities).toStrictEqual([
+                plain,
+                { ...plain, session: "named", principal: "Jos\u{e9} Jose\u{301} " },
+            ]);
+        });
+    });
+
+    test("the client that both harnesses are given asks its transport for the session's person", () => {
+        const personOf = spyOn(HostModuleTransport.prototype, "personOf").mockReturnValue(ALICE);
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        try {
+            const given = createHostModuleClient(undefined);
+            expect(given.personOf?.("named", "/repo/project")).toBe(ALICE);
+            expect(personOf.mock.calls).toEqual([["named", "/repo/project"]]);
+        } finally {
+            configurePrincipal(undefined);
+            personOf.mockRestore();
+        }
+    });
+
+    test("names whom the user file named last once an open session's route is opened anew", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        for (const anew of ["a changed key", "a restart of the daemon"]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const names: unknown[] = [];
+                const bob = { ...ALICE, name: "bob" };
+                /** Runs behind the close of a route that a new one replaces, while the new one's opening waits for it. */
+                let atClose = () => {};
+                const serving = () =>
+                    asClient(
+                        servingClient({
+                            routeOpen: async (
+                                _target: unknown,
+                                identity: { principal?: string },
+                            ) => {
+                                names.push(identity.principal);
+                                return new RouteHandle(6 + names.length, 1);
+                            },
+                            closeRoute: async () => {
+                                await Promise.resolve();
+                                atClose();
+                            },
+                        }).client,
+                    );
+                bring(serving(), serving());
+                const opened = transport(startCheck().demandStart);
+                const said = async () => {
+                    await status(opened);
+                    return opened.personOf("s", tmpdir());
+                };
+                try {
+                    configurePrincipal(ALICE);
+                    expect(await said(), anew).toBe(ALICE);
+                    configurePrincipal(undefined);
+                    expect(await said(), anew).toBe(ALICE);
+                    if (anew === "a changed key") process.env[key] = `${previous ?? ""}changed`;
+                    else opened.disconnect();
+                    expect(await said(), anew).toBeUndefined();
+                    expect(names, anew).toEqual(["alice", undefined]);
+                    if (anew === "a changed key") {
+                        // A name that comes while the opening waits is the next route's: this one is bound under the
+                        // name that its opening began with, and answers with that one.
+                        configurePrincipal(bob);
+                        const carol = { ...ALICE, name: "carol" };
+                        atClose = () => configurePrincipal(carol);
+                        process.env[key] = `${previous ?? ""}changed again`;
+                        expect(await said(), anew).toBe(bob);
+                        expect(names, anew).toEqual(["alice", undefined, "bob"]);
+                        expect(opened.personOf("a session with no route", tmpdir())).toBe(carol);
+                    }
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+            });
+        }
+    });
+
+    /** One fake daemon over routes that note their names, and a kernel client of the session "s" on a transport to it. */
+    function kernelOver({ transport, bring }: Pick<OneFile, "transport" | "bring">) {
+        const kernel = new FakeKernel();
+        const id = "mem_served";
+        const root = realpathSync(tmpdir());
+        kernel.seedDecision({
+            object_id: id,
+            decision_kind: "PROJECT_RULES",
+            summary: "served",
+            labeled: false,
+        });
+        const names = new Map<unknown, string | undefined>();
+        /** The name of the route that each commit came over, a preview's aside. */
+        const commits: (string | undefined)[] = [];
+        const previews: (string | undefined)[] = [];
+        const hooks = { atOpen: () => {}, atPreview: () => {} };
+        const { client } = servingClient({
+            routeOpen: async (_target: unknown, { principal }: { principal?: string }) => {
+                const route = new RouteHandle(7 + names.size, 1);
+                names.set(route, principal);
+                await Promise.resolve();
+                hooks.atOpen();
+                return route;
+            },
+            request: async (route: RouteHandle, body: { method: string; preview?: boolean }) => {
+                if (body.method === "session.status") return { ok: true };
+                if (body.method === "kernel.commit")
+                    (body.preview ? previews : commits).push(names.get(route));
+                if (body.preview) hooks.atPreview();
+                return kernel.reply({ ...body, sessionId: "s", projectRoot: root, body });
+            },
+        });
+        bring(asClient(client));
+        const opened = transport(startCheck().demandStart);
+        const memory = new KernelClient({
+            transport: createKernelTransport(opened as unknown as HostModuleTransport),
+            enabled: true,
+            sessionId: "s",
+            projectRoot: root,
+        });
+        return { id, memory, commits, previews, hooks };
+    }
+
+    // Rejects the check ahead of the commit alone, a compare with the configured name in place of the opened route's, a
+    // refusal at every replaced route, and a preview under no name that is taken for one without an expectation.
+    test("a mark's commit goes out under the name of its preview alone, whatever route it finds or opens", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        const bob = { ...ALICE, name: "bob" };
+        const again = { ...ALICE };
+        for (const { asked, later, isReplaced = true, whileOpening, sent } of [
+            { asked: ALICE, later: bob, sent: [] },
+            { asked: ALICE, later: undefined, sent: [] },
+            { asked: undefined, later: ALICE, sent: [] },
+            { asked: ALICE, later: again, sent: ["alice"] },
+            { asked: undefined, later: undefined, sent: [undefined] },
+            // The name of now is not that of the route, which the commit goes over.
+            { asked: ALICE, later: bob, isReplaced: false, sent: ["alice"] },
+            { asked: ALICE, later: bob, whileOpening: again, sent: [] },
+        ]) {
+            await overOneFile(async (file) => {
+                const { id, memory, commits, hooks } = kernelOver(file);
+                try {
+                    configurePrincipal(asked);
+                    const outcome = await runMemoryMarkCommand({
+                        client: memory,
+                        operationId: "mark",
+                        actor: "user:test",
+                        args: { event: "mark_stale", objectId: id, confirmed: false },
+                        // The mark's own check comes behind the yes, and nothing opens a route between it and the commit.
+                        confirm: async () => {
+                            configurePrincipal(later);
+                            if (isReplaced) process.env[key] = `${previous ?? ""}changed`;
+                            if (whileOpening) hooks.atOpen = () => configurePrincipal(whileOpening);
+                            return true;
+                        },
+                    });
+                    const state = { kind: "unavailable", reason: "snapshot_diverged" };
+                    const which = `${asked?.name} ${later?.name} ${isReplaced}`;
+                    expect(commits, which).toEqual(sent);
+                    if (sent.length > 0) expect(outcome.kind, which).toBe("applied");
+                    else expect(outcome).toMatchObject({ kind: "refused", step: "commit", state });
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+            });
+        }
+    });
+
+    // Rejects a compare with what the caller makes of the name while the call waits for its lane or its route.
+    test("a call is held to the name that it began with", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const request = mock(async () => ({ ok: true }));
+            bring(asClient(servingClient({ request }).client));
+            const opened = transport(startCheck().demandStart);
+            try {
+                configurePrincipal(ALICE);
+                for (const [begun, later] of [
+                    ["bob", "alice"],
+                    ["alice", "bob"],
+                ] as const) {
+                    const expectedPerson = { name: begun as string };
+                    const answer = opened.call({
+                        sessionId: "s",
+                        projectRoot: tmpdir(),
+                        method: "session.status",
+                        body: { method: "session.status" },
+                        expectedPerson,
+                    });
+                    expectedPerson.name = later;
+                    const refused = { transport_status: "connection_generation_changed" };
+                    expect(await answer).toMatchObject(begun === "alice" ? { ok: true } : refused);
+                    expect(request).toHaveBeenCalledTimes(begun === "alice" ? 1 : 0);
+                }
             } finally {
                 configurePrincipal(undefined);
             }
-            const plain = { project_root: "/srv/project", harness: "opencode", session: "plain" };
-            expect(identities).toStrictEqual([
-                plain,
-                { ...plain, session: "named", principal: "alice" },
-            ]);
+        });
+    });
+
+    // Rejects a mark whose name is read behind the preview's answer: a call of the session that waited there has opened the
+    // route anew by then, and the mark that was judged under one name is committed under the other. Rejects judgments without
+    // an end, one behind a command that was cancelled, and one that goes by what the caller has made of its arguments since.
+    test("a mark is judged anew, once, where a call behind its preview opens the route under another name", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        const diverged = { kind: "unavailable", reason: "snapshot_diverged" };
+        for (const { names, isCancelled = false, previews, end } of [
+            { names: ["bob"], previews: ["alice", "bob"], end: { kind: "applied" } },
+            {
+                names: ["bob", "carol", "dave"],
+                previews: ["alice", "bob"],
+                end: { kind: "refused", step: "preview", state: diverged },
+            },
+            {
+                names: ["bob"],
+                isCancelled: true,
+                previews: ["alice"],
+                end: { kind: "refused", step: "preview", state: { kind: "cancelled" } },
+            },
+        ]) {
+            await overOneFile(async (file) => {
+                const { id, memory, hooks, ...sent } = kernelOver(file);
+                const args = { event: "mark_stale" as const, objectId: id, confirmed: true };
+                const waiting: Promise<unknown>[] = [];
+                hooks.atPreview = () => {
+                    const name = names[waiting.length];
+                    if (name === undefined) return;
+                    configurePrincipal({ ...ALICE, name });
+                    process.env[key] = `${previous ?? ""}changed to ${name}`;
+                    args.objectId = "mem_of_another_wish";
+                    waiting.push(memory.read({ surface: "explicit_search" }));
+                };
+                try {
+                    configurePrincipal(ALICE);
+                    const outcome = await runMemoryMarkCommand({
+                        client: memory,
+                        operationId: "mark",
+                        actor: "user:test",
+                        args,
+                        isCancelled: () => isCancelled && waiting.length > 0,
+                    });
+                    await Promise.all(waiting);
+                    expect(outcome).toMatchObject(end);
+                    if (outcome.kind === "applied") expect(outcome.result.object_id).toBe(id);
+                    const commits = outcome.kind === "applied" ? ["bob"] : [];
+                    expect(sent).toEqual({ previews, commits });
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+            });
+        }
+    });
+
+    // Rejects a status that reads the route of its own instance alone, and one that calls the name of the route that stands the
+    // name read last.
+    test("the status of a session names both persons where the name configured has changed since its route was opened", async () => {
+        await overOneFile(async (file) => {
+            const { id, memory } = kernelOver(file);
+            const own = file.transport(startCheck().demandStart) as unknown as HostModuleTransport;
+            const handler = createEidnaraCommandHandler({
+                moduleClient: own,
+                kernelClient: () => memory,
+                namedProjectRoot: async () => tmpdir(),
+                resolveProjectRoot: () => tmpdir(),
+                isSubagentSession: () => false,
+                researcherOffText: "",
+            });
+            const run = (command: string, args = "") =>
+                answerOf(
+                    handler["command.execute.before"](
+                        { command, sessionID: "s", arguments: args },
+                        { parts: [] },
+                        {},
+                    ),
+                );
+            const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+            const previous = process.env[key];
+            const line = memoryReadsAs("bob");
+            const names = async () =>
+                (await run("eidnara-status")).match(/^(Name|The memory commands).*/gm);
+            try {
+                configurePrincipal(ALICE);
+                expect(await names()).toEqual([expect.stringMatching(/^Name: alice \(/)]);
+                configurePrincipal({ ...ALICE, name: "bob" });
+                // No route of the memory commands stands yet, and then the one that the list opens.
+                const before = await names();
+                const list = await run("eidnara-memory-mark");
+                expect({
+                    before,
+                    reads: /reads as "(.*?)"/.exec(list)?.[1],
+                    now: await names(),
+                }).toEqual({
+                    before: [expect.stringMatching(/^Name: alice \(/), line],
+                    reads: "bob",
+                    now: [expect.stringMatching(/^Name: alice \(/), line],
+                });
+                expect(list).toContain(id);
+                // The status opens its own route anew behind a changed key, and the memory commands theirs at the next of them.
+                configurePrincipal({ ...ALICE, name: "carol" });
+                process.env[key] = `${previous ?? ""}changed`;
+                const carol = expect.stringMatching(/^Name: carol \(/);
+                expect(await names()).toEqual([carol, line]);
+                await run("eidnara-memory-mark");
+                expect(await names()).toEqual([carol]);
+            } finally {
+                if (previous === undefined) delete process.env[key];
+                else process.env[key] = previous;
+                configurePrincipal(undefined);
+            }
         });
     });
 
@@ -3099,6 +3439,42 @@ describe("a local close wins over recovery", () => {
         expect(has()).toEqual([false, false]);
     });
 
+    test("a deletion whose start check is out as its instance closes goes to the daemon that the check finds", async () => {
+        const checked = Promise.withResolvers<void>();
+        const daemonId = Uint8Array.from([1, 2, 3, 4]);
+        const sent: unknown[] = [];
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            authenticated: { daemonId },
+            hostStatus: ownBuildStatus,
+            routeOpen: async () => new RouteHandle(7, 1),
+            request: async (_route: unknown, body: unknown) => {
+                sent.push(body);
+                return { ok: true, deleted_rows: 5 };
+            },
+            closeRoute: async () => {},
+            closeAsync: async () => {},
+        } as unknown as HostClient);
+        try {
+            const instance = new HostModuleTransport({
+                demandStart: async () => {
+                    await checked.promise;
+                    const reason = "already_running";
+                    return { ok: true, reason, storage: "ready", authenticatedDaemonId: daemonId };
+                },
+            });
+            const deletion = instance.deleteSession("s", tmpdir());
+            await Bun.sleep(0);
+            instance.endStarts();
+            checked.resolve();
+            await deletion;
+            expect(sent).toEqual([{ method: "session.delete", session_id: "s" }]);
+        } finally {
+            connect.mockRestore();
+            await closeProcessHostClients();
+        }
+    });
+
     test("asks for no start any more behind a connection that is lost, once its instance closes", async () => {
         for (const isClosing of [false, true]) {
             let asked = 0;
@@ -3287,6 +3663,78 @@ describe("a local close wins over recovery", () => {
         expect(await deletion).toEqual({ deleted: true });
         expect(requests).toBe(2);
     });
+});
+
+// Rejects a look ahead of the waits for the lane and the route, one at the first try alone, and a replay behind a no.
+test("a deletion asks its caller in the moment ahead of each send, and a no sends nothing more", async () => {
+    const dead = new HostCallError("terminal", "no such route", "unknown_channel");
+    const cases = [
+        { answers: [true, true], tries: [undefined], did: ["route", "asked", "sent"] },
+        { answers: [false, true], tries: [undefined], did: ["route", "asked"] },
+        {
+            answers: [true, true],
+            tries: [dead, undefined],
+            did: ["route", "asked", "sent", "route", "asked", "sent"],
+        },
+        {
+            answers: [true, false],
+            tries: [dead, undefined],
+            did: ["route", "asked", "sent", "route", "asked"],
+        },
+    ];
+    for (const { answers, tries, did } of cases) {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = internals(instance);
+        const seen: string[] = [];
+        const left = [...tries];
+        const client = {
+            closeRoute: async () => {},
+            request: async () => {
+                seen.push("sent");
+                const failure = left.shift();
+                if (failure) throw failure;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+        transport.ensureRoute = async (sessionId) => {
+            await Bun.sleep(1);
+            seen.push("route");
+            return { client, route, routeKey: `${sessionId}\0/tmp`, generation: 0 };
+        };
+        const asked = answers.values();
+        const deletion = instance.deleteSession("s", "/tmp", () => {
+            seen.push("asked");
+            return asked.next().value === true;
+        });
+        const ended = await deletion.then(
+            () => "deleted",
+            () => "not deleted",
+        );
+        expect(seen).toEqual(did);
+        expect(ended).toBe(did.at(-1) === "sent" ? "deleted" : "not deleted");
+    }
+});
+
+// Rejects a deletion that is taken for done by any answer that is no error.
+test("a deletion is over with the daemon's own yes alone", async () => {
+    const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+    const answered = spyOn(instance, "call");
+    for (const answer of [
+        undefined,
+        null,
+        "ok",
+        {},
+        { ok: false },
+        { ok: "true" },
+        { deleted_rows: 3 },
+    ]) {
+        answered.mockResolvedValue(answer);
+        await expect(instance.deleteSession("s", "/tmp")).rejects.toThrow("did not say");
+    }
+    answered.mockResolvedValue({ ok: true, deleted_rows: 0 });
+    await expect(instance.deleteSession("s", "/tmp")).resolves.toBeUndefined();
 });
 
 describe("credential rotation during a route bind", () => {
@@ -5314,14 +5762,13 @@ describe("managed startup envelope harness closures", () => {
             );
             return { built, reasons };
         };
-        const withheld = (
-            root: string,
-            reason: string,
-            interpreterVersion?: string,
-            named = closure,
-        ) => {
+        // Whichever release is installed, the newest pinned one is named, wherever it stands in the list.
+        const newest = piClosures.reduce((a, b) =>
+            Bun.semver.order(a.version, b.version) > 0 ? a : b,
+        );
+        const withheld = (root: string, reason: string, interpreterVersion?: string) => {
             const result = envelope(root, interpreterVersion);
-            const pi = { manifest_sha256: named.manifest_sha256, source_roots: {} };
+            const pi = { manifest_sha256: newest.manifest_sha256, source_roots: {} };
             expect(result.built, reason).toEqual({ schema: 2, pi });
             expect(result.reasons).toEqual([`pi: ${reason}`]);
             const offer = __moduleTransportTest.runnerOffer(
@@ -5331,9 +5778,7 @@ describe("managed startup envelope harness closures", () => {
                 (path) => path,
                 interpreterVersion ?? productionInputs.harness_runtimes.node,
             );
-            // A pinned release under another Node.js needs that alone.
-            const mark = interpreterVersion === undefined ? {} : { otherNode: true };
-            expect(offer.withheld).toEqual({ reason, ...mark });
+            expect(offer.withheld).toEqual({ reason });
         };
         const roots: string[] = [];
         try {
@@ -5354,48 +5799,6 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
-            // Pi's own installer brings a Node.js where the user has none. Its launcher takes that one and names its
-            // directory, which each child inherits, and the link `current` can lead to a directory of any name.
-            const managed = "/home/user/.pi/agent/install";
-            const release = `${managed}/releases/1.2.3`;
-            const broughtNode = "/opt/node-v22.19.0/bin/node";
-            const resolve = (path: string) => {
-                if (path.startsWith("/gone/")) throw new Error("ENOENT");
-                const links: Record<string, string> = {
-                    "/home/user/.local/share/pi-node/current/bin/node": broughtNode,
-                    "/data/pi-node/current/bin/node": "/data/pi-node/v22/bin/node",
-                };
-                return links[path] ?? path;
-            };
-            const home = { HOME: "/home/user", PI_MANAGED_INSTALL_ROOT: managed };
-            for (const [node, pi, env, otherNode] of [
-                [broughtNode, release, home, "brought"],
-                [
-                    "/data/pi-node/v22/bin/node",
-                    release,
-                    { ...home, XDG_DATA_HOME: "/data" },
-                    "brought",
-                ],
-                // Another Node.js that PATH found, a Pi of npm below such a shell, and one without the launcher's word.
-                ["/usr/bin/node", release, home, true],
-                [broughtNode, "/usr/local/lib", home, true],
-                [broughtNode, release, { HOME: "/home/user" }, true],
-                ["/home/user/.local/share/pi-node/v22/bin/node", "/usr/local/lib", {}, true],
-                [broughtNode, release, { ...home, PI_MANAGED_INSTALL_ROOT: "/gone/install" }, true],
-            ] as const) {
-                const offer = __moduleTransportTest.runnerOffer(
-                    piClosures.map((of) => ({
-                        ...of,
-                        source_roots: ["runtime"],
-                    })),
-                    node,
-                    `${pi}/${install.source_path}`,
-                    resolve,
-                    "22.19.0",
-                    env,
-                );
-                expect([node, pi, offer.withheld?.otherNode]).toEqual([node, pi, otherNode]);
-            }
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",
@@ -5414,11 +5817,7 @@ describe("managed startup envelope harness closures", () => {
             );
             fit.writePackage(piPackage, "1.0.0");
             const releases = anyRelease(piClosures.map(({ version }) => version));
-            // Of an install of another release the newest pinned one is named, wherever it stands in the list.
-            const newest = piClosures.reduce((a, b) =>
-                Bun.semver.order(a.version, b.version) > 0 ? a : b,
-            );
-            withheld(fit.root, `the installed release is not ${releases}`, undefined, newest);
+            withheld(fit.root, `the installed release is not ${releases}`);
             const three = ["1.9.0", "1.11.0", "1.10.2"].map((version, index) => ({
                 ...closure,
                 version,
@@ -5505,15 +5904,138 @@ describe("managed startup envelope harness closures", () => {
         }
     });
 
-    test("the default withhold reporter logs a harness and reason once per process", async () => {
+    describe("what setup fetched", () => {
+        const [closure, newer] = [piClosures[0], piClosures.at(-1)];
+        const install = closure?.anchors["pi-install"];
+        if (!closure || !newer || !install?.packages) throw new Error("the lock pins two of Pi");
+        const before = process.env.XDG_DATA_HOME;
+        let data = "";
+        beforeEach(() => {
+            data = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-fetched-")));
+            process.env.XDG_DATA_HOME = data;
+        });
+        afterEach(() => {
+            if (before === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = before;
+            rmSync(data, { recursive: true, force: true });
+        });
+        const lay = (path: string, text = "") => {
+            const file = join(fetchedPiPath(data), path);
+            mkdirSync(dirname(file), { recursive: true });
+            writeFileSync(file, text);
+        };
+        const layPi = () => {
+            for (const [at, version] of Object.entries(install.packages ?? {})) {
+                const name = at.slice(at.lastIndexOf("node_modules/") + "node_modules/".length);
+                lay(`${at}/package.json`, JSON.stringify({ name, version }));
+            }
+            lay(install.source_path);
+        };
+        const candidate = () => ({
+            manifest_sha256: closure.manifest_sha256,
+            source_roots: fetchedPiRoots(fetchedPiPath(data)),
+        });
+        const pinned = productionInputs.harness_runtimes.node;
+
+        test("is offered behind the Pi that runs, but for one that setup found to be another by its files", () => {
+            const offered = (version = pinned, closures = piClosures) =>
+                __moduleTransportTest.runnerOffer(
+                    closures,
+                    "/opt/node/bin/node",
+                    `${data}/own/${install.source_path}`,
+                    (path) => path,
+                    version,
+                );
+            layPi();
+            // By its releases this Pi is a pinned one too.
+            cpSync(fetchedPiPath(data), join(data, "own"), { recursive: true });
+            const own = { "pi-install": join(data, "own"), runtime: "/opt/node/bin" };
+            // Without its Node.js nothing is there to offer.
+            expect(offered("22.19.0").withheld).toBeDefined();
+            lay("node_modules/node-linux-x64/bin/node");
+            expect(offered("22.19.0")).toEqual({
+                candidate: candidate(),
+                passedOver: `Node 22.19.0 is not the pinned Node ${pinned}`,
+            });
+            expect(offered().candidate?.source_roots).toEqual(own);
+
+            const script = `${data}/own/${install.source_path}`;
+            const whole = "the file that the release has";
+            const note = (entrypoint: string, node: string) =>
+                lay(
+                    "in-place-of.json",
+                    JSON.stringify({
+                        entrypoint,
+                        node,
+                        file: script,
+                        size_bytes: whole.length,
+                        sha256: new Bun.CryptoHasher("sha256").update(whole).digest("hex"),
+                    }),
+                );
+            // Setup looked at another Pi, or at this one under another Node.js.
+            for (const [entrypoint, node] of [
+                ["/opt/pi/cli.js", "/opt/node/bin/node"],
+                [script, "/usr/bin/node"],
+            ] as const) {
+                note(entrypoint, node);
+                expect(offered().candidate?.source_roots).toEqual(own);
+            }
+            note(script, "/opt/node/bin/node");
+            const passedOver = "setup found a file in it that is another one than its release has";
+            expect(offered()).toEqual({ candidate: candidate(), passedOver });
+            // Once the user has mended that file, his own Pi goes first again.
+            writeFileSync(script, whole);
+            expect(offered()).toEqual({
+                candidate: { manifest_sha256: closure.manifest_sha256, source_roots: own },
+            });
+            writeFileSync(script, whole.toUpperCase());
+            expect(offered().passedOver).toBe(passedOver);
+            // What is gone or of a release that the lock names no more takes nothing from this Pi.
+            expect(offered(pinned, [newer]).candidate?.source_roots).toEqual({});
+            rmSync(join(fetchedPiPath(data), "node_modules/node-linux-x64"), { recursive: true });
+            expect(offered().candidate?.source_roots).toEqual(own);
+        });
+
+        test("is looked for below the data root, for Pi alone", () => {
+            layPi();
+            lay("node_modules/node-linux-x64/bin/node");
+            expect(withheldRunner("pi")).toBeUndefined();
+            const pi = buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node", "/opt/pi");
+            expect(pi.pi).toEqual(candidate());
+            const opencode = buildManagedStartupEnvelope("@eidnara/opencode", {}, "/opt/opencode");
+            expect(JSON.stringify(opencode)).not.toContain(data);
+        });
+    });
+
+    test("the log says once per process what a harness offers, and why its own files are passed over", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-withhold-log-")));
+        const install = piClosures[0]?.anchors["pi-install"];
+        for (const at of ["own", "eidnara/pi-runner"]) {
+            const files = { [`${install?.source_path}`]: "" };
+            for (const [place, version] of Object.entries(install?.packages ?? {})) {
+                const name = place.slice(place.lastIndexOf("node_modules/") + 13);
+                files[`${place}/package.json`] = JSON.stringify({ name, version });
+            }
+            files["node_modules/node-linux-x64/bin/node"] = "";
+            for (const [path, text] of Object.entries(files)) {
+                mkdirSync(dirname(join(root, at, path)), { recursive: true });
+                writeFileSync(join(root, at, path), text);
+            }
+        }
+        const pinned = productionInputs.harness_runtimes.node;
         try {
             const logPath = join(root, "eidnara.log");
             const script = [
                 `const transport = await import(${JSON.stringify(new URL("./module-transport.ts", import.meta.url).href)});`,
                 `const logger = await import(${JSON.stringify(new URL("../../shared/logger.ts", import.meta.url).href)});`,
+                `const own = ${JSON.stringify(join(root, "own", install?.source_path ?? ""))};`,
+                `const offer = (script, node) => transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", script, (path) => path, node);`,
                 `for (let call = 0; call < 2; call++) {`,
+                `    process.env.XDG_DATA_HOME = ${JSON.stringify(join(root, "none"))};`,
                 `    transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", "relative/cli.js");`,
+                `    process.env.XDG_DATA_HOME = ${JSON.stringify(root)};`,
+                `    offer(own, ${JSON.stringify(pinned)});`,
+                `    offer(own, "22.19.0");`,
                 `}`,
                 `logger.flushLogger();`,
             ].join("\n");
@@ -5538,10 +6060,12 @@ describe("managed startup envelope harness closures", () => {
             const lines = readFileSync(logPath, "utf8")
                 .split("\n")
                 .filter((line) => line.includes("[managed-start]"));
-            expect(lines.length).toBe(1);
-            expect(lines[0]).toContain(
+            const said = lines.map((line) => line.slice(line.indexOf("[managed-start]")));
+            expect(said).toEqual([
                 "[managed-start] pi offers no files of the pinned release: the entrypoint path is not absolute",
-            );
+                "[managed-start] pi offers its own files",
+                `[managed-start] pi offers what setup fetched, and not its own: Node 22.19.0 is not the pinned Node ${pinned}`,
+            ]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

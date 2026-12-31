@@ -6,6 +6,7 @@ import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
     checkNesting,
@@ -17,15 +18,16 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
-import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
+import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
+import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
-import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
-import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
@@ -47,15 +49,20 @@ import {
 import {
     detectPiBinary,
     eidnaraPiPackageEntry,
-    getPiNodeVersion,
     getPiVersion,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
     type PiBinaryInfo,
     type PiPackageEntry,
-    piBroughtItsNode,
-    piEntrypoint,
 } from "../lib/pi-helpers";
+import {
+    fetchedPi,
+    isRunnersPlatform,
+    PINNED_NODE,
+    PINNED_PI_RELEASES,
+    runnerRoot,
+    whyNotPinned,
+} from "../lib/pi-runner";
 import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { copiedRelease } from "../lib/runner-copy";
@@ -104,7 +111,12 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
-    getPiNodeVersion: (piPath: string) => string | null;
+    /** The looks at a Pi for the daemon's own Pi calls. */
+    runner: {
+        whyNotPinned: typeof whyNotPinned;
+        root: typeof runnerRoot;
+        fetchedPi: typeof fetchedPi;
+    };
     selfVersion: () => string;
     now: () => Date;
     /** Where the issue report is written. */
@@ -127,7 +139,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
-    getPiNodeVersion,
+    runner: { whyNotPinned, root: runnerRoot, fetchedPi },
     selfVersion,
     now: () => new Date(),
     reportDirectory: tmpdir,
@@ -183,100 +195,73 @@ function add(results: CheckResult[], status: CheckStatus, message: string): void
     results.push({ status, message });
 }
 
-const FOLDS_NOTHING = "Without a copy from before the daemon folds no history of Pi sessions.";
-
-/** A release of Pi as the lock writes it. */
-interface LockedPi {
-    readonly version: string;
-    readonly closure: {
-        readonly anchors: {
-            readonly "pi-install": {
-                readonly source_path: string;
-                readonly packages: Readonly<Record<string, string>>;
-            };
-        };
-    };
-}
-
-/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while there is one. */
-const LOCKED_PI: LockedPi & { readonly also_qualified?: readonly LockedPi[] } =
-    productionInputs.harnesses.pi;
-
-/** The release of Pi that doctor has the user install: the installed one where the lock names it, else the newest of ours. */
-function releaseToInstall(version: string): string {
-    const releases = pinnedReleases(LOCKED_PI);
-    return releases.includes(version) ? version : (releases.at(-1) ?? LOCKED_PI.version);
-}
+const BY_SETUP =
+    "run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are";
 
 /**
- * Whether the Pi at `piPath` has the packages that a Pi session brings the daemon for its own Pi calls, looked for as the
- * plugin does: their places, names and releases. The daemon alone compares the files.
+ * What there is for the daemon's own Pi calls: this Pi, where each file is one that the daemon takes, else what
+ * setup fetched, and else the daemon's copy from an earlier session, which goes by its name here. `jobs` are what the daemon does
+ * with it.
  */
-function addPiFiles(results: CheckResult[], piPath: string, version: string): void {
-    const install = `Run \`npm install -g @earendil-works/pi-coding-agent@${releaseToInstall(version)}\` (where PATH finds another Pi, put that one first), and open Pi again.`;
-    const locked = [LOCKED_PI, ...(LOCKED_PI.also_qualified ?? [])].find(
-        (release) => release.version === version,
-    );
-    if (locked === undefined) {
-        const releases = anyRelease(pinnedReleases(LOCKED_PI));
-        add(
-            results,
-            "warn",
-            `The daemon's own Pi calls need Pi ${releases}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install}`,
-        );
-        return;
-    }
-    const { source_path, packages } = locked.closure.anchors["pi-install"];
-    const entrypoint = piEntrypoint(piPath);
-    if (!entrypoint?.endsWith(`/${source_path}`)) {
-        add(
-            results,
-            "info",
-            "The launcher of this Pi does not show where Pi lies, so doctor did not look for the packages that the daemon's own Pi calls need",
-        );
-        return;
-    }
-    const fit = installFitsClosure(entrypoint.slice(0, -source_path.length - 1) || "/", packages);
-    if (fit.fits)
+function addPiRunner(
+    results: CheckResult[],
+    piPath: string,
+    version: string,
+    jobs: readonly string[],
+    runner: DoctorDeps["runner"],
+): void {
+    const pi = { path: piPath, version };
+    const why = runner.whyNotPinned(pi);
+    if (why === undefined) {
         add(
             results,
             "pass",
-            `Pi ${version} has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them`,
+            `Pi ${version} and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy`,
+        );
+        return;
+    }
+    const place = runner.root();
+    const fetched = "root" in place ? runner.fetchedPi(fetchedPiPath(place.root), pi) : undefined;
+    const newest = PINNED_PI_RELEASES.at(-1);
+    // Setup fetches nothing where the daemon could not take it.
+    const canFetch = "root" in place && isRunnersPlatform();
+    const newer = (has: string) =>
+        canFetch && has !== newest ? ` To fetch Pi ${newest} for them, ${BY_SETUP}.` : "";
+    if (fetched !== undefined && fetched !== "torn") {
+        add(
+            results,
+            "pass",
+            `Setup fetched Pi ${fetched} and Node.js ${PINNED_NODE} for the daemon's own Pi calls, and each file is whole.${newer(fetched)}`,
+        );
+        return;
+    }
+    const torn =
+        "what setup fetched for them is damaged, or of a release that this Eidnara does not take";
+    const cause = `this one does not bring them: ${why}${fetched === undefined ? "" : `, and ${torn}`}`;
+    const copied = copiedRelease("pi", undefined);
+    if (copied === undefined)
+        add(
+            results,
+            "warn",
+            `The daemon's own Pi calls need Pi ${anyRelease(PINNED_PI_RELEASES)} under Node.js ${PINNED_NODE} from nodejs.org, and ${cause}. ` +
+                `Without a Pi of its own the daemon does not ${jobs.join(" or ")} for Pi sessions.${canFetch ? ` To fetch one, ${BY_SETUP}.` : ""}`,
         );
     else
         add(
             results,
-            "warn",
-            `The daemon's own Pi calls need packages of Pi ${version} that are not where npm or Pi's own installer lays them: ${fit.directory} ${fit.reason}. ${FOLDS_NOTHING} ${install}`,
+            "info",
+            `The daemon has a copy of Pi ${copied} for its own Pi calls from an earlier session, and compares each file of it as it starts. It gets no other from here, since ${cause}.${newer(copied)}`,
         );
 }
 
-/**
- * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from a Pi session on that
- * version, whether the session starts the daemon or joins it, and keeps its copy. `brought` is the release of Pi to install
- * where Pi's installer brought the Node.js: no PATH changes that one.
- */
-function addPiNode(results: CheckResult[], node: string | null, brought: string | undefined): void {
-    const pinned = productionInputs.harness_runtimes.node;
-    const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
-    if (node === null)
-        add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
-    else if (node === pinned)
-        add(
-            results,
-            "pass",
-            `Pi runs on Node.js ${node}, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it`,
-        );
-    else {
-        const step =
-            brought === undefined
-                ? `Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)`
-                : `Pi's own installer brought that Node.js and puts it ahead of PATH. So run \`npm install -g @earendil-works/pi-coding-agent@${brought}\` with Node.js ${pinned}, put that Pi first on PATH`;
-        add(
-            results,
-            "warn",
-            `Pi runs on Node.js ${node}, and ${need}. ${FOLDS_NOTHING} ${step}, and open Pi again.`,
-        );
+/** What the daemon does with a Pi of its own by the settings here, or all that it can do where they do not tell. */
+function jobsIn(cwd: string): string[] {
+    const EVERY = ["fold history", "sort memories"];
+    try {
+        const jobs = daemonJobs(loadPiConfigDetailed({ cwd }).config);
+        return jobs.length > 0 ? jobs : EVERY;
+    } catch {
+        return EVERY;
     }
 }
 
@@ -381,32 +366,14 @@ async function runHealthChecks(options: {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
             const connectionFile = configuredConnectionFile(options.cwd);
-            const ofThisPi: CheckResult[] = [];
             if (connectionFile === undefined) {
-                addPiFiles(ofThisPi, pi.path, version);
-                addPiNode(
-                    ofThisPi,
-                    options.deps.getPiNodeVersion(pi.path),
-                    piBroughtItsNode(pi.path) ? releaseToInstall(version) : undefined,
-                );
+                addPiRunner(results, pi.path, version, jobsIn(options.cwd), options.deps.runner);
             } else
                 add(
-                    ofThisPi,
+                    results,
                     "info",
                     "Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them",
                 );
-            const served = ofThisPi.filter(({ status }) => status !== "warn");
-            const copied =
-                served.length < ofThisPi.length ? copiedRelease("pi", connectionFile) : undefined;
-            if (copied === undefined) results.push(...ofThisPi);
-            else {
-                results.push(...served);
-                add(
-                    results,
-                    "pass",
-                    `The daemon makes its own Pi calls with its copy of Pi ${copied} and of Node.js ${productionInputs.harness_runtimes.node} from before`,
-                );
-            }
         }
     }
 
@@ -461,6 +428,9 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
+    // A link can come or go while the path is made, which then names the folded place, so a fault on either side of that
+    // counts, as for the loaders.
+    const before = homeFault();
     const userConfigBase = eidnaraUserConfigBasePath();
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -470,8 +440,10 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
+    // Under a home that no reader reads there is no user's file to check or create, and the load's warning says why.
+    const fault = before ?? homeFault();
     for (const [label, base, required] of [
-        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ...(userConfigBase === undefined || fault ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
         const path = findTierFile(base);
@@ -496,6 +468,12 @@ async function runHealthChecks(options: {
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
             const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
             if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
+            if (label === "user" && plain.enabled === false)
+                add(
+                    results,
+                    "info",
+                    `Eidnara is disabled (enabled: false in ${shownFilePath(path)}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+                );
         } catch (error) {
             const reason =
                 text === undefined
@@ -523,6 +501,8 @@ async function runHealthChecks(options: {
             "fail",
             `Pi Eidnara config does not load: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
         );
+        // The load that failed gave no warning.
+        if (fault) add(results, "warn", fault.sentence);
     } else if (loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);
         if (loadedConfig.warnings.length > 4) {
@@ -539,6 +519,8 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
+    const noProject = noProjectWarning(options.cwd, loadedConfig);
+    if (noProject !== undefined) add(results, "warn", noProject);
 
     const researcher = loadedConfig?.config.context_researcher;
     const levelless =
@@ -692,7 +674,8 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
         const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
-        if (userConfigBase !== undefined && standing === undefined) {
+        // The directory from which the home goes up can have gone since the checks, and nobody would read the file then.
+        if (userConfigBase !== undefined && standing === undefined && !homeFault()) {
             const path = `${userConfigBase}.jsonc`;
             try {
                 writeEmptyUserConfig(path);
