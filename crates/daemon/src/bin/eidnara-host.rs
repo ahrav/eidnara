@@ -16,7 +16,8 @@
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
-//! where its file stands whole.
+//! where its file stands whole. `workspace import` prints one where every line of the file that it carries is stored, and
+//! exits 0 only where that line was printed.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -438,6 +439,8 @@ enum Command {
     ShowWorkspace(portable_gateway::WorkspaceShow),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
+    /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
+    ImportWorkspace(portable_gateway::WorkspaceImport),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -579,7 +582,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>".to_owned()),
+        ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]...".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -695,6 +699,47 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     check_workspace(&export.workspace, export.directory.as_deref())?;
     check_operator(&operator)?;
     Ok(export)
+}
+
+/// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
+/// person's name where the file was written, up to its first `=`, and the name that the person has here. The operator is
+/// asked for as by [`parse_export`], and is sent nowhere.
+fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
+    let (persons, rest): (Vec<&[&str]>, Vec<_>) =
+        args.chunks(2).partition(|pair| pair[0] == "--principal");
+    let mut principals: Vec<(String, String)> = Vec::new();
+    let (least, most) = portable_contract::NAME_BYTES;
+    for pair in persons {
+        let named = pair.get(1).and_then(|names| names.split_once('='));
+        let (old, new) = named
+            .filter(|(old, new)| {
+                [old, new]
+                    .iter()
+                    .all(|name| (least..=most).contains(&name.len()))
+            })
+            .ok_or("--principal requires <old>=<new>, each of 1 to 256 bytes")?;
+        if principals.iter().any(|(named, _)| named == old) {
+            return Err("duplicate <old> of --principal".to_owned());
+        }
+        principals.push((old.to_owned(), new.to_owned()));
+    }
+    let names = ["--workspace", "--directory", "--operator", "--from"];
+    let [workspace, directory, operator, from] = workspace_values(&rest.concat(), names)?;
+    let required = |value: Option<String>, argument| {
+        value.ok_or_else(|| format!("workspace import requires {argument}"))
+    };
+    let (workspace, operator) = (
+        required(workspace, "--workspace")?,
+        required(operator, "--operator")?,
+    );
+    check_workspace(&workspace, directory.as_deref())?;
+    check_operator(&operator)?;
+    Ok(portable_gateway::WorkspaceImport {
+        workspace,
+        directory,
+        from: PathBuf::from(required(from, "--from")?),
+        principals,
+    })
 }
 
 /// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to.
@@ -1259,6 +1304,42 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
 
+/// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
+/// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
+/// on standard error, which says what is stored, and the status 1.
+fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| -> Result<_, String> {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let imported = runtime.inner.block_on(import.send(&config));
+        runtime.inner.shutdown_background();
+        let imported = imported?;
+        print_line(&imported).map_err(|error| {
+            let kind = error.kind();
+            format!("the import is done, and its line was not printed: {kind}")
+        })?;
+        Ok(imported.left_behind)
+    })();
+    match done {
+        Ok(left_behind) => {
+            workspace_line(IMPORTED);
+            if left_behind > 0 {
+                workspace_line(LEFT_BEHIND);
+            }
+            0
+        }
+        Err(line) => {
+            workspace_line(&line);
+            1
+        }
+    }
+}
+
+const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred";
+const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
@@ -1369,6 +1450,10 @@ usage: eidnara-host <command>
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
+  workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
+      [--principal <old>=<new>]...
+      (stores the memories of an exported file under their keys and revisions; a memory kept for one person
+       only where --principal names the new person)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1378,7 +1463,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1393,6 +1478,7 @@ const OPTIONS: [&str; 17] = [
     "--key",
     "--principal",
     "--to",
+    "--from",
     "--version",
     "--help",
     "-h",
@@ -3957,6 +4043,7 @@ fn real_main() -> i32 {
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
         Command::ExportWorkspace(export) => export_workspace(&export),
+        Command::ImportWorkspace(import) => import_workspace(&import),
         Command::BuildProfile => {
             println!(
                 "{}",

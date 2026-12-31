@@ -146,8 +146,9 @@ sessions, and a long session keeps working inside its context window where the h
   what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is the path of a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
-  add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
-  session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
+  add`), a submodule. Within one data root no command copies the statements of another one. To take one along, open the
+  old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the
+  new folder. A
   repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
@@ -409,8 +410,10 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back.
+name on a new machine, begins without its statements; they stay in the store, within one data root no command moves them;
+to another data root [an export and an import](#handing-one-workspaces-memory-to-another-data-root) do, for a search and
+not for the `<project-memory>` block (the export needs a directory at the old path, and an empty one is enough), and a
+link at the old path does not bring them back.
 
 To take the memory to another machine:
 
@@ -1623,7 +1626,8 @@ correction replaced out together and brings none of them back. A restatement of 
 beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
-erase can still hold the value; delete it yourself. Then set `memory.auto_capture` to `true` again
+erase can still hold the value; delete it yourself. Where that file was imported under another data root, erase the
+memory there too, by the same key. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
@@ -1735,19 +1739,29 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
 workspace export --workspace <id> --operator <id> --to <file>`. For a project that a harness works in, give the
-archive and the export `--directory` with the project's root, which then names the project in the id's place. This
-build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
-system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
-that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no
-memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories, their
-keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is kept
-for one person, or that was written under a person's name, carries a digest of that name, by which someone who guesses
-the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is marked
-as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text was
-erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records a
-command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
+archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
+place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds
+each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
+holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
+their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
+kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who
+guesses the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is
+marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
+was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
+a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
+
+Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
+<file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
+the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
+where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
+since the same name under two data roots can be two people. A memory of the workspace keeps its author only where the
+import that stores it names that person. A live memory stands in the new place as a seeded statement does: a read labels
+it as inferred. A search finds it. It stands in no session's `<project-memory>` block, also where it stood there before;
+state a rule again in a session to have it there. The same command sent again stores nothing twice. The file is no way
+back from a delete or an erase under the data root that it came from: the keys are still taken there, so an import stops
+and stores nothing of what was erased.
 
 ## Configuration
 

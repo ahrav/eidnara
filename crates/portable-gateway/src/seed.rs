@@ -26,7 +26,7 @@ const PRODUCER: &str = "plugin";
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
-const LINEAGE: &str = "eidnara_memory";
+pub(crate) const LINEAGE: &str = "eidnara_memory";
 
 /// The audit cause of every seeded commit.
 const CAUSE: &str = "portable_seed";
@@ -314,7 +314,7 @@ fn commit_of<'a>(
     match *statement {
         SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, &memory, 1, is_own);
+            let (spec, written) = decision(ids_of(&key), &memory, 1, is_own);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
@@ -330,7 +330,7 @@ fn commit_of<'a>(
         } => {
             let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
-            let (spec, written) = decision(&key, &memory, revision, is_own);
+            let (spec, written) = decision(ids_of(&key), &memory, revision, is_own);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
@@ -352,11 +352,20 @@ fn commit_of<'a>(
     }
 }
 
-/// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
-fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64, is_own: bool) -> (Value, Written) {
-    let object_id = format!("mem_{}", &key[..32]);
+/// The object id and the decision id that a seeded statement's key gives.
+fn ids_of(key: &str) -> [String; 2] {
+    ["mem", "dec"].map(|kind| format!("{kind}_{}", &key[..32]))
+}
+
+/// The decision spec of `memory`, as the memory tool writes one, under its object id and its decision id.
+pub(crate) fn decision(
+    [object_id, decision_id]: [String; 2],
+    memory: &SeedMemory<'_>,
+    revision: u64,
+    is_own: bool,
+) -> (Value, Written) {
     let mut spec = json!({
-        "decision_id": format!("dec_{}", &key[..32]),
+        "decision_id": decision_id,
         "object_id": object_id,
         "domain_id": MEMORY_DOMAIN,
         "decision_kind": memory.category,
@@ -493,7 +502,7 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
 /// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
-fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
+pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),

@@ -34,7 +34,7 @@ pub const HARNESS: &str = "cli";
 const SURFACE: &str = "explicit_search";
 
 /// The daemon's refusal of a request whose members or values it does not take.
-const INVALID_PARAMS: &str = "host.invalid_params";
+pub(crate) const INVALID_PARAMS: &str = "host.invalid_params";
 
 /// The host's error codes of a request that took no effect: two that the wire defines as answered before any
 /// dispatch, and the daemon's refusal of a `kernel.commit` it does not take, such as one over its cap of 1 MiB, which
