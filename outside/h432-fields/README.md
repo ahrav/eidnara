@@ -73,6 +73,11 @@ the submit, and the most blocks of a request. The works were written with no tim
 rows carry marks at every pace; a daemon names a mark only where its queue's last work lies at most five minutes
 back.
 
+Table E (`table-e-replay-floor.txt`), the same replay with no time between the works against a listener whose cache
+keeps nothing under 1,024 and under 4,096 tokens: the floor, the order, the requests, their bytes, what was read,
+kept and new, the equivalents at the five-minute prices, and the tokens of the longest part of a request that ends
+behind a marker, as the listener counts them (bytes over four).
+
 `derive.sh` prints the shares that the findings quote. `displaced.sh` reads the replay's file and prints, for each
 work, how many rows `Held` offers in the place of rows that the tip's order offers for the same batch, and the
 highest place such a row had in the tip's ranking (`held-displaced.txt`). `probe.txt`: the opening of three
@@ -84,8 +89,8 @@ order: all pass alone but three under `held`, which hold the tip's order or its 
 ## Limits
 
 The texts of tables A to C are this seat's, made up and short (a typed message, one assistant text of 400 to 3,200
-bytes a turn; table D's are the repository's search fixture's), with one drain a
-turn), and the scripted extractor stores what the script says. No model read a prompt in either order, so nothing
+bytes a turn; table D's are the repository's search fixture's), with one drain a turn,
+and the scripted extractor stores what the script says. No model read a prompt in either order, so nothing
 here says what the order or a held row does to an extraction's answer. No provider was called: the listener's cache
 follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. The
 listener's clock is stepped by the replay; the daemon's own five minutes (it holds rows and names marks only that

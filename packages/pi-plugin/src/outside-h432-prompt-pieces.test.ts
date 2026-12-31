@@ -45,12 +45,12 @@ function blocksOf(body: Record<string, unknown>): Block[] {
     return blocks;
 }
 
-/** The fewest tokens that the published rule keeps: 1,024 for most models. */
+/** The fewest tokens that the published rule keeps: 1,024 for most models, 4,096 for some. */
 const LEAST_KEPT_TOKENS = 1024;
 const tokens = (bytes: number) => Math.ceil(bytes / 4);
 
 /** A provider's place: a listener that answers every request and keeps a prompt cache by the published rule. */
-function provider() {
+function provider(least = LEAST_KEPT_TOKENS) {
     // Each kept part, and the second at which the cache lets go of it. A test steps the clock.
     const kept = new Map<string, number>();
     const clock = { now: 0 };
@@ -80,10 +80,10 @@ function provider() {
             for (let at = lastMark; at >= 0 && read === 0; at--)
                 if (holds(upTo[at] ?? "")) read = Buffer.byteLength(upTo[at] ?? "");
             const marked = lastMark < 0 ? 0 : Buffer.byteLength(upTo[lastMark] ?? "");
-            const written = tokens(marked) >= LEAST_KEPT_TOKENS ? Math.max(0, marked - read) : 0;
+            const written = tokens(marked) >= least ? Math.max(0, marked - read) : 0;
             blocks.forEach((block, at) => {
                 const part = upTo[at] ?? "";
-                if (block.marked && tokens(Buffer.byteLength(part)) >= LEAST_KEPT_TOKENS)
+                if (block.marked && tokens(Buffer.byteLength(part)) >= least)
                     kept.set(part, clock.now + block.life);
             });
             const fresh = total - read - written;
@@ -409,6 +409,69 @@ it("replays the works of a daemon's session through Pi's executor and counts wha
                         `H432|B|${retention}|${pace}|${order}|${requests.length}|${read + written + fresh}|${read}|${written}|${fresh}|${equivalents}|${reported.input}|${reported.cache_read}|${reported.cache_write}|${most}`,
                     );
                 }
+            }
+        }
+    } finally {
+        if (chosen === undefined) delete process.env.PI_CACHE_RETENTION;
+        else process.env.PI_CACHE_RETENTION = chosen;
+    }
+}, 600_000);
+
+it("replays the same works against a cache that keeps nothing under 4,096 tokens", async () => {
+    const path = process.env.H432_WORKS;
+    if (!path) return;
+    const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
+    const works = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const chosen = process.env.PI_CACHE_RETENTION;
+    console.log(
+        "H432|E|least_kept_tokens|order|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|equivalents|most_marked_tokens",
+    );
+    try {
+        process.env.PI_CACHE_RETENTION = "short";
+        for (const least of [1024, 4096]) {
+            for (const order of [...new Set(works.map((sent) => sent.order))]) {
+                const { server, requests } = provider(least);
+                const run = executor(server.port ?? 0);
+                try {
+                    for (const sent of works.filter((sent) => sent.order === order)) {
+                        const cuts = sent.prompt_cuts as number[] | null;
+                        await run(
+                            work({
+                                system: sent.system as string,
+                                prompt: sent.prompt as string,
+                                ...(cuts
+                                    ? {
+                                          promptCuts: cuts,
+                                          promptMarks: sent.prompt_marks as number[],
+                                      }
+                                    : {}),
+                            }),
+                            new AbortController().signal,
+                        );
+                    }
+                } finally {
+                    await server.stop(true);
+                }
+                const sum = (of: (request: (typeof requests)[number]) => number) =>
+                    requests.reduce((all, request) => all + of(request), 0);
+                const [read, written, fresh] = [
+                    sum((request) => request.read),
+                    sum((request) => request.written),
+                    sum((request) => request.fresh),
+                ];
+                // The longest part of a request that ends behind a marker, in tokens as the listener counts them.
+                const marked = Math.max(
+                    ...requests.map(({ body }) => {
+                        const blocks = blocksOf(body);
+                        const last = blocks.map((block) => block.marked).lastIndexOf(true);
+                        const part = blocks.slice(0, last + 1).map((block) => block.text);
+                        return tokens(Buffer.byteLength(part.join("\u0000")));
+                    }),
+                );
+                const equivalents = Math.round(0.1 * read + 1.25 * written + fresh);
+                console.log(
+                    `H432|E|${least}|${order}|${requests.length}|${read + written + fresh}|${read}|${written}|${fresh}|${equivalents}|${marked}`,
+                );
             }
         }
     } finally {
