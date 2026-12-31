@@ -36,7 +36,7 @@ const VERSION = /run once, headless, on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? 
 
 /** The answers a daemon gives for the case's memory at revision 7, written by hand from the contract. */
 const FOUND = `{"request_id":"call-1","results":[{"source":"memory","key":"${KEY}","revision":7,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`;
-const CONTENT = `{"request_id":"call-2","outcome":"content","revision":7,"content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"source_kind":"assistant","lineage":"round-trip","label":"inferred","scope":"workspace"}}`;
+const CONTENT = `{"request_id":"call-2","outcome":"content","revision":7,"content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}`;
 
 /** The calls the scripted model makes for the case, written by hand. */
 const LOAD_CALL = { id: "load", name: "ToolSearch", input: { query: `select:${FIND},${READ}` } };
@@ -93,6 +93,7 @@ describe("the verdict of a run", () => {
         ["another key", { find: FOUND.replace(KEY, KEY.replace("0", "f")) }],
         ["another text", { read: CONTENT.replace("echo foxtrot", "echo") }],
         ["another writer", { read: CONTENT.replace('"assistant"', '"user"') }],
+        ["the case's own lineage", { read: CONTENT.replace("eidnara_memory", "round-trip") }],
         ["a Find with no id", { find: FOUND.replace('"request_id":"call-1",', "") }],
         ["a Read whose id is no text", { read: CONTENT.replace('"call-2"', "2") }],
         ["a Find whose id is the empty text", { find: FOUND.replace("call-1", "") }],
@@ -357,7 +358,7 @@ describe("a command of the run", () => {
 
 describe("the script, run whole in a scripted world", () => {
     const SCRIPT = join(import.meta.dir, "run-tool-only-harness.ts");
-    /** The handle of the reference client's first line, which the script must print nowhere. */
+    /** The handle of each Bind's answer, which the script must print nowhere. */
     const HANDLE = "5e".repeat(32);
     /** What the world's programs do and say where a test changes nothing. The shell lines run in the world's directory. */
     const sound = {
@@ -371,6 +372,36 @@ describe("the script, run whole in a scripted world", () => {
         harness: { find: FOUND, read: CONTENT },
         reference: { find: FOUND.replace("call-1", "c2"), read: CONTENT.replace("call-2", "c3") },
     };
+    /** The two lines by which the script writes the case's memory, by hand from the contract's sections on Bind and Write. */
+    const SEEDING = [
+        {
+            bind: {
+                request_id: "seed-bind",
+                versions: [2],
+                workspace: "a",
+                principal: "seeder",
+                host_session: "seeding",
+                sources: ["memory"],
+                operations: ["write"],
+            },
+        },
+        {
+            write: {
+                request_id: "seed-write",
+                handle: HANDLE,
+                source: "memory",
+                write_id: "round-trip-kept",
+                deadline_ms: 5000,
+                put: {
+                    content: {
+                        category: "DECISION",
+                        summary: "echo foxtrot",
+                        rationale: "the memory the round trip reads back",
+                    },
+                },
+            },
+        },
+    ];
     const LAUNCHER = "<world>/payload/payload/bin/eidnara-host";
     /** Every start of a program in a sound world, in order; `<run>` is the one directory the script made. */
     const WHOLE = [
@@ -391,7 +422,7 @@ describe("the script, run whole in a scripted world", () => {
     /**
      * Runs the script in a world of its own, where stand-ins take the place of `npm`, the harness, the payload's
      * launcher and the reference client. Returns the exit status, all the script said, the programs' starts in order,
-     * and what the script left in its temporary directory.
+     * the lines that the seeding's gateways read, and what the script left in its temporary directory.
      */
     const run = (changes: Partial<typeof sound> = {}) => {
         const { npm, version, turn, log, seed, stop, servers, harness, reference } = {
@@ -416,7 +447,12 @@ describe("the script, run whole in a scripted world", () => {
             mkdirSync(temporary);
             file("payload/payload-manifest.json", "{}\n");
             file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
-            file("receipt", `{"object_id":"${KEY}","revision":7}\n`);
+            file(
+                "receipt",
+                `{"request_id":"seed-write","outcome":"written","key":"${KEY}","revision":7}\n`,
+            );
+            file("bound", `{"request_id":"seed-bind","version":2,"handle":"${HANDLE}"}\n`);
+            file("sent", "");
             file("stream", `${streamOf(servers, messages)}\n`);
             file("log", log);
             file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
@@ -433,8 +469,8 @@ process.exit((await asked.json()).content?.[0]?.name === "${FIND}" ? 0 : 1);\n`,
                 `case "$1 $2" in
 "start --payload-dir") echo "start $XDG_DATA_HOME" >> starts; mkdir -p "$XDG_DATA_HOME/${managed}"; echo '{"ok":true}' ;;
 "stop ") echo "stop $XDG_DATA_HOME" >> starts; ${stop} ;;
-"gateway --seed") echo "seed $XDG_DATA_HOME" >> starts
-    test -e "$XDG_DATA_HOME/${managed}/portable-seeding.marker" || exit 9; ${seed} ;;
+"gateway ") echo "seed $XDG_DATA_HOME" >> starts
+    read -r line; echo "$line" >> sent; cat bound; read -r line; echo "$line" >> sent; ${seed} ;;
 esac`,
             );
             program(
@@ -474,6 +510,7 @@ esac`,
                 exit: ran.exitCode,
                 said: `${ran.stdout}${ran.stderr}`,
                 starts: record.map(named),
+                sent: readFileSync(join(world, "sent"), "utf8"),
                 left: readdirSync(temporary).map((name) =>
                     [name.replace(/-\w+$/, ""), ...readdirSync(join(temporary, name))].join(" "),
                 ),
@@ -483,9 +520,16 @@ esac`,
         }
     };
 
+    const linesOf = (sent: string) =>
+        sent
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line));
+
     it("exits 0 in a sound world, starts each program once and in order, and leaves nothing", () => {
-        const { said, ...seen } = run();
+        const { said, sent, ...seen } = run();
         expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+        expect(linesOf(sent)).toEqual(SEEDING);
         expect(said).toEndWith(
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
@@ -500,11 +544,11 @@ esac`,
         expect(said).toContain("opened with: not held by the harness's log");
     });
 
-    it("sends the seeding again while the store starts, and no more", () => {
-        const starting =
-            "eidnara-host gateway: seeding outcome unknown (unavailable: store_starting); sending the statement again replays it, unless its memory was erased";
-        const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}' >&2; exit 1; }`;
-        const { exit, starts } = run({ seed: `${third}; cat receipt` });
+    it("sends the same write again while the store starts, and no more", () => {
+        const starting = '{"request_id":"seed-write","outcome":"unavailable"}';
+        const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}'; exit; }`;
+        const { exit, starts, sent: lines } = run({ seed: `${third}; cat receipt` });
+        expect(linesOf(lines)).toEqual([...SEEDING, ...SEEDING, ...SEEDING]);
         const sent = ["seed <run>/data", "seed <run>/data", "seed <run>/data"];
         expect({ exit, starts }).toEqual({
             exit: 0,
@@ -559,9 +603,16 @@ esac`,
             [],
         ],
         [
-            "a seeding that fails, which is sent once",
+            "a seeding whose gateway ends with no answer, which is sent once",
             { seed: "echo refused >&2; exit 1" },
-            "ended with 1: refused",
+            "gave no answer: refused",
+            [...WHOLE.slice(0, 4), stopped],
+            [],
+        ],
+        [
+            "a seeding under a file that turns memory off, which is sent once",
+            { seed: `echo '{"request_id":"seed-write","outcome":"denied"}'` },
+            "the seeding was answered denied",
             [...WHOLE.slice(0, 4), stopped],
             [],
         ],
@@ -589,7 +640,7 @@ esac`,
             ["eidnara-tools data"],
         ],
     ])("exits 1 for %s", (_name, changes, says, starts, left) => {
-        const { said, ...seen } = run(changes);
+        const { said, sent: _, ...seen } = run(changes);
         expect(seen).toEqual({ exit: 1, starts, left });
         expect(said).toContain(says);
         expect(said).not.toContain(HANDLE);

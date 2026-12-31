@@ -5,7 +5,7 @@
  * sessions run in one project here: a gateway process holds one binding, and the contract's answers under the
  * mapped workspace must hold both plugins' memories. OpenCode runs at the root of a Git repository and Pi in a
  * directory under it, so both bind the repository's root, and Bind maps the workspace from Pi's own directory. A
- * memory of another workspace holds the query's word too, seeded through the launcher beside the plugins' own, so
+ * memory of another workspace holds the query's word too, written by the contract's `write` beside the plugins' own, so
  * the mapped workspace's Find has a row to leave out.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -19,7 +19,6 @@ import {
     openSync,
     readFileSync,
     rmSync,
-    writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
@@ -56,9 +55,12 @@ const OC_MEMORY = "The lighthouse deploy checklist lives in the release folder."
 const PI_MEMORY = "The lighthouse dashboard lists the flaky suites every Monday.";
 const FOREIGN_MEMORY = "The lighthouse keeper of another workspace wrote this note.";
 const FOREIGN_WORKSPACE = "ws-elsewhere";
-/** The whole standard error of a seeding run that found no connection free at the daemon. */
-const SEED_UNREACHABLE =
-    "eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written\n";
+/** The memory of a workspace of its own, which no directory maps, in the plugins' category. */
+const FOREIGN_SEED = {
+    workspace: FOREIGN_WORKSPACE,
+    writeId: "foreign-lighthouse",
+    content: { category: "PROJECT_RULES", summary: FOREIGN_MEMORY, rationale: "" },
+};
 
 type Json = Record<string, unknown>;
 
@@ -177,42 +179,6 @@ function snapshot(path: string): { bytes: Buffer; ino: bigint; mtimeNs: bigint }
     }
 }
 
-/**
- * Writes `FOREIGN_MEMORY` under a workspace of its own, which no directory maps, in the plugins' category, through
- * the launcher's seeding mode, and returns its object id. The mode takes one of the daemon's connections as a Bind
- * does, and connects once: where a daemon has no connection to give, the mode is refused `daemon_unreachable` at
- * once, with none of a Bind's retry. So only an exit 1 whose standard error is that refusal alone is sent again, where
- * `GatewaySession.bind` sends a Bind again on `daemon_unreachable` and on `daemon_busy`.
- */
-function seedForeignMemory(host: PayloadHost): string {
-    const memory = {
-        category: "PROJECT_RULES",
-        summary: FOREIGN_MEMORY,
-        rationale: "",
-        source_kind: "assistant",
-        lineage: "eidnara_memory",
-    };
-    const statement = { workspace: FOREIGN_WORKSPACE, write: { put: { name: "foreign", memory } } };
-    for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
-        const seeded = host.seed(statement);
-        if (seeded.status === 0) {
-            const receipt = JSON.parse(seeded.stdout) as { object_id: string; revision: number };
-            expect(receipt).toEqual({
-                object_id: expect.stringMatching(/^mem_[0-9a-f]{32}$/),
-                revision: 1,
-            });
-            return receipt.object_id;
-        }
-        if (seeded.status !== 1 || seeded.stderr !== SEED_UNREACHABLE) {
-            throw new Error(
-                `the foreign memory was not seeded: exit ${seeded.status}: ${seeded.stderr.trim()}`,
-            );
-        }
-        Bun.sleepSync(BIND_RESEND_MS);
-    }
-    throw new Error("seeding the foreign memory stayed daemon_unreachable");
-}
-
 describe.skipIf(!PAYLOAD_DIR)(
     "a gateway beside both plugins on a daemon of the built payload",
     () => {
@@ -307,12 +273,15 @@ describe.skipIf(!PAYLOAD_DIR)(
                 // The connection file's record holds the daemon id.
                 const connection = snapshot(oc.host.connectionFile);
 
-                // The seeding gateway runs behind the two snapshots, so they cover it as well as the serving one.
-                writeFileSync(
-                    join(managedSubtreePath(oc.env.dataDir), "portable-seeding.marker"),
-                    "",
-                );
-                const foreignId = seedForeignMemory(oc.host);
+                // The writing gateways run behind the two snapshots, so they cover them as well as the serving ones.
+                const written = await oc.host.seed(FOREIGN_SEED);
+                expect(written).toEqual({
+                    key: expect.stringMatching(/^mem_[0-9a-f]{32}$/),
+                    revision: 1,
+                });
+                // The write sent again answers the same pair, and the Find below holds one memory.
+                expect(await oc.host.seed(FOREIGN_SEED)).toEqual(written);
+                const foreignId = written.key;
                 expect([ocId, piId]).not.toContain(foreignId);
 
                 // An unmapped Bind of the foreign memory's own workspace finds it, so the mapped Find below leaves
@@ -367,7 +336,7 @@ describe.skipIf(!PAYLOAD_DIR)(
                     revision: number;
                 }[];
                 expect(results.map((result) => result.key).sort()).toEqual([ocId, piId].sort());
-                const written = new Map([
+                const texts = new Map([
                     [ocId, OC_MEMORY],
                     [piId, PI_MEMORY],
                 ]);
@@ -381,7 +350,7 @@ describe.skipIf(!PAYLOAD_DIR)(
                         deadline_ms: 5_000,
                     });
                     expect(read.outcome).toBe("content");
-                    expect((read.content as Json).summary).toBe(written.get(result.key));
+                    expect((read.content as Json).summary).toBe(texts.get(result.key));
                 }
                 expect(await gateway.finish()).toBe(0);
 

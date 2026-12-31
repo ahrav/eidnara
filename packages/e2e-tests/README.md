@@ -371,8 +371,9 @@ Environment:
   the payload daemon with no harness, writes one memory with each plugin's
   `eidnara_memory` tool in one Git repository, and finds and reads both
   through a `gateway` process of the payload's launcher, whose Find must leave
-  out a memory of another workspace that the launcher's seeding mode wrote. It
-  needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+  out a memory of another workspace that another such process wrote by the
+  contract's `write`. It needs `git` on `PATH`, and a missing payload file,
+  OpenCode, or Pi fails it.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a

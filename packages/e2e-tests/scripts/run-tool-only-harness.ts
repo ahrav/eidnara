@@ -2,40 +2,29 @@
 
 /**
  * Shows a third-party harness that can only call tools, Claude Code with no integration of this product, finding and
- * reading a seeded memory through the gateway's tool mode, and the reference client giving the same answers:
+ * reading a memory of the workspace through the gateway's tool mode, and the reference client giving the same answers:
  *
  *     bun packages/e2e-tests/scripts/run-tool-only-harness.ts
  *
  * It needs a built payload (`bun run payload:dev`; `EIDNARA_E2E_PAYLOAD_DIR` names another one), the reference client
  * (`cargo build --locked -p portable-conformance --example reference_client`), and `npm`, which installs the harness
- * from the public registry. The memory, the query and the expectation are those of the release's case
- * `round-trip.json`; the harness is registered and run by the README's own command lines against the scripted model
- * endpoint, the run with its event stream asked for and the servers of other directories left out. The script exits 0
- * where both clients gave the expected answers and 1 otherwise. Of an answer it prints the contract's members alone,
- * and a handle is none of them. `EIDNARA_E2E_REFERENCE_CLIENT_BIN` names another reference client than the built one.
+ * from the public registry. The memory's text, the query and the expectation are those of the release's case
+ * `round-trip.json`. The memory is written by the contract's `write`, so its provenance is that of a `write`. The harness
+ * is registered and run by the README's own command lines against the scripted model endpoint, the run with its event
+ * stream asked for and the servers of other directories left out. The script exits 0 where both clients gave the
+ * expected answers and 1 otherwise. Of an answer it prints the contract's members alone, and a handle is none of them.
+ * `EIDNARA_E2E_REFERENCE_CLIENT_BIN` names another reference client than the built one.
  *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
  */
 
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import {
-    dataRootFitsSetupSocket,
-    managedSubtreePath,
-} from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { dataRootFitsSetupSocket } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
-import { waitFor } from "../src/harness-primitives";
 import { MockProvider, type MockResponse } from "../src/mock-provider/server";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
 import {
@@ -53,7 +42,6 @@ const READ = "mcp__eidnara__memory_read";
 /** The harness can hold a server's tools back until this tool of its own has loaded them. */
 const LOAD_CALL = { id: "load", name: "ToolSearch", input: { query: `select:${FIND},${READ}` } };
 const COMMAND_MS = 300_000;
-const SEED_MS = 30_000;
 const PIPE_MS = 5_000;
 /** Far above any output of the run. */
 const OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -95,7 +83,10 @@ export interface Answers {
     read: string;
 }
 
-/** What the case expects of a Find and of the Read of its one result, for the memory seeded under `key`. */
+/**
+ * What the case expects of a Find and of the Read of its one result, for the memory written under `key`. The provider
+ * chooses the source kind and the lineage of a memory that a `write` puts, so those are the contract's and not the case's.
+ */
 export function expectedAnswers({ put, find, read }: RoundTripCase, key: string, revision: number) {
     return {
         find: {
@@ -108,7 +99,11 @@ export function expectedAnswers({ put, find, read }: RoundTripCase, key: string,
             outcome: read.expect.outcome,
             revision,
             content: { category: put.category, summary: put.summary, rationale: put.rationale },
-            provenance: { source_kind: put.writer, lineage: put.lineage, scope: "workspace" },
+            provenance: {
+                source_kind: "assistant",
+                lineage: "eidnara_memory",
+                scope: "workspace",
+            },
         },
     };
 }
@@ -374,33 +369,6 @@ export async function output(
     return read[0];
 }
 
-/**
- * Seeds the case's memory through the seeding mode. The statement is sent again while the launcher says that the store
- * starts (`SeedError::Unknown` in `crates/portable-gateway/src/seed.rs`, printed behind `eidnara-host gateway: seeding`),
- * and no send runs past `SEED_MS`; one that its limit ended is not sent again.
- */
-function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: RoundTripCase) {
-    writeFileSync(join(managedSubtreePath(dataRoot), "portable-seeding.marker"), "");
-    const { workspace, category, summary, rationale, writer, lineage } = put;
-    const memory = { category, summary, rationale, source_kind: writer, lineage };
-    const statement = JSON.stringify({ workspace, write: { put: { name: put.memory, memory } } });
-    const deadline = Date.now() + SEED_MS;
-    const send = async () => {
-        const limits = { timeout: Math.max(1, deadline - Date.now()) };
-        const command = [launcher, "gateway", "--seed", statement];
-        try {
-            const receipt = await output(command, dataRoot, { XDG_DATA_HOME: dataRoot }, limits);
-            return JSON.parse(receipt) as { object_id: string; revision: number };
-        } catch (error) {
-            const starting =
-                / ended with 1: .*outcome unknown \(unavailable: store_starting\); sending the statement again replays it/s;
-            if (error instanceof Error && starting.test(error.message)) return undefined;
-            throw error;
-        }
-    };
-    return waitFor("the seeding", send, SEED_MS, () => host.hostLog());
-}
-
 /** Installs the harness under `home`, which is its home and temporary directory too, and returns its environment. */
 async function install(home: string, version: string) {
     const prefix = join(home, "prefix");
@@ -492,7 +460,11 @@ async function main(): Promise<boolean> {
         const env = await install(home, commands.version);
         mkdirSync(dataRoot, { mode: 0o700 });
         host = PayloadHost.start(dataRoot, payload);
-        const { object_id: key, revision } = await seed(host, launcher, dataRoot, test);
+        const { workspace, category, summary, rationale } = test.put;
+        const { key, revision } = await host.seed(
+            { workspace, writeId: "round-trip-kept", content: { category, summary, rationale } },
+            cancel.signal,
+        );
         const expected = expectedAnswers(test, key, revision);
         const harness = await harnessAnswers(env, commands, test, {
             source: "memory",
@@ -500,7 +472,7 @@ async function main(): Promise<boolean> {
             revision,
         });
 
-        const line = [client, test.put.workspace, test.find.query, launcher, "gateway"];
+        const line = [client, workspace, test.find.query, launcher, "gateway"];
         const lines = (await output(line, run, { XDG_DATA_HOME: dataRoot })).trim().split("\n");
         // The first line answers the Bind and holds the handle.
         const [, find, read] = lines;

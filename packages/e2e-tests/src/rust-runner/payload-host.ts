@@ -3,10 +3,14 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { text } from "node:stream/consumers";
 import {
     connectionFilePath,
     coordinationDirPath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { waitFor } from "../harness-primitives";
+import { waitForChildExit } from "../process-exit";
 import type { HarnessHost } from "../rust-harness";
 import { SEARCH_ADMISSION_RECORDS } from "./daemon-examples";
 import { dialDaemon } from "./dial";
@@ -22,6 +26,8 @@ const MAX_LOG_BYTES = 16 * 1024;
 const LAUNCHER_MS = 300_000;
 /** For how long a stop that found a start under way is begun again. */
 const STOP_BUSY_MS = 60_000;
+/** For how long a seeding is sent again. */
+const SEED_MS = 30_000;
 
 export function missingPayloadFiles(payloadDir: string): string[] {
     return [LAUNCHER, BUNDLE_MANIFEST, PAYLOAD_MANIFEST].filter(
@@ -179,6 +185,22 @@ export async function waitForSearchAdmitted(
     );
 }
 
+/** A new memory of `workspace`, written under the caller's name `writeId` for that one write. */
+interface Seed {
+    workspace: string;
+    writeId: string;
+    content: { category: string; summary: string; rationale: string };
+}
+
+/** The members that a seeding reads of a gateway's answer. The last two stand where `outcome` is `written`. */
+interface SeedAnswer {
+    handle?: string;
+    refusal?: string;
+    outcome?: string;
+    key: string;
+    revision: number;
+}
+
 interface CommandResult {
     status: number | null;
     stdout: string;
@@ -252,16 +274,80 @@ export class PayloadHost implements HarnessHost {
     }
 
     /** `eidnara-host gateway` of the payload's launcher under this host's data root, its standard streams piped. */
-    gateway(): ChildProcessWithoutNullStreams {
-        return spawn(this.launcher, ["gateway"], { env: this.env() });
+    gateway(
+        limits: { signal?: AbortSignal; timeout?: number } = {},
+    ): ChildProcessWithoutNullStreams {
+        return spawn(this.launcher, ["gateway"], {
+            env: this.env(),
+            killSignal: "SIGKILL",
+            ...limits,
+        });
     }
 
     /**
-     * Runs the launcher's seeding mode with `statement` to its end. The mode writes only where the marker file
-     * stands in this host's managed directory, and prints the written memory's object id and revision.
+     * Writes one memory by the contract's `write` and returns its key and revision. While the store starts, or the daemon
+     * has no connection to give, the same write is sent again on a new gateway: its `write_id` keeps a write whose answer
+     * was lost from taking effect twice. Every other answer fails the seeding at once, `denied` among them, which a
+     * workspace gets whose memory is turned off.
      */
-    seed(statement: unknown): CommandResult {
-        return this.lifecycle(["gateway", "--seed", JSON.stringify(statement)]);
+    async seed(seed: Seed, signal?: AbortSignal): Promise<{ key: string; revision: number }> {
+        const deadline = Date.now() + SEED_MS;
+        const send = async () => {
+            const limits = { signal, timeout: Math.max(1, deadline - Date.now()) };
+            const { outcome, refusal, key, revision } = await this.sendSeed(seed, limits);
+            if (outcome === "written") return { key, revision };
+            const again = ["unavailable", "daemon_busy", "daemon_unreachable"];
+            const word = outcome ?? refusal ?? "nothing it can read";
+            if (again.includes(word)) return undefined;
+            throw new Error(`the seeding was answered ${word}`);
+        };
+        return waitFor("the seeding", send, SEED_MS, () => this.hostLog());
+    }
+
+    /** The answer to the `write` of `seed` on a gateway of its own, or the one to its Bind where that is refused. */
+    private async sendSeed(
+        { workspace, writeId, content }: Seed,
+        limits: { signal: AbortSignal | undefined; timeout: number },
+    ): Promise<SeedAnswer> {
+        limits.signal?.throwIfAborted();
+        const gateway = this.gateway(limits);
+        // A gateway that did not start, was ended or closed its input gives no answer, which `ask` reports.
+        gateway.on("error", () => undefined);
+        gateway.stdin.on("error", () => undefined);
+        const log = text(gateway.stderr);
+        const answers = createInterface({ input: gateway.stdout })[Symbol.asyncIterator]();
+        const ask = async (request: object): Promise<SeedAnswer> => {
+            gateway.stdin.write(`${JSON.stringify(request)}\n`);
+            const { value, done } = await answers.next();
+            limits.signal?.throwIfAborted();
+            if (done) throw new Error(`the seeding's gateway gave no answer: ${await log}`);
+            return JSON.parse(value) as SeedAnswer;
+        };
+        try {
+            const bind = {
+                request_id: "seed-bind",
+                versions: [2],
+                workspace,
+                principal: "seeder",
+                host_session: "seeding",
+                sources: ["memory"],
+                operations: ["write"],
+            };
+            const bound = await ask({ bind });
+            if (bound.handle === undefined) return bound;
+            const write = {
+                request_id: "seed-write",
+                handle: bound.handle,
+                source: "memory",
+                write_id: writeId,
+                deadline_ms: 5_000,
+                put: { content },
+            };
+            return await ask({ write });
+        } finally {
+            gateway.stdin.end();
+            await waitForChildExit(gateway, limits.timeout);
+        }
     }
 
     hostLog(): string {
