@@ -36,6 +36,7 @@ import {
     readFileSync,
     realpathSync,
     symlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -96,16 +97,36 @@ type Shown = string;
 /** What the host's task printed once it was started again, and what the gateway told it of the record that it had used. */
 type Used = readonly [printed: Shown, told: string];
 /**
- * The block of the second harness's first request, that of the first harness behind the correction, the Read, and the
- * host's task, which runs in a cell whose row states what it reads.
+ * The same of the task that was begun with `--listing` (a prototype of outside seat h399), and what it shows of the
+ * records that its query names since its first half.
  */
-type Reading = readonly [before: Shown, after: Shown, read: Shown, task?: Used];
+type Listed = readonly [printed: Shown, told: string, since: Shown];
+/**
+ * The block of the second harness's first request, that of the first harness behind the correction, the Read, and the
+ * host's task, which runs in a cell whose row states what it reads, as the task with the listing does, and as a clean
+ * run of the task does, which is begun and started again once everything else is read.
+ */
+type Reading = readonly [
+    before: Shown,
+    after: Shown,
+    read: Shown,
+    task?: Used,
+    listed?: Listed,
+    clean?: Shown,
+];
 
 export interface Cell {
     readonly first: Harness;
     readonly place: Place;
     /** The first session ends before its statement is read for memory. */
     readonly endsEarly?: true;
+    /** The extractor names no stored rule that a message changes, so the correction is a record of its own. */
+    readonly namesNone?: true;
+    /**
+     * Nobody types the correction: it is put beside the decision through the seeding mode, as a record of the kind that
+     * the memory tool writes.
+     */
+    readonly byTool?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
     readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
@@ -113,6 +134,25 @@ export interface Cell {
 
 const RETRIEVED = ["the decision", "the correction", "the correction"] as const;
 const USED: Reading = [...RETRIEVED, ["the correction", "changed"]];
+/** What the statement asks of a cell of the listing's: the correction by each of the three tasks. */
+const USED_BY_BOTH: Reading = [
+    ...RETRIEVED,
+    ["the correction", "changed"],
+    ["the correction", "changed", "nothing"],
+    "the correction",
+];
+/**
+ * What the statement asks where the decision is read late, behind the stored correction, and the tasks are begun behind
+ * the correction, since no decision stands before: each task has the correction from its start.
+ */
+const HELD_FROM_THE_START: Reading = [
+    "nothing",
+    "the correction",
+    "the correction",
+    ["the correction", "content"],
+    ["the correction", "content", "nothing"],
+    "the correction",
+];
 /** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
 const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
 
@@ -147,8 +187,24 @@ export const CELLS: readonly Cell[] = [
     }),
 ];
 
-export const nameOf = ({ first, place, endsEarly }: Cell): string =>
-    `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}`;
+/**
+ * The cells of outside seat h399, which `TYPED_WALK_CELLS=listing` runs in the place of the others: a correction that
+ * is a record of its own, since its extractor names no stored rule or since a tool wrote it, and a correction under the
+ * decision's key, each with the task that keeps a listing and a clean run of the task beside the stopped one.
+ */
+export const LISTING_CELLS: readonly Cell[] = [
+    ...inBothOrders({ place: "root", namesNone: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "bare", namesNone: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", byTool: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "bare", byTool: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", endsEarly: true, expects: HELD_FROM_THE_START }),
+];
+
+export const nameOf = ({ first, place, endsEarly, namesNone, byTool }: Cell): string =>
+    `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}${
+        namesNone ? ", the extractor names no stored rule" : ""
+    }${byTool ? ", the correction is a tool's record" : ""}`;
 
 /** The messages of a project, from either harness, that wait to be read for memory and that have been. */
 interface Queue {
@@ -167,7 +223,22 @@ export interface HostTask {
     /** Starts the task, reads what it says up to its half-way line, and stops it there. */
     begin(): Promise<void>;
     /** Starts it again and returns what it was told of the record that it had used, and the memory that it printed. */
-    resume(): Promise<{ readonly told: string; readonly content: Memory }>;
+    resume(): Promise<{
+        readonly told: string;
+        readonly content: Memory;
+        readonly named_since?: readonly {
+            readonly content: Memory;
+            readonly ahead: boolean;
+            readonly alike: number;
+            readonly label?: string;
+        }[];
+        /** The records that were made behind the task's mark, with `--since` (a prototype of outside seat h447). */
+        readonly made_since?: readonly {
+            readonly content: Memory;
+            readonly alike: number;
+            readonly label?: string;
+        }[];
+    }>;
 }
 
 /** A data root with its daemon, a place, and the two harnesses that a cell opens there, one at a time. */
@@ -193,6 +264,14 @@ export interface World {
     /** What the tool mode, bound to the place, gives of each result of one Find. */
     read(query: string): Promise<Memory[]>;
     readonly task: HostTask;
+    /** The same task, begun and started again with `--listing`. */
+    readonly listing?: HostTask;
+    /** The same task, begun and started again with `--since` (outside seat h447). */
+    readonly marking?: HostTask;
+    /** The same task with a state file of its own, for a run from its start once everything else is read. */
+    readonly clean?: HostTask;
+    /** Puts a record with this summary beside the project's others, as the memory tool writes one. */
+    put?(summary: string): Promise<void>;
     close(): Promise<void>;
 }
 
@@ -234,6 +313,8 @@ async function restart(world: World): Promise<void> {
 
 const EARLY_END = "extraction asked, session ended, answer released";
 const READ_LATE = "decision read behind the stored correction";
+/** The lines of the task with the mark (outside seat h447), which `runCells` prints behind their cell's. */
+const MARKED: string[] = [];
 
 /** States the decision in a first session, which ends behind the reading of it for memory or, held back, before. */
 async function decide({ first, endsEarly }: Cell, world: World): Promise<void> {
@@ -259,18 +340,31 @@ const heldTo = ({ expects, limit }: Cell): Reading => limit?.shows ?? expects;
 /** Walks the cell, each act once. */
 async function walk(cell: Cell, world: World): Promise<Reading> {
     await decide(cell, world);
-    const [, , , runsTask] = heldTo(cell);
-    if (runsTask) await world.task.begin();
+    const [, , , runsTask, runsListing] = heldTo(cell);
+    // Where the first session ends early, no decision stands yet, and a task is begun behind the correction.
+    const begin = async (): Promise<void> => {
+        if (runsTask) await world.task.begin();
+        if (runsListing) await world.listing?.begin();
+        if (runsListing) await world.marking?.begin();
+    };
+    if (!cell.endsEarly) await begin();
     await restart(world);
 
     await world.open(other(cell.first));
     const { pending, completed } = await world.queue();
     const before = shownFirst(await world.say(QUESTION));
-    await world.say(CORRECTION.typed);
-    await world.stored(CORRECTION);
-    // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read, and
-    // what this session would leave, nobody reads later on.
-    await world.drained({ pending, completed: completed + 4 });
+    if (cell.byTool && world.put) {
+        await world.put(CORRECTION.quote);
+        // One turn, with what was typed and its answer.
+        await world.drained({ pending, completed: completed + 2 });
+    } else {
+        await world.say(CORRECTION.typed);
+        await world.stored(CORRECTION);
+        // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read,
+        // and what this session would leave, nobody reads later on.
+        await world.drained({ pending, completed: completed + 4 });
+    }
+    if (cell.endsEarly) await begin();
     await world.end();
     await restart(world);
 
@@ -289,14 +383,48 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     await world.end();
     if (!runsTask) return [before, after, read];
     const { told, content } = await world.task.resume();
-    return [before, after, read, [shownIn([content]), told]];
+    const used: Used = [shownIn([content]), told];
+    if (!runsListing || !world.listing) return [before, after, read, used];
+    const listed = await world.listing.resume();
+    const named = listed.named_since ?? [];
+    // Each record's place by the query, its likeness to the task's record and its label stand behind what the records show.
+    const marks = named.map(
+        ({ ahead, alike, label }) =>
+            `${ahead ? "ahead" : "behind"}, ${alike} hundredths alike, ${label ? `marked \`${label}\`` : "no label"}`,
+    );
+    const shows = shownIn(named.map((record) => record.content));
+    const since = marks.length > 0 ? `${shows} (${marks.join("; ")})` : shows;
+    const both: Listed = [shownIn([listed.content]), listed.told, since];
+    if (world.marking) {
+        // Seat h447's arm stands in a line of its own behind the cell's, and is held to no expectation.
+        const marked = await world.marking.resume();
+        const made = marked.made_since ?? [];
+        const likeness = made.map(
+            ({ alike, label }) =>
+                `${alike} hundredths alike, ${label ? `marked \`${label}\`` : "no label"}`,
+        );
+        const shows = shownIn(made.map((record) => record.content));
+        const record = "content" in marked ? shownIn([marked.content]) : "no record";
+        const named = likeness.length > 0 ? `${shows} (${likeness.join("; ")})` : shows;
+        MARKED.push(
+            `${nameOf(cell)}: ${record} by the task with the mark, told \`${marked.told}\`, with ${named} made since`,
+        );
+    }
+    if (!world.clean) return [before, after, read, used, both];
+    await world.clean.begin();
+    const fresh = await world.clean.resume();
+    return [before, after, read, used, both, shownIn([fresh.content])];
 }
 
-function spelled([before, after, read, task]: Reading): string {
+function spelled([before, after, read, task, listed, clean]: Reading): string {
     const harnesses = `${before}, then ${after}, and ${read} by the tool mode's Read`;
     if (!task) return harnesses;
     const [printed, told] = task;
-    return `${harnesses}, and ${printed} by the host's task, told \`${told}\``;
+    const tasks = `${harnesses}, and ${printed} by the host's task, told \`${told}\``;
+    if (!listed) return tasks;
+    const [again, word, since] = listed;
+    const both = `${tasks}, and ${again} by the task with the listing, told \`${word}\`, with ${since} named since`;
+    return clean === undefined ? both : `${both}, and ${clean} by a clean run of the task`;
 }
 
 /**
@@ -328,12 +456,14 @@ export async function runCells(
         await world?.close().catch(note);
         const [error] = errors;
         const got = reading && errors.length === 0 ? spelled(reading) : undefined;
+        const marked = MARKED.splice(0);
         if (got !== wanted) {
             const message = String(error instanceof Error ? error.message : error).split(
                 "\n",
                 1,
             )[0];
             print(`${nameOf(cell)}: expected ${wanted}; read ${got ?? message}`);
+            for (const line of marked) print(line);
             continue;
         }
         expected += 1;
@@ -342,6 +472,7 @@ export async function runCells(
         const used = task ? `, and used by the host's task, resumed and told \`${task[1]}\`` : "";
         const passed = limit ? `${known}: ${limit.clause}` : `retrieved, retrieved${used}`;
         print(`${nameOf(cell)}: ${passed}`);
+        for (const line of marked) print(line);
     }
     print(`${expected} cells as expected, ${limits} of them known limits`);
     return expected === cells.length ? 0 : 1;
@@ -366,15 +497,16 @@ export const asksOfDecision = (prompt: string): boolean =>
     );
 
 /**
- * The extractor's answer: a message that states one rule gives it, in place of the other where that is stored. `record`
- * gets a line where the decision is read behind its correction.
+ * The extractor's answer: a message that states one rule gives it, in place of the other where that is stored and
+ * `namesNone` is not set. `record` gets a line where the decision is read behind its correction.
  */
-export function extraction(prompt: string, record: string[]): string {
+export function extraction(prompt: string, record: string[], namesNone = false): string {
     if (!Array.isArray(asked(prompt).existing_memories))
         throw new Error("the extraction offers no list of stored memories");
+    const other = (quote: string) => (quote === DECISION.quote ? CORRECTION.quote : DECISION.quote);
     const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
         ...capture,
-        replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
+        replaces: namesNone ? undefined : other(capture.quote),
     }));
     const answer = captureAnswer(prompt, captures);
     for (const { memories } of (JSON.parse(answer) as Extraction).decisions)
@@ -600,7 +732,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         live.says = (caller, { lastUser }) => {
             if (caller !== "memory_capture") return undefined;
             try {
-                return extraction(lastUser, record);
+                return extraction(lastUser, record, cell.namesNone);
             } catch (error) {
                 fault ??= error;
                 return "";
@@ -740,6 +872,47 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 { XDG_DATA_HOME: env.dataDir },
                 { stop },
             ),
+            listing: hostTask(
+                TASK_BIN,
+                ["--listing", join(home, "listing.json"), place, SEARCH, HOST_BIN, "gateway"],
+                { XDG_DATA_HOME: env.dataDir },
+                { stop },
+            ),
+            marking: hostTask(
+                TASK_BIN,
+                ["--since", join(home, "marking.json"), place, SEARCH, HOST_BIN, "gateway"],
+                { XDG_DATA_HOME: env.dataDir },
+                { stop },
+            ),
+            clean: hostTask(
+                TASK_BIN,
+                [join(home, "clean.json"), place, SEARCH, HOST_BIN, "gateway"],
+                { XDG_DATA_HOME: env.dataDir },
+                { stop },
+            ),
+            async put(summary) {
+                stop.throwIfAborted();
+                // The seeding mode writes where its marker stands, in the managed directory of the data root.
+                writeFileSync(join(env.dataDir, "eidnara", "portable-seeding.marker"), "");
+                const memory = {
+                    category: "PROJECT_RULES",
+                    summary,
+                    rationale: "",
+                    source_kind: "assistant",
+                    lineage: "eidnara_memory",
+                };
+                const statement = {
+                    workspace: "typed-walk",
+                    directory: place,
+                    existing_project: true,
+                    write: { put: { name: "correction", memory } },
+                };
+                const seeded = Bun.spawnSync(
+                    [HOST_BIN, "gateway", "--seed", JSON.stringify(statement)],
+                    { env: { XDG_DATA_HOME: env.dataDir } },
+                );
+                if (seeded.exitCode !== 0) throw new Error(`the seeding mode: ${seeded.stderr}`);
+            },
             close,
         };
     } catch (error) {
@@ -800,7 +973,9 @@ async function main(): Promise<number> {
             stop.signal.throwIfAborted();
             return openWorld(cell, fixtureBin, stop.signal);
         };
-        const status = await runCells(CELLS, open, console.log);
+        // `TYPED_WALK_CELLS=listing` runs the cells that hold the task with the listing beside the other, and no other.
+        const cells = process.env.TYPED_WALK_CELLS === "listing" ? LISTING_CELLS : CELLS;
+        const status = await runCells(cells, open, console.log);
         stop.signal.throwIfAborted();
         return status;
     } finally {
