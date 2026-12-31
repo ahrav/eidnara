@@ -527,6 +527,7 @@ impl DurableWriteFamily {
             // a refusal does so at the cap of attempts alone, and a conflict below the cap turns the second kind into the first.
             // Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
+                SESSION_ROOTS,
                 Kind(
                     "memory_capture_jobs",
                     "a message that waits for its extraction",

@@ -463,10 +463,13 @@ pub enum CaptureEnqueue {
         replayed: bool,
     },
     Full,
-    /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
+    /// The session has another owner. Its lineage is on another project's root alone, or holds the marks of other persons and
+    /// none of the route's, as it refuses the route a pass; or a row of the session stands in the queue, waiting or finished:
+    /// of this project under another principal or none, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
-    /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
+    /// that holds the session, and where marks refuse the route under each marked person's, a record of the message stays,
+    /// without its text, and a later offer of it there by the same
     /// harness is a replay.
     ProjectMismatch,
 }
@@ -847,15 +850,42 @@ pub struct CaptureRoute<'a> {
 }
 
 impl CaptureRoute<'_> {
-    /// Whether `rows` refuse the session to the route, as they refuse it a pass, and the persons whose marks are on its root.
-    /// A row that was written since the roots were asked for holds its root as a bind resolved it.
-    fn is_refused(&self, rows: &[String]) -> (bool, Vec<String>) {
+    /// `None` where `rows` leave the session to the route, and else, as they refuse it a pass, the persons whose marks on its
+    /// root do so: none for a refusal by the root. A row that was written since the roots were asked for holds its root as a
+    /// bind resolved it.
+    fn refusal(&self, rows: &[String]) -> Option<Vec<String>> {
         let named = |root: &str| self.resolved.get(root).cloned();
         let resolve = |root: &str| named(root).unwrap_or_else(|| root.into());
-        let (proven, persons) = lineage_says(rows, &self.own, resolve);
-        let is_refused = proven == Some(false) || refuses_person(&persons, self.lineage.person);
-        (is_refused, persons)
+        refusal(rows, &self.own, self.lineage.person, resolve)
     }
+}
+
+/// The lineage rule's answer for a route: [`CaptureRoute::refusal`] by the names `own`.
+fn refusal(
+    rows: &[String],
+    own: &[PathBuf],
+    person: Option<&str>,
+    resolve: impl FnMut(&str) -> PathBuf,
+) -> Option<Vec<String>> {
+    let (proven, persons) = lineage_says(rows, own, resolve);
+    (proven == Some(false) || refuses_person(&persons, person)).then_some(persons)
+}
+
+/// Whether lineage refuses a call the session's first stored state, on a route whose root goes by the names `own`. The call
+/// asked the lineage rule ahead of its work, and a message that capture's queue took since has given the session lineage
+/// without a row in `cache_state`, whose version is all that the call's write compares. The roots are compared as they
+/// stand, and no file system is asked. A write for no route asks nothing.
+pub(crate) fn refuses_first_state(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    own: Option<[PathBuf; 2]>,
+    person: Option<&str>,
+) -> rusqlite::Result<bool> {
+    let Some(own) = own else {
+        return Ok(false);
+    };
+    let rows = lineage_rows(tx, session_id)?;
+    Ok(refusal(&rows, &own, person, |root| root.into()).is_some())
 }
 
 /// The lineage rows of `session_id`. One that is no text is of no route's root.
@@ -908,7 +938,8 @@ pub struct AskedLineage {
 /// session has lineage on another root and none on the route's own, and is not proven there, or the route names a person
 /// and its own root holds another person's mark and none of theirs. The stored values are compared as they stand, and no
 /// file system is asked. Without a proof each row was written behind the rule's answer, with its root as that pass's
-/// commit resolved it: under a link that has moved since the bind this is another root, and the deletion is refused. A
+/// commit, or the bind of a message's route, resolved it: under a link that has moved since the bind this is another root,
+/// and the deletion is refused. A
 /// mark counts beside its root's own row alone, as it does for the rule.
 pub(crate) fn refuses_deletion(
     tx: &GuardedConn<'_>,
@@ -1094,6 +1125,8 @@ impl MemoryStore {
         lineage: RouteLineage<'a>,
     ) -> CaptureRoute<'a> {
         let root = Path::new(lineage.root);
+        let is_named = || lineage_root(lineage.bound) == root;
+        let was_named = is_named();
         let mut route = CaptureRoute {
             lineage,
             own: [lineage.bound, root].map(canonical_root).to_vec(),
@@ -1105,13 +1138,14 @@ impl MemoryStore {
             route.resolved.insert(root.to_owned(), named.clone());
             named
         });
-        if lineage_root(lineage.bound) != root {
+        if !(was_named && is_named()) {
             route.own.clear();
         }
         route
     }
 
     /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split, for no route.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
@@ -1313,8 +1347,9 @@ impl MemoryStore {
     /// one redact the same of it.
     ///
     /// A session has one owner for its passes and its sources. A `route` whose pass the session's lineage refuses, by its root
-    /// or for its person, is refused here too, and the first source of a session with no lineage gives it the route's. For no
-    /// route neither is asked nor given.
+    /// or for its person, is refused here too. For no route neither is asked nor given.
+    /// The first source that this takes from a session with no lineage gives it the route's, but not where the route's root
+    /// has come to name another directory: that lineage would refuse the route itself.
     pub fn enqueue_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
@@ -1365,8 +1400,9 @@ impl MemoryStore {
                 }
             }
             let lineage = lineage_rows(tx, source.session_id)?;
-            let (is_refused, persons) = route.map(|route| route.is_refused(&lineage)).unwrap_or_default();
-            if is_refused || is_held_elsewhere(tx, source.session_id, source.project)? {
+            let refusal = route.and_then(|route| route.refusal(&lineage));
+            if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
+                let persons = refusal.unwrap_or_default();
                 self.record_refused(tx, &source, domain, &text, &persons, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
@@ -1380,7 +1416,7 @@ impl MemoryStore {
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
-            if let Some(route) = route.filter(|_| lineage.is_empty()) {
+            if let Some(route) = route.filter(|route| lineage.is_empty() && !route.own.is_empty()) {
                 give_lineage(tx, source.session_id, route.lineage, now_ms)?;
             }
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
@@ -1411,7 +1447,7 @@ impl MemoryStore {
     }
 
     /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session,
-    /// and under that of each other one of `persons`, whose marks the session has there: an abandoned row without text, under
+    /// and under that of each other one of `persons`, whose marks refuse it: an abandoned row without text, under
     /// the id that the source has there. What a person typed under another name is then a replay there to the same harness
     /// once the earlier name is back. A row that stands under the id stays as it is.
     fn record_refused(
@@ -7197,8 +7233,13 @@ mod tests {
             (&["/acme"], &[(&globex_bob, true)], &acme_alice, None),
             (&["/initech"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
             (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
-            (&["/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
-            (&["/globex"], &[(&globex_bob, true)], ACME, Some(&[])),
+            (&["/acme", "/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
+            (
+                &["/acme", "/globex"],
+                &[(&globex_bob, true)],
+                ACME,
+                Some(&[]),
+            ),
             (&["/acme", "/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
             (&[], &[(GLOBEX, true)], ACME, Some(&[])),
             // The same project under another principal, or under none, wherever the lineage is.
@@ -7332,6 +7373,7 @@ mod tests {
                 Some(&[ALICE, carol]),
             ),
             (&[acme, globex], &[(globex, ALICE)], BOB, None),
+            (&[], &[(acme, ALICE)], BOB, None),
         ] {
             let case = format!("lineage on {roots:?}, marks {marks:?}, a route of {who:?}");
             let (_dir, store) = session_of(roots, &[]);
@@ -7359,8 +7401,9 @@ mod tests {
         }
     }
 
-    /// The first source of a session gives it its route's root and person, in the write of its row, and no stored state; a
-    /// later one gives nothing. Fails for lineage in a write of its own, for one at every source, for a mark with the date
+    /// The first source of a session gives it its route's root and person, in the write of its row, with one receipt of the
+    /// root and no stored state; a later one gives nothing. Fails for lineage in a write of its own, ahead of the row's or
+    /// behind it, for one that a refused source leaves, for one at every source, for a mark with the date
     /// that a pass gives it, which the next opening of the store takes ahead of the root's row, and for a route of no name
     /// that leaves a mark.
     #[test]
@@ -7368,6 +7411,22 @@ mod tests {
         let hers = route_of("/acme", ALICE);
         let given = ["/acme", "/acme\0principal:alice"].map(|row| (row.to_owned(), 5));
         let (_dir, store) = session_of(&[], &[]);
+        let receipts = || {
+            let copies = "SELECT COUNT(*) FROM scan_owner_copies WHERE field_id='project_root'";
+            let read = |conn: &GuardedConn<'_>| conn.query_row(copies, [], |row| row.get(0));
+            store.with_conn_for_test(read).unwrap()
+        };
+        // A source that a full queue refuses is no row of the session.
+        let full = format!(
+            "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<1024)
+             INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             SELECT 'job-'||at,'{ACME}:principal:alice','pi','another','m-'||at,'user','A fact.',1 FROM n;"
+        );
+        store.execute_tag_sql_for_test(&full).unwrap();
+        assert_eq!(hand_in(&store, hers, "typed"), CaptureEnqueue::Full);
+        assert_eq!((lineage_of(&store), receipts()), (vec![], 0));
+        let emptied = "DELETE FROM memory_capture_jobs;";
+        store.execute_tag_sql_for_test(emptied).unwrap();
         for fails in ["=0", ">0"] {
             store
                 .execute_tag_sql_for_test(&format!(
@@ -7388,6 +7447,7 @@ mod tests {
         assert!(store.knows_session("session").unwrap());
         accepted(hand_in_on(&store, hers, "later", 9, || {}).unwrap());
         assert_eq!(lineage_of(&store), given);
+        assert_eq!(receipts(), 1);
 
         // A day ahead of the end of retention both rows stand, and a day behind it neither does.
         const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -7494,6 +7554,27 @@ mod tests {
             let (_dir, store) = session_of(&[stored], &[]);
             let refused = hand_in(&store, route_of(&app, None), "typed");
             assert_eq!(refused, CaptureEnqueue::ProjectMismatch, "{stored}");
+        }
+        // Nor does the route give a new session a lineage by which each of its own calls behind that is refused.
+        let (_dir, store) = session_of(&[], &[]);
+        for id in ["typed", "later"] {
+            accepted(hand_in(&store, route_of(&app, None), id));
+        }
+        assert_eq!(lineage_of(&store), []);
+    }
+
+    /// A refusal by a row of another project leaves no record under a person's name, also where that person has a mark on the
+    /// root: she is no party to it, and would lose the message once she offers it herself. Fails for a record at each mark.
+    #[test]
+    fn a_refusal_for_another_projects_row_leaves_no_record_under_a_mark() {
+        let (_dir, store) = session_of(&["/acme", "/globex"], &[(GLOBEX, true)]);
+        let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('session','/acme'||char(0)||'principal:alice',0);";
+        store.execute_tag_sql_for_test(mark).unwrap();
+        for person in [None, ALICE] {
+            let refused = hand_in(&store, route_of("/acme", person), "typed");
+            assert_eq!(refused, CaptureEnqueue::ProjectMismatch, "{person:?}");
+            assert_eq!(queues_of(&store), [GLOBEX], "{person:?}");
         }
     }
 

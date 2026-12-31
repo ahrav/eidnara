@@ -759,7 +759,7 @@ async fn typed_ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Rejects a queue that knows a session by its id alone, and one that asks the session's passes for one root alone where it
+/// Rejects a queue that asks the session's passes for one root alone where it
 /// has had some on both; and there a hand-in that never refuses, a delete of the route's own rows alone, and a count
 /// of the other project's.
 async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
@@ -806,7 +806,7 @@ async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Rejects a delete by the id alone, and a count of another project's row.
+/// Rejects a delete by the id alone, and one that a typed message says nothing to.
 async fn behind_a_delete(site: &Site, own: &Site, table: &mut Table) {
     for run in runs("6.27", site, own) {
         let [first, second] = run.sessions().await;

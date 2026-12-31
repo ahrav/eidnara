@@ -312,13 +312,9 @@ impl HandlerCore {
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
-            let queues: Vec<_> = (ready.iter())
-                .map(|(_, shown)| Arc::clone(&shown[0].queue))
-                .collect();
-            let ready: Vec<_> = ready
-                .into_iter()
-                .zip(&queues)
-                .map(|((hold, shown), queue)| {
+            let ready: Vec<_> = (ready.iter())
+                .map(|(hold, shown)| {
+                    let queue = &shown[0].queue;
                     let route = capture_route(&store, &session, &queue.reader);
                     (queue.consent.word(), route, hold, shown)
                 })
@@ -340,9 +336,9 @@ impl HandlerCore {
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
                 for fragment in shown {
-                    let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
+                    let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
-                    if !lock_hold(&hold).fragments.iter().any(is_it) {
+                    if !lock_hold(hold).fragments.iter().any(is_it) {
                         continue;
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
@@ -354,7 +350,7 @@ impl HandlerCore {
                         false => true,
                     };
                     if is_done {
-                        lock_hold(&hold).fragments.retain(|held| !is_it(held));
+                        lock_hold(hold).fragments.retain(|held| !is_it(held));
                     }
                 }
             }

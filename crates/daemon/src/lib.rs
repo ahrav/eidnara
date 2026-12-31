@@ -6057,7 +6057,7 @@ impl HandlerCore {
     /// The rule for a route whose session can have its transform lineage on another root. The facade tools ask it, and
     /// `ask_lineage` does. `Ok(true)`: the session is proven on `root`, also beside another root. `Ok(false)`:
     /// it is not proven here and nothing refuses it, as with no lineage on any root. A session with lineage on another
-    /// root and no accepted transform held on this one is refused, and `store_unavailable` answers where deletes overtook
+    /// root and none on this one is refused, and `store_unavailable` answers where deletes overtook
     /// each question to the store or a read of it failed. A route that names a person is refused as well where
     /// `session_lineage` says so. The caller reads whether the store knows the session, `cached`, on the
     /// thread of its choice; with no store open it is `false` and the rule goes by what this process holds. `wait` is
@@ -8722,7 +8722,7 @@ impl HandlerCore {
     /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. What the process holds of it goes in two ways. The readings, the sources with no answer, the dropped links, the memories it was to be told of, what its routes hold back, the capture memo and the model usage go for the projects that the deletion was for. The rest goes by the id: the memo of failed commands and the named files, which a delete that raised its fence and then failed has dropped too, the summarizer's work and the session's caches. Of capture's queue the store takes every row of the session where the lineage check proves the session on the route's root and the store held stored state or a lineage row of it then, no other deletion of the id has ended since, and the store still holds lineage of it, and else those of the route's own project and person, with those of the project that name nobody ([`memory_store::MemoryStore::delete_session_of`]). So where nothing was stored behind the proof and a pass of the route's own project commits while the deletion waits, the rows of other queues stay. The gate keeps the session's id with the projects that its deletions were for, or as deleted for every project behind more than four, and a `memory.capture` request of it from one of them stores nothing until the daemon restarts or the deletions of 4,096 other sessions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
-    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. The same question is asked of the stored rows once the gate is held, still before either step, and in the memory store's own delete, since a pass commits without the gate: where another project's first pass has given the session lineage by then and it has none on the route's own root, or where another person's has marked that root and the route names a person with no mark there, the delete answers this too. The lineage check's proof of the root lifts the first of the two, and a mark that it saw the second, as long as the store held the session then and no other deletion of it has ended since. The refusal in the memory store's delete stands behind step 1's commits, if there is a kernel: the captured sources are retired, the use-outcome records marked, and the waiting messages that step 1's write took have ended, with the scan rows of their text. That delete itself writes nothing. A retry on the same route completes none of it while the other lineage or mark stands. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message that step 2 takes, under the exception that step 1 names.
+    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. The same question is asked of the stored rows once the gate is held, still before either step, and in the memory store's own delete, since a pass commits without the gate: where another project's first pass or typed message has given the session lineage by then and it has none on the route's own root, or where another person's has marked that root and the route names a person with no mark there, the delete answers this too. The lineage check's proof of the root lifts the first of the two, and a mark that it saw the second, as long as the store held the session then and no other deletion of it has ended since. The refusal in the memory store's delete stands behind step 1's commits, if there is a kernel: the captured sources are retired, the use-outcome records marked, and the waiting messages that step 1's write took have ended, with the scan rows of their text. That delete itself writes nothing. A retry on the same route completes none of it while the other lineage or mark stands. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message that step 2 takes, under the exception that step 1 names.
     /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. The count leaves out what went from capture's queue of another person or another project. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the waiting messages that it took have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
@@ -8796,7 +8796,7 @@ impl HandlerCore {
                     is_proven: is_proven && stands,
                     is_marked: is_marked && stands,
                 };
-                // A pass can have given the session lineage since. One that commits from here on, which takes no gate, is met by the same question in the store's delete.
+                // A pass or a typed message can have given the session lineage since. One that commits from here on, which only a pass does without the gate, is met by the same question in the store's delete.
                 let refuses = store.refuses_session_deletion(&session_id, &queues, asked);
                 if refuses.map_err(|_| store_unavailable_error())? {
                     return Err(cross_root_lineage_error());
@@ -14508,8 +14508,8 @@ impl HandlerCore {
             return Err(session_unresolved_error());
         }
 
-        // A transform accepted on this root proves the session, also beside another root. A session
-        // with lineage under another root and no accepted transform on this one, or with another person's here and none of
+        // A transform accepted on this root proves the session, also beside another root, and so does the message that made
+        // it this root's. A session with lineage under another root and none on this one, or with another person's here and none of
         // the route's own, is refused by
         // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
         // A session without any transform lineage
@@ -31286,11 +31286,13 @@ mod tests {
             status.unwrap().pending
         };
         assert_eq!((checkpoint(&project).await, pending(&project)), (1, 1));
-        // Ahead of the move the other project's checkpoint stops at the refusal, and its memo has not learned the message.
+        // The first project's lineage stands and its message has left the queue, so the lineage alone refuses the other's
+        // checkpoint. It stops there, and its memo has not learned the message.
+        let left = "DELETE FROM memory_capture_jobs;";
+        store.execute_tag_sql_for_test(left).unwrap();
         assert_eq!((checkpoint(&other).await, pending(&other)), (1, 0));
         let row = format!(
-            "DELETE FROM memory_capture_jobs;
-             INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
             canonical_root(&other).display()
         );
         store.execute_tag_sql_for_test(&row).unwrap();
@@ -41169,7 +41171,7 @@ mod tests {
         poison(&handler.transform_session_roots);
         let answer = answer_on(&handler, 8, delete_ses()).await;
         assert!(answer.starts_with("store_unavailable: "), "{answer}");
-        assert!(store.knows_session("ses").unwrap());
+        assert!(store.load("ses").unwrap().row_version.is_some());
     }
 
     /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given nothing of the session and changes no row. `manifest.get` reads no store, and `guidance.get` asks nothing without one. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.

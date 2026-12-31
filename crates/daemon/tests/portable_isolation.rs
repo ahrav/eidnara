@@ -4,7 +4,7 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
-//! daemon and, in 1.8 to 1.27, 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32, 6.49 and 6.50, through the sessions of a plugin's route. A
+//! daemon and, in 1.8 to 1.23, 1.26, 1.27, 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32, 6.49 and 6.50, through the sessions of a plugin's route. A
 //! reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18,
 //! 1.23, 1.26, 1.27, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32, 6.49 and 6.50 read through a route of the test's own daemon
 //! client, as a plugin reads. Probes 1.19 to 1.22 read no message through
@@ -17,8 +17,8 @@
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
 //! paths, as a plugin's memory tool writes, or a route that captures what its user typed, as a plugin does: with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22. Version 1 of the contract
-//! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
-//! 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32 and 6.50 also write, import and delete the state of sessions, and those of 1.23,
+//! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22, 1.26, 1.27,
+//! 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32, 6.49 and 6.50 also write, import and delete the state of sessions, and those of 1.23,
 //! 1.26, 1.27, 6.26 to 6.29, 6.49 and 6.50 hand in typed messages, which wait in capture's queue and become no memory here.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
@@ -68,7 +68,7 @@
 //! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. Outside case 1, nine probes differ. With no model a real
+//! today` says there that the wrap-up and the drop do not act. Outside case 1, eleven probes differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
 //! second's pass leaves out the last message, as in its control 6.14, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for

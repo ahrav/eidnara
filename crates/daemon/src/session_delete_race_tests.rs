@@ -158,7 +158,7 @@ fn another_delete_ends(
     handler.purge_session_state("ses", "session_delete", &projects);
 }
 
-/// A message of `ses` that waits in `queue`.
+/// A message of `ses` that waits in `queue`, as an earlier build queued it: it gave the session no lineage.
 fn a_message_waits(store: &MemoryStore, queue: &str) {
     let message = memory_store::memory_capture::CaptureSource {
         project: queue,

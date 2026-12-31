@@ -2115,17 +2115,18 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     let other = dir.path().join("other-project");
     std::fs::create_dir_all(&other).unwrap();
     bind(&handler, 8, &other, "opencode", &[VAULT]);
-    for (route, id) in [(7, "m0"), (8, "m1")] {
+    for (route, id, waits) in [(8, "m1", vec![]), (7, "m0", vec!["m0"])] {
         assert_eq!(
             offer_on(&handler, route, json!([assistant(id, "say")])).await,
             0
         );
         assert_eq!(held(&handler, route), [id]);
+        // The first pass gives the session its project ahead of the release, and no row of the queue stands yet.
+        let shown = shown_as("opencode", &[(id, "step, say"), ("u0", "ask")]);
+        pass(&handler, shown).await;
+        assert_eq!(queued(&dir), waits, "{id}");
+        assert_eq!(held(&handler, route), [""; 0], "{id}");
     }
-    let shown = [("m0", "step, say"), ("m1", "step, say")];
-    pass(&handler, shown_as("opencode", &shown)).await;
-    assert_eq!(queued(&dir), ["m0"]);
-    assert_eq!((held(&handler, 7), held(&handler, 8)), (vec![], vec![]));
 
     let (handler, store, dir, project) = {
         drop((handler, dir, project));
@@ -2144,7 +2145,7 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
         offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
         0
     );
-    pass(&handler, shown_as("opencode", &shown)).await;
+    pass(&handler, shown_as("opencode", &[("m0", "step, say")])).await;
     assert_eq!(
         (queued(&dir), held(&handler, 8)),
         (vec!["m0".to_owned()], vec![])

@@ -609,7 +609,8 @@ and the hand-over leaves, laid with no stop of a process; a capture under a live
 twin, a pin and a reservation; a consumer that lags; and a hold that a rebuild
 ends. Unexercised: a waiting message where a page's commit or a later inventory
 read fails transiently, and one behind a daemon that was killed inside the
-delete and started again; a hand-over behind a lock of another process, and a
+delete and started again; a first typed message of another project or person that
+lands while the delete waits for the gate; a hand-over behind a lock of another process, and a
 panic: under the gate it makes no hand-over, and behind the gated block the
 hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
@@ -643,12 +644,14 @@ a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own
 messages wait as before. A delete whose lineage check did not prove the root, or
-proved it with neither a cache row nor a lineage row of the session in the store, or whose proof another
+proved it with neither a cache row nor a lineage row of the session in the store,
+or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
-project's first pass for the session id has committed meanwhile and the session
+project's first pass for the session id, or ahead of the gate its first typed
+message, has committed meanwhile and the session
 has no lineage on the route's root. A delete on a route that names a person whose
 mark the lineage check had not seen, or saw under the same two conditions,
-answers it where another person's first pass has marked that root and the
+answers it where another person's first pass or first typed message has marked that root and the
 person's own mark is not there. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their

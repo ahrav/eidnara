@@ -1680,19 +1680,20 @@ impl Rig {
         other
     }
 
-    /// The answers of `session.status` and `session.delete`, and of a pass between them, where each is refused.
+    /// The answers of `session.status`, a note, a pass and `session.delete`, where each is refused.
     async fn refusals(&self, (channel, session, _): Route) -> Vec<String> {
         let call = |method: &str| json!({"method": method, "session_id": session});
         let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
         pass["session_id"] = json!(session);
+        let status = answer_on(&self.handler, channel, call("session.status")).await;
+        let note = json!({"name": "eidnara_note", "arguments": note_write()});
+        let note = answer_on(&self.handler, channel, note).await;
         let passed = (self.handler)
             .handle_transform_for_test(test_route(channel), pass)
             .await;
-        vec![
-            answer_on(&self.handler, channel, call("session.status")).await,
-            format!("{}: a pass", error_code(passed)),
-            answer_on(&self.handler, channel, call("session.delete")).await,
-        ]
+        let (code, message) = error_frame(passed);
+        let deleted = answer_on(&self.handler, channel, call("session.delete")).await;
+        vec![status, note, format!("{code}: {message}"), deleted]
     }
 
     /// Each row of capture's queue: whose it is, its message, its text and its error.
@@ -1743,7 +1744,8 @@ async fn a_hand_in_goes_by_the_pass_that_made_the_session() {
 }
 
 /// A session that nobody's pass made is that of the route that typed first, also where the harness goes ahead of the answer.
-/// Another project's status, pass and delete of the id are refused, and another person's; the first's own pass is served.
+/// Another project's status, note, pass and delete of the id are refused, and another person's; the first's own note and pass
+/// are served.
 /// Capture makes no stored state. Fails for lineage that no reader asks, for a stored state of capture's own making, and
 /// for a lineage question that stands ahead of the work which outlives its request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1772,14 +1774,13 @@ async fn what_was_typed_first_gives_the_session_its_owner_ahead_of_any_pass() {
         rig.open_at(elsewhere, &rig.beside_the_project());
         let bob = (42, ALICE.1, BOB.2);
         rig.open(bob);
-        let refused = [
-            ANOTHER_ROOTS_SESSION,
-            "session_unresolved: a pass",
-            ANOTHER_ROOTS_SESSION,
-        ];
+        let refused = [ANOTHER_ROOTS_SESSION; 4];
         for other in [elsewhere, bob] {
             assert_eq!(rig.refusals(other).await, refused, "{other:?}");
         }
+        let note = json!({"name": "eidnara_note", "arguments": note_write()});
+        let noted = answer_on(&rig.handler, ALICE.0, note).await;
+        assert!(noted.contains("Saved session note"), "{noted}");
         assert_eq!(rig.queue(), hers, "{is_dropped}");
         assert_eq!(rig.store.load(ALICE.1).unwrap().row_version, None);
         let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
@@ -1816,6 +1817,68 @@ async fn what_was_typed_under_his_name_is_not_captured_where_her_mark_alone_hold
         let rows = rows.chain([format!("m4 {THURSDAY} ")]);
         let rows: Vec<_> = rows.map(|rest| rig.row(ALICE, &rest)).collect();
         assert_eq!(rig.queue(), rows, "{has_rows}");
+    }
+}
+
+/// What a person types while a pass of another route runs its first transform under the same id, behind the pass's lineage
+/// question: the session is that person's. The pass ends with no answer of its own and nothing stored, the next one is
+/// refused, and the owner's is served; beside the owner's own pass the message costs it nothing. Fails for a commit that
+/// goes by the version of the session's stored row alone: both routes are then served the one conversation.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owner() {
+    // The hook stands under the session's name for the whole process.
+    for (session, passes) in [
+        ("typed-beside-another-project", "another project"),
+        ("typed-beside-another-person", "another person"),
+        ("typed-beside-her-own-pass", "her own"),
+    ] {
+        let rig = Rig::new().await;
+        let hers = (41, session, ALICE.2);
+        rig.open(hers);
+        let passing = match passes {
+            "another project" => (42, session, ALICE.2),
+            "another person" => (42, session, BOB.2),
+            _ => (42, session, ALICE.2),
+        };
+        match passes {
+            "another project" => rig.open_at(passing, &rig.beside_the_project()),
+            _ => rig.open(passing),
+        }
+        let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
+        crate::transform::install_transform_attempt_hook(
+            &format!("fold_authority:{session}"),
+            move || {
+                let route = store.capture_route(session, route_lineage(&reader).unwrap());
+                let source = CaptureSource {
+                    project: &reader.reader_key(),
+                    harness: "pi",
+                    session_id: session,
+                    message_id: "m1",
+                    role: "user",
+                    text: RULE,
+                };
+                let beside = Default::default();
+                let typed =
+                    store.enqueue_memory_capture_fragment(source, beside, Some(&route), now_ms());
+                assert!(matches!(typed.unwrap(), CaptureEnqueue::Accepted { .. }));
+            },
+        );
+        let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
+        pass["session_id"] = json!(session);
+        let first = (rig.handler)
+            .handle_transform_for_test(test_route(passing.0), pass)
+            .await;
+        if passes == "her own" {
+            assert_eq!(tool_body(first)["committed"], true);
+        } else {
+            let (code, message) = error_frame(first);
+            assert_ne!(code, "session_unresolved", "{passes}: {message}");
+            assert_eq!(rig.store.load(session).unwrap().row_version, None);
+            assert_eq!(rig.refusals(passing).await, [ANOTHER_ROOTS_SESSION; 4]);
+        }
+        let served = serve(&rig.handler, hers.0, session).await;
+        assert_eq!(served["status"], "ok", "{passes}: {served}");
+        assert_eq!(rig.queue(), [rig.row(hers, &format!("m1 {RULE} "))]);
     }
 }
 
