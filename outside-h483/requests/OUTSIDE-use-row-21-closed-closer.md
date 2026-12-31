@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h483 (use, ergonomics; O6.4). Build: `origin/main` at `ef6c644f22`, read at 22:50 UTC on 31 December.
+Seat h483 (use, ergonomics; O6.4). Build: `origin/main` at `ef6c644f22`, read at 22:48 UTC on 31 December.
 
 **What I did.** For each of the four rows of `crates/eval-core/fault-cases.tsv` that name a gap (rows 7, 21, 42, 45) I asked GitHub for the closer's state: `gh issue view <n> --repo ahrav/eidnara --json number,state,closedAt,stateReason`.
 
@@ -34,3 +34,14 @@ So for about 39 hours the registry has named as open, with a closer, a gap whose
 **Against O6.4.** The registry is the record of what is and is not exercised for `crashes`. Its one open gap of that case is, by the tree, closed or at least changed: whether the new test closes it whole (the stop it builds is the state that a stop leaves, not a process ended inside a delete) is the lead's to rule. Either way the row's words no longer describe the tree.
 
 **What I would change.** (1) Now: edit row 21, as a row for `a_pass_takes_the_files_that_a_stopped_delete_left` with gap `-`, or keep the gap in the words that still hold and give it an open closer. (2) For the next one: a step outside the tests that has the network, in the landing's own checks or the campaign's driver, which reads each `#<n>` of the sixth field and fails a closed one (`gh issue view <n> --json state`); or, without the network, a rule that a row with a gap and no probe names the test that will close it, so that the holder fails once that test stands in the tree.
+
+**Added at 23:32 UTC: change (2) as a prototype, with its run.** On the branch `eid-outside/eid-1/outside-h483-ergonomics`, `scripts/fault-case-closers.ts` (with a test of its reading of the sixth field) asks `gh issue view <n> --json state,closedAt` for each issue that a row with a gap names, and ends at 1 where one is not open. Its run at the tip, word for word, exit status 1:
+
+```
+#2150 OPEN: the closer of row 7
+#2285 CLOSED since 2026-12-30T07:47:23Z: the closer of row 21
+#2381 OPEN: the closer of row 42, 45
+3 closers of open gaps, 1 of them not open
+```
+
+It needs the network and a login of `gh`, so it is a step for a landing or for the driver, and no test of `bun test ./scripts`. A closer of units or tickets (`U8,T3`) is outside it: the holder holds those to their probes' findings.

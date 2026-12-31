@@ -32,7 +32,7 @@ Seat h483 (use, ergonomics; O6.4). Build: `origin/main` at `ef6c644f22`. I read 
 
 **What I would change.** (1) Two sentences under the heading, written by the step: that the rows are the registry of the run's checkout, copied and not run by this run, and what the five words of `runs` mean. (2) One line a case ahead of the table: the case, its rows by `runs` word, and its open gaps with their closers. (3) For a run of record, name an absent registry among the `no_gate` causes, or say on the page that the gate does not look at it. (4) Name the `eidnara_off` arm beside the `disabled` rows where the run has one.
 
-**Added at 23:25 UTC: the step run on this host, behind points 1, 3 and 4.** `target/debug/examples/eval_runner compare-report --run <dir> --scores <file> --out <dir>` over a copy of the tree's sample run of record (`crates/eval-core/testdata/compare/run-invented-report`: `records/`, `isolation/`, its scores), three times:
+**Added at 23:20 UTC: the step run on this host, behind points 1, 3 and 4.** `target/debug/examples/eval_runner compare-report --run <dir> --scores <file> --out <dir>` over a copy of the tree's sample run of record (`crates/eval-core/testdata/compare/run-invented-report`: `records/`, `isolation/`, its scores), three times:
 
 | the run's directory holds | status | "### Fault cases" in the report | `gate.json`, sha256 |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Seat h483 (use, ergonomics; O6.4). Build: `origin/main` at `ef6c644f22`. I read 
 
 The gate object is the same file in all three: a run of record whose directory holds no registry, or any registry, gets the same object, and its page says "not stated" in the one case. The records: `outside-h483/records/report/` on the seat's branch (`step-with.txt`, `step-without.txt`, `step-tip.txt`, `fault-section-tip.md`, `report-without-registry.md`, `sums.txt`).
 
-**Added at 23:35 UTC: changes (1) and (2) as a prototype, with its page.** On the branch `eid-outside/eid-1/outside-h483-ergonomics` (commit `525e34c17b`, `crates/eval-core/src/compare_report.rs`, its test, the stored page and one sentence of `docs/evaluator.md`) the section opens with one paragraph and one line a case. Over the tip's registry the step now writes, ahead of the 45 rows:
+**Added at 23:30 UTC: changes (1) and (2) as a prototype, with its page.** On the branch `eid-outside/eid-1/outside-h483-ergonomics` (commit `525e34c17b`, `crates/eval-core/src/compare_report.rs`, its test, the stored page and one sentence of `docs/evaluator.md`) the section opens with one paragraph and one line a case. Over the tip's registry the step now writes, ahead of the 45 rows:
 
 ```
 These rows are a copy of the fault registry of the run's checkout. This page prints them as they stand and holds no result of the tests that they name, but for the isolation cases below. `runs` says where the repository's jobs run a row, and not what this run ran: `gates` is a job that gates a pull request, `budget` the budgeted step of the campaign job, `scripted+build` the conformance suite on its scripted provider and on a real build, `scripted` that provider alone, and `none` no job.
