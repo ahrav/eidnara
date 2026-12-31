@@ -8988,6 +8988,7 @@ impl HandlerCore {
         response: &transform::TransformResponse,
         issued: &edit_recipe::Revision,
     ) {
+        let started_at = Instant::now();
         let line = self
             .edit_confirmations
             .lock()
@@ -9006,7 +9007,8 @@ impl HandlerCore {
                 &response.boundary_id,
                 &response.action,
             );
-        reportln!("{line}");
+        // What the count itself took, for the seat's measurement of its cost; the write of the line is not in it.
+        reportln!("{line} observe_us={}", started_at.elapsed().as_micros());
     }
 
     /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
