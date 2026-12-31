@@ -2241,6 +2241,22 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
+        self.walk(false).map(|declared| declared.needed)
+    }
+
+    /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
+    /// is empty.
+    pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
+        self.walk(false).map(|declared| declared.needed_versions)
+    }
+
+    /// Checks the case as [`Case::needs`] does and returns what [`run_with_marks`](crate::run_with_marks) asks.
+    pub(crate) fn needs_without_marks(&self) -> Result<Vec<Needed>, String> {
+        self.check()?;
+        self.walk(true).map(|declared| declared.needed)
+    }
+
+    fn walk(&self, states_marks: bool) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -2255,16 +2271,6 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        self.walk(false)
-    }
-
-    /// Checks the case as [`Case::needs`] does and returns what [`run_with_marks`](crate::run_with_marks) asks.
-    pub(crate) fn needs_without_marks(&self) -> Result<Vec<Needed>, String> {
-        self.check()?;
-        self.walk(true)
-    }
-
-    fn walk(&self, states_marks: bool) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
             states_marks,
             needed: self.capability.iter().cloned().collect(),
@@ -2350,7 +2356,7 @@ impl Case {
                 other.source
             ));
         }
-        Ok(declared.needed)
+        Ok(declared)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {

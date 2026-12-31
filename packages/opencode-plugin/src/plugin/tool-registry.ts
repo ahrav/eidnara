@@ -36,6 +36,8 @@ export function createToolRegistry(args: {
     resolveSessionDirectory?: SessionDirectoryResolver;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
+    /** The loader's member, for `eidnara_search`. */
+    withholdsResults: boolean;
 }): Record<string, ToolDefinition> {
     const { pluginConfig, rustToolBackends } = args;
 
@@ -58,6 +60,7 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             summaries: compactionOff ? undefined : rustToolBackends.summaries,
+            withholdsResults: () => args.withholdsResults,
         }),
         ...createEidnaraMemoryTools({
             kernelClient,
