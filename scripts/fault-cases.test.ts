@@ -30,6 +30,15 @@ const RUST_TEXT = new RegExp(
     "g",
 );
 const RUST_ATTRIBUTE = String.raw`#\[(?:[^\]"]|${RUST_STRING})*\]`;
+// The conditions on a test that the runner of the jobs meets (Linux, x86-64, gnu). A test under any other `#[cfg(…)]`
+// of its own may compile out there, and its name stays in the file.
+const CFG_OF_THE_JOBS = [
+    "#[cfg(unix)]",
+    '#[cfg(target_os = "linux")]',
+    '#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]',
+];
+// The one way a suite of the end-to-end tests may be skipped under a row: for a prerequisite that is not met.
+const SKIPPED_FOR_A_PREREQUISITE = /^describe\.skipIf\(!\w+(\.ok)?\)$/;
 
 function read(path: string): string {
     return readFileSync(join(ROOT, path), "utf8");
@@ -55,6 +64,9 @@ function rustFaults(source: string, name: string, runs: string): string[] {
     if (!attributes.some((text) => text === "#[test]" || text.startsWith("#[tokio::test"))) {
         return ["the file declares no such test"];
     }
+    if (attributes.some((text) => text.startsWith("#[cfg(") && !CFG_OF_THE_JOBS.includes(text))) {
+        return ["the test stands under a condition that the jobs' runner is not known to meet"];
+    }
     const ignored = attributes.find((text) => text.startsWith("#[ignore"));
     if (ignored === undefined) return [];
     if (!ignored.includes("EIDNARA_EVAL_S0_BUDGET_MS"))
@@ -62,19 +74,39 @@ function rustFaults(source: string, name: string, runs: string): string[] {
     return runs === "budget" ? [] : ["the test is ignored outside the budgeted step"];
 }
 
-function holdsTitle(node: ts.Node, title: string): boolean {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+// A file in a directory of `tests/` is compiled where the target's root file, named for the directory, declares it.
+function moduleFaults(path: string, root: (path: string) => string | undefined): string[] {
+    const [, target, module] = /^(crates\/[^/]+\/tests\/[^/]+)\/([^/]+)\.rs$/.exec(path) ?? [];
+    if (target === undefined || module === undefined) return [];
+    const source = root(`${target}.rs`);
+    if (source === undefined) return ["the file's directory has no target of its name"];
+    const declared = new RegExp(`^(?:pub )?mod ${module};`, "m").test(rustCode(source));
+    return declared ? [] : ["the target of the file's directory declares no module of the file"];
+}
+
+// Whether a call declares the title, and whether it or a suite around it is switched off where it stands.
+function titleState(node: ts.Node, title: string, skipped = false): "held" | "skipped" | undefined {
+    let within = skipped;
+    if (ts.isCallExpression(node)) {
         const [first] = node.arguments;
-        const declares = node.expression.text === "it" || node.expression.text === "test";
-        if (declares && first !== undefined && ts.isStringLiteral(first) && first.text === title) return true;
+        const named = first !== undefined && ts.isStringLiteral(first) && first.text === title;
+        const callee = node.expression.getText();
+        if (named && (callee === "it" || callee === "test")) return skipped ? "skipped" : "held";
+        if (named && /^(it|test)\./.test(callee)) return "skipped";
+        if (/^describe\.(skip|todo|if|skipIf)\b/.test(callee) && !SKIPPED_FOR_A_PREREQUISITE.test(callee)) within = true;
     }
-    return ts.forEachChild(node, (child) => holdsTitle(child, title) || undefined) ?? false;
+    const states: ("held" | "skipped")[] = [];
+    ts.forEachChild(node, (child) => {
+        const state = titleState(child, title, within);
+        if (state !== undefined) states.push(state);
+    });
+    return states.includes("held") ? "held" : states[0];
 }
 
 function titleFaults(path: string, source: string, title: string, runs: string, manifest: string): string[] {
-    if (!holdsTitle(ts.createSourceFile(path, source, ts.ScriptTarget.Latest), title)) {
-        return ["the file holds no such title"];
-    }
+    const state = titleState(ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true), title);
+    if (state === undefined) return ["the file holds no such title"];
+    if (state === "skipped" && runs !== "none") return ["the title is switched off where it stands"];
     if (!path.startsWith(`${E2E}tests/`)) return [];
     const { entries } = JSON.parse(manifest) as { entries: { path: string; quarantined?: string }[] };
     const entry = entries.find((listed) => E2E + listed.path === path);
@@ -104,7 +136,12 @@ function evidenceFaults(path: string, name: string, probes: string[], runs: stri
     if (!isRust) return titleFaults(path, source, name, runs, read(`${E2E}mode-manifest.json`));
     const pinned = /const NAMES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rustCode(source))?.[1] ?? "";
     const absent = probes.filter((probe) => !pinned.includes(`"${probe}"`));
-    return [...rustFaults(source, name, runs), ...absent.map((probe) => `its case file has no probe ${probe}`)];
+    const compiled = moduleFaults(path, (root) => (existsSync(join(ROOT, root)) ? read(root) : undefined));
+    return [
+        ...rustFaults(source, name, runs),
+        ...compiled,
+        ...absent.map((probe) => `its case file has no probe ${probe}`),
+    ];
 }
 
 // The closer of a row that names probes is the units, tickets or issue of their findings. A probe behind the test may
@@ -256,6 +293,25 @@ test("a Rust test counts by its own whole attributes, and none in a comment", ()
     expect(["plain", "long", "paid"].flatMap(of)).toEqual([]);
     expect(["helper", "gone"].map(of)).toEqual([[ABSENT], [ABSENT]]);
     expect(["apart", "noted"].map(of)).toEqual([[NO_BUDGET], [NO_BUDGET]]);
+    // A test that another platform alone compiles keeps its name in the file and runs in no job.
+    const conditional = (cfg: string) => rustFaults(`#[cfg(${cfg})]\n#[test]\nfn placed() {}`, "placed", "gates");
+    const met = ['target_os = "linux"', "unix", 'all(target_os = "linux", target_arch = "x86_64", target_env = "gnu")'];
+    expect(met.flatMap(conditional)).toEqual([]);
+    for (const cfg of ['target_os = "macos"', 'feature = "slow"', "not(unix)"])
+        expect(conditional(cfg)).toEqual(["the test stands under a condition that the jobs' runner is not known to meet"]);
+});
+
+test("a Rust file in a directory of tests counts where the directory's target declares its module", () => {
+    const file = "crates/daemon/tests/portable_isolation/case5.rs";
+    const root = '#[path = "portable_isolation/case4.rs"]\nmod case4;\n// mod case5;\n#[path = "portable_isolation/case5.rs"]\n';
+    const of = (source: string | undefined, path = file) => moduleFaults(path, () => source);
+    expect(of(`${root}mod case5;\n`)).toEqual([]);
+    expect(of(root)).toEqual(["the target of the file's directory declares no module of the file"]);
+    expect(of(`${root}mod case55;\n`)).toEqual(["the target of the file's directory declares no module of the file"]);
+    expect(of(undefined)).toEqual(["the file's directory has no target of its name"]);
+    // A file that is a target itself, or stands under `src/`, has no such line to hold.
+    expect(of(undefined, "crates/daemon/tests/eval_fault.rs")).toEqual([]);
+    expect(of(undefined, "crates/portable-contract/src/client.rs")).toEqual([]);
 });
 
 test("a title counts where a call declares it and the mode manifest runs its file", () => {
@@ -269,6 +325,18 @@ test("a title counts where a call declares it and the mode manifest runs its fil
     expect(of("live", "gates", '{"entries": []}')).toEqual(["the mode manifest lacks the file"]);
     expect(of("live", "gates", listed({ quarantined: "why" }))).toEqual(["the mode manifest quarantines the file"]);
     expect(of("live", "none", listed({ quarantined: "why" }))).toEqual([]);
+    // A title that stands and is switched off: by its own call, or by a suite around it for another cause than a
+    // prerequisite. The file then ends at status 0 with the test skipped.
+    const off =
+        'it.skip("own", f);\ntest.todo("later");\nit.skipIf(slow)("cond", f);\ndescribe.skip("d", () => {\n  it("under", f);\n});\n' +
+        'describe.skipIf(true)("e", () => {\n  describe("inner", () => {\n    it("deep", f);\n  });\n});\n' +
+        'describe.skipIf(!rustPrereqs.ok)("p", () => {\n  it("gated", f);\n});\ndescribe.skipIf(!active)(\n  "q",\n  () => {\n    it("ready", f);\n  });';
+    const state = (title: string, runs = "gates") => titleFaults(path, off, title, runs, listed({}));
+    for (const title of ["own", "later", "cond", "under", "deep"])
+        expect(state(title)).toEqual(["the title is switched off where it stands"]);
+    expect(["gated", "ready"].flatMap((title) => state(title))).toEqual([]);
+    expect(state("under", "none")).toEqual([]);
+    expect(state("inner")).toEqual([NO_TITLE]);
 });
 
 test("a fixture counts where it parses with a name", () => {
