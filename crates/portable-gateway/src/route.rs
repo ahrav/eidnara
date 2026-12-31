@@ -58,7 +58,9 @@ pub enum Unreachable {
     /// does not show whether the cause passes by itself. No attempt follows.
     Down(Cause),
     /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
-    /// asks the daemon, which holds its own resolution since the open. The route is closed, and no attempt follows.
+    /// asks the daemon, which holds its own resolution since the open. Where the open itself finds it, the route is closed;
+    /// where the read behind a further route's open finds it (`Daemon::held`), the route stays open for its holder to
+    /// close. No attempt follows.
     Moved,
 }
 
