@@ -10,11 +10,11 @@ export const MAX_CONFIG_TIER_BYTES = 1 << 20;
 /**
  * The variable that names the configuration home, and its value as the environment holds it. Only an absolute one yields a
  * user tier: a relative one would resolve against the process CWD, and an unset or empty home does not fall back to the
- * passwd entry.
+ * passwd entry. With `withoutXdg` the answer is as if `XDG_CONFIG_HOME` were not set.
  */
-function givenHome(): { variable: string; path: string } | undefined {
+function givenHome(withoutXdg = false): { variable: string; path: string } | undefined {
     const homes = process.platform === "win32" ? ["USERPROFILE", "HOME"] : ["HOME"];
-    for (const variable of ["XDG_CONFIG_HOME", ...homes]) {
+    for (const variable of withoutXdg ? homes : ["XDG_CONFIG_HOME", ...homes]) {
         const path = process.env[variable];
         if (path && isAbsolute(path)) return { variable, path };
     }
@@ -29,6 +29,12 @@ function below(variable: string): string {
 export function eidnaraUserConfigBasePath(): string | undefined {
     const home = givenHome();
     return home && join(followParents(home.path), below(home.variable));
+}
+
+/** The file that would be the user's if `XDG_CONFIG_HOME` were not set, also where it is the one that is read; `undefined` where none is there. */
+export function fileUnderOwnHome(): string | undefined {
+    const home = givenHome(true);
+    return home && findTierFile(join(followParents(home.path), below(home.variable)));
 }
 
 /**

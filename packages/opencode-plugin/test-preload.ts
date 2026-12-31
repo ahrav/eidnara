@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, mock } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as shmNative from "@eidnara/shm-native";
@@ -26,6 +26,13 @@ delete process.env.OPENCODE_DB;
 // writes out of the developer's real ~/.config/opencode, including from a test that clears
 // OPENCODE_CONFIG_DIR to exercise the XDG fallback.
 process.env.XDG_CONFIG_HOME = isolatedConfigHome;
+// The loaders look at a user's file below HOME as well. The end-to-end tests of `packages/e2e-tests` go by this HOME too, and
+// find the toolchain and npm's cache of the real one behind these links.
+for (const tool of [".cargo", ".npm", ".rustup"]) {
+    const own = join(process.env.HOME ?? "", tool);
+    if (existsSync(own)) symlinkSync(own, join(isolatedRoot, tool));
+}
+process.env.HOME = isolatedRoot;
 process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 // The conflict check reads what these name as further layers of OpenCode's configuration.
 delete process.env.OPENCODE_CONFIG;

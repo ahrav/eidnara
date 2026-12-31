@@ -2545,6 +2545,7 @@ describe("what a file turns off stays off in both loaders", () => {
         process.env.XDG_CONFIG_HOME = join(home, "xdg");
         const user = join(home, "xdg", "eidnara", "eidnara.jsonc");
         const beside = user.slice(0, -1);
+        const own = join(home, ".config", "eidnara", "eidnara.jsonc");
         const project = join(cwd, ".eidnara", "eidnara.jsonc");
         const unread = (tier: string, file: string, place = user) =>
             `[${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
@@ -2578,10 +2579,14 @@ describe("what a file turns off stays off in both loaders", () => {
                 tovik.padEnd((1 << 20) + 1),
             ].map((text): (typeof rows)[number] => [{ [user]: nobody, [beside]: text }, [pair]]),
             [{ [user]: mirel.replace("mirel", "$USER") }, [literal]],
+            [{ [user]: nobody, [own]: tovik }, [unread("user", own)]],
+            [{ [own]: tovik }, [unread("user", own)]],
+            [{ [user]: mirel, [own]: tovik }, []],
+            [{ [user]: nobody, [own]: `// "principal": 1\n{}` }, []],
         ];
         for (const [loader, load] of Object.entries(loaders)) {
             for (const [files, told] of rows) {
-                for (const path of [user, beside, project]) rmSync(path, { force: true });
+                for (const path of [user, beside, own, project]) rmSync(path, { force: true });
                 for (const [path, text] of Object.entries(files)) writeConfig(path, text);
                 const { warnings } = load(cwd);
                 const others = warnings.filter((line) => !line.includes("transient_tools"));
@@ -2590,6 +2595,12 @@ describe("what a file turns off stays off in both loaders", () => {
                     expect(warnings[0]).toBe(told[0]);
                 expect(warnings.join()).not.toContain("tovik");
             }
+            symlinkSync(join(home, ".config"), join(home, "linked"));
+            process.env.XDG_CONFIG_HOME = join(home, "linked");
+            writeConfig(own, "{}");
+            expect({ loader, warnings: load(cwd).warnings }).toEqual({ loader, warnings: [] });
+            rmSync(join(home, "linked"));
+            writeConfig(own, tovik);
             writeConfig(project, tovik);
             for (const [xdg, text] of [
                 [join(home, "xdg"), "{"],

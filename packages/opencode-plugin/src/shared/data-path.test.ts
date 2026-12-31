@@ -87,7 +87,7 @@ describe("data-path", () => {
             if (value === undefined) delete process.env.XDG_DATA_HOME;
             else process.env.XDG_DATA_HOME = value;
             expect(getDataDir(), `XDG_DATA_HOME=${JSON.stringify(value)}`).toBe(
-                path.join(os.homedir(), ".local", "share"),
+                path.join(process.env.HOME ?? "", ".local", "share"),
             );
         }
     });
@@ -225,7 +225,7 @@ describe("data-path", () => {
                     true,
                 );
                 expect(resolved).toBe(
-                    path.join(os.homedir(), ".local", "share", "eidnara", "context"),
+                    path.join(process.env.HOME ?? "", ".local", "share", "eidnara", "context"),
                 );
             }
         } finally {

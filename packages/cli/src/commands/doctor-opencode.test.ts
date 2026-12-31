@@ -770,6 +770,13 @@ describe("doctor OpenCode conflict repair", () => {
             `WARN [${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
         try {
             expect(await run()).toEqual({ code: 0, told: [unread("project", project, user)] });
+            rmSync(project);
+            writeJsonc(user, { principal: "tovik" });
+            process.env.OPENCODE_CONFIG_DIR = configDir;
+            const xdg = (process.env.XDG_CONFIG_HOME = makeTempDir("eidnara-doctor-xdg-"));
+            const told = unread("user", user, join(xdg, "eidnara", "eidnara.jsonc"));
+            const none = "WARN No eidnara.jsonc found — using defaults";
+            expect(await run()).toEqual({ code: 0, told: [none, told] });
         } finally {
             spy.mockRestore();
             restore();

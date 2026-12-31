@@ -14,7 +14,7 @@ import {
     utimesSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
@@ -11161,10 +11161,9 @@ describe("eidnara hook", () => {
 
     it("returns null and records no_project when no project identity resolves", () => {
         useTempDataHome("hook-no-project-");
-        const home = process.env.HOME ?? process.env.USERPROFILE ?? "/";
         const hook = createEidnaraHook(
             createDeps({
-                directory: home,
+                directory: homedir(),
                 rustModeModuleClient: createFakeModuleClient().client,
                 config: {
                     protected_tags: 3,

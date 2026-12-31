@@ -16,6 +16,9 @@ test("the preload points the OpenCode config dir at the same isolated root", () 
     const dataHome = process.env.EIDNARA_TEST_DATA_DIR ?? "";
     const isolatedRoot = dirname(dataHome);
     const realConfigDir = join(homedir(), ".config", "opencode");
+    expect(process.env.HOME).toBe(isolatedRoot);
+    for (const tool of [".cargo", ".npm", ".rustup"])
+        expect(existsSync(join(isolatedRoot, tool))).toBe(existsSync(join(homedir(), tool)));
 
     const { configDir } = getOpenCodeConfigPaths({ binary: "opencode" });
     expect(configDir.startsWith(isolatedRoot)).toBe(true);

@@ -1,6 +1,10 @@
 import { type NamedPerson, shownPersonName } from "../shared/named-person";
 import { readRegularFileSync } from "../shared/regular-file";
-import { MAX_CONFIG_TIER_BYTES, resolveEidnaraUserConfigPath } from "./config-paths";
+import {
+    fileUnderOwnHome,
+    MAX_CONFIG_TIER_BYTES,
+    resolveEidnaraUserConfigPath,
+} from "./config-paths";
 import { checkNesting } from "./fold-authority";
 import { PROJECT_PRINCIPAL_IGNORED } from "./project-security";
 import { type ConfigKeySource, parseWrittenConfig, shownFilePath } from "./schema/eidnara";
@@ -59,5 +63,9 @@ export function takeNameWarnings(
     const beside = user?.unreadBeside && user.path.slice(0, -1);
     if (beside && writesName(beside))
         tell("user", unread(beside), `[user config] ${user.unreadBeside}`);
+    // A file at the same path is the one that is read. One that a link gives a second name is read once more here, and has no
+    // name either: one that it had would be in force.
+    const own = fileUnderOwnHome();
+    if (own && own !== place && writesName(own)) tell("user", unread(own));
     return told;
 }
