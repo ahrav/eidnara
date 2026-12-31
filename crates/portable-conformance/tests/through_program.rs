@@ -1540,14 +1540,18 @@ fn reach_and_end() -> (Sent<ReachRequest>, Sent<EndRequest>) {
 }
 
 /// A `reach` and an `end` have no deadline: each has the wrapped provider's wait for a Bind, and a provider that holds
-/// one past it is late, in a sentence that names the request. Rejects a form that calls the program silent there and one
-/// that waits longer.
+/// one past it is late, in a sentence that names the request. The program opens its relay's pipes itself, the answers'
+/// behind the request it wrote into the requests', and the form's wait starts at that open: the request stands at the
+/// far end ahead of the wait, so the sentence owes nothing to the time a relay takes to start. Rejects a form that calls
+/// the program silent there, one that waits longer and one that waits a shorter time than for a Bind.
 #[test]
 fn a_reach_and_an_end_have_the_wait_of_a_bind() {
     let scratch = scratch("through-program-waits");
     let mut holding = failing(Duration::from_secs(3));
     holding.3 = Duration::from_secs(4);
-    let program = vec!["env".into()];
+    // The relay's pipes are the answers' as `$5` and the requests' as `$6`.
+    let hands = r#"IFS= read -r line; exec 4> "$6"; printf '%s\n' "$line" >&4; exec 3< "$5"; exec sleep 30"#;
+    let program = ["sh", "-c", hands, "sh"].map(OsString::from).to_vec();
     let mut provider = ThroughProgram::new(holding, program, Vec::new(), scratch.clone());
     let (reach, end) = reach_and_end();
     let late = |request: &str| {
