@@ -8670,8 +8670,8 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
-            // A session is told which rule its user replaced, and a plan is none.
-            if !(newer_plan && earlier.get(target).is_some_and(states_current_work)) {
+            // A session is told which rule its user replaced, and work in progress is none, live or labeled.
+            if !earlier.get(target).is_some_and(states_current_work) {
                 tell("replaced", target, "", None);
             }
         }

@@ -4639,11 +4639,12 @@ async fn a_correction_that_replaced_one_memory_and_left_another_is_told_of_both(
 
 /// Live work in progress that a statement ends is no rule that it replaced or left standing, and neither is a plan that
 /// an approved newer plan supersedes: with the approval of the statement given, the plan leaves no row, and with it
-/// refused, an ended one.
+/// refused, by the Kernel's error or by a denial that is no error, an ended one.
 #[tokio::test]
 async fn ended_work_in_progress_is_told_in_neither_member() {
     let newer = "Put the retry budget in the server config instead.";
-    for is_refused in [false, true] {
+    for approval in ["given", "refused", "denied"] {
+        let is_refused = approval != "given";
         let (handler, _store, _dir, project) = two_sessions().await;
         let plan = [("m1", "user", RETRY_PLAN)];
         capture(&handler, FIRST, "s1", &plan, |text, _| {
@@ -4652,8 +4653,10 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
         .await;
         let messages = [("m2", "user", newer)];
         let jobs = enqueue(&handler, 32, "says", &messages).await;
-        if is_refused {
-            fill_statement_lineage(&handler, &project, &jobs[0]);
+        match approval {
+            "refused" => fill_statement_lineage(&handler, &project, &jobs[0]),
+            "denied" => reject_statement_lineage(&handler, &jobs[0]),
+            _ => {}
         }
         drain(&handler, 33, "works", &messages, |text, existing| {
             vec![Extracted {
@@ -4663,13 +4666,117 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
         })
         .await;
         let refused = capture_counter(&handler, "decisions_approval_refused");
-        assert_eq!(refused, u64::from(is_refused));
+        assert_eq!(refused, u64::from(is_refused), "{approval}");
         let rows = memory_rows(&handler, &project);
         let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN));
         let ended = ended.map(|row| row.3["ended_by"].is_object());
-        assert_eq!(ended, is_refused.then_some(true), "{rows:?}");
-        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+        assert_eq!(ended, is_refused.then_some(true), "{approval} {rows:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{approval}");
     }
+}
+
+/// An approved newer plan names two live plans. It supersedes the one under `replaces` and retires the one under
+/// `also_replaces`, and its session is told of neither: a plan is no rule, whichever way it left.
+#[tokio::test]
+async fn a_newer_plan_that_replaces_two_live_plans_is_told_of_neither() {
+    let newer = "Put the retry budget in the server config instead.";
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    state_two_plans(&handler).await;
+    let messages = [("m3", "user", newer)];
+    enqueue(&handler, 32, "says", &messages).await;
+    drain(&handler, 33, "works", &messages, |text, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            ..classed(text, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(
+        stored_memories(&handler),
+        [
+            (stated(RETRY_PLAN), 1, "superseded"),
+            (stated(IMPORTER_PLAN), 1, "retired"),
+            (stated(newer), 2, "live"),
+        ]
+    );
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A memory classed as work in progress that is served labeled is no rule either: an assistant's report of a plan, and
+/// a plan of the user's that a request ended before. Whatever statement replaces it, its session is not told of it: an
+/// approved newer plan, a newer plan whose approval the Kernel refuses or denies, and a statement of another class. An
+/// assistant's note of no class that the same statement replaces is told as replaced, under the id it had.
+#[tokio::test]
+async fn labeled_work_in_progress_that_a_statement_replaces_is_told_in_neither_member() {
+    let report = "The plan is to move the retry budget into the client config.";
+    let dropped = "Drop the move of the retry budget.";
+    let newer = "Put the retry budget in the server config instead.";
+    let remark = "The retry budget stays in the server config.";
+    let echo = "Noted: move the retry budget into the client config.";
+    let (mut told, mut expected) = (Vec::new(), Vec::new());
+    for labeled in ["an assistant's report", "an ended plan"] {
+        for replaced_by in ["approved", "refused", "denied", "another class"] {
+            let case = format!("{labeled}, {replaced_by}");
+            let (handler, _store, _dir, project) = two_sessions().await;
+            let note = [("m0", "assistant", echo)];
+            capture(&handler, FIRST, "s1", &note, |text, _| vec![fact(text)]).await;
+            let work = if labeled == "an ended plan" {
+                let plan = [("m1", "user", RETRY_PLAN)];
+                capture(&handler, FIRST, "s1", &plan, |text, _| {
+                    vec![classed(text, "current_work")]
+                })
+                .await;
+                let ends = [("m2", "user", dropped)];
+                capture(&handler, FIRST, "s1", &ends, |text, existing| {
+                    vec![Extracted {
+                        replaces: ids_of(existing, &[RETRY_PLAN]),
+                        ..classed(text, "request")
+                    }]
+                })
+                .await;
+                stated(RETRY_PLAN)
+            } else {
+                let reported = [("m1", "assistant", report)];
+                capture(&handler, FIRST, "s1", &reported, |text, _| {
+                    vec![classed(text, "current_work")]
+                })
+                .await;
+                format!("Assistant reported: {report}")
+            };
+            let rows = memory_rows(&handler, &project);
+            let noted = rows.iter().find(|row| row.1.ends_with(echo));
+            let noted = noted.unwrap().0.clone();
+            let (text, class) = match replaced_by {
+                "another class" => (remark, "lasting"),
+                _ => (newer, "current_work"),
+            };
+            let messages = [("m3", "user", text)];
+            let jobs = enqueue(&handler, 32, "says", &messages).await;
+            match replaced_by {
+                "refused" => fill_statement_lineage(&handler, &project, &jobs[0]),
+                "denied" => reject_statement_lineage(&handler, &jobs[0]),
+                _ => {}
+            }
+            drain(&handler, 33, "works", &messages, |text, existing| {
+                vec![Extracted {
+                    replaces: ids_of(existing, &[work.as_str(), echo]),
+                    ..classed(text, class)
+                }]
+            })
+            .await;
+            let live: Vec<_> = (stored_memories(&handler).into_iter())
+                .filter(|row| row.0 == work || row.0.ends_with(echo))
+                .filter(|row| row.2.starts_with("live"))
+                .collect();
+            assert!(
+                live.is_empty(),
+                "{case}: both memories are replaced: {live:?}"
+            );
+            told.push((case.clone(), corrected(&handler, 32, "says").await));
+            expected.push((case, [json!([noted]), Value::Null]));
+        }
+    }
+    assert_eq!(told, expected);
 }
 
 /// A memory that a correction named and that a later statement replaced ahead of the answer is told as replaced alone,
