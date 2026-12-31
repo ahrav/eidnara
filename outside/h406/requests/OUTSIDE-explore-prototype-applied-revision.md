@@ -10,7 +10,7 @@ Seat h406 (explore, system; O5.3). Host x86_64, 96 cores. Branch `eid-outside/ei
 
 **The idea.** The findings `OUTSIDE-explore-confirmation-already-sent` and `OUTSIDE-explore-two-receipts-one-answer` say what the system holds already: the next request names the applied answer in most cases, and notes have a receipt. The prototype takes both one step on and measures them.
 
-**Part 1: the member and the count** (`f98358eaa7`; 231 lines of code without comments: 157 in the new `crates/daemon/src/edit_confirmation.rs`, 74 in `lib.rs`, `transform.rs` and the pass client).
+**Part 1: the member and the count** (`f98358eaa7`; 231 lines of code without comments: 157 in the new `crates/daemon/src/edit_confirmation.rs`, 74 in `lib.rs`, `transform.rs` and the pass client; the three parts together are 445).
 
 - The pass client keeps the revision of the newest answer that it applied for a session (`state.appliedRevision`, set in the publication block) and sends it in every request as `applied_output_revision`, also where it no longer holds that output. `previous_output_revision` stays as it is.
 - The daemon holds, for each session in its memory, the revision it issued last against what the next served request names, counts, and writes one line for each answer. No pass is served differently: over a scripted session of 40 passes the daemon of the tip and this one gave the same actions, boundaries and window sizes (the digest of the list is `b1ad4c8c152f4e13` in two runs of each).
@@ -51,7 +51,7 @@ In the real sessions both members name 31 of 31 (Pi, OpenCode), 65 of 65 with to
 | scripted, the process begun anew ahead of every third pass | 12 | 11 | 11 | 6 |
 | scripted, nothing applied | 6 | 5 | 0 | 0 |
 
-The acknowledgement closes the process begun anew as well (11 of 11), since the process that applied the answer says so before it ends, and it covers a session's last answer. The serve count comes to 6 with it: the five sessions that were given the memory and the one in which another extension undid the plugin's array.
+The acknowledgement closes the process begun anew as well (11 of 11), since the process that applied the answer says so before it ends, and it covers a session's last answer. The serve count comes to 6 with it in Pi, the five sessions that were given the memory and the one in which another extension undid the plugin's array, and to 4 of 4 in OpenCode.
 
 **What it costs, on this host.**
 
@@ -65,7 +65,7 @@ The acknowledgement closes the process begun anew as well (11 of 11), since the 
 
 1. The client's word is the measure. An array that another extension or the harness throws away behind the publication is acknowledged all the same (the "undone" session: counted by every variant). Only a hook at the provider request could see it.
 2. The count and the held serve stand in the daemon's memory. A daemon that ends forgets them: the count starts anew with `first`, and a serve that waited is never written.
-3. With the count taken from `previous_output_revision` alone (step (a) below), a server of more than 64 sessions would read as never confirmed: 0 of 70 named, 140 of 140 applied. The member is what makes the count right there.
+3. With the count taken from `previous_output_revision` alone, a server of more than 64 sessions would read as never confirmed: 0 of 70 named, 140 of 140 applied. The member is what makes the count right there.
 4. A consumer that sends no member reads as `named_none` at every request, which is also what a process begun anew sends once. The count keeps the two apart only by how often.
 5. What else the daemon advances with an answer (frozen reductions, agent drops, the to-do pair, the notes' own ledger) I did not follow; the serve is one example.
 

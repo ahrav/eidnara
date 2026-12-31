@@ -1,0 +1,204 @@
+{
+ "cell": "serves-oc-tip-plugins-tip-daemon",
+ "serve_at_confirmation": "",
+ "sessions": [
+  {
+   "name": "applied",
+   "session": "ses_d35317621ffeN6kBONdM8rXNjQ",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 11979,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "bytes": 12572,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "single",
+   "session": "ses_d35316fcaffePLVciD92GpfovW",
+   "prompts": 1,
+   "requests": [
+    {
+     "bytes": 11979,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "scan-20000-30000",
+   "session": "ses_d35315da0ffe88wmUl0oXeUlfq",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 41501,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "bytes": 41622,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 3
+   }
+  },
+  {
+   "name": "scan-20000-40000",
+   "session": "ses_d353153bbffeBbITSWuIBnQo3i",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 40092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 51622,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [
+    "[2026-12-31T06:34:31.923Z] [eidnara][ses_d353153bbffeBbITSWuIBnQo3i] rust session ses_d353153bbffeBbITSWuIBnQo3i pass declined: invocation_budget (18554 charged tokens over 15000, growing from 40384 to 51948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 4
+   }
+  },
+  {
+   "name": "scan-20000-45000",
+   "session": "ses_d35314d59ffe2tqPqE2fMP4QeN",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 45092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 45250,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=declined:invocation_budget applied=false admission=declined"
+   ],
+   "declined": [
+    "[2026-12-31T06:34:33.555Z] [eidnara][ses_d35314d59ffe2tqPqE2fMP4QeN] rust session ses_d35314d59ffe2tqPqE2fMP4QeN pass declined: invocation_budget (20339 charged tokens over 15000, growing from 45384 to 56948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v",
+    "[2026-12-31T06:34:33.612Z] [eidnara][ses_d35314d59ffe2tqPqE2fMP4QeN] rust session ses_d35314d59ffe2tqPqE2fMP4QeN pass declined: invocation_budget (20895 charged tokens, 16096 counted, over 15000, growing from 46940 to 58504 bytes, under opencode-heuristic utf8"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 5
+   }
+  },
+  {
+   "name": "scan-20000-50000",
+   "session": "ses_d353146feffeq5SBJdKjA7DbNb",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 50092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 50250,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=declined:invocation_budget applied=false admission=declined"
+   ],
+   "declined": [
+    "[2026-12-31T06:34:35.182Z] [eidnara][ses_d353146feffeq5SBJdKjA7DbNb] rust session ses_d353146feffeq5SBJdKjA7DbNb pass declined: invocation_budget (22125 charged tokens over 15000, growing from 50384 to 61948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v",
+    "[2026-12-31T06:34:35.257Z] [eidnara][ses_d353146feffeq5SBJdKjA7DbNb] rust session ses_d353146feffeq5SBJdKjA7DbNb pass declined: invocation_budget (22680 charged tokens, 17524 counted, over 15000, growing from 51940 to 63504 bytes, under opencode-heuristic utf8"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 6
+   }
+  }
+ ],
+ "memory": {
+  "id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+  "anchor": "mem_fc560fb3278b22821514296118f059f5",
+  "admitted": {
+   "effectiveMaturity": "verified",
+   "disposition": "active",
+   "visibility": "automatic"
+  }
+ },
+ "counts_before": {
+  "disputed_after_serve": 0,
+  "kind": "counts",
+  "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+  "served_sessions": 0
+ }
+}

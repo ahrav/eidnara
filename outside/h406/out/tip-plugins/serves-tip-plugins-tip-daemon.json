@@ -1,0 +1,252 @@
+{
+ "cell": "serves-tip-plugins-tip-daemon",
+ "sessions": [
+  {
+   "name": "applied",
+   "session": "01a2cace-491a-7140-a6a7-269bdd53b398",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 12019,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 12958,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "applied-three",
+   "session": "01a2cace-4d86-7140-a6a7-269d8c402e90",
+   "prompts": 3,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 12019,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 12958,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 7,
+     "bytes": 13901,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "single",
+   "session": "01a2cace-5211-7140-a6a7-269e445f4bfb",
+   "prompts": 1,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 12019,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 3
+   }
+  },
+  {
+   "name": "undone",
+   "session": "01a2cace-5650-7140-a6a7-26a1270c9e09",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 1,
+     "bytes": 559,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "messages": 3,
+     "bytes": 1488,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 4
+   }
+  },
+  {
+   "name": "scan-20000-30000",
+   "session": "01a2cace-5ab6-7140-a6a7-26a3cca3c6cb",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 41541,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 42010,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 5
+   }
+  },
+  {
+   "name": "scan-20000-40000",
+   "session": "01a2cace-5f99-7140-a6a7-26a4c8f00554",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 1,
+     "bytes": 40081,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "messages": 5,
+     "bytes": 52010,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [
+    "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 18,462 tokens, and the model can use 15,000, so its requests go out without them. They com"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 6
+   }
+  },
+  {
+   "name": "scan-20000-50000",
+   "session": "01a2cace-64aa-7140-a6a7-26a65310689d",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 1,
+     "bytes": 50081,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "messages": 3,
+     "bytes": 50541,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "notices": [
+    "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 22,033 tokens, and the model can use 15,000, so its requests go out without them. They com"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 7
+   }
+  },
+  {
+   "name": "scan-20000-60000",
+   "session": "01a2cace-69db-7140-a6a7-26a8cd44e68d",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 1,
+     "bytes": 60081,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "messages": 3,
+     "bytes": 60542,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "notices": [
+    "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 25,605 tokens, and the model can use 15,000, so its requests go out without them. They com"
+   ],
+   "edit_confirmation": null,
+   "ledger": [],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 8
+   }
+  }
+ ],
+ "serve_at_confirmation": "",
+ "memory": {
+  "id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+  "anchor": "mem_303de4562171cc5f6a9ff46dc5973fab",
+  "admitted": {
+   "effectiveMaturity": "verified",
+   "disposition": "active",
+   "visibility": "automatic"
+  }
+ },
+ "extra_memories": 30,
+ "counts_before": {
+  "disputed_after_serve": 0,
+  "kind": "counts",
+  "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+  "served_sessions": 0
+ }
+}

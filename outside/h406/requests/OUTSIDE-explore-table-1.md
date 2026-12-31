@@ -68,7 +68,7 @@ OpenCode 1.19.6 (`H406_SCAN_BYTES=30000,40000,45000,50000 ... bun outside-h406/s
 | 45,000 bytes (declined twice) | 0 of 2 | 5 | 5 | 2 | 4 | 4 |
 | 50,000 bytes (declined twice) | 0 of 2 | 6 | 6 | 2 | 4 | 4 |
 
-Acknowledgements sent with `ack`: 6 in the 16 Pi requests, 6 in the 11 OpenCode requests.
+Acknowledgements sent with `ack`: 6 in the 16 Pi requests, 6 in the 11 OpenCode requests. The column of the tip's daemon was run once more with the pass client's file of the default branch (nothing of the branch in either process): 1 to 8 and 1 to 6 again (`outside/h406/out/tip-plugins/`).
 
 **C. The acknowledgement in the other sessions** (`H406_SERVE_AT_CONFIRMATION=ack`; one run each):
 

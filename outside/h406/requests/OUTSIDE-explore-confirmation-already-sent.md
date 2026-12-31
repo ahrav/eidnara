@@ -80,11 +80,12 @@ H406_SCRATCH=$S bun outside-h406/scripted.ts                                    
 H406_SCRATCH=$S TMPDIR=$S/t H406_NAME=real-pi bun outside-h406/real-pi.ts        # about 40 s
 H406_SCRATCH=$S TMPDIR=$S/t H406_NAME=real-oc H406_TOOLS=3 H406_TURNS=16 bun outside-h406/real-oc.ts
 H406_SCRATCH=$S TMPDIR=$S/t H406_NAME=real-pi-restart H406_RESTART_AT=8,16,24 bun outside-h406/real-pi.ts
+H406_SCRATCH=$S TMPDIR=$S/t H406_SESSIONS=70 bun outside-h406/real-oc-many.ts              # about two minutes
 jq -c .summary $S/out/real-pi.json; jq -c .table $S/out/scripted-lost-answer.json
 ```
 
 The records of my runs stand on the branch under `outside/h406/out/` (`real-*.json`, `scripted-*.json`).
 
-**Limits.** One host, one run of each real session and of each scripted case (a second run of every scripted case gave the same counts). The daemon is the fixture example in a debug build with the repository's scripted summarizer, not the shipped `eidnara-host`; no provider's model ran. The client's own word is the measure of "applied": a harness or another extension that throws the plugin's array away behind the publication is not seen by the client, so not by this count (seat h266 holds that). The scripted source is mine and stands for no harness; the in-place growth and the empty retention are made by it and were not seen in a real session. The 70 sessions were run in a real OpenCode server as well, with the same 0 of 70.
+**Limits.** One host, two runs of each real session and of each scripted case, with the same counts in both. The daemon is the fixture example in a debug build with the repository's scripted summarizer, not the shipped `eidnara-host`; no provider's model ran. The client's own word is the measure of "applied": a harness or another extension that throws the plugin's array away behind the publication is not seen by the client, so not by this count (seat h266 holds that). The scripted source is mine and stands for no harness; the in-place growth and the empty retention are made by it and were not seen in a real session. The 70 sessions were run in a real OpenCode server as well, with the same 0 of 70.
 
 **What I would change.** Count it where it already arrives: hold the revision issued last for each session against the revision the next request names, and say on `session.status` how many answers, and how many that moved the boundary, no request named. That needs no change of the wire for the plain case. For the three misses the client has to name what it applied also where it holds nothing of it; my branch does that with one member and counts both (`OUTSIDE-explore-prototype-applied-revision`).
