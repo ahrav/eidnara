@@ -24,9 +24,11 @@
 //! state file, as a build system records a directory's listing beside the files that a step read. A second start whose
 //! state file holds that listing asks the saved query again, also where the saved pair reads `content`, and its result
 //! holds one member more, `named_since`: each record that the query names now and did not name then, in the query's order,
-//! with its `source`, `key`, `revision`, `content` and `label`. The member is left out where there is none. A record that
-//! was stated beside the one that the task used, and not under its key, stands there. Where that Find is not served, the
-//! task says so on standard error and prints the record alone.
+//! with its `source`, `key`, `revision`, `content` and `label`, and with `ahead`, which is true where the query names it
+//! ahead of the record that the task used, or names that record no longer: a clean run of the task would look at such a
+//! record first. The member is left out where there is none. A record that was stated beside the one that the task used,
+//! and not under its key, stands there. Where that Find is not served, the task says so on standard error and prints the
+//! record alone.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -91,7 +93,16 @@ struct Printed {
     used: Used,
     /// The records that the saved query names now and did not name at the first half.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    named_since: Vec<Used>,
+    named_since: Vec<Since>,
+}
+
+/// A record that the saved query names now and did not name at the first half.
+#[derive(Serialize)]
+struct Since {
+    /// Whether the query names it ahead of the record that the task used, or names that record no longer.
+    ahead: bool,
+    #[serde(flatten)]
+    record: Used,
 }
 
 /// A record as the task's result holds it.
@@ -306,12 +317,19 @@ impl Gateway {
                 say("the saved query was not asked again: the Find was not served");
                 Vec::new()
             });
-            for found in (results.iter()).filter(|found| !named.contains(&found.key)) {
+            // Where the query no longer names the record that the task used, each of its results stands ahead of it.
+            let place = results.iter().position(|found| found.key == used.key);
+            let place = place.unwrap_or(results.len());
+            for (at, found) in results.iter().enumerate() {
+                if named.contains(&found.key) {
+                    continue;
+                }
                 // A key that the first half did not see can lead to the record that the task used.
                 if let (_, Some(record)) = self.read(&found.source, &found.key, found.revision)?
                     && record.key != used.key
                 {
-                    named_since.push(record);
+                    let ahead = at < place;
+                    named_since.push(Since { ahead, record });
                 }
             }
             if !named_since.is_empty() {

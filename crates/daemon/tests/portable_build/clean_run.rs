@@ -146,10 +146,12 @@ impl Ended {
         }
     }
 
-    /// The summaries of the records that the saved query names since the first half, as the prototype prints them.
-    fn since(&self) -> Vec<String> {
+    /// The summaries of the records that the saved query names since the first half, as the prototype prints them:
+    /// each of them, or those alone that it names ahead of the record that the task used.
+    fn since(&self, ahead_alone: bool) -> Vec<String> {
         let since = (self.printed.as_ref()).and_then(|printed| printed["named_since"].as_array());
         (since.into_iter().flatten())
+            .filter(|record| !ahead_alone || record["ahead"] == true)
             .map(|record| {
                 record["content"]["summary"]
                     .as_str()
@@ -242,11 +244,16 @@ fn clean_run(task: &Task) -> Ended {
 
 /// States a memory of the project `name`.
 fn put(provider: &mut BuildProvider, name: &str, summary: &str) -> Stored {
+    put_with(provider, name, summary, RATIONALE)
+}
+
+/// States a memory of the project `name` with this rationale.
+fn put_with(provider: &mut BuildProvider, name: &str, summary: &str, rationale: &str) -> Stored {
     let memory = Memory {
         content: MemoryContent {
             category: "DECISION".to_owned(),
             summary: summary.to_owned(),
-            rationale: RATIONALE.to_owned(),
+            rationale: rationale.to_owned(),
         },
         writer: "assistant".to_owned(),
         lineage: "test".to_owned(),
@@ -304,8 +311,9 @@ fn play(
 
 /// A real build under a data root of its own, in which each history has a project of its own.
 struct World {
-    build: Build,
+    /// Ahead of the build, so that a history that fails stops its daemon while the data root still stands.
     provider: BuildProvider,
+    build: Build,
     root: String,
     program: std::path::PathBuf,
     lines: Vec<String>,
@@ -318,8 +326,8 @@ impl World {
         let root = provider.open(None).expect("the build starts").root;
         let program = example("resumed_task");
         Self {
-            build,
             provider,
+            build,
             root,
             program,
             lines: Vec::new(),
@@ -400,9 +408,10 @@ impl World {
             Some(_) => ended.shows() == expected,
             None => expected == "no result",
         };
-        let since = listed.since();
+        let (since, since_ahead) = (listed.since(false), listed.since(true));
         // The prototype's result holds what the person expects, in its record or among those named since.
         let holds = met(&listed) || since.contains(&expected);
+        let holds_ahead = met(&listed) || since_ahead.contains(&expected);
         let same = resumed.code == clean.code
             && resumed.record() == clean.record()
             && resumed.printed.as_ref().map(|it| &it["content"])
@@ -414,7 +423,8 @@ impl World {
                 "record": resumed.record(), "ms": resumed.millis, "meets": met(&resumed)},
             "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
                 "record": listed.record(), "ms": listed.millis, "meets": met(&listed),
-                "since": since, "holds": holds, "said": listed.said},
+                "since": since, "holds": holds, "since_ahead": since_ahead, "holds_ahead": holds_ahead,
+                "said": listed.said},
             "clean": {"code": clean.code, "shows": clean.shows(), "record": clean.record(),
                 "ms": clean.millis, "meets": met(&clean)},
             "same": same,
@@ -601,5 +611,107 @@ fn the_listing_s_cost_in_a_project_of_many_records() {
     put(&mut world.provider, "many", CORRECTION);
     let beside = timed("the correction is a record of its own beside the decision");
     world.lines.extend([unchanged, beside]);
+    world.close();
+}
+
+/// The memories and the questions of the repository's paraphrase set, read from the test that owns them: each question
+/// with the index of the memory that answers it.
+fn paraphrase_set() -> (Vec<String>, Vec<(String, usize)>) {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/e2e-tests/tests/fixture-production-search.test.ts");
+    let text = std::fs::read_to_string(file).expect("the paraphrase set");
+    // The entries of the array that `opens` declares, one a line, each without its comma.
+    let entries = |opens: &str| -> Vec<&str> {
+        let rest = &text[text.find(opens).expect("the array")..];
+        let body = &rest[..rest.find("\n];").expect("the array's end")];
+        (body.lines().skip(1))
+            .map(|line| line.trim().trim_end_matches(','))
+            .collect()
+    };
+    let memories = (entries("const MEMORIES").into_iter())
+        .map(|entry| serde_json::from_str(entry).expect("a memory"))
+        .collect();
+    let questions = (entries("const QUESTIONS").into_iter())
+        .map(|entry| serde_json::from_str(entry).expect("a question and its memory"))
+        .collect();
+    (memories, questions)
+}
+
+/// What the listing names where nothing was corrected: the repository's sixty memories of one web service and its 24
+/// questions in other words. In a project that holds the first 12, 24, 36 or 48 memories, a task with the listing is begun
+/// for each question whose memory is among them; the other memories are stated; and each task is started again. Every
+/// record that a task names since is one that no correction made.
+#[test]
+#[ignore = "a measurement of outside seat h399: run it by name"]
+fn the_listing_on_the_repository_s_paraphrase_set() {
+    let (memories, questions) = paraphrase_set();
+    assert_eq!((memories.len(), questions.len()), (60, 24));
+    let mut world = World::open();
+    let program = world.program.clone();
+    let data_root = world.build.data_root();
+    let scratch = world.build.scratch.path().to_owned();
+    for held in [12, 24, 36, 48] {
+        let name = format!("p{held}");
+        let directory = format!("{}/{name}", world.root);
+        let stated = Statement::Workspace {
+            workspace: name.clone(),
+            directory: Some(directory.clone()),
+            existing_project: true,
+            resolves: true,
+            has_repository: true,
+        };
+        world.provider.seed(&stated).expect("the project is stated");
+        for memory in &memories[..held] {
+            put_with(&mut world.provider, &name, memory, "");
+        }
+        let state_of = |question: usize| scratch.join(format!("{name}-q{question}.listing"));
+        // The first half of a question's task with the listing, whose own end is returned, or its second start.
+        let half = |question: usize, second: bool| -> Option<Ended> {
+            let state_file = state_of(question);
+            let task = Task {
+                program: &program,
+                principal: None,
+                state_file: &state_file,
+                directory: Path::new(&directory),
+                query: &questions[question].0,
+                data_root: &data_root,
+            };
+            match second {
+                true => Some(second_start(&task, true)),
+                false => first_half(&task, true).err(),
+            }
+        };
+        // A question whose Find names no result among the memories that the project holds begins no task.
+        let asked: Vec<usize> = (0..questions.len())
+            .filter(|question| questions[*question].1 < held)
+            .filter(|question| {
+                let ended = half(*question, false).map(|ended| ended.said);
+                if let Some(said) = &ended {
+                    let asks = &questions[*question].0;
+                    let line = json!({"paraphrase": asks, "held": held, "first_half_said": said});
+                    println!("H399 {line}");
+                }
+                ended.is_none()
+            })
+            .collect();
+        for memory in &memories[held..] {
+            put_with(&mut world.provider, &name, memory, "");
+        }
+        for question in asked {
+            let state_file = state_of(question);
+            let saved = std::fs::read_to_string(&state_file).expect("the state file");
+            let saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+            let ended = half(question, true).expect("a second start");
+            let (asks, answer) = &questions[question];
+            let line = json!({
+                "paraphrase": asks, "held": held, "added": memories.len() - held,
+                "listing_keys": saved["named"].as_array().map(Vec::len), "state_bytes": state_file.metadata().expect("the state file").len(),
+                "used_answers": ended.shows() == memories[*answer], "told": ended.told(), "code": ended.code,
+                "named_since": ended.since(false).len(), "ahead": ended.since(true).len(), "ms": ended.millis,
+            });
+            println!("H399 {line}");
+            world.lines.push(line.to_string());
+        }
+    }
     world.close();
 }
