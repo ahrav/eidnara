@@ -1,0 +1,10 @@
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h459.IC7pb3/eid/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.96s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+test the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 1.78s
+
+exit 0

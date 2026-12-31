@@ -36,3 +36,4 @@ What stands here:
 - `ab/base/` and `ab/proto/`: 37 states run one behind the other on the example of `d515c65a30` and on the
   prototype's, each built into a file of its own, against the same state of the service and the same workspace.
 - `extra/`: standard output that cannot be written, and the example ended by a signal while it waits.
+- `logs/`: the builds and the repository's own checks and tests as they ran on the seat's host behind the prototypes.
