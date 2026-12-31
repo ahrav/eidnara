@@ -5,6 +5,7 @@ import { join } from "node:path";
 /** One row of the daemon's capture queue: a message's text under its role. */
 export interface CaptureJob {
     session_id: string;
+    message_id: string;
     role: string;
     text: string;
 }
@@ -27,7 +28,7 @@ export function captureJobs(dataDir: string): CaptureJob[] {
         if (!table) return [];
         return db
             .query<CaptureJob, []>(
-                "SELECT session_id, role, text FROM memory_capture_jobs ORDER BY rowid",
+                "SELECT session_id, message_id, role, text FROM memory_capture_jobs ORDER BY rowid",
             )
             .all();
     } finally {

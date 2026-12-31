@@ -239,13 +239,14 @@ A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
 
-Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with five
 exceptions that are gated on the payload variable alone: the payload suites
-(`installed-start`, `payload-fused-search`, `payload-gateway-memory`) and
-`fixture-production-search`. They skip only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
+(`installed-start`, `payload-fused-search`, `payload-gateway-memory`),
+`fixture-production-search` and `retention-scan-admission`. They skip only while
+`EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
 empty value names no payload and skips them as an unset one does). Once it names a directory, a
-missing payload file or a missing Rust prerequisite fails each of the four in `beforeAll`, and a
-missing OpenCode or Pi fails the payload suites.
+missing payload file or a missing Rust prerequisite fails each of the five in `beforeAll`, and a
+missing OpenCode or Pi fails the payload suites and `retention-scan-admission`.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -269,7 +270,8 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
+The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi`, `compare-scripted`,
+`retention-scan` and `retention-scan-admission` also need
 the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
@@ -290,7 +292,8 @@ the prefix when the cache has none. A later run uses the prefix while it is
 private and every file the closure pins from it matches its pin; any other
 prefix stops the run with the path to delete. A different binary skips these
 files, but for the tests of `compare-scripted` that score laid-out stages and
-need the Rust-mode prerequisites alone, and `EIDNARA_E2E_REQUIRE_PI=1` turns that
+need the Rust-mode prerequisites alone, and for `retention-scan-admission`, which it fails once a payload is named.
+`EIDNARA_E2E_REQUIRE_PI=1` turns that
 skip into a failure.
 
 ## Commands
@@ -373,6 +376,14 @@ Environment:
   through a `gateway` process of the payload's launcher, whose Find must leave
   out a memory of another workspace that the launcher's seeding mode wrote. It
   needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+- The same variable runs `tests/retention-scan-admission.test.ts`, the sessions of
+  `tests/retention-scan.test.ts` with a search index that the daemon builds over that payload's embedding model.
+  In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
+  first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
+  directory has to find it in the harness's own files alone, and with the tool unlisted in the stores that
+  `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs the sessions of the first
+  file by one command, and those of the second where a payload is built, and prints each place that it finds. Its
+  header says what `TMPDIR` has to be.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a
