@@ -1266,7 +1266,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// Session deletion removes the session's memo entry under the capture
 /// publication gate. The task judges each result under the same gate while
 /// its pinned entry is current, so a result handed off before a delete
-/// writes nothing after it.
+/// that raises its fence writes nothing after it.
 pub(crate) struct FailureCheckpoint {
     consent: UserConsent<CaptureWord>,
     last_restore: LastRestore,

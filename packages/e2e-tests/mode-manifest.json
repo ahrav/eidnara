@@ -509,6 +509,14 @@
             ]
         },
         {
+            "path": "tests/shell-delete-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer within the wait, the command ends all the same, the note stays, and the next OpenCode deletes the session",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/history-edits-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",

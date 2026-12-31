@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
@@ -8,11 +8,14 @@ import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import * as moduleTransport from "./hooks/context/module-transport";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { getEidnaraStorageDir } from "./shared/data-path";
 import type { HostClient } from "./shared/host-client";
 import * as owner from "./shared/host-client/owner";
 import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import * as deletions from "./shared/session-deletions";
+import { withTimeout } from "./shared/with-timeout";
 import {
     disposeInstance,
     freshPluginServer,
@@ -83,8 +86,9 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
-    test("disposing the instance lets its transport ask for no start of the daemon, ahead of the transport's end", async () => {
+    test("disposing the instance lets its transport ask for no start of the daemon, behind the start of the wait for its deletions and ahead of the transport's end", async () => {
         const startsSpy = spyOn(HostModuleTransport.prototype, "endStarts");
+        const waitSpy = spyOn(deletions, "settleDeletions");
         try {
             const server = await freshPluginServer();
             const hooks = await server({ directory, client: fakeClient() });
@@ -94,8 +98,12 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(startsSpy).toHaveBeenCalledTimes(1);
             expect(endSpy).toHaveBeenCalledTimes(1);
             const [ended = Number.NaN] = endSpy.mock.invocationCallOrder;
+            // The capture's close ends the starts. Begun behind that close, the wait would add its time to the close's.
+            const [waited = Number.NaN] = waitSpy.mock.invocationCallOrder;
+            expect(waited).toBeLessThan(startsSpy.mock.invocationCallOrder[0] ?? Number.NaN);
             expect(startsSpy.mock.invocationCallOrder[0]).toBeLessThan(ended);
         } finally {
+            waitSpy.mockRestore();
             startsSpy.mockRestore();
         }
     });
@@ -249,10 +257,12 @@ describe("daemon transport teardown on instance disposal", () => {
         });
 
         /** Both directories' instances of one server; `offer` makes one daemon request. */
-        async function twoInstances() {
+        async function twoInstances(
+            providers: () => Promise<unknown> = fakeClient().config.providers,
+        ) {
             const server = await freshPluginServer();
             const start = async (root: string) => {
-                const client = fakeClient();
+                const client = { ...fakeClient(), config: { providers } };
                 const hooks = await server({
                     directory: root,
                     client: {
@@ -269,6 +279,13 @@ describe("daemon transport teardown on instance disposal", () => {
                 ) => Promise<void>;
                 return {
                     dispose: hooks.dispose as () => Promise<void>,
+                    deleteSession: (id: string) =>
+                        (hooks.event as (input: unknown) => Promise<void>)({
+                            event: {
+                                type: "session.deleted",
+                                properties: { info: { id, directory: root } },
+                            },
+                        }),
                     offer: () =>
                         submit(
                             { command: "review", sessionID: root, arguments: "always run clippy" },
@@ -296,6 +313,62 @@ describe("daemon transport teardown on instance disposal", () => {
             }
         };
         const closed = () => harness.clients.map((client) => client.isClosed);
+
+        test("the end of one waits for the answer to its session's deletion, and its client ends behind that", async () => {
+            // As at a shell, OpenCode has not said its providers yet, for which the first call of an instance waits.
+            const { ending, staying } = await twoInstances(() => new Promise(() => undefined));
+            const notes = () => readdirSync(join(getEidnaraStorageDir(), "deletions"));
+            const off = async () => {
+                throw new Error("the daemon is off");
+            };
+            const earlier = deletions.deleteDaemonSession(
+                { deleteSession: off },
+                "ses_old",
+                directory,
+            );
+            await expect(earlier).rejects.toThrow("off");
+            const [old = ""] = notes();
+            await ending.deleteSession("ses_gone");
+            expect(notes()).toHaveLength(2);
+
+            const end = ending.dispose();
+            await harness.acceptRoute();
+            const request = await harness.nextRequest();
+            expect(request.json).toEqual({ method: "session.delete", session_id: "ses_gone" });
+            expect(endSpy).not.toHaveBeenCalled();
+
+            harness.daemon.respond(request.header, { ok: true, deleted_rows: 5 });
+            await end;
+            // What an earlier process noted waits for the next opening, and the end sends nothing of it.
+            expect(notes()).toEqual([old]);
+            expect(harness.takeRequest()).toBeNull();
+            expect(endSpy).toHaveBeenCalledTimes(1);
+            await staying.dispose();
+        });
+
+        test("the end of the last one waits for no close of the connection behind a deletion that has no answer", async () => {
+            const { settleDeletions } = deletions;
+            const waitSpy = spyOn(deletions, "settleDeletions").mockImplementation((client) =>
+                settleDeletions(client, 20),
+            );
+            const held = Promise.withResolvers<void>();
+            const sweep = spyOn(owner, "closeProcessHostClients").mockReturnValue(held.promise);
+            try {
+                const { ending, staying } = await twoInstances();
+                await ending.deleteSession("ses_gone");
+                // The daemon has the opening of the route, whose answer the close waits for.
+                const open = await harness.nextRequest();
+                await ending.dispose();
+                // The last one has no deletion of its own.
+                await withTimeout(staying.dispose(), 2_000, "the end waits for the close");
+                expect(sweep).toHaveBeenCalledTimes(1);
+                harness.openRoute(open);
+            } finally {
+                held.resolve();
+                sweep.mockRestore();
+                waitSpy.mockRestore();
+            }
+        });
 
         test("the end of one leaves the request that the other has open its answer", async () => {
             const { ending, staying } = await twoInstances();
