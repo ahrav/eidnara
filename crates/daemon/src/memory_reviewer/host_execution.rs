@@ -109,7 +109,7 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
 /// The waits behind the first and the second send that the host's run classed as transient. A refusal of 13 seconds ends inside them with one of a memory review's four attempts left for its proposal.
 const RESEND_WAITS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
 
-/// How long to wait before the next send, behind a send that the host's run classed as transient and `refusals` such sends ahead of it, with `left` of the refused send's deadline to go. `None` past the last of [`RESEND_WAITS`] and where the wait would leave the next send no time.
+/// How long to wait before the next send, behind a send that the host's run classed as transient and `refusals` such sends ahead of it, with `left` of the refused send's deadline to go. `None` past the last of [`RESEND_WAITS`] and where the wait would not end inside that deadline.
 pub(super) fn resend_wait(refusals: usize, left: Duration) -> Option<Duration> {
     let wait = *RESEND_WAITS.get(refusals)?;
     (wait < left).then_some(wait)
