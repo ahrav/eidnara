@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { leaveLink } from "../testing/linked-directory";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import * as cache from "./models-dev-cache";
 import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
@@ -555,6 +556,16 @@ describe("models-dev-cache (SDK-only)", () => {
                 makeClient([{ id: "local", models: { m: { limit: { context } } } }]),
             );
         };
+
+        test("a table is saved and read through a link in the place of the folder", async () => {
+            const saved = cache.savedLimitsPath("/work/linked-folder");
+            const moved = join(tempDir, "disk");
+            leaveLink(dirname(saved), moved);
+            await saveFor("/work/linked-folder", 32_000);
+            expect(readdirSync(moved)).toEqual([basename(saved)]);
+            restart("/work/linked-folder");
+            expect(getSdkContextLimit("local", "m")).toBe(32_000);
+        });
 
         test("a directory starts with the limits it saved itself and never with another's", async () => {
             await saveFor("/work/a", 32_000);

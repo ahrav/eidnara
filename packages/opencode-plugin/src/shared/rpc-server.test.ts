@@ -9,7 +9,8 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { leaveLink } from "../testing/linked-directory";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "../testing/rpc-websocket";
 import * as logger from "./logger";
 import { EidnaraRpcClient } from "./rpc-client";
@@ -130,6 +131,27 @@ describe("EidnaraRpcServer port-file directory scan", () => {
                 __resetRpcIdentityTestHooks();
             }
         }
+    });
+
+    test.each([
+        "rpc",
+        "the project's directory in it",
+    ])("a port file goes through a link at %s", async (place) => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-linked";
+        const own = rpcPortDir(storageDir, directory);
+        const moved = join(makeTempDir(), "disk");
+        leaveLink(place === "rpc" ? dirname(own) : own, moved);
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const target = place === "rpc" ? join(moved, basename(own)) : moved;
+        const written = readdirSync(target).map((name) =>
+            parseRpcPortFile(readFileSync(join(target, name), "utf-8")),
+        );
+        expect(port).toBeGreaterThan(0);
+        expect(written.map((record) => [record?.port, record?.pid])).toEqual([[port, process.pid]]);
+        const found = await new EidnaraRpcClient(storageDir, directory).resolveEndpoint();
+        expect(found?.port).toBe(port);
     });
 
     test("start() removes port files whose PID is dead and keeps the rest", async () => {

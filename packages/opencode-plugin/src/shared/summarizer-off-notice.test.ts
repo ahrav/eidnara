@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { leaveLink } from "../testing/linked-directory";
 import { getEidnaraStorageDir } from "./data-path";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import { summarizerOffNotice, tellSummarizerOff } from "./summarizer-off-notice";
@@ -114,6 +123,17 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         setHarness("pi");
         tellSummarizerOff("off", taken);
         expect(taken).toHaveBeenCalledTimes(2);
+    });
+
+    it("is marked as told through a link in the place of the folder", () => {
+        const moved = join(root, "disk");
+        leaveLink(join(getEidnaraStorageDir(), "notices"), moved);
+        expect(tellSummarizerOff("off", () => true)).toBe(true);
+        expect(readdirSync(moved)).toEqual(["summarizer-off-opencode"]);
+        // The mark that another process left there counts too.
+        setHarness("pi");
+        writeFileSync(join(moved, "summarizer-off-pi"), "");
+        expect(tellSummarizerOff("off", () => true)).toBe(false);
     });
 
     it("makes the folders of a new store for the user alone", () => {
