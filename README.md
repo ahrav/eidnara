@@ -1172,7 +1172,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `startup_timeout` and `stop` and `restart` with `shutdown_timeout`, each with the state `running` and the
   remediation `inspect_daemon_process`. The daemon is left as it is, though a `restart` with `--payload-dir` can have
   made that payload the current one, and a `stop` that reached the daemon can take effect once it runs again. No command of
-  release 1 ends such a process, and a host that binds again gets the same answer until a person acts. Find the daemon
+  release 1 ends such a process, and a host that binds again gets the same answer until a person acts. `host status`
+  prints the same warning for a daemon whose connections are all in use. Close a terminal or end a gateway and
+  read it again first: a daemon that then answers was only full, so do not end it. Find the daemon
   among your own processes with `ps -u "$(id -un)" -o pid,stat,args`: its command is `eidnara-host serve`, and its
   standard output, `/proc/<process>/fd/1`, is `.eidnara-coordination/eidnara.log` under its data root. Compare it with
   the member `pid` of `$contract/data/eidnara/run/host-lifecycle.json`, and signal the process only where both name the

@@ -1378,6 +1378,27 @@ fn assert_full((code, result, elapsed): (i32, Value, Duration)) -> Value {
     result
 }
 
+/// `status` warns of a daemon whose connections are all taken in the words of one that makes no progress, and no more
+/// once a client has left. So the warning alone is no ground to end a daemon.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_warns_of_a_full_daemon_until_a_client_leaves() {
+    let host = TestHost::start("healthy").await;
+    let mut clients = take_each_connection(host.root.path()).await;
+    let (code, full, _) = host.run("status");
+    assert_unobserved(code, &full);
+    drop(clients.pop());
+    let left = Instant::now();
+    let (code, freed) = loop {
+        let (code, result, _) = host.run("status");
+        if check(&result, "readiness.transport").is_none() {
+            break (code, result);
+        }
+        assert!(left.elapsed() < HOST_READY, "the daemon stayed full");
+    };
+    let read = (code, &freed["state"], &freed["reason"]);
+    assert_eq!(read, (0, &Value::from("running"), &Value::from("healthy")));
+}
+
 /// A `stop` at a daemon whose connections are all taken says so and stops nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_says_that_each_connection_of_the_daemon_is_taken() {
