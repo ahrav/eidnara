@@ -417,7 +417,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         assert_eq!(ended(task(&kept, &answers)), expected, "{answers:?}");
     }
 
-    let usage = "usage: resumed_task [--listing] [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]";
+    let usage = "usage: resumed_task [--listing] [--since] [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]";
     let kept = kept.to_str().expect("a UTF-8 path");
     for arguments in [
         &[kept, "/project", QUERY][..],

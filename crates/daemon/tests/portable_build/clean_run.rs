@@ -1407,3 +1407,122 @@ fn the_parts_of_a_find_of_a_mark_by_project_size() {
     world.lines.push(line.to_string());
     world.close();
 }
+
+/// Replaces each key that `value` holds under a member `key` by its place in the order in which the keys first stand
+/// in `seen`, since two stores give one record two keys.
+fn without_keys(value: &mut Value, seen: &mut Vec<String>) {
+    match value {
+        Value::Object(members) => {
+            for (name, member) in members.iter_mut() {
+                if name == "key"
+                    && let Value::String(key) = member
+                {
+                    *member = json!(format!("key {}", place_of(key, seen)));
+                } else {
+                    without_keys(member, seen);
+                }
+            }
+        }
+        Value::Array(entries) => {
+            for entry in entries {
+                without_keys(entry, seen);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The place of `key` in `seen`, at whose end a key that is new to it stands.
+fn place_of(key: &str, seen: &mut Vec<String>) -> usize {
+    let place = seen.iter().position(|known| known == key);
+    place.unwrap_or_else(|| {
+        seen.push(key.to_owned());
+        seen.len() - 1
+    })
+}
+
+/// Two stores take one history as the task's binding sees it: a decision, a record on another subject, the first half
+/// of a task with a mark, then a record that holds the query's words, a correction of the decision under its key, and
+/// a statement in none of the query's words. The second store also takes, ahead of the first half and behind each
+/// act, a record of another project and a record that is kept for another person, neither of which the binding may
+/// see. The state that the first half saved, the status, the result and the lines of the second start, and a Find of
+/// the decision's first pair as a mark (each result's place and revision, and the source's report) are the same in
+/// both stores, each key replaced by its place. A page that served a hidden record, counted one against its limit,
+/// took one for the newest record at the first half or ended at one fails here.
+#[test]
+fn twin_stores_that_differ_in_hidden_records_answer_a_mark_alike() {
+    let play = |hidden: bool| {
+        let mut world = World::open();
+        let data_root = world.build.data_root();
+        let scratch = world.build.scratch.path().to_owned();
+        let program = world.program.clone();
+        let (directory, head) = world.decided("twin", true);
+        if hidden {
+            world.decided("other", true);
+        }
+        let mut notes = 0;
+        let mut beside = |world: &mut World| {
+            if hidden {
+                notes += 1;
+                let (other, own) = (
+                    format!("the other project keeps note {notes}"),
+                    format!("bob alone keeps note {notes}"),
+                );
+                put(&mut world.provider, "other", &other);
+                put_own(&mut world.provider, "twin", "bob", &own);
+            }
+        };
+        put(&mut world.provider, "twin", AHEAD);
+        beside(&mut world);
+        let state_file = scratch.join("twin.mark");
+        let task = Task {
+            program: &program,
+            principal: None,
+            state_file: &state_file,
+            directory: Path::new(&directory),
+            query: QUERY,
+            data_root: &data_root,
+        };
+        assert!(first_half_with(&task, &["--since"]).is_ok());
+        let saved = std::fs::read_to_string(&state_file).expect("the state file");
+        let mut saved: Value = serde_json::from_str(&saved).expect("the state is JSON");
+        beside(&mut world);
+        put(&mut world.provider, "twin", UNRELATED);
+        beside(&mut world);
+        let correct = Statement::Correct {
+            key: head.key.clone(),
+            revision: head.revision,
+            summary: CORRECTION.to_owned(),
+            rationale: RATIONALE.to_owned(),
+        };
+        (world.provider.seed(&correct)).expect("the decision is corrected");
+        beside(&mut world);
+        put(&mut world.provider, "twin", NO_WORD);
+        beside(&mut world);
+        let ended = second_start_with(&task, &["--since"]);
+        let made = ended.made();
+        let mut printed = ended.printed.expect("a result");
+        let mut bound = Bound::to(&data_root, &directory);
+        let (named, report, _) = bound.find(&mark_query(&head.key, 1), LIMIT.1);
+        bound.close();
+        world.close();
+        let mut seen = Vec::new();
+        without_keys(&mut saved, &mut seen);
+        without_keys(&mut printed, &mut seen);
+        let named: Vec<(usize, u64)> = (named.iter())
+            .map(|(key, revision)| (place_of(key, &mut seen), *revision))
+            .collect();
+        (saved, ended.code, printed, ended.said, made, named, report)
+    };
+    let (plain, twin) = (play(false), play(true));
+    assert_eq!(plain, twin);
+    // The history is one in which the mark has something to name: the two records made since, the newest first, beside
+    // the correction that the task uses; and the decision's first pair names four, its own correction among them.
+    let (saved, code, printed, _, made, named, report) = plain;
+    assert_eq!(saved["mark"], json!({"key": "key 1", "revision": 1}));
+    assert_eq!((code, &printed["told"]), (0, &json!("changed")));
+    assert_eq!(made, [NO_WORD, UNRELATED]);
+    assert_eq!(named, [(2, 1), (0, 2), (3, 1), (1, 1)]);
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    assert_eq!(report, complete);
+}
