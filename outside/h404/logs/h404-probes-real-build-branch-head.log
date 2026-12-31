@@ -1,12 +1,12 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
 ────────────
- Nextest run ID 4fdcb575-c024-45b7-bae1-b22cf0f8e7ac with nextest profile: ci
-    Starting 2 tests across 1 binary (38 tests skipped)
-        PASS [   0.590s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
-        PASS [   0.610s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+ Nextest run ID 4cfd8da4-d151-4f4e-ad43-36f17c6d997b with nextest profile: ci
+    Starting 2 tests across 1 binary (39 tests skipped)
+        PASS [   0.591s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+        PASS [   0.656s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
 ────────────
-     Summary [   0.610s] 2 tests run: 2 passed, 38 skipped
-        PASS [   0.590s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+     Summary [   0.657s] 2 tests run: 2 passed, 39 skipped
+        PASS [   0.591s] (1/2) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
   stdout ───
 
     running 1 test
@@ -24,17 +24,18 @@
     h404-surfacethe first's route closed ahead of the second's openholds ["walnut"]
     test outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.58s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.58s
 
 
-        PASS [   0.610s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+        PASS [   0.656s] (2/2) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
   stdout ───
 
     running 1 test
-    h404-nobodyanother personsession.status: host.session_unresolvedtransform.boundary: served, alice's mark falsepass: host.session_unresolvedsession.delete: host.session_unresolvedalice's rows stand: true
-    h404-nobodynobodysession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsealice's rows stand: false
+    h404-nobodyanother personsession.status: host.session_unresolvedtransform.boundary: served, alice's mark falsepass: host.session_unresolvedsession.delete: host.session_unresolvedthe first's rows stand: true
+    h404-nobodynobodysession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsethe first's rows stand: false
+    h404-nobodya person under nobody'ssession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsethe first's rows stand: false
     test outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.60s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.65s
 
 

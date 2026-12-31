@@ -654,11 +654,13 @@ async fn h404_a_route_that_names_nobody_under_a_named_persons_session_id() {
     let project = site.project("spice-app");
     let hers = [("a-1", "Please weigh the saffron for the harbor kitchen.")];
     let said = [("b-1", "Please tidy the README headings.")];
-    for (name, id, person) in [
-        ("another person", "n-person", Some("bob")),
-        ("nobody", "n-nobody", None),
+    for (name, id, first, person) in [
+        ("another person", "n-person", Some("alice"), Some("bob")),
+        ("nobody", "n-nobody", Some("alice"), None),
+        // The other way round: the first route names nobody, the second a person.
+        ("a person under nobody's", "n-reverse", None, Some("bob")),
     ] {
-        let alice = Session::open(&site, &project, PI, id, Some("alice")).await;
+        let alice = Session::open(&site, &project, PI, id, first).await;
         alice.say(&hers).await;
         let before = alice.rows();
         let second = Session::open(&site, &project, PI, id, person).await;
@@ -669,17 +671,17 @@ async fn h404_a_route_that_names_nobody_under_a_named_persons_session_id() {
         let stand = alice.rows() == before;
         println!(
             "h404-nobody\t{name}\tsession.status: {status}\ttransform.boundary: {boundary}\tpass: {passed}\t\
-             session.delete: {deleted}\talice's rows stand: {stand}"
+             session.delete: {deleted}\tthe first's rows stand: {stand}"
         );
         let refused = "host.session_unresolved";
-        match person {
+        match (first, person) {
             // The control, as probe 1.12 has it for the pass and the delete.
-            Some(_) => assert_eq!(
+            (Some(_), Some(_)) => assert_eq!(
                 (passed.as_str(), deleted.as_str(), stand),
                 (refused, refused, true)
             ),
-            // Today's answer for a route that names nobody: its pass and its delete are served.
-            None => {
+            // Today's answer where either route names nobody: the second's pass and its delete are served.
+            _ => {
                 assert!(passed.starts_with("served") && deleted.starts_with("served") && !stand)
             }
         }

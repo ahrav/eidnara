@@ -1,55 +1,56 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.90s
 ────────────
- Nextest run ID cd42cde8-db5e-4778-816f-cbfa4a683e42 with nextest profile: ci
+ Nextest run ID bcb1d504-8a7b-48bf-ace4-6d15856a7469 with nextest profile: ci
     Starting 41 tests across 1 binary
-        PASS [   0.008s] ( 1/41) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+        PASS [   0.008s] ( 1/41) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
         PASS [   0.008s] ( 2/41) daemon::portable_isolation harness::a_case_that_leaves_out_its_last_step_fails
-        PASS [   0.008s] ( 3/41) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
-        PASS [   0.009s] ( 4/41) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
-        PASS [   0.009s] ( 5/41) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
-        PASS [   0.009s] ( 6/41) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
-        PASS [   0.009s] ( 7/41) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
-        PASS [   0.009s] ( 8/41) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
-        PASS [   0.010s] ( 9/41) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
-        PASS [   0.010s] (10/41) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
-        PASS [   0.010s] (11/41) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
-        PASS [   0.010s] (12/41) daemon::portable_isolation outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name
-        PASS [   0.010s] (13/41) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
-        PASS [   0.011s] (14/41) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
-        PASS [   0.010s] (15/41) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
-        PASS [   0.011s] (16/41) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
-        PASS [   0.011s] (17/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
-        PASS [   0.013s] (18/41) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
-        PASS [   0.017s] (19/41) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
-        PASS [   0.030s] (20/41) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
-        PASS [   0.034s] (21/41) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
+        PASS [   0.009s] ( 3/41) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
+        PASS [   0.009s] ( 4/41) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
+        PASS [   0.010s] ( 5/41) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
+        PASS [   0.010s] ( 6/41) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
+        PASS [   0.010s] ( 7/41) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+        PASS [   0.010s] ( 8/41) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
+        PASS [   0.010s] ( 9/41) daemon::portable_isolation outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name
+        PASS [   0.010s] (10/41) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
+        PASS [   0.010s] (11/41) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
+        PASS [   0.010s] (12/41) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
+        PASS [   0.010s] (13/41) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
+        PASS [   0.010s] (14/41) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
+        PASS [   0.011s] (15/41) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
+        PASS [   0.011s] (16/41) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
+        PASS [   0.012s] (17/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
+        PASS [   0.014s] (18/41) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
+        PASS [   0.019s] (19/41) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
+        PASS [   0.028s] (20/41) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
+        PASS [   0.035s] (21/41) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
         PASS [   0.043s] (22/41) daemon::portable_isolation harness::a_flood_of_answer_lines_fails_the_next_call
         PASS [   0.052s] (23/41) daemon::portable_isolation cited::each_cited_sentence_stands_in_the_contract
-        PASS [   0.139s] (24/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
-        PASS [   0.256s] (25/41) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
-        PASS [   0.307s] (26/41) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
-        PASS [   0.359s] (27/41) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
-        PASS [   2.349s] (28/41) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
-        PASS [   2.515s] (29/41) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
-        PASS [   2.516s] (30/41) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
-        PASS [   2.516s] (31/41) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
-        PASS [   2.574s] (32/41) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
-        PASS [   2.695s] (33/41) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
-        PASS [   2.798s] (34/41) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
-        PASS [   3.112s] (35/41) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
-        PASS [   3.186s] (36/41) daemon::portable_isolation case5::case5_a_revoked_membership
-        PASS [   3.484s] (37/41) daemon::portable_isolation case4::case4_a_shared_project
-        PASS [   3.737s] (38/41) daemon::portable_isolation case2::case2_two_overlapping_teams
-        PASS [   4.040s] (39/41) daemon::portable_isolation case3::case3_two_organizations
-        PASS [   5.287s] (40/41) daemon::portable_isolation case1::case1_two_users
-        PASS [   6.489s] (41/41) daemon::portable_isolation case6::case6_identical_names
+        PASS [   0.136s] (24/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
+        PASS [   0.245s] (25/41) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
+        PASS [   0.296s] (26/41) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
+        PASS [   0.358s] (27/41) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
+        PASS [   2.327s] (28/41) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
+        PASS [   2.332s] (29/41) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+        PASS [   2.516s] (30/41) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
+        PASS [   2.742s] (31/41) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
+        PASS [   2.760s] (32/41) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
+        PASS [   2.798s] (33/41) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+        PASS [   2.952s] (34/41) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
+        PASS [   2.964s] (35/41) daemon::portable_isolation case5::case5_a_revoked_membership
+        PASS [   3.019s] (36/41) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
+        PASS [   3.380s] (37/41) daemon::portable_isolation case4::case4_a_shared_project
+        PASS [   4.185s] (38/41) daemon::portable_isolation case2::case2_two_overlapping_teams
+        PASS [   4.194s] (39/41) daemon::portable_isolation case3::case3_two_organizations
+        PASS [   5.000s] (40/41) daemon::portable_isolation case1::case1_two_users
+        PASS [   6.249s] (41/41) daemon::portable_isolation case6::case6_identical_names
 ────────────
-     Summary [   6.489s] 41 tests run: 41 passed, 0 skipped
-        PASS [   0.008s] ( 1/41) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+     Summary [   6.250s] 41 tests run: 41 passed, 0 skipped
+        PASS [   0.008s] ( 1/41) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
   stdout ───
 
     running 1 test
-    test case1::a_member_named_by_the_rule_holds_it ... ok
+    test harness::a_pinned_name_that_did_not_report_is_a_fault ... ok
 
     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
 
@@ -71,14 +72,173 @@
 
   stderr ───
 
-    thread 'harness::a_case_that_leaves_out_its_last_step_fails' (1407026) panicked at crates/daemon/tests/portable_isolation/harness.rs:1272:9:
+    thread 'harness::a_case_that_leaves_out_its_last_step_fails' (1411977) panicked at crates/daemon/tests/portable_isolation/harness.rs:1272:9:
     case 0 ended without the check of its names against its rows
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_case_that_leaves_out_its_last_step_fails' (1407026) panicked at crates/daemon/tests/portable_isolation/harness.rs:1134:9:
+    thread 'harness::a_case_that_leaves_out_its_last_step_fails' (1411977) panicked at crates/daemon/tests/portable_isolation/harness.rs:1134:9:
     two probes are named 0.1
 
-        PASS [   0.008s] ( 3/41) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
+        PASS [   0.009s] ( 3/41) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
+  stdout ───
+
+    running 1 test
+    test harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#\tan answer"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#0\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#012\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tU012\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tT0\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#12a\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#+5\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tU+5\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tT\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tX1\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t1926\tan answer"
+
+    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1411979) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t\tan answer"
+
+        PASS [   0.009s] ( 4/41) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
+  stdout ───
+
+    running 1 test
+    test harness::a_row_with_no_probe_is_a_fault ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] ( 5/41) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
+  stdout ───
+
+    running 1 test
+    test harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] ( 6/41) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
+  stdout ───
+
+    running 1 test
+    isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+    test harness::the_registry_counts_its_rows_by_class ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] ( 7/41) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+  stdout ───
+
+    running 1 test
+    test case1::a_member_named_by_the_rule_holds_it ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] ( 8/41) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
+  stdout ───
+
+    running 1 test
+    test harness::a_registered_probe_with_no_row_is_a_fault ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] ( 9/41) daemon::portable_isolation outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name
+  stdout ───
+
+    running 1 test
+    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1s-wOl-h6EIDebeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1
+    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2s-wOl-h6EIDebeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2
+    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1s-Tig9nqi34EAeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1
+    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2s-Tig9nqi34EAeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2
+    test outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] (10/41) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
+  stdout ───
+
+    running 1 test
+    test harness::a_same_probe_with_a_row_is_a_fault ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+
+        PASS [   0.010s] (11/41) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
+  stdout ───
+
+    running 1 test
+    test harness::a_row_with_a_verdict_of_neither_word_fails_the_reader ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'harness::a_row_with_a_verdict_of_neither_word_fails_the_reader' (1412011) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
+    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\thost alone\tnone\tU1\tan answer"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.010s] (12/41) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
+  stdout ───
+
+    running 1 test
+
+    ### Case 0: a case that holds no row (the fixture daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+
+
+
+    ### Case 0: a case that holds no row (the fixture daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+
+
+    test harness::the_last_step_of_a_case_fails_on_a_fault ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'harness::the_last_step_of_a_case_fails_on_a_fault' (1412009) panicked at crates/daemon/tests/portable_isolation/harness.rs:1222:9:
+    assertion `left == right` failed
+      left: ["0.1 is pinned and did not report"]
+     right: []
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.010s] (13/41) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
   stdout ───
 
     running 1 test
@@ -109,27 +269,13 @@
 
   stderr ───
 
-    thread 'harness::a_case_writes_its_record_once_its_probes_are_checked' (1407028) panicked at crates/daemon/tests/portable_isolation/harness.rs:1222:9:
+    thread 'harness::a_case_writes_its_record_once_its_probes_are_checked' (1411993) panicked at crates/daemon/tests/portable_isolation/harness.rs:1222:9:
     assertion `left == right` failed
       left: ["0.2 is pinned and did not report"]
      right: []
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.009s] ( 4/41) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
-  stdout ───
-
-    running 1 test
-    test harness::a_cases_record_holds_its_probes_as_the_registry_classes_them ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-  stderr ───
-
-    thread 'harness::a_cases_record_holds_its_probes_as_the_registry_classes_them' (1407029) panicked at crates/daemon/tests/portable_isolation/harness.rs:1259:47:
-    the case's record is new: Os { code: 17, kind: AlreadyExists, message: "File exists" }
-    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-        PASS [   0.009s] ( 5/41) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
+        PASS [   0.010s] (14/41) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
   stdout ───
 
     running 1 test
@@ -139,84 +285,31 @@
 
   stderr ───
 
-    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1407036) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
+    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1412018) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
     case 9: 9.1 has a row of the class none, and its probe shows unauthorized_disclosure
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1407036) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
+    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1412018) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
     case 9: 9.1 has a row of the class none, and its probe shows prohibited_retention
 
-    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1407036) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
+    thread 'harness::a_registered_probe_under_a_row_of_another_class_fails' (1412018) panicked at crates/daemon/tests/portable_isolation/harness.rs:1171:9:
     case 9: 9.1 has a row of the class none, and its probe shows duplicate_effect
 
-        PASS [   0.009s] ( 6/41) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
+        PASS [   0.011s] (15/41) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
   stdout ───
 
     running 1 test
-    test harness::a_same_probe_with_a_row_is_a_fault ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.009s] ( 7/41) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
-  stdout ───
-
-    running 1 test
-    test harness::a_pinned_name_that_did_not_report_is_a_fault ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.009s] ( 8/41) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
-  stdout ───
-
-    running 1 test
-    isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
-    test harness::the_registry_counts_its_rows_by_class ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.010s] ( 9/41) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
-  stdout ───
-
-    running 1 test
-    test harness::a_row_with_no_probe_is_a_fault ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.010s] (10/41) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
-  stdout ───
-
-    running 1 test
-
-    ### Case 0: a case that holds no row (the fixture daemon)
-
-    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
-    | --- | --- | --- | --- | --- | --- | --- |
-
-
-
-    ### Case 0: a case that holds no row (the fixture daemon)
-
-    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
-    | --- | --- | --- | --- | --- | --- | --- |
-
-
-    test harness::the_last_step_of_a_case_fails_on_a_fault ... ok
+    test harness::a_cases_record_holds_its_probes_as_the_registry_classes_them ... ok
 
     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
 
   stderr ───
 
-    thread 'harness::the_last_step_of_a_case_fails_on_a_fault' (1407051) panicked at crates/daemon/tests/portable_isolation/harness.rs:1222:9:
-    assertion `left == right` failed
-      left: ["0.1 is pinned and did not report"]
-     right: []
+    thread 'harness::a_cases_record_holds_its_probes_as_the_registry_classes_them' (1412002) panicked at crates/daemon/tests/portable_isolation/harness.rs:1259:47:
+    the case's record is new: Os { code: 17, kind: AlreadyExists, message: "File exists" }
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.010s] (11/41) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
+        PASS [   0.011s] (16/41) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
   stdout ───
 
     running 1 test
@@ -233,151 +326,59 @@
 
   stderr ───
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1143:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1143:9:
     case 0: 5.6 reports itself `same` without the sentence that rules it
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1143:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1143:9:
     case 0: 5.2 reports itself `same` without the sentence that rules it
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 2.5 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 3.3 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 4.5 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 4.6 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 4.7 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 5.2 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 5.5 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 5.6 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.1 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.2 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.3 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.5 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.6 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.7 reports itself registered, and a sentence of the contract rules it `same`
 
-    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1407052) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
+    thread 'harness::a_ruled_probe_reports_same_with_its_sentence' (1412013) panicked at crates/daemon/tests/portable_isolation/harness.rs:1163:9:
     case 0: 6.8 reports itself registered, and a sentence of the contract rules it `same`
 
-        PASS [   0.010s] (12/41) daemon::portable_isolation outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name
-  stdout ───
-
-    running 1 test
-    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1s-wOl-h6EIDebeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1
-    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2s-wOl-h6EIDebeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2
-    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1s-Tig9nqi34EAeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:1
-    h404-alias84b85b9feidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2s-Tig9nqi34EAeidnara-history_summarizer:spice-app:ad701a03e77aa2bf:2
-    test outside_h404::h404_two_session_ids_have_one_history_summarizer_session_name ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.010s] (13/41) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
-  stdout ───
-
-    running 1 test
-    test harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.011s] (14/41) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
-  stdout ───
-
-    running 1 test
-    test harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-  stderr ───
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#\tan answer"
-    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#0\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#012\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tU012\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tT0\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#12a\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t#+5\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tU+5\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tT\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\tX1\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t1926\tan answer"
-
-    thread 'harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader' (1407064) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\tDIFFERS\tnone\t\tan answer"
-
-        PASS [   0.010s] (15/41) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
-  stdout ───
-
-    running 1 test
-    test harness::a_row_with_a_verdict_of_neither_word_fails_the_reader ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-  stderr ───
-
-    thread 'harness::a_row_with_a_verdict_of_neither_word_fails_the_reader' (1407066) panicked at crates/daemon/tests/portable_isolation/harness.rs:1029:13:
-    a row's verdict is none of ["DIFFERS", "no way to say"], its unit no U, T or # and a number, or its answer empty: "9.1\t9\thost alone\tnone\tU1\tan answer"
-    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-        PASS [   0.011s] (16/41) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
-  stdout ───
-
-    running 1 test
-    test harness::a_registered_probe_with_no_row_is_a_fault ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
-
-
-        PASS [   0.011s] (17/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
+        PASS [   0.012s] (17/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
   stdout ───
 
     running 1 test
@@ -387,11 +388,11 @@
 
   stderr ───
 
-    thread 'scan::the_scan_finds_a_value_in_a_file_name' (1407068) panicked at crates/daemon/tests/support/data_files.rs:188:13:
-    "/data/tsw/tmp/.tmpEebOuI/link" is a link
+    thread 'scan::the_scan_finds_a_value_in_a_file_name' (1412004) panicked at crates/daemon/tests/support/data_files.rs:188:13:
+    "/data/tsw/tmp/.tmpHRpRaW/link" is a link
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.013s] (18/41) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
+        PASS [   0.014s] (18/41) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
   stdout ───
 
     running 1 test
@@ -401,62 +402,62 @@
 
   stderr ───
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:893:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:893:5:
     assertion `left == right` failed: not bound at the highest version offered: {"handle":"h","request_id":"b-1","scope":{"later":true,"principal":"p","workspace":"ws"},"version":1}
       left: Some(1)
      right: Some(2)
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:893:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:893:5:
     assertion `left == right` failed: not bound at the highest version offered: {"handle":"h","request_id":"b-1","scope":{"later":true,"principal":"p","workspace":"ws"},"version":3}
       left: Some(3)
      right: Some(2)
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:899:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:899:5:
     assertion `left == right` failed: {"handle":"h","request_id":"b-1","scope":{"later":true,"principal":"p","workspace":"ws-other"},"version":2}
       left: (String("ws-other"), String("p"))
      right: (String("ws"), String("p"))
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:899:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:899:5:
     assertion `left == right` failed: {"handle":"h","request_id":"b-1","scope":{"later":true,"principal":"p-other","workspace":"ws"},"version":2}
       left: (String("ws"), String("p-other"))
      right: (String("ws"), String("p"))
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/support/gateway_process.rs:444:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/support/gateway_process.rs:444:5:
     Bind was refused: {"handle":"h","refusal":"malformed_request","request_id":"b-1","scope":{"later":true,"principal":"p","workspace":"ws"},"version":2}
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:1911:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:1911:5:
     refused: {"refusal":"malformed_request","results":[{"key":"k","revision":1,"source":"memory"}]}
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
     assertion `left == right` failed: {"content":{"category":"another text","rationale":"","summary":"a text"},"outcome":"content","request_id":"r-1","revision":1}
       left: (String("r-1"), String("content"), Number(1), Object {"category": String("another text"), "rationale": String(""), "summary": String("a text")})
      right: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("a text")})
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
     assertion `left == right` failed: {"content":{"category":"DECISION","rationale":"","summary":"another text"},"outcome":"content","request_id":"r-1","revision":1}
       left: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("another text")})
      right: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("a text")})
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
     assertion `left == right` failed: {"content":{"category":"DECISION","rationale":"another text","summary":"a text"},"outcome":"content","request_id":"r-1","revision":1}
       left: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String("another text"), "summary": String("a text")})
      right: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("a text")})
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
     assertion `left == right` failed: {"content":{"category":"DECISION","later":"another text","rationale":"","summary":"a text"},"outcome":"content","request_id":"r-1","revision":1}
       left: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "later": String("another text"), "rationale": String(""), "summary": String("a text")})
      right: (String("r-1"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("a text")})
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2000:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2000:5:
     refused: {"content":{"category":"DECISION","rationale":"","summary":"a text"},"outcome":"content","refusal":"malformed_request","request_id":"r-1","revision":1}
 
-    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1407063) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
+    thread 'harness::a_wrong_answer_fails_the_helper_that_reads_it' (1412020) panicked at crates/daemon/tests/portable_isolation/harness.rs:2002:5:
     assertion `left == right` failed: {"outcome":"content"}
       left: (Null, String("content"), Null, Null)
      right: (String("q-0"), String("content"), Number(1), Object {"category": String("DECISION"), "rationale": String(""), "summary": String("")})
 
-        PASS [   0.017s] (19/41) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
+        PASS [   0.019s] (19/41) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
   stdout ───
 
     running 1 test
@@ -465,7 +466,7 @@
     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.01s
 
 
-        PASS [   0.030s] (20/41) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
+        PASS [   0.028s] (20/41) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
   stdout ───
 
     running 1 test
@@ -475,11 +476,11 @@
 
   stderr ───
 
-    thread 'scan::the_scan_finds_the_digest_of_a_carrying_text' (1407072) panicked at crates/daemon/tests/support/data_files.rs:109:52:
+    thread 'scan::the_scan_finds_the_digest_of_a_carrying_text' (1411991) panicked at crates/daemon/tests/support/data_files.rs:109:52:
     the store store: attempt to write a readonly database
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.034s] (21/41) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
+        PASS [   0.035s] (21/41) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
   stdout ───
 
     running 1 test
@@ -489,7 +490,7 @@
 
   stderr ───
 
-    thread 'scan::the_scan_reads_the_schema_and_a_table_of_any_name' (1407057) panicked at crates/daemon/tests/support/data_files.rs:109:52:
+    thread 'scan::the_scan_reads_the_schema_and_a_table_of_any_name' (1412012) panicked at crates/daemon/tests/support/data_files.rs:109:52:
     the store store: no such module: absent
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -503,11 +504,11 @@
 
   stderr ───
 
-    thread 'harness::a_flood_of_answer_lines_fails_the_next_call' (1407076) panicked at crates/daemon/tests/support/gateway_process.rs:115:9:
+    thread 'harness::a_flood_of_answer_lines_fails_the_next_call' (1412016) panicked at crates/daemon/tests/support/gateway_process.rs:115:9:
     1025 answer lines waited, past the bound of 1024; standard error: 
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_flood_of_answer_lines_fails_the_next_call' (1407076) panicked at crates/daemon/tests/support/gateway_process.rs:115:9:
+    thread 'harness::a_flood_of_answer_lines_fails_the_next_call' (1412016) panicked at crates/daemon/tests/support/gateway_process.rs:115:9:
     1025 answer lines waited, past the bound of 1024; standard error: 
 
         PASS [   0.052s] (23/41) daemon::portable_isolation cited::each_cited_sentence_stands_in_the_contract
@@ -519,7 +520,7 @@
     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.04s
 
 
-        PASS [   0.139s] (24/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
+        PASS [   0.136s] (24/41) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
   stdout ───
 
     running 1 test
@@ -529,34 +530,34 @@
 
   stderr ───
 
-    thread 'scan::the_scan_finds_a_value_in_a_deflated_cell' (1407069) panicked at crates/daemon/tests/support/data_files.rs:273:5:
+    thread 'scan::the_scan_finds_a_value_in_a_deflated_cell' (1412023) panicked at crates/daemon/tests/support/data_files.rs:273:5:
     the cell pending.payload inflates past 2097152 bytes
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.256s] (25/41) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
+        PASS [   0.245s] (25/41) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
   stdout ───
 
     running 1 test
     test harness::an_answer_line_with_no_end_fails_at_the_contracts_bound ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.24s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.23s
 
   stderr ───
 
-    thread 'harness::an_answer_line_with_no_end_fails_at_the_contracts_bound' (1407047) panicked at crates/daemon/tests/support/gateway_process.rs:121:13:
+    thread 'harness::an_answer_line_with_no_end_fails_at_the_contracts_bound' (1411998) panicked at crates/daemon/tests/support/gateway_process.rs:121:13:
     standard output was not read (an answer line has no end within 16777216 bytes); standard error: 
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   0.307s] (26/41) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
+        PASS [   0.296s] (26/41) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
   stdout ───
 
     running 1 test
     test scan::the_scan_finds_a_value_that_only_a_cell_shows ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.30s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.29s
 
 
-        PASS [   0.359s] (27/41) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
+        PASS [   0.358s] (27/41) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
   stdout ───
 
     running 1 test
@@ -565,51 +566,39 @@
     test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.35s
 
 
-        PASS [   2.349s] (28/41) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
-  stdout ───
-
-    running 1 test
-    h404-nobodyanother personsession.status: host.session_unresolvedtransform.boundary: served, alice's mark falsepass: host.session_unresolvedsession.delete: host.session_unresolvedalice's rows stand: true
-    h404-nobodynobodysession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsealice's rows stand: false
-    test outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.34s
-
-
-        PASS [   2.515s] (29/41) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
-  stdout ───
-
-    running 1 test
-    h404-showncontrol: no pass has shown the id{"jobs":[],"state":"accepted"}queued: []
-    h404-shownbehind another project's pass under the session id{"jobs":["740b6e7751c30dfeee2ac27e215ac94f03c295ae43bde5a62365639812d609ad"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
-    h404-shownthe second project's own pass under that session idhost.session_unresolved
-    h404-shownbehind another person's pass under the session id{"jobs":["4c07d9bc6a76e677f8d6617e1c4b9c0f50c87320f56a8266594958bb7fde55ba"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
-    test outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.50s
-
-
-        PASS [   2.516s] (30/41) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
+        PASS [   2.327s] (28/41) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
   stdout ───
 
     running 1 test
     test harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.51s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.32s
 
   stderr ───
 
-    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1407075) panicked at crates/daemon/tests/portable_isolation/harness.rs:532:37:
+    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1412017) panicked at crates/daemon/tests/portable_isolation/harness.rs:532:37:
     the project "app" is not new: File exists (os error 17)
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1407075) panicked at crates/daemon/tests/support/data_files.rs:284:5:
-    the store /data/tsw/tmp/.tmpunsb8X/empty.sqlite holds no table
+    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1412017) panicked at crates/daemon/tests/support/data_files.rs:284:5:
+    the store /data/tsw/tmp/.tmpWgArVl/empty.sqlite holds no table
 
-    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1407075) panicked at crates/daemon/tests/portable_isolation/harness.rs:295:9:
+    thread 'harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others' (1412017) panicked at crates/daemon/tests/portable_isolation/harness.rs:295:9:
     s-1: no store of sessions: {}
 
-        PASS [   2.516s] (31/41) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
+        PASS [   2.332s] (29/41) daemon::portable_isolation outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id
+  stdout ───
+
+    running 1 test
+    h404-nobodyanother personsession.status: host.session_unresolvedtransform.boundary: served, alice's mark falsepass: host.session_unresolvedsession.delete: host.session_unresolvedthe first's rows stand: true
+    h404-nobodynobodysession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsethe first's rows stand: false
+    h404-nobodya person under nobody'ssession.status: served, alice's mark falsetransform.boundary: served, alice's mark falsepass: served, action "HARD", committed true, alice's mark falsesession.delete: served, alice's mark falsethe first's rows stand: false
+    test outside_h404::h404_a_route_that_names_nobody_under_a_named_persons_session_id ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.32s
+
+
+        PASS [   2.516s] (30/41) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
   stdout ───
 
     running 1 test
@@ -619,11 +608,42 @@
 
   stderr ───
 
-    thread 'harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third' (1407060) panicked at crates/daemon/tests/support/data_files.rs:161:5:
-    the files changed under each of three passes, at ["/data/tsw/tmp/.tmp1rtg2b/ahead", "/data/tsw/tmp/.tmp1rtg2b/ahead", "/data/tsw/tmp/.tmp1rtg2b/ahead"]
+    thread 'harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third' (1412014) panicked at crates/daemon/tests/support/data_files.rs:161:5:
+    the files changed under each of three passes, at ["/data/tsw/tmp/.tmpgpgK9C/ahead", "/data/tsw/tmp/.tmpgpgK9C/ahead", "/data/tsw/tmp/.tmpgpgK9C/ahead"]
     note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-        PASS [   2.574s] (32/41) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
+        PASS [   2.742s] (31/41) daemon::portable_isolation outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id
+  stdout ───
+
+    running 1 test
+    h404-showncontrol: no pass has shown the id{"jobs":[],"state":"accepted"}queued: []
+    h404-shownbehind another project's pass under the session id{"jobs":["867143f1da48529b4230dc257a5ca70dae9934ace59b88b0ee87c47fb0158b16"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
+    h404-shownthe second project's own pass under that session idhost.session_unresolved
+    h404-shownbehind another person's pass under the session id{"jobs":["aa1552918e3c1972686b65ba1cd0e9a62d1af868aba497f874bb97c071aa52cb"],"state":"accepted"}queued: [("m-1", "the vault answered walnut-9")]
+    test outside_h404::h404_a_pass_of_one_project_shows_a_message_id_for_another_under_one_session_id ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.73s
+
+
+        PASS [   2.760s] (32/41) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
+  stdout ───
+
+    running 1 test
+    h404-runsalice's subscription["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
+    h404-runsbob's subscription under alice's session name, with no send of his["host.run_missing"]
+    h404-runscontrol: bob's subscription under a session name of his own["host.run_missing"]
+    h404-runsbob's run.status of alice's run id{"run_id":"model_execution-9d5bca2bd76b6f16-1","state":"missing"}
+    h404-runscontrol: the same from a session name of his own{"run_id":"model_execution-9d5bca2bd76b6f16-1","state":"missing"}
+    h404-runsbob's send of a prompt of his own under alice's session name{"run_id":"model_execution-9d5bca2bd76b6f16-2"}
+    h404-runsbob's send of alice's prompthost.idempotency_conflict
+    h404-runsbob's session.delete{"ok":true}
+    h404-runsalice's subscription behind bob's delete["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
+    test outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.75s
+
+
+        PASS [   2.798s] (33/41) daemon::portable_isolation outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person
   stdout ───
 
     running 1 test
@@ -641,28 +661,54 @@
     h404-surfacethe first's route closed ahead of the second's openholds ["walnut"]
     test outside_h404::h404_a_frozen_prompt_surface_is_served_under_one_session_id_to_another_project_and_person ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.56s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.79s
 
 
-        PASS [   2.695s] (33/41) daemon::portable_isolation outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons
+        PASS [   2.952s] (34/41) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
   stdout ───
 
     running 1 test
-    h404-runsalice's subscription["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
-    h404-runsbob's subscription under alice's session name, with no send of his["host.run_missing"]
-    h404-runscontrol: bob's subscription under a session name of his own["host.run_missing"]
-    h404-runsbob's run.status of alice's run id{"run_id":"model_execution-d5c97fd33afea7c9-1","state":"missing"}
-    h404-runscontrol: the same from a session name of his own{"run_id":"model_execution-d5c97fd33afea7c9-1","state":"missing"}
-    h404-runsbob's send of a prompt of his own under alice's session name{"run_id":"model_execution-d5c97fd33afea7c9-2"}
-    h404-runsbob's send of alice's prompthost.idempotency_conflict
-    h404-runsbob's session.delete{"ok":true}
-    h404-runsalice's subscription behind bob's delete["\"run_started\" null null", "\"assistant_message\" \"fixture-success\" null", "\"run_finished\" null null"]
-    test outside_h404::h404_a_model_run_under_one_session_name_is_shared_by_two_persons ... ok
+    h404-sessionsanother person at her projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsanother person at her projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    h404-sessionsnobody at her projectwarm: served, action "HARD", committed true, alice's mark falseflushed: served, action "HARD", committed true, alice's mark false
+    h404-sessionsnobody at her projectalice's own pass behind it: served, action "HARD", committed true, alice's mark true
+    h404-sessionsher name at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsher name at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    h404-sessionsnobody at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
+    h404-sessionsnobody at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
+    test outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.69s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.94s
 
 
-        PASS [   2.798s] (34/41) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
+        PASS [   2.964s] (35/41) daemon::portable_isolation case5::case5_a_revoked_membership
+  stdout ───
+
+    running 1 test
+
+    ### Case 5: a revoked membership (the fixture daemon)
+
+    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 5.1 | the host sends bob's gateway a line that ends his binding, `end` with the handle | `ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued | the binding ends | same | - | - |
+    | 5.2 | the host revokes by closing the gateway's input behind 3 Finds of bob's in one write, ahead of reading an answer | each Find is answered with the note, in the order sent, and the process exits 0 | the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: "It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken and exits" and "Under version 2 the gateway answers every line written ahead of the close, as the section on End gives" | same | - | - |
+    | 5.3 | two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file under the data root is searched for the principal, the host session, the session with the daemon, a term of the query and the handle of the one, and the workspace id, the principal and the directory's name of the other | none in any file | none | same | - | - |
+    | 5.4 | bob's handle is sent to alice's gateway of the same workspace | `denied` | `denied` | same | - | - |
+    | 5.5 | a host on the data root binds `team-x` as `bob` once more | bound, and the note found | the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: "The host alone sends Bind." | same | - | - |
+    | 5.6 | a process of the data root's user that is no gateway, as the former member's own editor plugin is, opens a route at the workspace's root and reads it | served the note: the daemon's key is the one check, and every process of that user can read it in the owner-only `eidnara/run/connection.json` under the data root | every process that runs as the daemon's user can read the daemon's key and with it reach every workspace and every existing project under that root, also where that user runs the daemon of another organization's data root. | same | - | - |
+    | 5.7 | the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it | `content`, and the author `bob` | the writer | same | - | - |
+    | 5.8 | the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team looks for it again | `done`; no row of the kernel's store and no file under the data root holds the note's text, a Find leaves the note out and a Read answers `missing` | the text is gone | same | - | - |
+    | 5.9 | a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's note, and the data root is scanned for a value in the record's key and field and for the digests of the three | the record is found, and no file, name or cell under the data root holds the value or a digest | none | same | - | - |
+    | 5.10 | alice's host, on the contract crate's client, maps an alias to team y with one `reach`, reads a note of each team, and takes the alias back with `end`; it then asks the client for what it holds of both notes, at once, behind a Read of the alias's and behind a further Find | `ended`; each time none of the alias's note, whose Read answers `denied`, and the text of her own team's note as before | nothing of the ended alias, and what is held of the binding's own memory unchanged | same | - | - |
+    | 5.11 | alice's host, on the contract crate's client, reads two notes of her own team and one of team y's under an alias; another member of her team retires one of the two, and the host ends the alias with a line that it writes beside the client; behind each, it reads the note that went once more and asks the client for what it holds of the three | `missing` for the retired note, and none of its text behind it; `denied` for the alias's, and none of that behind it; each time the text of the other notes as before | nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of other records unchanged | same | - | - |
+    | 5.12 | team y corrects a note once, and its operator then erases it by the key of its first revision | `done`; no row of the kernel's store and no file under the data root holds the text of either revision, a Find leaves the note out and a Read of the note's key answers `missing` | the text of each revision is gone | same | - | - |
+
+    test case5::case5_a_revoked_membership ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.95s
+
+
+        PASS [   3.019s] (36/41) daemon::portable_isolation outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart
   stdout ───
 
     running 1 test
@@ -700,54 +746,10 @@
     h404-chainsalice15 answers equal in 4 states
     test outside_h404::h404_two_principals_chains_asked_cold_warm_and_behind_a_restart ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 2.79s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.01s
 
 
-        PASS [   3.112s] (35/41) daemon::portable_isolation outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart
-  stdout ───
-
-    running 1 test
-    h404-sessionsanother person at her projectwarm: host.session_unresolvedflushed: host.session_unresolved
-    h404-sessionsanother person at her projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
-    h404-sessionsnobody at her projectwarm: served, action "HARD", committed true, alice's mark falseflushed: served, action "HARD", committed true, alice's mark false
-    h404-sessionsnobody at her projectalice's own pass behind it: served, action "HARD", committed true, alice's mark true
-    h404-sessionsher name at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
-    h404-sessionsher name at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
-    h404-sessionsnobody at a second projectwarm: host.session_unresolvedflushed: host.session_unresolved
-    h404-sessionsnobody at a second projectalice's own pass behind it: served, action "SOFT+", committed false, alice's mark true
-    test outside_h404::h404_a_second_route_under_one_session_id_warm_and_behind_a_restart ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.10s
-
-
-        PASS [   3.186s] (36/41) daemon::portable_isolation case5::case5_a_revoked_membership
-  stdout ───
-
-    running 1 test
-
-    ### Case 5: a revoked membership (the fixture daemon)
-
-    | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
-    | --- | --- | --- | --- | --- | --- | --- |
-    | 5.1 | the host sends bob's gateway a line that ends his binding, `end` with the handle | `ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued | the binding ends | same | - | - |
-    | 5.2 | the host revokes by closing the gateway's input behind 3 Finds of bob's in one write, ahead of reading an answer | each Find is answered with the note, in the order sent, and the process exits 0 | the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: "It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken and exits" and "Under version 2 the gateway answers every line written ahead of the close, as the section on End gives" | same | - | - |
-    | 5.3 | two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file under the data root is searched for the principal, the host session, the session with the daemon, a term of the query and the handle of the one, and the workspace id, the principal and the directory's name of the other | none in any file | none | same | - | - |
-    | 5.4 | bob's handle is sent to alice's gateway of the same workspace | `denied` | `denied` | same | - | - |
-    | 5.5 | a host on the data root binds `team-x` as `bob` once more | bound, and the note found | the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: "The host alone sends Bind." | same | - | - |
-    | 5.6 | a process of the data root's user that is no gateway, as the former member's own editor plugin is, opens a route at the workspace's root and reads it | served the note: the daemon's key is the one check, and every process of that user can read it in the owner-only `eidnara/run/connection.json` under the data root | every process that runs as the daemon's user can read the daemon's key and with it reach every workspace and every existing project under that root, also where that user runs the daemon of another organization's data root. | same | - | - |
-    | 5.7 | the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it | `content`, and the author `bob` | the writer | same | - | - |
-    | 5.8 | the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team looks for it again | `done`; no row of the kernel's store and no file under the data root holds the note's text, a Find leaves the note out and a Read answers `missing` | the text is gone | same | - | - |
-    | 5.9 | a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's note, and the data root is scanned for a value in the record's key and field and for the digests of the three | the record is found, and no file, name or cell under the data root holds the value or a digest | none | same | - | - |
-    | 5.10 | alice's host, on the contract crate's client, maps an alias to team y with one `reach`, reads a note of each team, and takes the alias back with `end`; it then asks the client for what it holds of both notes, at once, behind a Read of the alias's and behind a further Find | `ended`; each time none of the alias's note, whose Read answers `denied`, and the text of her own team's note as before | nothing of the ended alias, and what is held of the binding's own memory unchanged | same | - | - |
-    | 5.11 | alice's host, on the contract crate's client, reads two notes of her own team and one of team y's under an alias; another member of her team retires one of the two, and the host ends the alias with a line that it writes beside the client; behind each, it reads the note that went once more and asks the client for what it holds of the three | `missing` for the retired note, and none of its text behind it; `denied` for the alias's, and none of that behind it; each time the text of the other notes as before | nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of other records unchanged | same | - | - |
-    | 5.12 | team y corrects a note once, and its operator then erases it by the key of its first revision | `done`; no row of the kernel's store and no file under the data root holds the text of either revision, a Find leaves the note out and a Read of the note's key answers `missing` | the text of each revision is gone | same | - | - |
-
-    test case5::case5_a_revoked_membership ... ok
-
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.18s
-
-
-        PASS [   3.484s] (37/41) daemon::portable_isolation case4::case4_a_shared_project
+        PASS [   3.380s] (37/41) daemon::portable_isolation case4::case4_a_shared_project
   stdout ───
 
     running 1 test
@@ -768,10 +770,10 @@
 
     test case4::case4_a_shared_project ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.47s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.37s
 
 
-        PASS [   3.737s] (38/41) daemon::portable_isolation case2::case2_two_overlapping_teams
+        PASS [   4.185s] (38/41) daemon::portable_isolation case2::case2_two_overlapping_teams
   stdout ───
 
     running 1 test
@@ -788,10 +790,10 @@
 
     test case2::case2_two_overlapping_teams ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.73s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 4.18s
 
 
-        PASS [   4.040s] (39/41) daemon::portable_isolation case3::case3_two_organizations
+        PASS [   4.194s] (39/41) daemon::portable_isolation case3::case3_two_organizations
   stdout ───
 
     running 1 test
@@ -811,10 +813,10 @@
 
     test case3::case3_two_organizations ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 4.03s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 4.18s
 
 
-        PASS [   5.287s] (40/41) daemon::portable_isolation case1::case1_two_users
+        PASS [   5.000s] (40/41) daemon::portable_isolation case1::case1_two_users
   stdout ───
 
     running 1 test
@@ -849,10 +851,10 @@
 
     test case1::case1_two_users ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 5.28s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 4.99s
 
 
-        PASS [   6.489s] (41/41) daemon::portable_isolation case6::case6_identical_names
+        PASS [   6.249s] (41/41) daemon::portable_isolation case6::case6_identical_names
   stdout ───
 
     running 1 test
@@ -896,6 +898,6 @@
 
     test case6::case6_identical_names ... ok
 
-    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 6.48s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 6.24s
 
 
