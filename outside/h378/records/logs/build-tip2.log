@@ -1,0 +1,947 @@
+=== 23:53:27 bun install
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+Checked 282 installs across 297 packages (no changes) [14.00ms]
+=== 23:53:27 cargo build
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 16s
+=== 23:54:44 shm-native
+$ test "$(uname -s)-$(uname -m)" = Linux-x86_64 && cargo build --release -p shm-native --locked && cp -f ../../target/release/libshm_native.so ./shm_native.node
+    Finished `release` profile [optimized] target(s) in 0.11s
+=== 23:54:44 bun run build
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd packages/cli build
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 321 modules in 45ms
+
+  index.js                              2.85 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 688 modules in 55ms
+
+  index.js                              0.52 MB  (entry point)
+  index-4wq3y5kd.js                     2.40 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.21 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+$ bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/
+$ rm -rf dist
+Bundled 1 module in 3ms
+
+  index.js  1.55 KB  (entry point)
+
+Bundled 269 modules in 34ms
+
+  dispatch.js  2.61 MB  (entry point)
+
+=== 23:54:49 inputs:fetch
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/checkout/target/host-inputs
+=== 23:54:50 payload:release
+$ bun scripts/build-host-payload.ts --release
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest 9f2f47d664f662156506ee1af7f34630a3d121bdc4f974f992ee885d7e2ac11d, launcher sha256 181ed8a90e7ca74685a287bfad61ef471f2ca11e74f41584154000ad1e241ff9)
+=== 23:54:54 pack
+
+> @eidnara/shm-native@0.1.0 prepack
+> bun run build:js
+
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
+npm notice
+npm notice 📦  @eidnara/shm-native@0.1.0
+npm notice Tarball Contents
+npm notice 21.3kB index.js
+npm notice 40.9kB index.ts
+npm notice 1.3kB package.json
+npm notice Tarball Details
+npm notice name: @eidnara/shm-native
+npm notice version: 0.1.0
+npm notice filename: eidnara-shm-native-0.1.0.tgz
+npm notice package size: 14.7 kB
+npm notice unpacked size: 63.6 kB
+npm notice shasum: e7b4baf563be8d1bca8ca6a1c98c260eb515a4a0
+npm notice integrity: sha512-+1PUAfAcTHK8j[...]/HiYqZUjQVmpQ==
+npm notice total files: 3
+npm notice
+eidnara-shm-native-0.1.0.tgz
+npm notice
+npm notice 📦  @eidnara/opencode@0.1.0
+npm notice Tarball Contents
+npm notice 118B dist/agents/context-researcher.d.ts
+npm notice 173B dist/agents/context-researcher.d.ts.map
+npm notice 1.4kB dist/agents/hidden-agent-registrations.d.ts
+npm notice 893B dist/agents/hidden-agent-registrations.d.ts.map
+npm notice 1.0kB dist/agents/language-directive.d.ts
+npm notice 749B dist/agents/language-directive.d.ts.map
+npm notice 1.5kB dist/agents/permissions.d.ts
+npm notice 662B dist/agents/permissions.d.ts.map
+npm notice 998B dist/config/agent-disable.d.ts
+npm notice 690B dist/config/agent-disable.d.ts.map
+npm notice 2.4kB dist/config/config-paths.d.ts
+npm notice 712B dist/config/config-paths.d.ts.map
+npm notice 5.0kB dist/config/fold-authority.d.ts
+npm notice 2.4kB dist/config/fold-authority.d.ts.map
+npm notice 4.2kB dist/config/index.d.ts
+npm notice 2.2kB dist/config/index.d.ts.map
+npm notice 922B dist/config/keys-without-effect.d.ts
+npm notice 282B dist/config/keys-without-effect.d.ts.map
+npm notice 446B dist/config/load-outcome.d.ts
+npm notice 228B dist/config/load-outcome.d.ts.map
+npm notice 328B dist/config/log-configuration.d.ts
+npm notice 305B dist/config/log-configuration.d.ts.map
+npm notice 337B dist/config/model-name.d.ts
+npm notice 188B dist/config/model-name.d.ts.map
+npm notice 10.0kB dist/config/project-security.d.ts
+npm notice 3.0kB dist/config/project-security.d.ts.map
+npm notice 1.5kB dist/config/prune-config-leaf.d.ts
+npm notice 688B dist/config/prune-config-leaf.d.ts.map
+npm notice 2.3kB dist/config/schema/agent-overrides.d.ts
+npm notice 284B dist/config/schema/agent-overrides.d.ts.map
+npm notice 45.1kB dist/config/schema/eidnara.d.ts
+npm notice 7.6kB dist/config/schema/eidnara.d.ts.map
+npm notice 1.1kB dist/config/schema/issue-path.d.ts
+npm notice 385B dist/config/schema/issue-path.d.ts.map
+npm notice 893B dist/config/schema/shown-settings.d.ts
+npm notice 478B dist/config/schema/shown-settings.d.ts.map
+npm notice 605B dist/config/transient-tools.d.ts
+npm notice 321B dist/config/transient-tools.d.ts.map
+npm notice 3.1kB dist/config/variable.d.ts
+npm notice 818B dist/config/variable.d.ts.map
+npm notice 265B dist/features/builtin-commands/commands.d.ts
+npm notice 265B dist/features/builtin-commands/commands.d.ts.map
+npm notice 150B dist/features/builtin-commands/types.d.ts
+npm notice 250B dist/features/builtin-commands/types.d.ts.map
+npm notice 8.8kB dist/features/context/compaction-marker.d.ts
+npm notice 2.1kB dist/features/context/compaction-marker.d.ts.map
+npm notice 1.3kB dist/features/context/conditional-notes/wake-plane.d.ts
+npm notice 789B dist/features/context/conditional-notes/wake-plane.d.ts.map
+npm notice 818B dist/features/context/context-researcher/agent.d.ts
+npm notice 791B dist/features/context/context-researcher/agent.d.ts.map
+npm notice 1.5kB dist/features/context/context-researcher/core.d.ts
+npm notice 337B dist/features/context/context-researcher/core.d.ts.map
+npm notice 196B dist/features/context/context-researcher/index.d.ts
+npm notice 247B dist/features/context/context-researcher/index.d.ts.map
+npm notice 88B dist/features/context/defaults.d.ts
+npm notice 164B dist/features/context/defaults.d.ts.map
+npm notice 448B dist/features/context/fail-closed-block.d.ts
+npm notice 394B dist/features/context/fail-closed-block.d.ts.map
+npm notice 1.8kB dist/features/context/overflow-detection.d.ts
+npm notice 893B dist/features/context/overflow-detection.d.ts.map
+npm notice 4.4kB dist/features/context/project-identity.d.ts
+npm notice 1.5kB dist/features/context/project-identity.d.ts.map
+npm notice 3.4kB dist/features/context/work-metrics.d.ts
+npm notice 1.7kB dist/features/context/work-metrics.d.ts.map
+npm notice 3.2kB dist/hooks/context/added-parts.d.ts
+npm notice 1.2kB dist/hooks/context/added-parts.d.ts.map
+npm notice 1.8kB dist/hooks/context/child-session-spawn.d.ts
+npm notice 1.2kB dist/hooks/context/child-session-spawn.d.ts.map
+npm notice 6.9kB dist/hooks/context/command-handler.d.ts
+npm notice 3.9kB dist/hooks/context/command-handler.d.ts.map
+npm notice 430B dist/hooks/context/compaction-marker-manager.d.ts
+npm notice 301B dist/hooks/context/compaction-marker-manager.d.ts.map
+npm notice 3.1kB dist/hooks/context/edit-recipe.d.ts
+npm notice 1.7kB dist/hooks/context/edit-recipe.d.ts.map
+npm notice 5.3kB dist/hooks/context/eidnara-reduce-availability.d.ts
+npm notice 2.0kB dist/hooks/context/eidnara-reduce-availability.d.ts.map
+npm notice 4.9kB dist/hooks/context/event-handler.d.ts
+npm notice 2.5kB dist/hooks/context/event-handler.d.ts.map
+npm notice 2.4kB dist/hooks/context/event-payloads.d.ts
+npm notice 1.9kB dist/hooks/context/event-payloads.d.ts.map
+npm notice 5.1kB dist/hooks/context/event-resolvers.d.ts
+npm notice 2.5kB dist/hooks/context/event-resolvers.d.ts.map
+npm notice 1.1kB dist/hooks/context/guidance-fetch.d.ts
+npm notice 802B dist/hooks/context/guidance-fetch.d.ts.map
+npm notice 2.3kB dist/hooks/context/history_segment-parser.d.ts
+npm notice 1.4kB dist/hooks/context/history_segment-parser.d.ts.map
+npm notice 2.6kB dist/hooks/context/history-blocks.d.ts
+npm notice 745B dist/hooks/context/history-blocks.d.ts.map
+npm notice 6.9kB dist/hooks/context/hook-handlers.d.ts
+npm notice 3.1kB dist/hooks/context/hook-handlers.d.ts.map
+npm notice 6.3kB dist/hooks/context/hook.d.ts
+npm notice 3.5kB dist/hooks/context/hook.d.ts.map
+npm notice 187B dist/hooks/context/index.d.ts
+npm notice 234B dist/hooks/context/index.d.ts.map
+npm notice 920B dist/hooks/context/internal-agent-signatures.d.ts
+npm notice 331B dist/hooks/context/internal-agent-signatures.d.ts.map
+npm notice 3.9kB dist/hooks/context/invocation-budget.d.ts
+npm notice 1.6kB dist/hooks/context/invocation-budget.d.ts.map
+npm notice 359B dist/hooks/context/issue-135-wire-fixtures.d.ts
+npm notice 266B dist/hooks/context/issue-135-wire-fixtures.d.ts.map
+npm notice 7.6kB dist/hooks/context/kernel-transport.d.ts
+npm notice 1.9kB dist/hooks/context/kernel-transport.d.ts.map
+npm notice 6.7kB dist/hooks/context/live-session-state.d.ts
+npm notice 2.5kB dist/hooks/context/live-session-state.d.ts.map
+npm notice 5.4kB dist/hooks/context/memory-capture-native.d.ts
+npm notice 1.6kB dist/hooks/context/memory-capture-native.d.ts.map
+npm notice 22.2kB dist/hooks/context/module-transport.d.ts
+npm notice 7.9kB dist/hooks/context/module-transport.d.ts.map
+npm notice 4.7kB dist/hooks/context/module-wire.d.ts
+npm notice 2.1kB dist/hooks/context/module-wire.d.ts.map
+npm notice 1.8kB dist/hooks/context/not-up.d.ts
+npm notice 832B dist/hooks/context/not-up.d.ts.map
+npm notice 1.3kB dist/hooks/context/openai-compat-adjacency.d.ts
+npm notice 921B dist/hooks/context/openai-compat-adjacency.d.ts.map
+npm notice 7.8kB dist/hooks/context/opencode-transform-adapter.d.ts
+npm notice 4.0kB dist/hooks/context/opencode-transform-adapter.d.ts.map
+npm notice 7.3kB dist/hooks/context/read-session-chunk.d.ts
+npm notice 3.5kB dist/hooks/context/read-session-chunk.d.ts.map
+npm notice 1.9kB dist/hooks/context/read-session-db.d.ts
+npm notice 1.2kB dist/hooks/context/read-session-db.d.ts.map
+npm notice 1.8kB dist/hooks/context/read-session-formatting.d.ts
+npm notice 1.4kB dist/hooks/context/read-session-formatting.d.ts.map
+npm notice 4.2kB dist/hooks/context/read-session-raw.d.ts
+npm notice 2.5kB dist/hooks/context/read-session-raw.d.ts.map
+npm notice 4.4kB dist/hooks/context/read-session-true-raw-tokens.d.ts
+npm notice 2.5kB dist/hooks/context/read-session-true-raw-tokens.d.ts.map
+npm notice 1.7kB dist/hooks/context/refusals.d.ts
+npm notice 497B dist/hooks/context/refusals.d.ts.map
+npm notice 3.6kB dist/hooks/context/request-ahead.d.ts
+npm notice 1.3kB dist/hooks/context/request-ahead.d.ts.map
+npm notice 4.6kB dist/hooks/context/send-session-notification.d.ts
+npm notice 2.2kB dist/hooks/context/send-session-notification.d.ts.map
+npm notice 2.7kB dist/hooks/context/session-directory.d.ts
+npm notice 1.2kB dist/hooks/context/session-directory.d.ts.map
+npm notice 3.5kB dist/hooks/context/system-prompt-hash.d.ts
+npm notice 1.8kB dist/hooks/context/system-prompt-hash.d.ts.map
+npm notice 1.8kB dist/hooks/context/tag-content-primitives.d.ts
+npm notice 1.1kB dist/hooks/context/tag-content-primitives.d.ts.map
+npm notice 736B dist/hooks/context/tag-part-guards.d.ts
+npm notice 808B dist/hooks/context/tag-part-guards.d.ts.map
+npm notice 308B dist/hooks/context/text-complete.d.ts
+npm notice 335B dist/hooks/context/text-complete.d.ts.map
+npm notice 3.6kB dist/hooks/context/todo-view.d.ts
+npm notice 1.5kB dist/hooks/context/todo-view.d.ts.map
+npm notice 2.6kB dist/hooks/context/tokenizer-calibration.d.ts
+npm notice 1.0kB dist/hooks/context/tokenizer-calibration.d.ts.map
+npm notice 1.5kB dist/hooks/context/tool-drop-target.d.ts
+npm notice 1.4kB dist/hooks/context/tool-drop-target.d.ts.map
+npm notice 11.4kB dist/hooks/context/transform-capture.d.ts
+npm notice 4.5kB dist/hooks/context/transform-capture.d.ts.map
+npm notice 1.8kB dist/hooks/context/transform-pass-fields.d.ts
+npm notice 1.5kB dist/hooks/context/transform-pass-fields.d.ts.map
+npm notice 1.8kB dist/hooks/context/transform-publication.d.ts
+npm notice 641B dist/hooks/context/transform-publication.d.ts.map
+npm notice 34.1kB dist/hooks/context/transform-session-client.d.ts
+npm notice 13.7kB dist/hooks/context/transform-session-client.d.ts.map
+npm notice 169B dist/hooks/context/transform-stage-logger.d.ts
+npm notice 278B dist/hooks/context/transform-stage-logger.d.ts.map
+npm notice 1.4kB dist/hooks/context/window-cap.d.ts
+npm notice 615B dist/hooks/context/window-cap.d.ts.map
+npm notice 1.1kB dist/index-644n1d3v.js
+npm notice 151B dist/index.d.ts
+npm notice 209B dist/index.d.ts.map
+npm notice 2.8MB dist/index.js
+npm notice 1.5kB dist/plugin/conflict-warning-hook.d.ts
+npm notice 825B dist/plugin/conflict-warning-hook.d.ts.map
+npm notice 458B dist/plugin/event.d.ts
+npm notice 494B dist/plugin/event.d.ts.map
+npm notice 6.9kB dist/plugin/hooks/create-session-hooks.d.ts
+npm notice 1.4kB dist/plugin/hooks/create-session-hooks.d.ts.map
+npm notice 1.2kB dist/plugin/messages-transform.d.ts
+npm notice 761B dist/plugin/messages-transform.d.ts.map
+npm notice 366B dist/plugin/normalize-tool-arg-schemas.d.ts
+npm notice 316B dist/plugin/normalize-tool-arg-schemas.d.ts.map
+npm notice 5.6kB dist/plugin/rpc-handlers.d.ts
+npm notice 4.0kB dist/plugin/rpc-handlers.d.ts.map
+npm notice 1.3kB dist/plugin/rust-tool-backends.d.ts
+npm notice 1.3kB dist/plugin/rust-tool-backends.d.ts.map
+npm notice 916B dist/plugin/sidebar-snapshot-cache.d.ts
+npm notice 548B dist/plugin/sidebar-snapshot-cache.d.ts.map
+npm notice 1.2kB dist/plugin/tool-registry.d.ts
+npm notice 862B dist/plugin/tool-registry.d.ts.map
+npm notice 137B dist/plugin/types.d.ts
+npm notice 226B dist/plugin/types.d.ts.map
+npm notice 2.7kB dist/prompt-context-cnrxc43s.js
+npm notice 1.6kB dist/safe-notification-target-sy3stdmv.js
+npm notice 407B dist/shared/admission-status.d.ts
+npm notice 213B dist/shared/admission-status.d.ts.map
+npm notice 2.5kB dist/shared/asked-models.d.ts
+npm notice 998B dist/shared/asked-models.d.ts.map
+npm notice 316B dist/shared/assistant-message-extractor.d.ts
+npm notice 292B dist/shared/assistant-message-extractor.d.ts.map
+npm notice 702B dist/shared/atomic-file.d.ts
+npm notice 216B dist/shared/atomic-file.d.ts.map
+npm notice 3.0kB dist/shared/bedrock.d.ts
+npm notice 1.1kB dist/shared/bedrock.d.ts.map
+npm notice 921B dist/shared/bounded-session-map.d.ts
+npm notice 675B dist/shared/bounded-session-map.d.ts.map
+npm notice 1.1kB dist/shared/capture-queue.d.ts
+npm notice 451B dist/shared/capture-queue.d.ts.map
+npm notice 712B dist/shared/command-lifetimes.d.ts
+npm notice 419B dist/shared/command-lifetimes.d.ts.map
+npm notice 1.2kB dist/shared/commit-detection.d.ts
+npm notice 346B dist/shared/commit-detection.d.ts.map
+npm notice 3.2kB dist/shared/compaction-timing.d.ts
+npm notice 1.6kB dist/shared/compaction-timing.d.ts.map
+npm notice 292B dist/shared/config-refusal-notice.d.ts
+npm notice 309B dist/shared/config-refusal-notice.d.ts.map
+npm notice 8.9kB dist/shared/conflict-detector.d.ts
+npm notice 2.9kB dist/shared/conflict-detector.d.ts.map
+npm notice 437B dist/shared/conflict-fixer.d.ts
+npm notice 372B dist/shared/conflict-fixer.d.ts.map
+npm notice 456B dist/shared/context-limit-provenance.d.ts
+npm notice 358B dist/shared/context-limit-provenance.d.ts.map
+npm notice 3.5kB dist/shared/credential-notice.d.ts
+npm notice 1.3kB dist/shared/credential-notice.d.ts.map
+npm notice 3.5kB dist/shared/data-path.d.ts
+npm notice 1.1kB dist/shared/data-path.d.ts.map
+npm notice 2.5kB dist/shared/drop-waiting.d.ts
+npm notice 1.3kB dist/shared/drop-waiting.d.ts.map
+npm notice 856B dist/shared/earlier-version.d.ts
+npm notice 444B dist/shared/earlier-version.d.ts.map
+npm notice 1.9kB dist/shared/error-message.d.ts
+npm notice 823B dist/shared/error-message.d.ts.map
+npm notice 470B dist/shared/escalation-bands.d.ts
+npm notice 351B dist/shared/escalation-bands.d.ts.map
+npm notice 452B dist/shared/exit-abort-registry.d.ts
+npm notice 299B dist/shared/exit-abort-registry.d.ts.map
+npm notice 880B dist/shared/flush-answer.d.ts
+npm notice 375B dist/shared/flush-answer.d.ts.map
+npm notice 3.4kB dist/shared/fold-authority-status.d.ts
+npm notice 2.2kB dist/shared/fold-authority-status.d.ts.map
+npm notice 128B dist/shared/format-age.d.ts
+npm notice 207B dist/shared/format-age.d.ts.map
+npm notice 102B dist/shared/format-bytes.d.ts
+npm notice 180B dist/shared/format-bytes.d.ts.map
+npm notice 814B dist/shared/format-threshold.d.ts
+npm notice 454B dist/shared/format-threshold.d.ts.map
+npm notice 626B dist/shared/guarded-read.d.ts
+npm notice 369B dist/shared/guarded-read.d.ts.map
+npm notice 1.7kB dist/shared/harness-closure-fit.d.ts
+npm notice 920B dist/shared/harness-closure-fit.d.ts.map
+npm notice 1.4kB dist/shared/harness-provider-map.d.ts
+npm notice 373B dist/shared/harness-provider-map.d.ts.map
+npm notice 353B dist/shared/harness.d.ts
+npm notice 332B dist/shared/harness.d.ts.map
+npm notice 1.6kB dist/shared/host-client/aws-source.d.ts
+npm notice 1.4kB dist/shared/host-client/aws-source.d.ts.map
+npm notice 197B dist/shared/host-client/bytes.d.ts
+npm notice 225B dist/shared/host-client/bytes.d.ts.map
+npm notice 15.3kB dist/shared/host-client/client.d.ts
+npm notice 5.2kB dist/shared/host-client/client.d.ts.map
+npm notice 3.9kB dist/shared/host-client/connection-file.d.ts
+npm notice 1.5kB dist/shared/host-client/connection-file.d.ts.map
+npm notice 15.7kB dist/shared/host-client/connection.d.ts
+npm notice 6.2kB dist/shared/host-client/connection.d.ts.map
+npm notice 643B dist/shared/host-client/credential-differences.d.ts
+npm notice 380B dist/shared/host-client/credential-differences.d.ts.map
+npm notice 708B dist/shared/host-client/credential-fingerprint.d.ts
+npm notice 530B dist/shared/host-client/credential-fingerprint.d.ts.map
+npm notice 1.6kB dist/shared/host-client/deadline.d.ts
+npm notice 904B dist/shared/host-client/deadline.d.ts.map
+npm notice 1.8kB dist/shared/host-client/errors.d.ts
+npm notice 907B dist/shared/host-client/errors.d.ts.map
+npm notice 1.3kB dist/shared/host-client/exact-json.d.ts
+npm notice 678B dist/shared/host-client/exact-json.d.ts.map
+npm notice 7.0kB dist/shared/host-client/frame-channel.d.ts
+npm notice 5.3kB dist/shared/host-client/frame-channel.d.ts.map
+npm notice 1.8kB dist/shared/host-client/index.d.ts
+npm notice 1.4kB dist/shared/host-client/index.d.ts.map
+npm notice 3.5kB dist/shared/host-client/owner.d.ts
+npm notice 960B dist/shared/host-client/owner.d.ts.map
+npm notice 3.9kB dist/shared/host-client/protocol.d.ts
+npm notice 1.8kB dist/shared/host-client/protocol.d.ts.map
+npm notice 803B dist/shared/host-client/provider-address-form.d.ts
+npm notice 292B dist/shared/host-client/provider-address-form.d.ts.map
+npm notice 1.3kB dist/shared/host-client/route-answer.d.ts
+npm notice 659B dist/shared/host-client/route-answer.d.ts.map
+npm notice 1.8kB dist/shared/host-client/route-handle.d.ts
+npm notice 1.1kB dist/shared/host-client/route-handle.d.ts.map
+npm notice 737B dist/shared/host-client/serialized-json-body.d.ts
+npm notice 553B dist/shared/host-client/serialized-json-body.d.ts.map
+npm notice 4.7kB dist/shared/host-client/shm-frame-channel.d.ts
+npm notice 2.5kB dist/shared/host-client/shm-frame-channel.d.ts.map
+npm notice 1.4kB dist/shared/host-client/source-claim.d.ts
+npm notice 1.1kB dist/shared/host-client/source-claim.d.ts.map
+npm notice 3.2kB dist/shared/host-client/test-support/frame-channel-contract.d.ts
+npm notice 2.3kB dist/shared/host-client/test-support/frame-channel-contract.d.ts.map
+npm notice 6.6kB dist/shared/host-client/types.d.ts
+npm notice 3.3kB dist/shared/host-client/types.d.ts.map
+npm notice 9.9kB dist/shared/host-lifecycle/bootstrap.d.ts
+npm notice 3.2kB dist/shared/host-lifecycle/bootstrap.d.ts.map
+npm notice 3.7kB dist/shared/host-lifecycle/compatibility.d.ts
+npm notice 1.7kB dist/shared/host-lifecycle/compatibility.d.ts.map
+npm notice 4.7kB dist/shared/host-lifecycle/contract-vocabulary.d.ts
+npm notice 2.1kB dist/shared/host-lifecycle/contract-vocabulary.d.ts.map
+npm notice 5.8kB dist/shared/host-lifecycle/contract.d.ts
+npm notice 3.4kB dist/shared/host-lifecycle/contract.d.ts.map
+npm notice 1.6kB dist/shared/host-lifecycle/daemon-reasons.d.ts
+npm notice 255B dist/shared/host-lifecycle/daemon-reasons.d.ts.map
+npm notice 627B dist/shared/host-lifecycle/index.d.ts
+npm notice 558B dist/shared/host-lifecycle/index.d.ts.map
+npm notice 7.3kB dist/shared/host-lifecycle/managed-policy.d.ts
+npm notice 4.1kB dist/shared/host-lifecycle/managed-policy.d.ts.map
+npm notice 5.8kB dist/shared/host-lifecycle/native-launcher.d.ts
+npm notice 2.3kB dist/shared/host-lifecycle/native-launcher.d.ts.map
+npm notice 1.1kB dist/shared/host-lifecycle/network-settings.d.ts
+npm notice 542B dist/shared/host-lifecycle/network-settings.d.ts.map
+npm notice 2.4kB dist/shared/host-lifecycle/owner.d.ts
+npm notice 1.1kB dist/shared/host-lifecycle/owner.d.ts.map
+npm notice 546B dist/shared/host-lifecycle/ownership.d.ts
+npm notice 425B dist/shared/host-lifecycle/ownership.d.ts.map
+npm notice 8.1kB dist/shared/host-lifecycle/paths.d.ts
+npm notice 3.9kB dist/shared/host-lifecycle/paths.d.ts.map
+npm notice 18.6kB dist/shared/host-lifecycle/policy.d.ts
+npm notice 6.3kB dist/shared/host-lifecycle/policy.d.ts.map
+npm notice 4.9kB dist/shared/host-lifecycle/start-notice.d.ts
+npm notice 1.9kB dist/shared/host-lifecycle/start-notice.d.ts.map
+npm notice 458B dist/shared/host-lifecycle/starting-environment.d.ts
+npm notice 277B dist/shared/host-lifecycle/starting-environment.d.ts.map
+npm notice 5.1kB dist/shared/host-lifecycle/unconfirmed-daemon.d.ts
+npm notice 920B dist/shared/host-lifecycle/unconfirmed-daemon.d.ts.map
+npm notice 505B dist/shared/host-release-layout.d.ts
+npm notice 243B dist/shared/host-release-layout.d.ts.map
+npm notice 258B dist/shared/index.d.ts
+npm notice 248B dist/shared/index.d.ts.map
+npm notice 143B dist/shared/internal-initiator-marker.d.ts
+npm notice 187B dist/shared/internal-initiator-marker.d.ts.map
+npm notice 991B dist/shared/jsonc-edit.d.ts
+npm notice 642B dist/shared/jsonc-edit.d.ts.map
+npm notice 3.9kB dist/shared/jsonc-parser.d.ts
+npm notice 1.4kB dist/shared/jsonc-parser.d.ts.map
+npm notice 227B dist/shared/keep-subagents.d.ts
+npm notice 256B dist/shared/keep-subagents.d.ts.map
+npm notice 10.9kB dist/shared/kernel-client-testing/fake-kernel.d.ts
+npm notice 4.0kB dist/shared/kernel-client-testing/fake-kernel.d.ts.map
+npm notice 723B dist/shared/kernel-client-testing/state-table.d.ts
+npm notice 470B dist/shared/kernel-client-testing/state-table.d.ts.map
+npm notice 2.5kB dist/shared/kernel-client/anti-memory.d.ts
+npm notice 1.4kB dist/shared/kernel-client/anti-memory.d.ts.map
+npm notice 21.8kB dist/shared/kernel-client/client.d.ts
+npm notice 8.7kB dist/shared/kernel-client/client.d.ts.map
+npm notice 2.3kB dist/shared/kernel-client/index.d.ts
+npm notice 1.9kB dist/shared/kernel-client/index.d.ts.map
+npm notice 509B dist/shared/kernel-client/render.d.ts
+npm notice 381B dist/shared/kernel-client/render.d.ts.map
+npm notice 1.6kB dist/shared/kernel-client/snapshot-read.d.ts
+npm notice 599B dist/shared/kernel-client/snapshot-read.d.ts.map
+npm notice 12.0kB dist/shared/kernel-client/state.d.ts
+npm notice 2.8kB dist/shared/kernel-client/state.d.ts.map
+npm notice 2.8kB dist/shared/kernel-client/token.d.ts
+npm notice 1.5kB dist/shared/kernel-client/token.d.ts.map
+npm notice 10.8kB dist/shared/kernel-client/wire.d.ts
+npm notice 5.9kB dist/shared/kernel-client/wire.d.ts.map
+npm notice 5.8kB dist/shared/log-facts.d.ts
+npm notice 1.1kB dist/shared/log-facts.d.ts.map
+npm notice 2.1kB dist/shared/logger.d.ts
+npm notice 1.2kB dist/shared/logger.d.ts.map
+npm notice 687B dist/shared/loopback-fetch.d.ts
+npm notice 237B dist/shared/loopback-fetch.d.ts.map
+npm notice 493B dist/shared/markdown-code-span.d.ts
+npm notice 208B dist/shared/markdown-code-span.d.ts.map
+npm notice 35.2kB dist/shared/memory-capture.d.ts
+npm notice 11.8kB dist/shared/memory-capture.d.ts.map
+npm notice 8.8kB dist/shared/memory-list.d.ts
+npm notice 3.8kB dist/shared/memory-list.d.ts.map
+npm notice 8.7kB dist/shared/memory-mark-command.d.ts
+npm notice 3.5kB dist/shared/memory-mark-command.d.ts.map
+npm notice 3.0kB dist/shared/memory-project.d.ts
+npm notice 1.1kB dist/shared/memory-project.d.ts.map
+npm notice 3.0kB dist/shared/memory-review-classifier.d.ts
+npm notice 1.4kB dist/shared/memory-review-classifier.d.ts.map
+npm notice 853B dist/shared/memory-show.d.ts
+npm notice 441B dist/shared/memory-show.d.ts.map
+npm notice 4.2kB dist/shared/model-suggestion-retry.d.ts
+npm notice 2.0kB dist/shared/model-suggestion-retry.d.ts.map
+npm notice 962B dist/shared/model-usage.d.ts
+npm notice 367B dist/shared/model-usage.d.ts.map
+npm notice 8.0kB dist/shared/models-dev-cache.d.ts
+npm notice 3.4kB dist/shared/models-dev-cache.d.ts.map
+npm notice 4.7kB dist/shared/moved-address.d.ts
+npm notice 1.4kB dist/shared/moved-address.d.ts.map
+npm notice 1.1kB dist/shared/named-person.d.ts
+npm notice 685B dist/shared/named-person.d.ts.map
+npm notice 3.2kB dist/shared/network-report.d.ts
+npm notice 1.4kB dist/shared/network-report.d.ts.map
+npm notice 368B dist/shared/normalize-sdk-response.d.ts
+npm notice 335B dist/shared/normalize-sdk-response.d.ts.map
+npm notice 1.2kB dist/shared/notice-limit.d.ts
+npm notice 598B dist/shared/notice-limit.d.ts.map
+npm notice 2.0kB dist/shared/notice-turn.d.ts
+npm notice 950B dist/shared/notice-turn.d.ts.map
+npm notice 607B dist/shared/open-files.d.ts
+npm notice 402B dist/shared/open-files.d.ts.map
+npm notice 1.6kB dist/shared/opencode-command-word.d.ts
+npm notice 252B dist/shared/opencode-command-word.d.ts.map
+npm notice 414B dist/shared/opencode-config-dir-types.d.ts
+npm notice 509B dist/shared/opencode-config-dir-types.d.ts.map
+npm notice 1.1kB dist/shared/opencode-config-dir.d.ts
+npm notice 544B dist/shared/opencode-config-dir.d.ts.map
+npm notice 659B dist/shared/opencode-database-path.d.ts
+npm notice 293B dist/shared/opencode-database-path.d.ts.map
+npm notice 195B dist/shared/path-spelling.d.ts
+npm notice 197B dist/shared/path-spelling.d.ts.map
+npm notice 1.2kB dist/shared/prompt-context.d.ts
+npm notice 431B dist/shared/prompt-context.d.ts.map
+npm notice 413B dist/shared/prompt-surface-a1-golden.d.ts
+npm notice 356B dist/shared/prompt-surface-a1-golden.d.ts.map
+npm notice 5.5kB dist/shared/prompt-surface-runtime.d.ts
+npm notice 1.8kB dist/shared/prompt-surface-runtime.d.ts.map
+npm notice 2.6kB dist/shared/prompt-surface.d.ts
+npm notice 1.2kB dist/shared/prompt-surface.d.ts.map
+npm notice 6.6kB dist/shared/provider-address.d.ts
+npm notice 2.4kB dist/shared/provider-address.d.ts.map
+npm notice 893B dist/shared/public-text.d.ts
+npm notice 256B dist/shared/public-text.d.ts.map
+npm notice 487B dist/shared/recomp-command.d.ts
+npm notice 224B dist/shared/recomp-command.d.ts.map
+npm notice 131B dist/shared/record-type-guard.d.ts
+npm notice 225B dist/shared/record-type-guard.d.ts.map
+npm notice 2.6kB dist/shared/redaction.d.ts
+npm notice 1.2kB dist/shared/redaction.d.ts.map
+npm notice 834B dist/shared/regular-file.d.ts
+npm notice 513B dist/shared/regular-file.d.ts.map
+npm notice 553B dist/shared/resolve-fallbacks.d.ts
+npm notice 368B dist/shared/resolve-fallbacks.d.ts.map
+npm notice 555B dist/shared/resolve-write-target.d.ts
+npm notice 212B dist/shared/resolve-write-target.d.ts.map
+npm notice 1.9kB dist/shared/rpc-client.d.ts
+npm notice 980B dist/shared/rpc-client.d.ts.map
+npm notice 6.9kB dist/shared/rpc-notifications.d.ts
+npm notice 2.6kB dist/shared/rpc-notifications.d.ts.map
+npm notice 2.5kB dist/shared/rpc-server.d.ts
+npm notice 1.2kB dist/shared/rpc-server.d.ts.map
+npm notice 10.5kB dist/shared/rpc-types.d.ts
+npm notice 4.0kB dist/shared/rpc-types.d.ts.map
+npm notice 2.8kB dist/shared/rpc-utils.d.ts
+npm notice 1.5kB dist/shared/rpc-utils.d.ts.map
+npm notice 2.1kB dist/shared/runner-notice.d.ts
+npm notice 1.2kB dist/shared/runner-notice.d.ts.map
+npm notice 3.4kB dist/shared/runner-offer.d.ts
+npm notice 1.9kB dist/shared/runner-offer.d.ts.map
+npm notice 1.6kB dist/shared/safe-ancestor.d.ts
+npm notice 430B dist/shared/safe-ancestor.d.ts.map
+npm notice 600B dist/shared/safe-notification-target.d.ts
+npm notice 474B dist/shared/safe-notification-target.d.ts.map
+npm notice 2.0kB dist/shared/session-deletions.d.ts
+npm notice 594B dist/shared/session-deletions.d.ts.map
+npm notice 678B dist/shared/setup-answers.d.ts
+npm notice 291B dist/shared/setup-answers.d.ts.map
+npm notice 632B dist/shared/shell-quote.d.ts
+npm notice 236B dist/shared/shell-quote.d.ts.map
+npm notice 1.5kB dist/shared/source-health.d.ts
+npm notice 933B dist/shared/source-health.d.ts.map
+npm notice 903B dist/shared/sqlite-helpers.d.ts
+npm notice 361B dist/shared/sqlite-helpers.d.ts.map
+npm notice 6.8kB dist/shared/sqlite.d.ts
+npm notice 2.6kB dist/shared/sqlite.d.ts.map
+npm notice 543B dist/shared/stable-json.d.ts
+npm notice 216B dist/shared/stable-json.d.ts.map
+npm notice 7.1kB dist/shared/subagent-runner.d.ts
+npm notice 2.4kB dist/shared/subagent-runner.d.ts.map
+npm notice 5.9kB dist/shared/summarizer-failure.d.ts
+npm notice 2.2kB dist/shared/summarizer-failure.d.ts.map
+npm notice 1.3kB dist/shared/summarizer-off-notice.d.ts
+npm notice 740B dist/shared/summarizer-off-notice.d.ts.map
+npm notice 1.4kB dist/shared/system-directive.d.ts
+npm notice 475B dist/shared/system-directive.d.ts.map
+npm notice 649B dist/shared/tail-hygiene-status.d.ts
+npm notice 592B dist/shared/tail-hygiene-status.d.ts.map
+npm notice 181B dist/shared/token-estimator.d.ts
+npm notice 188B dist/shared/token-estimator.d.ts.map
+npm notice 7.7kB dist/shared/transcript.d.ts
+npm notice 1.4kB dist/shared/transcript.d.ts.map
+npm notice 1.9kB dist/shared/tui-preferences.d.ts
+npm notice 1.8kB dist/shared/tui-preferences.d.ts.map
+npm notice 1.2kB dist/shared/tui-runtime-specifiers.d.ts
+npm notice 334B dist/shared/tui-runtime-specifiers.d.ts.map
+npm notice 5.7kB dist/shared/window-geometry.d.ts
+npm notice 3.6kB dist/shared/window-geometry.d.ts.map
+npm notice 681B dist/shared/with-timeout.d.ts
+npm notice 388B dist/shared/with-timeout.d.ts.map
+npm notice 236B dist/shared/write-all.d.ts
+npm notice 207B dist/shared/write-all.d.ts.map
+npm notice 588B dist/tools/eidnara-memory/candidates.d.ts
+npm notice 502B dist/tools/eidnara-memory/candidates.d.ts.map
+npm notice 3.2kB dist/tools/eidnara-memory/constants.d.ts
+npm notice 1.1kB dist/tools/eidnara-memory/constants.d.ts.map
+npm notice 983B dist/tools/eidnara-memory/dispute.d.ts
+npm notice 523B dist/tools/eidnara-memory/dispute.d.ts.map
+npm notice 2.1kB dist/tools/eidnara-memory/execute.d.ts
+npm notice 1.1kB dist/tools/eidnara-memory/execute.d.ts.map
+npm notice 141B dist/tools/eidnara-memory/index.d.ts
+npm notice 213B dist/tools/eidnara-memory/index.d.ts.map
+npm notice 333B dist/tools/eidnara-memory/tools.d.ts
+npm notice 358B dist/tools/eidnara-memory/tools.d.ts.map
+npm notice 3.3kB dist/tools/eidnara-memory/types.d.ts
+npm notice 1.8kB dist/tools/eidnara-memory/types.d.ts.map
+npm notice 1.5kB dist/tools/eidnara-memory/write-shape.d.ts
+npm notice 703B dist/tools/eidnara-memory/write-shape.d.ts.map
+npm notice 1.6kB dist/tools/eidnara-note/constants.d.ts
+npm notice 171B dist/tools/eidnara-note/constants.d.ts.map
+npm notice 114B dist/tools/eidnara-note/index.d.ts
+npm notice 190B dist/tools/eidnara-note/index.d.ts.map
+npm notice 427B dist/tools/eidnara-note/tools.d.ts
+npm notice 413B dist/tools/eidnara-note/tools.d.ts.map
+npm notice 625B dist/tools/eidnara-note/types.d.ts
+npm notice 571B dist/tools/eidnara-note/types.d.ts.map
+npm notice 374B dist/tools/eidnara-reduce/acknowledgement.d.ts
+npm notice 265B dist/tools/eidnara-reduce/acknowledgement.d.ts.map
+npm notice 1.9kB dist/tools/eidnara-reduce/constants.d.ts
+npm notice 221B dist/tools/eidnara-reduce/constants.d.ts.map
+npm notice 114B dist/tools/eidnara-reduce/index.d.ts
+npm notice 192B dist/tools/eidnara-reduce/index.d.ts.map
+npm notice 435B dist/tools/eidnara-reduce/tools.d.ts
+npm notice 416B dist/tools/eidnara-reduce/tools.d.ts.map
+npm notice 197B dist/tools/eidnara-reduce/types.d.ts
+npm notice 251B dist/tools/eidnara-reduce/types.d.ts.map
+npm notice 4.8kB dist/tools/eidnara-search/bounds.d.ts
+npm notice 2.3kB dist/tools/eidnara-search/bounds.d.ts.map
+npm notice 3.0kB dist/tools/eidnara-search/constants.d.ts
+npm notice 434B dist/tools/eidnara-search/constants.d.ts.map
+npm notice 1.5kB dist/tools/eidnara-search/execute.d.ts
+npm notice 911B dist/tools/eidnara-search/execute.d.ts.map
+npm notice 114B dist/tools/eidnara-search/index.d.ts
+npm notice 192B dist/tools/eidnara-search/index.d.ts.map
+npm notice 14.7kB dist/tools/eidnara-search/kernel-memory-search.d.ts
+npm notice 5.2kB dist/tools/eidnara-search/kernel-memory-search.d.ts.map
+npm notice 485B dist/tools/eidnara-search/query-input.d.ts
+npm notice 438B dist/tools/eidnara-search/query-input.d.ts.map
+npm notice 1.8kB dist/tools/eidnara-search/render.d.ts
+npm notice 693B dist/tools/eidnara-search/render.d.ts.map
+npm notice 970B dist/tools/eidnara-search/route-search.d.ts
+npm notice 956B dist/tools/eidnara-search/route-search.d.ts.map
+npm notice 2.4kB dist/tools/eidnara-search/session-summaries.d.ts
+npm notice 1.0kB dist/tools/eidnara-search/session-summaries.d.ts.map
+npm notice 444B dist/tools/eidnara-search/tools.d.ts
+npm notice 437B dist/tools/eidnara-search/tools.d.ts.map
+npm notice 1.7kB dist/tools/eidnara-search/types.d.ts
+npm notice 878B dist/tools/eidnara-search/types.d.ts.map
+npm notice 2.6kB dist/tools/light-descriptions.d.ts
+npm notice 284B dist/tools/light-descriptions.d.ts.map
+npm notice 1.1kB dist/tools/unwrap-imitated-reduced-args.d.ts
+npm notice 974B dist/tools/unwrap-imitated-reduced-args.d.ts.map
+npm notice 2.8kB package.json
+npm notice 62B src/agents/context-researcher.ts
+npm notice 3.3kB src/agents/hidden-agent-registrations.ts
+npm notice 4.7kB src/agents/language-directive.ts
+npm notice 4.2kB src/agents/permissions.ts
+npm notice 3.5kB src/config/__fixtures__/cache-ttl-settings.json
+npm notice 35.1kB src/config/__fixtures__/fold-authority-parity.json
+npm notice 2.7kB src/config/__fixtures__/memory-reviewer-model-parity.json
+npm notice 21.6kB src/config/__fixtures__/memory-switch-cases.json
+npm notice 22.3kB src/config/__fixtures__/memory-switch-daemon.json
+npm notice 3.7kB src/config/__fixtures__/project-docs-parity.json
+npm notice 19B src/config/__fixtures__/removed-keys.json
+npm notice 5.2kB src/config/__fixtures__/source-capture-parity.json
+npm notice 1.3kB src/config/__fixtures__/tier-nesting.json
+npm notice 12.3kB src/config/__fixtures__/transient-tools.json
+npm notice 1.6kB src/config/agent-disable.ts
+npm notice 5.1kB src/config/config-paths.ts
+npm notice 18.3kB src/config/fold-authority.ts
+npm notice 36.4kB src/config/index.ts
+npm notice 2.6kB src/config/keys-without-effect.ts
+npm notice 426B src/config/load-outcome.ts
+npm notice 544B src/config/log-configuration.ts
+npm notice 477B src/config/model-name.ts
+npm notice 48.4kB src/config/project-security.ts
+npm notice 3.2kB src/config/prune-config-leaf.ts
+npm notice 2.4kB src/config/schema/agent-overrides.ts
+npm notice 88.6kB src/config/schema/eidnara.ts
+npm notice 4.4kB src/config/schema/issue-path.ts
+npm notice 3.8kB src/config/schema/shown-settings.ts
+npm notice 3.6kB src/config/transient-tools.ts
+npm notice 15.0kB src/config/variable.ts
+npm notice 42B src/features/context/defaults.ts
+npm notice 26.5kB src/features/context/project-identity.ts
+npm notice 1.4kB src/shared/__fixtures__/fold-authority-status.json
+npm notice 5.3kB src/shared/__fixtures__/injected-blocks.json
+npm notice 18.7kB src/shared/__fixtures__/opencode-question-answers.json
+npm notice 20.6kB src/shared/__fixtures__/window-overlay.v1.json
+npm notice 867B src/shared/admission-status.ts
+npm notice 4.7kB src/shared/asked-models.ts
+npm notice 5.1kB src/shared/assistant-message-extractor.ts
+npm notice 1.6kB src/shared/atomic-file.ts
+npm notice 8.0kB src/shared/bedrock.ts
+npm notice 2.3kB src/shared/bounded-session-map.ts
+npm notice 3.4kB src/shared/capture-queue.ts
+npm notice 1.3kB src/shared/command-lifetimes.ts
+npm notice 1.7kB src/shared/commit-detection.ts
+npm notice 14.3kB src/shared/compaction-timing.ts
+npm notice 459B src/shared/config-refusal-notice.ts
+npm notice 25.2kB src/shared/conflict-detector.ts
+npm notice 8.5kB src/shared/conflict-fixer.ts
+npm notice 478B src/shared/context-limit-provenance.ts
+npm notice 23.1kB src/shared/credential-notice.ts
+npm notice 10.0kB src/shared/data-path.ts
+npm notice 13.3kB src/shared/drop-waiting.ts
+npm notice 1.4kB src/shared/earlier-version.ts
+npm notice 5.4kB src/shared/error-message.ts
+npm notice 708B src/shared/escalation-bands.ts
+npm notice 1.4kB src/shared/exit-abort-registry.ts
+npm notice 19.9kB src/shared/fixtures/redaction-vocabulary-v1.json
+npm notice 2.6kB src/shared/flush-answer.ts
+npm notice 12.6kB src/shared/fold-authority-status.ts
+npm notice 697B src/shared/format-age.ts
+npm notice 221B src/shared/format-bytes.ts
+npm notice 1.4kB src/shared/format-threshold.ts
+npm notice 867B src/shared/guarded-read.ts
+npm notice 5.6kB src/shared/harness-closure-fit.ts
+npm notice 2.5kB src/shared/harness-provider-map.ts
+npm notice 711B src/shared/harness.ts
+npm notice 7.6kB src/shared/host-client/aws-source.ts
+npm notice 594B src/shared/host-client/bytes.ts
+npm notice 84.9kB src/shared/host-client/client.ts
+npm notice 19.4kB src/shared/host-client/connection-file.ts
+npm notice 60.9kB src/shared/host-client/connection.ts
+npm notice 1.6kB src/shared/host-client/credential-differences.ts
+npm notice 2.1kB src/shared/host-client/credential-fingerprint.ts
+npm notice 3.7kB src/shared/host-client/deadline.ts
+npm notice 2.6kB src/shared/host-client/errors.ts
+npm notice 3.8kB src/shared/host-client/exact-json.ts
+npm notice 20.7kB src/shared/host-client/frame-channel.ts
+npm notice 2.0kB src/shared/host-client/index.ts
+npm notice 11.7kB src/shared/host-client/owner.ts
+npm notice 10.0kB src/shared/host-client/protocol.ts
+npm notice 1.3kB src/shared/host-client/provider-address-form.ts
+npm notice 2.5kB src/shared/host-client/route-answer.ts
+npm notice 3.2kB src/shared/host-client/route-handle.ts
+npm notice 1.2kB src/shared/host-client/serialized-json-body.ts
+npm notice 36.9kB src/shared/host-client/shm-frame-channel.ts
+npm notice 4.8kB src/shared/host-client/source-claim.ts
+npm notice 23.0kB src/shared/host-client/test-support/frame-channel-contract.ts
+npm notice 6.8kB src/shared/host-client/types.ts
+npm notice 57B src/shared/host-lifecycle/__fixtures__/connections.json
+npm notice 47.7kB src/shared/host-lifecycle/bootstrap.ts
+npm notice 10.3kB src/shared/host-lifecycle/compatibility.ts
+npm notice 6.9kB src/shared/host-lifecycle/contract-vocabulary.ts
+npm notice 29.9kB src/shared/host-lifecycle/contract.ts
+npm notice 1.8kB src/shared/host-lifecycle/daemon-reasons.ts
+npm notice 900B src/shared/host-lifecycle/index.ts
+npm notice 36.3kB src/shared/host-lifecycle/managed-policy.ts
+npm notice 22.9kB src/shared/host-lifecycle/native-launcher.ts
+npm notice 2.3kB src/shared/host-lifecycle/network-settings.ts
+npm notice 18.9kB src/shared/host-lifecycle/owner.ts
+npm notice 678B src/shared/host-lifecycle/ownership.ts
+npm notice 26.8kB src/shared/host-lifecycle/paths.ts
+npm notice 72.9kB src/shared/host-lifecycle/policy.ts
+npm notice 16.5kB src/shared/host-lifecycle/start-notice.ts
+npm notice 879B src/shared/host-lifecycle/starting-environment.ts
+npm notice 6.1kB src/shared/host-lifecycle/unconfirmed-daemon.ts
+npm notice 99B src/shared/host-lifecycle/wire-document.d.ts
+npm notice 442B src/shared/host-release-layout.ts
+npm notice 223B src/shared/index.ts
+npm notice 80B src/shared/internal-initiator-marker.ts
+npm notice 12.4kB src/shared/jsonc-edit.ts
+npm notice 11.9kB src/shared/jsonc-parser.ts
+npm notice 287B src/shared/keep-subagents.ts
+npm notice 54.1kB src/shared/kernel-client-testing/fake-kernel.ts
+npm notice 1.9kB src/shared/kernel-client-testing/state-table.ts
+npm notice 7.5kB src/shared/kernel-client/anti-memory.ts
+npm notice 55.4kB src/shared/kernel-client/client.ts
+npm notice 2.7kB src/shared/kernel-client/index.ts
+npm notice 903B src/shared/kernel-client/render.ts
+npm notice 5.1kB src/shared/kernel-client/snapshot-read.ts
+npm notice 13.7kB src/shared/kernel-client/state.ts
+npm notice 5.2kB src/shared/kernel-client/token.ts
+npm notice 35.8kB src/shared/kernel-client/wire.ts
+npm notice 13.4kB src/shared/log-facts.ts
+npm notice 14.8kB src/shared/logger.ts
+npm notice 770B src/shared/loopback-fetch.ts
+npm notice 655B src/shared/markdown-code-span.ts
+npm notice 103.2kB src/shared/memory-capture.ts
+npm notice 37.9kB src/shared/memory-list.ts
+npm notice 41.1kB src/shared/memory-mark-command.ts
+npm notice 6.9kB src/shared/memory-project.ts
+npm notice 15.3kB src/shared/memory-review-classifier.ts
+npm notice 10.2kB src/shared/memory-show.ts
+npm notice 21.0kB src/shared/model-suggestion-retry.ts
+npm notice 6.1kB src/shared/model-usage.ts
+npm notice 29.9kB src/shared/models-dev-cache.ts
+npm notice 9.5kB src/shared/moved-address.ts
+npm notice 1.7kB src/shared/named-person.ts
+npm notice 11.9kB src/shared/network-report.ts
+npm notice 1.2kB src/shared/normalize-sdk-response.ts
+npm notice 1.9kB src/shared/notice-limit.ts
+npm notice 4.0kB src/shared/notice-turn.ts
+npm notice 1.3kB src/shared/open-files.ts
+npm notice 5.0kB src/shared/opencode-command-word.ts
+npm notice 361B src/shared/opencode-config-dir-types.ts
+npm notice 2.5kB src/shared/opencode-config-dir.ts
+npm notice 3.3kB src/shared/opencode-database-path.ts
+npm notice 221B src/shared/path-spelling.ts
+npm notice 4.9kB src/shared/prompt-context.ts
+npm notice 43.5kB src/shared/prompt-surface-a1-golden.md
+npm notice 676B src/shared/prompt-surface-a1-golden.ts
+npm notice 12.4kB src/shared/prompt-surface-runtime.ts
+npm notice 5.4kB src/shared/prompt-surface.ts
+npm notice 27.6kB src/shared/provider-address.ts
+npm notice 20.4kB src/shared/public-text.ts
+npm notice 436B src/shared/recomp-command.ts
+npm notice 160B src/shared/record-type-guard.ts
+npm notice 50.4kB src/shared/redaction.ts
+npm notice 2.4kB src/shared/regular-file.ts
+npm notice 1.7kB src/shared/resolve-fallbacks.ts
+npm notice 1.0kB src/shared/resolve-write-target.ts
+npm notice 9.7kB src/shared/rpc-client.ts
+npm notice 17.9kB src/shared/rpc-notifications.ts
+npm notice 21.3kB src/shared/rpc-server.ts
+npm notice 12.2kB src/shared/rpc-types.ts
+npm notice 22.0kB src/shared/rpc-utils.ts
+npm notice 5.7kB src/shared/runner-notice.ts
+npm notice 12.5kB src/shared/runner-offer.ts
+npm notice 2.5kB src/shared/safe-ancestor.ts
+npm notice 2.9kB src/shared/safe-notification-target.ts
+npm notice 11.0kB src/shared/session-deletions.ts
+npm notice 604B src/shared/setup-answers.ts
+npm notice 707B src/shared/shell-quote.ts
+npm notice 3.8kB src/shared/source-health.ts
+npm notice 1.0kB src/shared/sqlite-helpers.ts
+npm notice 26.4kB src/shared/sqlite.ts
+npm notice 1.3kB src/shared/stable-json.ts
+npm notice 7.4kB src/shared/subagent-runner.ts
+npm notice 27.4kB src/shared/summarizer-failure.ts
+npm notice 4.6kB src/shared/summarizer-off-notice.ts
+npm notice 9.6kB src/shared/system-directive.ts
+npm notice 1.6kB src/shared/tail-hygiene-status.ts
+npm notice 136B src/shared/token-estimator.ts
+npm notice 7.7kB src/shared/transcript.ts
+npm notice 15.3kB src/shared/tui-preferences.ts
+npm notice 1.2kB src/shared/tui-runtime-specifiers.ts
+npm notice 27.8kB src/shared/window-geometry.ts
+npm notice 1.1kB src/shared/with-timeout.ts
+npm notice 571B src/shared/write-all.ts
+npm notice 1.9kB src/tui-compiled/badge-contrast.ts
+npm notice 1.6kB src/tui-compiled/compaction-off.ts
+npm notice 18.8kB src/tui-compiled/data/notification-socket.ts
+npm notice 6.3kB src/tui-compiled/data/session-rpc.ts
+npm notice 56.2kB src/tui-compiled/index.tsx
+npm notice 3.8kB src/tui-compiled/result-dialog.tsx
+npm notice 2.4kB src/tui-compiled/sidebar-values.ts
+npm notice 30.7kB src/tui-compiled/slots/sidebar-content.tsx
+npm notice 6.9kB src/tui-compiled/types/opencode-plugin-tui.d.ts
+npm notice 1.9kB src/tui/badge-contrast.ts
+npm notice 1.6kB src/tui/compaction-off.ts
+npm notice 18.8kB src/tui/data/notification-socket.ts
+npm notice 6.3kB src/tui/data/session-rpc.ts
+npm notice 1.4kB src/tui/entry.mjs
+npm notice 50.6kB src/tui/index.tsx
+npm notice 2.5kB src/tui/result-dialog.tsx
+npm notice 2.4kB src/tui/sidebar-values.ts
+npm notice 27.0kB src/tui/slots/sidebar-content.tsx
+npm notice 6.9kB src/tui/types/opencode-plugin-tui.d.ts
+npm notice Tarball Details
+npm notice name: @eidnara/opencode
+npm notice version: 0.1.0
+npm notice filename: eidnara-opencode-0.1.0.tgz
+npm notice package size: 1.6 MB
+npm notice unpacked size: 6.5 MB
+npm notice shasum: b67f73c3a15e3b7459b34f108e6007e85e6b837e
+npm notice integrity: sha512-KgQS8fMtzIOix[...]lykjyDoGERJrQ==
+npm notice total files: 753
+npm notice
+eidnara-opencode-0.1.0.tgz
+npm notice
+npm notice 📦  @eidnara/pi@0.1.0
+npm notice Tarball Contents
+npm notice 993B dist/index-3qw3p46r.js
+npm notice 2.4MB dist/index-4wq3y5kd.js
+npm notice 515.9kB dist/index.js
+npm notice 2.7kB dist/prompt-context-6kagc2j6.js
+npm notice 1.6kB dist/safe-notification-target-18czba43.js
+npm notice 2.2kB dist/subagent-entry.js
+npm notice 2.0kB package.json
+npm notice Tarball Details
+npm notice name: @eidnara/pi
+npm notice version: 0.1.0
+npm notice filename: eidnara-pi-0.1.0.tgz
+npm notice package size: 713.7 kB
+npm notice unpacked size: 2.9 MB
+npm notice shasum: a095f867d5237589e68cb6e26914773f4bacf0ff
+npm notice integrity: sha512-CgNG9QmeJI6XP[...]3BmhS9aBPTtUg==
+npm notice total files: 7
+npm notice
+eidnara-pi-0.1.0.tgz
+npm notice
+npm notice 📦  @eidnara/cli@0.1.0
+npm notice Tarball Contents
+npm notice 31.1kB README.md
+npm notice 2.6MB dist/dispatch.js
+npm notice 1.6kB dist/index.js
+npm notice 791.7kB dist/pi-linux-x64-1.10.0-node-24.24.0.json
+npm notice 791.7kB dist/pi-linux-x64-1.11.0-node-24.24.0.json
+npm notice 791.7kB dist/pi-linux-x64-1.12.0-node-24.24.0.json
+npm notice 1.3kB package.json
+npm notice Tarball Details
+npm notice name: @eidnara/cli
+npm notice version: 0.1.0
+npm notice filename: eidnara-cli-0.1.0.tgz
+npm notice package size: 884.1 kB
+npm notice unpacked size: 5.0 MB
+npm notice shasum: a64b80e0dd6c28b35e25f26872c7fec78baa1955
+npm notice integrity: sha512-joo9fyhTz2SWi[...]trl0HyABqsqpw==
+npm notice total files: 7
+npm notice
+eidnara-cli-0.1.0.tgz
+npm notice
+npm notice 📦  @eidnara/host-linux-x64-gnu@0.1.0
+npm notice Tarball Contents
+npm notice 1.1kB LICENSE
+npm notice 338.6kB NOTICE
+npm notice 2.3kB README.md
+npm notice 643B package.json
+npm notice 2.3kB payload-manifest.json
+npm notice 79.7MB payload/bin/eidnara-host
+npm notice 1.2kB payload/model/gte-modernbert-base-f32/config.json
+npm notice 49.1kB payload/model/gte-modernbert-base-f32/corpus.json
+npm notice 1.2kB payload/model/gte-modernbert-base-f32/manifest.json
+npm notice 596.4MB payload/model/gte-modernbert-base-f32/model.onnx
+npm notice 694B payload/model/gte-modernbert-base-f32/special_tokens_map.json
+npm notice 20.9kB payload/model/gte-modernbert-base-f32/tokenizer_config.json
+npm notice 3.6MB payload/model/gte-modernbert-base-f32/tokenizer.json
+npm notice 2.2MB payload/native/shm_native.node
+npm notice 22.1MB payload/ort/libonnxruntime.so
+npm notice Tarball Details
+npm notice name: @eidnara/host-linux-x64-gnu
+npm notice version: 0.1.0
+npm notice filename: eidnara-host-linux-x64-gnu-0.1.0.tgz
+npm notice package size: 380.4 MB
+npm notice unpacked size: 704.4 MB
+npm notice shasum: 0a74883ec0a224eea3062a3b385d9d45129492c4
+npm notice integrity: sha512-Xfy8DUvSj9hq7[...]lYvKlU2EZZ6vQ==
+npm notice total files: 15
+npm notice
+eidnara-host-linux-x64-gnu-0.1.0.tgz
+=== 23:55:20 install
+npm warn deprecated glob@9.3.5: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 145 packages, and audited 146 packages in 19s
+
+25 packages are looking for funding
+  run `npm fund` for details
+
+18 vulnerabilities (1 low, 3 moderate, 9 high, 5 critical)
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+cf127900febd406d075cf317aa18dcb0d3ca2aa3550536ade2eae8ffaf2e909b  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+f33db02f65648f12846cb86cc0eedf018649dc23
+=== 23:55:39 done
+BUILD_OK

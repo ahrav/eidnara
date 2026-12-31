@@ -1,0 +1,39 @@
+23:55:56 data root /data/tsw/tmp/opencode-e2e-myasmmwmx04z/data project /data/tsw/tmp/opencode-e2e-myasmmwmx04z/work
+23:56:02 session ses_d369e27fdffeZMKVJKw1jSRl29
+23:56:22 session 1 queue read: 8 queued
+23:56:22   request 0 conversation -title 200 
+23:56:22   request 1 conversation  200 
+23:56:22   request 2 memory_capture  200 
+23:56:22   request 3 conversation  200 
+23:56:22   request 4 conversation  200 bash
+23:56:22   request 5 memory_capture  200 
+23:56:22   request 6 conversation  200 
+23:56:22   request 7 memory_capture  200 
+23:56:22   request 8 conversation  200 bash
+23:56:22   request 9 conversation  200 
+23:56:22   request 10 memory_capture  200 
+23:56:28 wrapup round 1 summaries 4 reached the cell: true
+23:56:28   request 11 conversation  200 
+23:56:28   request 12 conversation  200 
+23:56:28   request 13 memory_capture  200 
+23:56:28   request 14 conversation  200 
+23:56:28   request 15 conversation  200 
+23:56:28   request 16 conversation  200 
+23:56:28   request 17 memory_capture  200 
+23:56:28   request 18 conversation  200 
+23:56:28   request 19 memory_capture  200 
+23:56:28   request 20 history_summarizer  200 
+23:56:32   request 21 conversation  200 
+23:56:32   request 22 conversation -title 200 
+23:56:32   request 23 conversation  200 
+┌───┬───────────────┬───────────────────────────────────────────────┬──────────────────┬──────┬───────────┬──────────────────────┬──────────────────┐
+│   │ word          │ who                                           │ offeredToCapture │ list │ nextBlock │ sameSessionAfterFold │ sameSessionBlock │
+├───┼───────────────┼───────────────────────────────────────────────┼──────────────────┼──────┼───────────┼──────────────────────┼──────────────────┤
+│ 0 │ quokka-1001   │ typed as a message                            │ 3                │ 1    │ 1         │ 2                    │ 1                │
+│ 1 │ platypus-1014 │ typed as the feedback of a refused permission │ 0                │ 0    │ 0         │ 1                    │ 0                │
+└───┴───────────────┴───────────────────────────────────────────────┴──────────────────┴──────┴───────────┴──────────────────────┴──────────────────┘
+23:56:32 WALK DONE
+23:56:33 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

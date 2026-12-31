@@ -1,0 +1,21 @@
+23:14:36 data root /data/tsw/tmp/opencode-e2e-myar5h0yxfkw/data project /data/tsw/tmp/opencode-e2e-myar5h0yxfkw/work
+23:14:42 session ses_d36c400f3ffe2hRgenF7i4iHHq
+23:14:56 session 1 queue read: 6 queued
+23:15:04   request 0 conversation -title 200 
+23:15:04   request 1 conversation  200 
+23:15:04   request 2 memory_capture  200 
+23:15:04   request 3 conversation  200 
+23:15:04   request 4 conversation  200 task
+23:15:04   request 5 memory_capture  200 
+23:15:04   request 6 conversation  200 
+23:15:04   request 7 conversation  200 
+23:15:04   request 8 memory_capture  200 
+23:15:08   request 9 conversation -title 200 
+23:15:08   request 10 conversation  200 
+{"word":"quokka-1001","who":"typed as a message in the session","askedOfThePerson":0,"inCaptureRequests":2,"inJobs":0,"list":1,"nextBlock":1}
+{"word":"platypus-1014","who":"typed into the answer box of a subagent's question","askedOfThePerson":0,"inCaptureRequests":0,"inJobs":0,"list":0,"nextBlock":0}
+23:15:08 WALK DONE
+23:15:09 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

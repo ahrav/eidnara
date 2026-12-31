@@ -1,0 +1,41 @@
+22:55:29 data root /data/tsw/tmp/opencode-e2e-myaqgvwb4etc/data project /data/tsw/tmp/opencode-e2e-myaqgvwb4etc/work
+22:55:34 session ses_d36d581edffeY0NwzCQl8wb134 mode fold
+22:55:53 before the edit queue read: 13 queued
+22:55:53   request 0 conversation -title 200 
+22:55:53   request 1 conversation  200 
+22:55:53   request 2 memory_capture  200 
+22:55:53   request 3 conversation  200 
+22:55:53   request 4 conversation  200 question
+22:55:53   request 5 memory_capture  200 
+22:55:53   request 6 conversation  200 
+22:55:53   request 7 memory_capture  200 
+22:55:53   request 8 conversation  200 bash
+22:55:53   request 9 conversation  200 
+22:55:53   request 10 conversation  200 bash
+22:55:53   request 11 memory_capture  200 
+22:55:53   request 12 conversation  200 
+22:55:53   request 13 conversation  200 bash
+22:55:53   request 14 conversation  200 
+22:55:53   request 15 memory_capture  200 
+22:55:53   request 16 memory_capture  200 
+22:55:59 wrapup round 1 summaries 4 reached the answer's turn: true
+22:55:59   request 17 conversation  200 
+22:55:59   request 18 conversation  200 
+22:55:59   request 19 memory_capture  200 
+22:55:59   request 20 conversation  200 
+22:55:59   request 21 conversation  200 
+22:55:59   request 22 conversation  200 
+22:55:59   request 23 memory_capture  200 
+22:55:59   request 24 conversation  200 
+22:55:59   request 25 memory_capture  200 
+22:55:59   request 26 history_summarizer  200 
+22:55:59   request 27 conversation  200 
+22:55:59   request 28 conversation  200 
+{"label":"after the fold, request 1","taipan_typed_message":2,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":1,"spent_log_lines":1,"block":["mem_4623592706c6bf57fb0d27a30e165355: User stated: Always squash with the taipan-1012 template."],"results":[],"dropped":[]}
+{"label":"after the fold, request 2","taipan_typed_message":2,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":1,"spent_log_lines":1,"block":["mem_4623592706c6bf57fb0d27a30e165355: User stated: Always squash with the taipan-1012 template."],"results":[],"dropped":[]}
+22:55:59 WALK DONE
+22:55:59   request 29 memory_capture  200 
+22:55:59 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

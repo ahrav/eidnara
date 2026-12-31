@@ -1,0 +1,1030 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 378 tests
+test transform::tests::a_covered_system_message_is_kept_without_a_transient_result ... ok
+test transform::tests::a_durable_step_with_a_listed_question_keeps_its_own_fingerprints ... ok
+test transform::tests::a_message_reads_the_same_where_only_unread_blocks_differ ... ok
+test transform::tests::a_new_hint_defers_only_when_its_target_may_have_been_served_outside_a_bust ... ok
+test transform::tests::a_missing_todo_anchor_is_refused_ahead_of_the_duplicate_belt ... ok
+test transform::tests::a_change_of_the_list_is_no_edit ... ok
+test transform::tests::a_selected_message_that_can_stand_behind_the_window_is_not_withdrawn ... ok
+test transform::tests::absent_geometry_falls_back_to_the_soft_usage_denominator ... ok
+test transform::tests::a_session_that_repeats_tool_call_ids_logs_one_line_per_doubling ... ok
+test transform::tests::a_transient_result_holds_its_protected_slot ... ok
+test transform::tests::an_edited_block_counts_by_the_size_that_it_has_now ... ok
+test transform::tests::a_row_without_its_text_speaks_for_a_block_of_its_size_alone ... ok
+test transform::tests::a_saved_emergency_ceiling_reads_back_no_higher_than_it_was ... ok
+test transform::tests::a_to_do_list_is_owned_by_the_newest_call_that_wrote_it ... ok
+test transform::tests::a_text_is_shortened_without_its_secrets ... ok
+2026-12-30T23:38:53Z daemon: the project documents are left out of m0 session=ses reason=MatchLimit
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+test transform::tests::a_replacement_pair_near_its_bound_persists_and_reloads_within_it ... ok
+test transform::tests::apply_once_stage_timings_large_fixture ... ignored, run manually to decompose a production-sized apply_once
+2026-12-30T23:38:53Z daemon: not every note of writes is settled with its array: store: storage backend: refused
+test transform::tests::arc_identity_is_session_injective_for_reused_tool_ids ... ok
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 1: they no longer stand in the window; epoch 1
+test transform::tests::a_row_is_judged_for_a_hint_as_the_history_shows_it ... ok
+test transform::tests::authored_tail_skips_tool_result_blocks_for_both_wire_roles ... ok
+test transform::tests::a_new_hint_matches_and_quotes_the_history_as_this_build_gives_it_out ... ok
+test transform::tests::a_copy_of_a_text_is_judged_for_a_hint_as_the_text_is ... ok
+test transform::tests::beat_five_replay_tail_preserves_exempt_merged_latest_assistant ... ok
+test transform::tests::block_source_selection_preserves_single_source_rendering ... ok
+test transform::tests::a_fold_over_stored_ranges_out_of_order_fails_closed ... ok
+test transform::tests::an_additive_pass_renders_a_numbered_read_as_numbered_lines ... ok
+test transform::tests::boundary_result_kind_carries_the_wire_tool_name ... ok
+test transform::tests::cache_ttl_serde_round_trip_preserves_absent_and_empty_states ... ok
+test transform::tests::a_replacement_pair_over_its_bound_after_redaction_clears_the_persisted_pair ... ok
+2026-12-30T23:38:53Z daemon: first folds numbered from another first message reset ses: removed history_segment sequences 0..=0; epoch 1
+test transform::tests::a_folding_subagents_block_stands_where_a_named_file_left_the_list ... ok
+test transform::tests::a_tail_re_adoption_clears_the_retry_count_of_a_chunk_it_changes ... ok
+test transform::tests::channel2_directive_id_hashes_session_and_arming_watermark_deterministically ... ok
+test transform::tests::claude_code_cache_ttl_mapper_is_lossy_because_provider_vocabulary_is_limited ... ok
+test transform::tests::claude_code_clamps_only_assumptions_above_its_known_provider_ceiling ... ok
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 1: they no longer stand in the window; epoch 1
+test transform::tests::a_fold_stays_where_only_the_stored_identity_of_its_message_changes ... ok
+test transform::tests::a_row_of_opencodes_differs_by_the_reminder_alone ... ok
+test transform::tests::a_plugins_text_beside_a_picture_that_is_cleared_keeps_the_turn ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=no-survivor-compaction-off {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first folds numbered from another first message reset ses: removed history_segment sequences 0..=0; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=child-moved {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-withdrawn {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_todo_pair_stands_behind_a_message_whose_id_the_scan_rewrites ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=older-user-hint {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":4,"block_id_old":"eidnara_todo:synthetic_todo_dc714d07b7de3d84:call#0","block_id_new":"eidnara_todo:synthetic_todo_dc714d07b7de3d84:call#0","kind":"content_changed","approx_token_depth":116}
+test transform::tests::a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay ... ok
+2026-12-30T23:38:53Z daemon: a head from before the session was known as a subagent's reset late: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-reduction {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=cleaned-a reminder-before {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=identity-round-trip {"index":4,"block_id_old":"tail#1","block_id_new":null,"kind":"removed","approx_token_depth":58}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-off {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=memory-numbered {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=subagent {"index":1,"block_id_old":"arc_0#0","block_id_new":"arc_0#0","kind":"content_changed","approx_token_depth":10}
+test transform::tests::a_fold_keeps_the_newest_segment_whose_end_is_live ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::completed_latest_claude_code_reasoning_is_untouched_post_transform ... ok
+test transform::tests::a_saved_usage_is_counted_against_the_limit_that_the_pass_brings ... ok
+test transform::tests::a_later_fold_that_leaves_a_message_out_is_removed ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 1: they no longer stand in the window; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=taken-back {"index":4,"block_id_old":"m3#0","block_id_new":"m5#0","kind":"reordered","approx_token_depth":58}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=switched {"index":4,"block_id_old":"m3#0","block_id_new":"m9#0","kind":"reordered","approx_token_depth":58}
+2026-12-30T23:38:53Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:53Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":73}
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 5: they no longer stand in the window; epoch 1
+test transform::tests::a_reconcile_recut_keeps_the_revert_count_through_the_pass_commit ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-moved {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":44}
+test transform::tests::a_hint_that_an_older_build_stored_is_sent_on_masked ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=late {"index":7,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":82}
+2026-12-30T23:38:53Z daemon: first_divergence session=cut-once {"index":2,"block_id_old":"old#0","block_id_new":"old#0","kind":"content_changed","approx_token_depth":141}
+test transform::tests::a_first_fold_that_leaves_an_earlier_message_out_is_removed ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-reduction {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+2026-12-30T23:38:53Z daemon: first_divergence session=subset-safety {"index":3,"block_id_old":"pad-2#0","block_id_new":null,"kind":"removed","approx_token_depth":48}
+test transform::tests::a_fold_whose_segments_end_before_the_window_resets_coverage ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":2,"block_id_old":"t3#0","block_id_new":"t4#0","kind":"reordered","approx_token_depth":164}
+2026-12-30T23:38:53Z daemon: first_divergence session=act {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-large {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+test transform::tests::a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_todo_pair_that_an_older_build_froze_is_masked_on_every_pass_that_sends_it_on ... ok
+2026-12-30T23:38:53Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:53Z daemon: prune-race-publish-first removed the history_segments behind sequence 2: they no longer stand in the window; epoch 1
+test transform::tests::a_folding_subagents_block_with_an_oversized_inventory_stands ... ok
+test transform::tests::agent_drop_ids_freeze_add_only_through_flat_ids ... ok
+test transform::tests::a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":5,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":64}
+2026-12-30T23:38:53Z daemon: first_divergence session=a note-old.txt-old output {"index":4,"block_id_old":"answer#1","block_id_new":"next#0","kind":"removed","approx_token_depth":57}
+2026-12-30T23:38:53Z daemon: first_divergence session=identity-window-omission {"index":3,"block_id_old":"m6#0","block_id_new":null,"kind":"removed","approx_token_depth":57}
+2026-12-30T23:38:53Z daemon: first_divergence session=old-drop {"index":5,"block_id_old":"pasted#0","block_id_new":"pasted#0","kind":"content_changed","approx_token_depth":90}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_note_that_cannot_forget_its_message_costs_no_pass ... ok
+test transform::tests::a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows ... ok
+test transform::tests::a_compaction_off_pass_that_matches_no_anchor_keeps_the_history ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_reconcile_recut_through_an_archive_retires_its_marker_through_the_pass_commit ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+test transform::tests::a_pressure_refold_over_a_segment_ending_on_an_evicted_message_folds_from_the_live_one ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=memory-numbered {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_pressure_refold_reports_its_frozen_composition ... ok
+test transform::tests::a_soft_pass_over_a_segment_ending_on_an_evicted_message_folds_from_the_live_one ... ok
+test transform::tests::additive_soft_retries_when_rows_past_the_m1_cap_land_mid_pass ... ok
+test transform::tests::duplicate_tool_use_belt_panics_in_test_builds - should panic ... ok
+2026-12-30T23:38:53Z daemon: duplicate_tool_use_id session=belt-test duplicates=1 ids=1 first_id=duplicate message_index=1 block_index=0 action=drop_later
+test transform::tests::a_text_past_the_bound_of_the_store_refuses_no_pass ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=folded {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+test transform::tests::a_numbered_read_folds_to_a_block_of_numbered_lines ... ok
+test transform::tests::effective_context_limit_falls_back_below_plausible_floor ... ok
+2026-12-30T23:38:53Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+test transform::tests::absent_target_pending_row_survives_subset_pass ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid asked old_hash=86f5d77e2d42 new_hash=c2589b0af386
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid grown old_hash=fb12f81ddc8e new_hash=46cf97c87eff
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid posted old_hash=6e69d62a69f6 new_hash=e88c8f323209
+2026-12-30T23:38:53Z daemon: let go of 2 frozen units of edited messages of cut-anew-false
+2026-12-30T23:38:53Z daemon: first_divergence session=cut-anew-false {"index":2,"block_id_old":"asked#0","block_id_new":"asked#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":28}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":132}
+test transform::tests::a_project_with_no_note_is_not_asked_for_the_messages_of_its_notes ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":2,"block_id_old":"t4#0","block_id_new":"t3#0","kind":"reordered","approx_token_depth":164}
+2026-12-30T23:38:53Z daemon: first_divergence session=cut {"index":8,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":91}
+test transform::tests::a_hard_after_additive_only_passes_activates_what_they_acknowledged_without_serving ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid a1 old_hash=baa5c25a9ffa new_hash=baa5c25a9ffa
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid a2 old_hash=baa5c25a9ffa new_hash=baa5c25a9ffa
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":5,"block_id_old":"a1#2","block_id_new":"a1#2","kind":"content_changed","approx_token_depth":79}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid tail old_hash=f3bbcc7faf70 new_hash=2ecbf7ec0bef
+2026-12-30T23:38:53Z daemon: let go of 1 frozen units of edited messages of frozen-tail-edit-reduction
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-reduction {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+test transform::tests::bootstrap_with_no_history_segments_is_empty_baseline_whole_array_is_tail ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=drift {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=cut-once {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=typed-answer {"index":5,"block_id_old":"call#0","block_id_new":"m6#0","kind":"removed","approx_token_depth":186}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid tail old_hash=e80e99f9383e new_hash=1ebe5cb5f4ea
+2026-12-30T23:38:53Z daemon: first_divergence session=cleaned-a reminder-after {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::a_cut_is_made_once_and_only_where_the_store_keeps_it_whole ... ok
+2026-12-30T23:38:53Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+test transform::tests::bootstrap_with_a_history_segment_summarizes_it_and_trims_the_covered_tail ... ok
+test transform::tests::an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue ... ok
+2026-12-30T23:38:53Z daemon: the project documents are left out of m0 session=ses reason=MatchLimit
+test transform::tests::claude_code_subagent_serializes_five_minutes_over_model_override ... ok
+test transform::tests::canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot ... ok
+2026-12-30T23:38:53Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+test transform::tests::claude_code_main_without_model_inherits_the_harness_cache_ttl ... ok
+test transform::tests::claude_code_main_serializes_normalized_model_cache_ttl ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=act {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":34}
+test transform::tests::a_document_with_an_open_quotation_mark_hides_nothing_of_the_sections_behind_it ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid m2 old_hash=f135ab79f472 new_hash=be60e2319510
+2026-12-30T23:38:53Z daemon: let go of 1 frozen units of edited messages of shortened-anew-quiet
+2026-12-30T23:38:53Z daemon: first_divergence session=shortened-anew-quiet {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::a_bust_stamps_activation_on_every_published_firing_it_renders_and_no_other ... ok
+test transform::tests::claude_code_first_requested_surface_tags_bootstrap_pass_one ... ok
+test transform::tests::a_withheld_verdict_follows_the_latest_pass_while_no_block_is_composed ... ok
+test transform::tests::first_pass_band_denominator_prefers_geometry_soft_over_the_constant_guess ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":5,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":64}
+test transform::tests::additive_only_passes_record_the_reason_their_response_reports_and_a_rejected_pass_records_nothing ... ok
+test transform::tests::a_folding_subagent_takes_the_memory_block_once_at_its_start ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=imitation {"index":2,"block_id_old":"ccm-0#0","block_id_new":"ccm-0#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::assistant_tag_imitation_prefixes_strip_on_active_passes_only ... ok
+2026-12-30T23:38:53Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:53Z daemon: first_divergence session=folded {"index":4,"block_id_old":"m4#0","block_id_new":"m5#0","kind":"reordered","approx_token_depth":245}
+2026-12-30T23:38:53Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-corrected {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=cut-anew-false {"index":2,"block_id_old":"asked#0","block_id_new":"asked#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::a_to_do_list_stays_behind_the_fold_of_its_call ... ok
+test transform::tests::four_arm_reasoning_tool_arc_fixture_stays_valid_after_encode ... ok
+test transform::tests::fresh_block_byte_consumers_call_the_canonical_producer ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid a1 old_hash=baa5c25a9ffa new_hash=baa5c25a9ffa
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid a2 old_hash=baa5c25a9ffa new_hash=baa5c25a9ffa
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":5,"block_id_old":"a1#2","block_id_new":"a1#2","kind":"content_changed","approx_token_depth":79}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid answer old_hash=48de411749af new_hash=f1f885772e70
+2026-12-30T23:38:53Z daemon: first_divergence session=another note-old.txt-old output {"index":3,"block_id_old":"answer#0","block_id_new":"answer#0","kind":"content_changed","approx_token_depth":47}
+2026-12-30T23:38:53Z daemon: the project documents are left out of m0 session=ses reason=MatchLimit
+2026-12-30T23:38:53Z daemon: first_divergence session=ride-output {"index":2,"block_id_old":"a-held#0","block_id_new":"a-held#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: first_divergence session=user-text {"index":3,"block_id_old":"said#0","block_id_new":"said#0","kind":"content_changed","approx_token_depth":65}
+test transform::tests::an_m0_that_the_scanner_cannot_read_goes_out_on_no_pass ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=child-off {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=ride-output {"index":2,"block_id_old":"a-held#0","block_id_new":"a-held#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::completed_reasoning_first_execute_encodes_tagged_sibling_natively ... ok
+test transform::tests::cached_m1_missing_hard_advisory_drains_pending_drop_on_defer ... ok
+test transform::tests::frozen_trailing_blank_decisions_cover_both_races_and_provider_shapes ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=cc-reasoning-age {"index":2,"block_id_old":"old#0","block_id_new":"old#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::a_turn_under_way_holds_no_pass_back_whose_calls_are_answered_or_behind_the_window ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=switched {"index":4,"block_id_old":"m3#0","block_id_new":"m9#0","kind":"reordered","approx_token_depth":58}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-moved-empty {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+test transform::tests::covered_system_fold_output_matches_byte_golden ... ok
+test transform::tests::full_module_pass_timing_fixture ... ignored, run manually to profile a production-sized module pass
+test transform::tests::a_deferred_pass_of_a_descent_target_leaves_out_the_notes_of_its_parent ... ok
+test transform::tests::an_m0_that_is_rendered_again_is_served_as_the_store_keeps_it ... ok
+test transform::tests::a_to_do_list_stays_where_the_session_says_that_it_was_switched ... ok
+test transform::tests::a_folding_subagent_loses_its_block_once_memory_is_switched_off ... ok
+test transform::tests::a_strip_of_a_message_stays_beside_a_transient_result ... ok
+test transform::tests::historical_full_drop_re_renders_byte_identically ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":28}
+test transform::tests::another_command_rides_held_remainder_in_one_full_array_bust ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: overflow recovery arm has no eligible history boundary; suppressing forced emergency pass for durable-overflow-no-head
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":3,"block_id_old":"summary#1","block_id_new":"summary#1","kind":"content_changed","approx_token_depth":203}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":3,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":46}
+test transform::tests::a_unit_that_an_older_build_froze_is_masked_on_every_pass_that_sends_it_on ... ok
+test transform::tests::consumed_v1_shape_without_v2_shape_does_not_refire_or_change_bytes ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+test transform::tests::emergency_reasoning_exclusion_counter_marks_reasoning_dense_95_percent_passes ... ok
+2026-12-30T23:38:53Z daemon: frozen-reduction-heal session=combined-transition arc_ids=combined-message#1 pass_row=3
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-terse_text_compression {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+test transform::tests::durable_overflow_arm_forces_emergency_and_no_head_escape_suppresses_the_retry ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=late {"index":2,"block_id_old":"p0#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=transition-new-class {"index":2,"block_id_old":"new-class-pair#0","block_id_new":"new-class-pair#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":2,"block_id_old":"t11#0","block_id_new":"t11#0","kind":"content_changed","approx_token_depth":42}
+test transform::tests::empty_covered_system_set_omits_the_block ... ok
+test transform::tests::a_to_do_list_that_no_pass_has_placed_stays_behind_an_undo_of_a_later_turn ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=transition-hard-survivor {"index":2,"block_id_old":"survivor-pair#0","block_id_new":"survivor-pair#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::latest_assistant_reasoning_is_exempt_from_opencode_healing ... ok
+test transform::tests::covered_systems_absorb_into_m0_and_tail_system_survives ... ok
+test transform::tests::completed_reasoning_first_refuses_orphaning_tool_reduction_natively ... ok
+test transform::tests::legacy_transition_consumed_units_parse_as_the_v1_class_set ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid tail old_hash=e80e99f9383e new_hash=5993c55c9550
+2026-12-30T23:38:53Z daemon: let go of 1 frozen units of edited messages of cleaned-an edit-before
+2026-12-30T23:38:53Z daemon: first_divergence session=cleaned-an edit-before {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid m1 old_hash=21fb33f5d3c0 new_hash=4aa49ea839c9
+2026-12-30T23:38:53Z daemon: first_divergence session=shortened-anew-quiet {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::coverage_extending_soft_minting_absent_anchor_fails_loud ... ok
+test transform::tests::auto_inject_off_composes_m0_without_either_memory_block ... ok
+test transform::tests::an_agent_drop_of_user_text_is_refused_and_leaves_the_queue ... ok
+test transform::tests::merged_reasoning_requires_an_explicit_anthropic_provider ... ok
+test transform::tests::mature_tag_mint_filter_preserves_rows_and_tokenizes_only_new_sources ... ok
+test transform::tests::combined_v1_and_v2_shapes_share_one_transition_fold ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_document_that_cannot_be_scanned_costs_no_other_section_of_m0 ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::claude_code_reasoning_age_waits_for_bust_then_removes_whole_signed_blocks ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_correction_rides_m1_until_the_next_hard_splices_it_into_m0 ... ok
+test transform::tests::an_edit_beside_a_cleaned_text_leaves_that_one_cleaned ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid answer old_hash=fc17ba674b03 new_hash=95d0406abdfe
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::explicit_five_minute_model_ttl_is_not_mistaken_for_the_default ... ok
+test transform::tests::coverage_filtered_pool_never_selects_covered_blocks ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=todo-disabled {"index":5,"block_id_old":"eidnara_todo:synthetic_todo_202f8dda92d1cb63:call#0","block_id_new":"todo-visible-after-disable#0","kind":"removed","approx_token_depth":124}
+2026-12-30T23:38:53Z daemon: prune-race-publish-first removed the history_segments behind sequence 2: they no longer stand in the window; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-terse_text_compression {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+test transform::tests::a_row_that_turns_unknown_behind_the_window_is_kept ... ok
+test transform::tests::explicit_never_is_emitted_without_clamping_and_disables_ttl_folds ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":3,"block_id_old":"result1#0","block_id_new":"result1#0","kind":"content_changed","approx_token_depth":63}
+test transform::tests::disabled_todowrite_waits_for_independent_bust_then_clears_visible_tail_state ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::continued_lineage_missing_boundary_aborts_instead_of_rebasing_to_one ... ok
+test transform::tests::first_uncovered_live_block_picks_the_first_block_at_the_lowest_gap ... ok
+test transform::tests::non_reasoning_adjacency_keeps_full_drop_mode ... ok
+test transform::tests::old_meta_json_without_new_fields_loads ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=taken-back {"index":4,"block_id_old":"m3#0","block_id_new":"m5#0","kind":"reordered","approx_token_depth":58}
+test transform::tests::empty_user_hint_decision_skips_future_queries ... ok
+test transform::tests::opencode_d2_clears_historical_reasoning_after_codec_and_replays_stably ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+test transform::tests::channel1_hygiene_ratio_nudge_replays_and_suppresses_refire ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid m1 old_hash=4aa49ea839c9 new_hash=7d789e912909
+2026-12-30T23:38:53Z daemon: first_divergence session=unknown-served-history {"index":3,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":50}
+test transform::tests::divergence_reports_nothing_against_an_unknown_served_history ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:53Z daemon: first_divergence session=behind {"index":4,"block_id_old":"m4#0","block_id_new":"m6#0","kind":"reordered","approx_token_depth":231}
+test transform::tests::empty_store_bootstrap_then_defers_stably_without_hard_oscillation ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::continued_lineage_tolerates_a_synthetic_head_like_the_seam_check ... ok
+test transform::tests::first_active_render_commits_tagged_bytes_before_replay ... ok
+test transform::tests::covered_systems_outside_the_window_stay_in_m0_on_later_folds ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+test transform::tests::crash_reentry_after_recut_uses_coverage_shrink_for_todo_reanchor ... ok
+test transform::tests::pass_pressure_is_absent_without_any_reported_usage_and_saturates_at_the_integer_bound ... ok
+test transform::tests::pass_timing_line_is_parseable_for_an_empty_session ... ok
+test transform::tests::each_pass_appends_its_action_reason_pressure_and_cache_to_the_ring_in_its_own_write ... ok
+2026-12-30T23:38:53Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:53Z daemon: first_divergence session=two-pass-empty-ride {"index":2,"block_id_old":"old-call#0","block_id_new":"old-call#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce ... ok
+test transform::tests::execute_with_zero_delta_is_defer_shaped_and_byte_identical ... ok
+test transform::tests::fresh_key_share_nothing_bootstraps_without_pending ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid answer old_hash=48de411749af new_hash=ad04e3f8782d
+2026-12-30T23:38:53Z daemon: let go of 1 frozen units of edited messages of a note-old.txt-new output
+2026-12-30T23:38:53Z daemon: first_divergence session=a note-old.txt-new output {"index":4,"block_id_old":"answer#1","block_id_new":"next#0","kind":"removed","approx_token_depth":57}
+test transform::tests::a_publication_that_commits_first_makes_the_transform_reload_and_match_the_serial_run ... ok
+test transform::tests::a_to_do_list_goes_with_the_turn_that_the_user_takes_back ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=old-drop {"index":5,"block_id_old":"pasted#0","block_id_new":"pasted#0","kind":"content_changed","approx_token_depth":90}
+2026-12-30T23:38:53Z daemon: first_divergence session=writes {"index":3,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":46}
+2026-12-30T23:38:53Z daemon: frozen-reduction-heal session=transition-new-class arc_ids=new-class-reasoning#1 pass_row=5
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:53Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+test transform::tests::consumed_transition_marker_survives_unrelated_hard_and_store_restart ... ok
+test transform::tests::prev_response_cache_usage_is_admitted_only_as_two_unsigned_counts ... ok
+2026-12-30T23:38:53Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":3,"block_id_old":"summary#1","block_id_new":"summary#1","kind":"content_changed","approx_token_depth":85}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-emptied {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+test transform::tests::host_reversibility_false_pass_has_no_tag_bytes_in_any_durable_input ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid tail old_hash=f3bbcc7faf70 new_hash=2ecbf7ec0bef
+2026-12-30T23:38:53Z daemon: let go of 1 frozen units of edited messages of frozen-tail-edit-terse_text_compression
+2026-12-30T23:38:53Z daemon: first_divergence session=frozen-tail-edit-terse_text_compression {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+2026-12-30T23:38:53Z daemon: first_divergence session=dormant-hard {"index":2,"block_id_old":"a#0","block_id_new":"a#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::coverage_extending_soft_prunes_covered_red_units ... ok
+test transform::tests::consumed_class_does_not_mask_a_new_renderer_transition_class ... ok
+test transform::tests::failed_tag_mint_commit_rolls_back_store ... ok
+test transform::tests::production_transform_module_has_no_global_estimator_bypass ... ok
+test transform::tests::fake_compaction_descends_materializes_and_write_free_replay_acks ... ok
+2026-12-30T23:38:53Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:53Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":73}
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":2,"block_id_old":"summary#0","block_id_new":"succ-14#0","kind":"removed","approx_token_depth":69}
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text ... ok
+test transform::tests::continued_lineage_keeps_folding_once_coverage_passes_the_anchor ... ok
+2026-12-30T23:38:53Z daemon: revert before the first anchor reset held-output: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=child-moved-withheld {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":3,"block_id_old":"summary#1","block_id_new":"summary#1","kind":"content_changed","approx_token_depth":85}
+test transform::tests::full_array_cc_profile_reclaims_tail_and_applies_drops_under_pressure ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+test transform::tests::missing_todo_tool_verdict_refuses_synthesis_on_a_bust ... ok
+2026-12-30T23:38:53Z daemon: lineage protocol error for resolved-target: malformed edge 305 or target mismatch
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::full_array_cc_dormant_forced_hard_applies_pending_drop_directly ... ok
+test transform::tests::legacy_baseline_migrates_to_clean_m0_m1 ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=B {"index":5,"block_id_old":"succ-13#0","block_id_new":"succ-14#0","kind":"removed","approx_token_depth":141}
+test transform::tests::reasoning_clearing_is_not_applicable_to_claude_or_owned_model_execution ... ok
+test transform::tests::a_folding_subagent_is_served_no_block_of_another_project ... ok
+test transform::tests::reasoning_keep_rule_treats_whitespace_text_and_step_metadata_prefixes_as_invisible ... ok
+test transform::tests::a_typed_message_is_a_stored_row_where_the_window_is_managed ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::reasoning_strip_residual_is_profile_gated_by_merge_coverage ... ok
+test transform::tests::hard_fold_persists_the_legacy_sequence_list_it_captured ... ok
+test transform::tests::reasoning_only_tool_arc_remains_unreduced_and_separated ... ok
+test transform::tests::receipt_reuse_is_separate_from_fresh_hashing ... ok
+test transform::tests::guidance_and_manifest_changes_share_one_prompt_surface_fold ... ok
+test transform::tests::multi_block_covered_system_message_reaches_m0_as_canonical_block_bytes ... ok
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid tail old_hash=49c93cedb52b new_hash=c23af1791fec
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+test transform::tests::fake_compaction_recognition_and_terminal_protocol_branches_are_narrow ... ok
+test transform::tests::fold_gcs_a_reduction_whose_item_becomes_covered ... ok
+test transform::tests::non_claude_code_profile_omits_cache_ttl_even_for_one_hour_config ... ok
+2026-12-30T23:38:53Z daemon: B removed the history_segments behind sequence 3: they no longer stand in the window; epoch 1
+2026-12-30T23:38:53Z daemon: first_divergence session=surface-flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::mint_scope_matches_overlay_scope_and_captures_exact_source ... ok
+2026-12-30T23:38:53Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: first_divergence session=injected-watermark {"index":2,"block_id_old":"old-call#0","block_id_new":"tail#0","kind":"removed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid asked old_hash=86f5d77e2d42 new_hash=c2589b0af386
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid grown old_hash=fb12f81ddc8e new_hash=46cf97c87eff
+2026-12-30T23:38:53Z daemon: identity re-adopted for tail mid posted old_hash=6e69d62a69f6 new_hash=e88c8f323209
+2026-12-30T23:38:53Z daemon: let go of 2 frozen units of edited messages of cut-anew-true
+2026-12-30T23:38:53Z daemon: first_divergence session=cut-anew-true {"index":2,"block_id_old":"asked#0","block_id_new":"asked#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: first_divergence session=canonical-flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:53Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+test transform::tests::mixed_system_injection_strips_on_bust_and_replays_frozen_bytes ... ok
+test transform::tests::overlapping_stored_ranges_fail_loud ... ok
+test transform::tests::fold_minting_unpresentable_anchor_fails_loud_instead_of_looping ... ok
+2026-12-30T23:38:53Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:53Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+test transform::tests::opencode_tool_absent_keeps_overlay_bytes_disabled ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":2,"block_id_old":"summary#0","block_id_new":"summary#0","kind":"content_changed","approx_token_depth":62}
+test transform::tests::opencode_d2_watermark_persists_and_defer_does_not_recompute_it ... ok
+test transform::tests::opaque_and_media_project_verbatim_across_passes ... ok
+test transform::tests::interleaved_reduction_keeps_surrounding_tail_verbatim ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of vanish
+2026-12-30T23:38:54Z daemon: first_divergence session=vanish {"index":3,"block_id_old":"reduced#0","block_id_new":"reduced#0","kind":"content_changed","approx_token_depth":48}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::production_transform_reuses_hygiene_memo_and_recounts_only_edited_block ... ok
+test transform::tests::selection_input_shares_projected_wire_value ... ok
+test transform::tests::serialized_output_cache_charges_retained_output_payloads ... ok
+test transform::tests::serialized_output_cache_evicts_the_least_recently_recorded_session ... ok
+test transform::tests::serialized_output_cache_take_under_a_new_epoch_returns_nothing ... ok
+test transform::tests::served_arc_assertion_rejects_both_provider_refusal_shapes ... ok
+test transform::tests::served_canonical_frozen_corpus_matches_value_reference ... ok
+test transform::tests::served_canonical_shell_bytes_and_segments_are_frozen ... ok
+test transform::tests::served_fingerprint_block_ids_pin_flat_mid_index_format ... ok
+test transform::tests::served_fingerprint_fallback_preserves_complete_identity_and_first_match ... ok
+test transform::tests::adapter_reasoning_goldens_reach_the_module_strip_contract ... ok
+test transform::tests::served_serialization_has_no_value_round_trip_and_fallback_reuses_receipt_helper ... ok
+test transform::tests::obsolete_pending_row_commits_consumption_without_core_or_meta_changes ... ok
+test transform::tests::soft_pressure_absence_and_placeholder_preserve_estimator_gates ... ok
+2026-12-30T23:38:54Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+test transform::tests::low_usage_ttl_fold_neither_age_reclaims_nor_advances_the_watermark ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+2026-12-30T23:38:54Z daemon: the project documents are left out of m0 session=ses reason=MatchLimit
+test transform::tests::overlay_canonicalizes_only_the_mutated_block ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=owned-drain {"index":3,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":47}
+test transform::tests::monotonicity_violation_fails_loud ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=surface-flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::first_history_segment_published_after_empty_bootstrap_hard_folds_and_mints_boundary ... ok
+test transform::tests::opencode_tagging_surface_tags_tool_results_and_replays_byte_stably ... ok
+test transform::tests::mid_turn_tail_stays_provisional_and_re_adopts_completed_tail ... ok
+test transform::tests::strip_leading_tag_imitations_strips_at_line_starts_outside_code_and_preserves_malformed ... ok
+test transform::tests::owned_profile_drains_pending_drops_without_request_surface ... ok
+test transform::tests::continued_lineage_stable_defer_rejects_mutated_anchor_after_post_seam_fold ... ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid answer old_hash=48de411749af new_hash=a03a83321a93
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of a note-new.txt-old output
+2026-12-30T23:38:54Z daemon: first_divergence session=a note-new.txt-old output {"index":4,"block_id_old":"answer#1","block_id_new":"next#0","kind":"removed","approx_token_depth":57}
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-strip {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::enforcement_rejects_duplicates_and_lets_go_of_a_vanished_reduction_target ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=merged-transition {"index":4,"block_id_old":"transition#0","block_id_new":"transition#0","kind":"content_changed","approx_token_depth":67}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=canonical-flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::injected_reductions_cannot_starve_or_convey_the_watermark ... ok
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+test transform::tests::host_reversibility_true_reduction_stays_canonical_after_false_flip ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=mixed-freezes {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::host_reversibility_surface_flip_coordinates_exactly_one_hard ... ok
+test transform::tests::synthetic_todo_anchor_is_inserted_once_for_repeated_empty_mid ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign0#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint d1877a8ff53f1b68ae523ff189e9d76dcbc4409e7cff0b8872a1ea61e2b644e8 ambiguous=false
+test transform::tests::a_folding_subagent_without_a_block_at_its_start_gets_none_later ... ok
+test transform::tests::mixed_legacy_numbered_and_new_canonical_freezes_replay_correctly ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=slot-free {"index":22,"block_id_old":"m21#0","block_id_new":"m21#0","kind":"content_changed","approx_token_depth":272}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t3#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 56f0866a34ef9750c5eaf7658d734882e2b35a30131908009e7c673a4bbf9db2 ambiguous=false
+test transform::tests::growing_tail_defers_byte_stable_and_no_write ... ok
+test transform::tests::frozen_row_does_not_consume_a_protection_slot ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 88954943d2d16543573532560a017f46ab29356457395fd7cfb2a4812244f675 ambiguous=false
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 56f0866a34ef9750c5eaf7658d734882e2b35a30131908009e7c673a4bbf9db2
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid answer old_hash=fc17ba674b03 new_hash=e9185993a4ae
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 327d41bc78c009fe961ee1ceda3fd334ddb83af3f12e46516fd5fddd3b9806a5 ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=cut-anew-true {"index":2,"block_id_old":"asked#0","block_id_new":"asked#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::newest_tag_block_set_isolates_protected_and_applied_pending_rows ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-strip {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+test transform::tests::an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+test transform::tests::pending_rewrite_passes_isolate_ingress_meta_usage_and_reconcile ... ok
+2026-12-30T23:38:54Z daemon: frozen-reduction-heal session=reasoning-transition arc_ids=reasoning-call#1 pass_row=3
+test transform::tests::merged_reasoning_transition_waits_for_bust_then_replays_after_restart ... ok
+test transform::tests::tag_mint_frontier_cache_bounds_sessions_and_refreshes_reinserted_recency ... ok
+test transform::tests::a_todo_pair_is_served_on_the_pass_that_freezes_it_as_the_store_keeps_it ... ok
+test transform::tests::tag_mint_tail_and_hygiene_share_baseline_rows ... ok
+test transform::tests::frozen_reduction_never_first_applied_on_defer ... ok
+test transform::tests::tag_mint_tokenized_bytes_counts_only_cache_misses_and_bypasses ... ok
+test transform::tests::tag_overlay_guard_uses_the_pass_local_synthetic_view ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=two-pass-empty-ride {"index":5,"block_id_old":"fresh-call#0","block_id_new":"fresh-call#0","kind":"content_changed","approx_token_depth":115}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":62}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::held_agent_remainder_keeps_full_rendered_output_byte_stable ... ok
+test transform::tests::tag_prefix_strip_is_a_byte_exact_inverse ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=memory-revision {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":2,"block_id_old":"summary#0","block_id_new":"tail#0","kind":"removed","approx_token_depth":62}
+test transform::tests::empty_two_pass_ride_advances_watermark_for_future_arc ... ok
+test transform::tests::reserved_id_and_ordinal_violations_error ... 2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"foreign0#0","block_id_new":"eidnara_m0#0","kind":"reordered","approx_token_depth":0}
+ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid m1 old_hash=83864ed48ae7 new_hash=84b605b78b22
+2026-12-30T23:38:54Z daemon: first_divergence session=p2-fingerprints-frontier {"index":3,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":50}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 88954943d2d16543573532560a017f46ab29356457395fd7cfb2a4812244f675
+test transform::tests::poisoned_reasoning_transition_salts_one_hard_and_preserves_row_version_monotonicity ... ok
+test transform::tests::temporal_gap_format_matches_typescript_goldens ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: lineage anchor validation failed closed for writes: completed descent is missing anchor identity or ordinal base
+test transform::tests::parked_p2_fingerprint_reuse_and_tag_frontier_match_baseline ... ok
+test transform::tests::a_fold_stays_where_only_the_numbers_of_a_step_change ... ok
+test transform::tests::pure_passthrough_defer_round_trips_tail_byte_identical ... ok
+test transform::tests::project_memory_epoch_from_state_sync_is_an_eager_hard_input ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"foreign#0","block_id_new":"eidnara_m0#0","kind":"reordered","approx_token_depth":0}
+test transform::tests::pending_rewrite_persists_across_store_restart ... ok
+test transform::tests::provider_extras_strip_canary_does_not_arm_pending_on_legitimate_extension ... ok
+test transform::tests::pure_defer_with_scheduler_fields_present_keeps_row_version_stable ... ok
+2026-12-30T23:38:54Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+test transform::tests::terse_text_compression_depth_deepens_from_source_without_regrowth ... ok
+test transform::tests::terse_text_compression_gates_subagents_reasoning_and_protected_tail ... ok
+test transform::tests::terse_text_compression_leaves_a_text_alone_that_is_shorter_in_characters_than_its_setting ... ok
+test transform::tests::pending_rewrite_recovers_on_boundary_present_extension ... ok
+2026-12-30T23:38:54Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:54Z daemon: first_divergence session=supersession-trickle {"index":2,"block_id_old":"edit-call-1#0","block_id_new":"edit-call-1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::response_shape_is_bare_messages_and_reduced_tool_result_stays_paired ... ok
+test transform::tests::terse_text_compression_selection_is_bust_only_and_replays_frozen_payload ... ok
+test transform::tests::text_bearing_tool_arc_skeletonizes_across_reasoning_adjacency_shapes ... ok
+test transform::tests::text_before_latest_reasoning_is_still_mutation_exempt ... ok
+test transform::tests::the_belt_removes_each_later_call_and_keeps_the_blocks_beside_it ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=two-pass-conveyor {"index":2,"block_id_old":"old-call-1#0","block_id_new":"old-call-1#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign1#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 60ca2556768a5949b2fc9ae40b044fa9782c44a3d5e3a9dcbc10ef5afbfa7ae8 ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: ses removed the history_segments behind sequence 1: they no longer stand in the window; epoch 1
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid m2 old_hash=f135ab79f472 new_hash=be60e2319510
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of shortened-anew-bust
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-bust {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=memory-revision {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::provider_executed_open_arc_does_not_defer_execute_selection ... ok
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset ses: removed history_segment sequences 1..=2; epoch 1
+test transform::tests::profile_epoch_fold_hards_epoch_zero_cc_state_once ... ok
+2026-12-30T23:38:54Z daemon: duplicate_tool_use_id session=belt-reports-through-the-table duplicates=1 ids=1 first_id=duplicate message_index=1 block_index=0 action=drop_later
+test transform::tests::the_duplicate_belt_reports_through_the_session_table ... ok
+test transform::tests::the_duplicate_report_table_tracks_a_bounded_number_of_sessions ... ok
+test transform::tests::project_memory_revision_change_requests_a_hard_fold ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid tail old_hash=f3bbcc7faf70 new_hash=2ecbf7ec0bef
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of frozen-tail-edit-strip
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-strip {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+test transform::tests::reconcile_rematerialize_after_revert_is_not_blocked_by_the_mint_guard ... ok
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset B: removed history_segment sequences 1..=3; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::reconcile_pending_disables_two_pass_selector ... ok
+2026-12-30T23:38:54Z daemon: skipped drop seed targeting reasoning block a1#0 for session reason-guard
+test transform::tests::the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped ... ok
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+test transform::tests::aged_supersession_stays_byte_stable_then_rides_one_bust ... ok
+test transform::tests::prompt_surface_preset_flip_takes_one_hard_then_freezes_defer_bytes ... ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid answer old_hash=48de411749af new_hash=46fc92f27aa4
+2026-12-30T23:38:54Z daemon: let go of 2 frozen units of edited messages of a note-new.txt-new output
+2026-12-30T23:38:54Z daemon: first_divergence session=a note-new.txt-new output {"index":4,"block_id_old":"answer#1","block_id_new":"answer#1","kind":"content_changed","approx_token_depth":57}
+test transform::tests::split_geometry_uses_hard_only_for_the_absolute_emergency_wall ... ok
+test transform::tests::the_stage_ledger_reports_the_derivation_apart_from_the_decode ... ok
+test transform::tests::the_shape_of_an_absent_window_says_nothing_of_a_transient_result ... ok
+test transform::tests::subagent_first_active_render_commits_tagged_bytes_before_replay ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=drop-tag {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"t3#0","block_id_new":"t3#0","kind":"content_changed","approx_token_depth":47}
+test transform::tests::reduced_block_renders_placeholder_without_tag_prefix ... ok
+test transform::tests::transform_geometry_is_optional_and_round_trips_as_a_host_neutral_struct ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: skipped drop seed targeting reasoning block a1#0 for session reason-guard
+test transform::tests::seeded_drops_are_served_on_first_fold_and_replayed_on_defer ... ok
+test transform::tests::transform_request_parses_full_flat_wire_envelope ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"foreign1#0","block_id_new":"eidnara_m0#0","kind":"reordered","approx_token_depth":0}
+test transform::tests::rig_shape_second_active_pass_tags_wire_deserialized_tail ... ok
+test transform::tests::reconcile_recut_nothing_survives_arms_pending_raw_without_truncate ... ok
+test transform::tests::typed_only_blocks_canonicalize_by_field_selection_and_sorted_order ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":5,"block_id_old":"p4#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":64}
+test transform::tests::restart_replays_byte_identical ... ok
+test transform::tests::scheduler_trace_records_every_pass_and_preserves_variable_arm_state ... ok
+test transform::tests::a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read ... ok
+test transform::tests::a_note_of_a_standing_turn_is_not_taken_back_behind_a_fold_and_a_compaction_of_the_host ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=served-divergence {"index":3,"block_id_old":"b#0","block_id_new":"inserted#0","kind":"inserted","approx_token_depth":46}
+test transform::tests::an_edit_lets_go_of_what_was_made_of_the_edited_block_alone ... ok
+2026-12-30T23:38:54Z daemon: ses removed the history_segments behind sequence 1: they no longer stand in the window; epoch 1
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+test transform::tests::reasoning_blocks_are_never_reduction_targets_and_poisoned_units_heal ... ok
+test transform::tests::new_history_segment_extends_coverage_on_soft_advancing_the_anchor ... ok
+test transform::tests::the_resident_declaration_counts_the_duplicate_report_table_at_its_bound ... ok
+test transform::tests::user_hint_query_sanitizes_nested_reminders_comments_markup_and_tags ... ok
+test transform::tests::band_resident_two_pass_waits_byte_identically_then_batches_on_fold_bust ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=todo-sync {"index":2,"block_id_old":"a#0","block_id_new":"eidnara_todo:synthetic_todo_c4a22134ee90be17:call#0","kind":"inserted","approx_token_depth":37}
+test transform::tests::replay_basis_identity_rows_re_adopt_once_under_the_typed_basis ... ok
+test transform::tests::fake_compaction_anchor_fail_closes_but_sibling_date_and_overlays_are_exempt ... ok
+test transform::tests::wire_golden_bytes_match_cross_repo_pin ... ok
+test transform::tests::wire_golden_projects_to_flat_blocks ... ok
+test transform::tests::reduction_freezes_on_bust_replays_on_defer ... ok
+test transform::tests::a_lower_limit_opens_the_emergency_selection_once_behind_the_same_count ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=auto-inject-toggle {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::switching_auto_inject_off_rebuilds_m0_without_the_profile_block ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign2#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 8cbf5a8a729edcee8c529b6fd6f443dde3972068da63ddd9a7f54dfc6e6da7f2 ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=clear {"index":2,"block_id_old":"todo#0","block_id_new":"pad-2#0","kind":"reordered","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::tagging_gate_off_preserves_unreduced_golden_messages ... ok
+test transform::tests::synthetic_todo_compose_at_bust_freezes_position_across_defer_tail_growth ... ok
+test transform::tests::leading_uncovered_system_passes_through_for_full_array_profiles ... ok
+test transform::tests::synthetic_ingress_is_stripped_before_boundary_and_tail ... ok
+test transform::tests::foreign_block_overlays_leave_the_pass_unchanged ... ok
+test transform::tests::synthetic_todo_clear_removes_pair_for_terminal_state ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=served-divergence {"index":3,"block_id_old":"inserted#0","block_id_new":"c#0","kind":"removed","approx_token_depth":46}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: first_divergence session=subagent-merged-reasoning {"index":1,"block_id_old":"older#1","block_id_new":"newest#0","kind":"removed","approx_token_depth":14}
+2026-12-30T23:38:54Z daemon: pending_rewrite ambiguous after boundary-present recovery for ses
+test transform::tests::prev_response_cache_usage_changes_no_decision_bytes_or_persisted_state ... ok
+test transform::tests::reverted_orphan_reduction_gcd_on_surviving_prefix_reconcile_hard ... ok
+test transform::tests::state_sync_todo_pending_rides_execute_to_native_wire_and_defers_identically ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":3,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":46}
+2026-12-30T23:38:54Z daemon: first_divergence session=vanished {"index":2,"block_id_old":"todo#0","block_id_new":"pad-2#0","kind":"reordered","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-reduction-siblings {"index":2,"block_id_old":"served_message:2#0","block_id_new":"served_message:2#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::synthetic_todo_keep_on_bust_does_not_relocate ... ok
+test transform::tests::step_markers_do_not_make_an_orphaning_tool_reduction_eligible ... ok
+test transform::tests::subagent_emergency_sample_latch_prevents_repeat_selection ... ok
+test transform::tests::synthetic_todo_defer_anchor_vanished_is_skipped ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-bust {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+test transform::tests::skeleton_byte_complete_across_moving_window ... ok
+test transform::tests::served_fingerprint_records_cold_start_and_attributes_middle_changes ... ok
+test transform::tests::reconcile_rematerialize_with_unrecut_store_truncates_and_refolds_prefix ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=rig-b {"index":2,"block_id_old":"u1#0","block_id_new":"u1#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::temporal_gap_midlife_activation_has_zero_gaps ... ok
+test transform::tests::tag_mint_frontier_memo_hits_after_tag_rows_land_outside_the_window ... ok
+test transform::tests::a_held_remainder_rides_a_fresh_drop_of_assistant_text_and_no_refused_one ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=replace {"index":2,"block_id_old":"todo#0","block_id_new":"pad-2#0","kind":"reordered","approx_token_depth":43}
+test transform::tests::staged_epoch_bump_takes_exactly_one_hard_when_client_config_frozen ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"foreign2#0","block_id_new":"eidnara_m0#0","kind":"reordered","approx_token_depth":0}
+test transform::tests::synthetic_todo_replace_relocates_to_new_tail_end ... ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid tail old_hash=deb5684058c5 new_hash=facbe8d77351
+2026-12-30T23:38:54Z daemon: first_divergence session=tail-identity-re-adopt {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::pending_rewrite_interleave_sets_ambiguous_without_truncating ... ok
+test transform::tests::stored_split_coverage_arc_salts_once_and_never_serves_an_orphaned_result ... ok
+test transform::tests::m1_row_cap_overflow_takes_the_pressure_refold ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=keep-fold-defer {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-block-strip {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::subagent_merged_reasoning_first_applies_only_on_execute_and_replays_on_defer ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=opencode-flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: first_divergence session=reasoning-batch {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":26}
+test transform::tests::tag_overlay_replays_stably_and_new_tail_gets_next_number ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=keep-fold {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":24}
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::tail_identity_drift_re_adopts_atomically_and_attributes_served_divergence ... ok
+test transform::tests::the_words_of_a_mark_count_for_nothing_in_the_search_for_a_hint ... ok
+test transform::tests::synthetic_todo_keep_reanchors_when_coverage_advance_folds_anchor ... ok
+test transform::tests::synthetic_todo_defer_after_keep_reanchor_replays_at_new_position ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=temporal-frontier {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::timings_are_present_and_old_responses_deserialize_without_them ... ok
+test transform::tests::unknown_shape_rejects_without_clearing ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=behind {"index":4,"block_id_old":"m4#0","block_id_new":"m6#0","kind":"reordered","approx_token_depth":248}
+test transform::tests::synthetic_todo_none_anchor_stays_before_grown_tail_on_defer ... ok
+test transform::tests::temporal_gap_frontier_stays_before_a_mint_ineligible_user ... ok
+test transform::tests::a_to_do_pair_behind_the_summaries_goes_with_its_own_turn_alone ... ok
+test transform::tests::transform_projection_tag_numbers_include_same_pass_mints ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-reduction-siblings {"index":2,"block_id_old":"served_message:2#0","block_id_new":"served_message:2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-block-strip {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+2026-12-30T23:38:54Z daemon: first_divergence session=rig-b {"index":2,"block_id_old":"u1#0","block_id_new":"u1#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"served_message:0#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint fbccfc7825b5bef5eaee8b7f3f1442367be24d44029f13333ccced3ddea97a7f ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::unreduced_golden_messages_are_passed_through_by_identity ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":37}
+test transform::tests::the_hygiene_baseline_measures_a_compressed_text_as_it_is_served ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint df6fc0a1766601c8de0dfa0edee69ed2b96f30eb6b95967bfb384bd8d679a7f1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":16}
+2026-12-30T23:38:54Z emergency disarm: trusted final-wire 14000 under provider limit 100000
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"call#0","block_id_new":"call#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::unconfigured_model_emits_absent_so_default_tuning_cannot_reach_the_wire ... ok
+2026-12-30T23:38:54Z daemon: ses removed the history_segments behind sequence 0: they no longer stand in the window; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+test transform::tests::unaffected_transition_golden_is_byte_identical_and_detection_is_constant_time ... ok
+test transform::tests::rig_repro_consumed_drops_render_bare_on_false_pass ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=two-pass-periodic-cadence {"index":2,"block_id_old":"arc-call-0#0","block_id_new":"arc-call-0#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::v2_defer_replays_messages_byte_identically ... ok
+test transform::tests::untagged_answered_image_strips_on_bust_and_replays ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=wire-ch1 {"index":3,"block_id_old":"t1#0","block_id_new":"t1#0","kind":"content_changed","approx_token_depth":54}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 0312514e0ae1f1cc3a9bdc37594761830f032caa87c41699326dd6aabfc95a34
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":16}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=temporal {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+test transform::tests::reasoning_cutoff_batches_on_one_fold_and_survives_restart ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-restart-basis {"index":2,"block_id_old":"before-1#0","block_id_new":"before-1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::reduction_on_one_block_keeps_sibling_terse_text_compression_payload_across_restart ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::zero_block_tail_message_passes_through ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=pair-transition {"index":2,"block_id_old":"pair-message#0","block_id_new":"pair-message#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::wire_channel1_append_survives_serialization ... ok
+test transform::tests::window_tag_read_keeps_every_session_relative_tag_decision ... ok
+test transform::tests::a_deferred_revert_serves_no_memory_of_another_reader ... ok
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid tail old_hash=f3bbcc7faf70 new_hash=2ecbf7ec0bef
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of frozen-tail-edit-block-strip
+2026-12-30T23:38:54Z daemon: first_divergence session=frozen-tail-edit-block-strip {"index":2,"block_id_old":"tail#0","block_id_new":"tail#0","kind":"content_changed","approx_token_depth":46}
+test transform::tests::ttl_hard_requires_in_process_observation_not_durable_anchor_alone ... ok
+test transform::tests::usage_non_zero_wins_and_absent_or_zero_falls_back_to_persisted ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_folding_subagents_block_loses_a_line_that_was_withdrawn ... ok
+test transform::tests::temporal_gap_overlay_replays_and_false_window_is_verbatim ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-multi-step {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":26}
+test transform::tests::unmatched_native_pair_is_unique_before_transition_and_replays_after_salted_bust ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":73}
+test transform::tests::an_edited_message_goes_out_as_it_is_and_not_as_a_frozen_unit_had_it ... ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":62}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::warm_cache_selection_bust_does_not_replay_collapsed_synthetic_todo_as_live ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid a1 old_hash=c2af20f82862 new_hash=ee8ad384c619
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":6,"block_id_old":"a1#1","block_id_new":"p2#0","kind":"reordered","approx_token_depth":73}
+2026-12-30T23:38:54Z daemon: first_divergence session=flip {"index":2,"block_id_old":"m1#0","block_id_new":"m1#0","kind":"content_changed","approx_token_depth":37}
+test transform::tests::tagger_flip_hards_before_committed_identity_can_render_tags ... ok
+test transform::tests::temporal_gap_marks_no_message_at_the_end_of_a_window_that_a_suffix_follows ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint ed4068374dceb178ec7746a2790049d81700366e8b0ed3b0f4513f8adc4146f0 ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=latched-supersession-batch {"index":2,"block_id_old":"edit-call-1#0","block_id_new":"edit-call-1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::temporal_gap_trailing_transport_reminders_keep_authored_user_eligible ... ok
+2026-12-30T23:38:54Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+test transform::tests::terse_text_compression_multi_step_tags_batch_on_the_only_mid_sequence_bust ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid m2 old_hash=f135ab79f472 new_hash=df40797ccc55
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of shortened-anew-quiet-short
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-quiet-short {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::producer_gate_runs_on_execute_force_and_hard_advisory_never_plain_defer ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"call#0","block_id_new":"call#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::latched_execute_batches_supersession_on_the_next_concrete_bust ... ok
+test transform::tests::trusted_final_wire_disarms_only_an_existing_emergency_latch ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":6,"block_id_old":"p2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":73}
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-restart-basis {"index":4,"block_id_old":"before-3#0","block_id_new":"before-3#0","kind":"content_changed","approx_token_depth":360}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::terse_text_compression_restart_replays_frozen_basis_until_an_independent_bust ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"served_message:0#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint fbccfc7825b5bef5eaee8b7f3f1442367be24d44029f13333ccced3ddea97a7f ambiguous=false
+2026-12-30T23:38:54Z daemon: first_divergence session=two-pass-periodic-cadence {"index":4,"block_id_old":"arc-call-1#0","block_id_new":"arc-call-1#0","kind":"content_changed","approx_token_depth":104}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint df6fc0a1766601c8de0dfa0edee69ed2b96f30eb6b95967bfb384bd8d679a7f1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":16}
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-quiet-short {"index":3,"block_id_old":"m3#0","block_id_new":"m3#0","kind":"content_changed","approx_token_depth":55}
+test transform::tests::tag_minting_is_deterministic_and_rejected_pass_is_speculative ... ok
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 0312514e0ae1f1cc3a9bdc37594761830f032caa87c41699326dd6aabfc95a34
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":16}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":7,"block_id_old":"t2#0","block_id_new":"p3#0","kind":"removed","approx_token_depth":82}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=terse_text_compression-arming-backlog {"index":2,"block_id_old":"backlog-1#0","block_id_new":"backlog-1#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::history_segment_render_epoch_hards_all_profiles_once_then_stabilizes ... ok
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid target old_hash=e6a291b66041 new_hash=960750dfdaa3
+2026-12-30T23:38:54Z daemon: first_divergence session=trailing-blank-last-newest-shape {"index":5,"block_id_old":"result-target#0","block_id_new":"target#2","kind":"inserted","approx_token_depth":89}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+test transform::tests::global_memory_render_epoch_hards_all_profiles_once_then_stabilizes ... ok
+2026-12-30T23:38:54Z daemon: the project documents are left out of m0 session=ses reason=InputLimit
+test transform::tests::wire_tool_result_output_variants_keep_tags_through_serialization ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"foreign#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":15,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":317}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint ed4068374dceb178ec7746a2790049d81700366e8b0ed3b0f4513f8adc4146f0 ambiguous=false
+test transform::tests::terse_text_compression_arming_large_backlog_waits_and_batches_on_next_genuine_bust ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":3,"block_id_old":"answer#0","block_id_new":"answer#0","kind":"content_changed","approx_token_depth":48}
+test transform::tests::temporal_gap_invalid_or_missing_observation_freezes_no_marker ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::withheld_canonical_read_composes_no_block_and_differs_from_empty_memory ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":6,"block_id_old":"p2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":73}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"served_message:0#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint a05c3f1de47e81189c53743dd509847f5309707449f0d420f3a6ff0fde7b97c2 ambiguous=false
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 65e7aacc50835eaab9e37fe40bdbefc4e5a79b11580bf24b7fe49c54295d2b4b
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":45}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=two-pass-periodic-cadence {"index":10,"block_id_old":"arc-call-4#0","block_id_new":"arc-call-4#0","kind":"content_changed","approx_token_depth":288}
+test transform::tests::trailing_blank_race_outcomes_freeze_on_bust_and_replay_after_restart ... ok
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e2351c8713352364230ab6a062a1d4efb4ca1ea751818f32c8a21f038acf0e54
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":45}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p1#0","block_id_new":"a4#0","kind":"removed","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid m2 old_hash=f135ab79f472 new_hash=df40797ccc55
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of shortened-anew-bust-short
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-bust-short {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::periodic_fold_cadence_batches_whole_age_sets_and_freezes_watermark_between_folds ... ok
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":9,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":263}
+test transform::tests::trailing_blank_decisions_freeze_and_replay_on_defer_passes ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::synthetic_ingress_matches_flagged_reference ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"served_message:0#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint 733ab91ef10995980d113621b79e8ae5163fe6c35212f253ecdb22d36ddb3d43 ambiguous=false
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 7b1a01b10ff1a6ce3109ba4cf4df94076ead95d92cba6f9eed34371f4e9796f4
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":126}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint 45171ed0262cf1943e19f4089614610302a65a50fd2e6b9b8def5f553779b16e
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"x2#0","block_id_new":"x2#0","kind":"content_changed","approx_token_depth":126}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"t9#0","kind":"reordered","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: armed pending_rewrite for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa ambiguous=false
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:54Z daemon: first_divergence session=child {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"u1#0","kind":"removed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::the_divergence_of_a_window_passed_through_counts_nothing_of_a_transient_result ... ok
+2026-12-30T23:38:54Z daemon: pending_rewrite raw pass-through for ses fingerprint e370ca12af5f4ff213c6d685afcb7ffad42505401a53b7f953f137011783feaa
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":5,"block_id_old":"b2#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":64}
+2026-12-30T23:38:54Z daemon: revert before the first anchor reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p2#0","block_id_new":"a2#0","kind":"removed","approx_token_depth":44}
+test transform::tests::a_folding_subagents_block_is_composed_anew_for_another_reader ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":3,"block_id_old":"p3#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":53}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":7,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":82}
+test transform::tests::a_note_forgets_the_message_that_the_host_took_and_no_other ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid m2 old_hash=fea32dc6f37a new_hash=be60e2319510
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-bust-from-short {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: lineage anchor validation failed closed for B: anchor block summary#1 content hash changed
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=B {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"n#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=identity {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_pending_rewrite_and_a_failed_anchor_tell_no_memory_of_another_reader ... ok
+test transform::tests::a_note_keeps_its_message_where_the_window_does_not_show_that_it_is_gone ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=shortened-anew-bust-from-short {"index":2,"block_id_old":"m2#0","block_id_new":"m2#0","kind":"content_changed","approx_token_depth":43}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"a1#0","kind":"reordered","approx_token_depth":55}
+test transform::tests::absent_tool_matches_explicit_false_across_profile_pass_matrix ... ok
+test transform::tests::an_edited_text_is_shortened_anew_from_what_it_says_now ... ok
+2026-12-30T23:38:54Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+test transform::tests::the_memory_block_ends_m0_behind_one_blank_line ... ok
+2026-12-30T23:38:54Z daemon: let go of 1 frozen units of edited messages of ses
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":3,"block_id_old":"answer#0","block_id_new":"answer#0","kind":"content_changed","approx_token_depth":48}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+test transform::tests::the_newest_answer_is_compared_with_what_an_earlier_pass_took_for_settled ... ok
+test transform::tests::a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":5,"block_id_old":"a1#0","block_id_new":"p2#0","kind":"removed","approx_token_depth":64}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first folds numbered from another first message reset writes: removed history_segment sequences 1..=1; epoch 1
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":8,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":91}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_note_of_the_undone_turn_says_so_behind_a_fold_and_a_compaction_of_the_host ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"a1#0","kind":"removed","approx_token_depth":55}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:54Z daemon: first_divergence session=ses {"index":2,"block_id_old":"call#0","block_id_new":"call#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::covered_systems_grow_in_m0_while_the_stored_meta_stays_fixed ... ok
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":5,"block_id_old":"a1#0","block_id_new":"p3#0","kind":"removed","approx_token_depth":64}
+2026-12-30T23:38:54Z daemon: first_divergence session=cut {"index":9,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":100}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:55Z daemon: first_divergence session=writes {"index":4,"block_id_old":"p1#0","block_id_new":"a1#0","kind":"removed","approx_token_depth":55}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":2,"block_id_old":"call#0","block_id_new":"call#0","kind":"content_changed","approx_token_depth":43}
+test transform::tests::a_unit_is_served_on_the_pass_that_freezes_it_as_on_every_later_pass ... ok
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":7,"block_id_old":"t2#0","block_id_new":"p3#0","kind":"removed","approx_token_depth":82}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":11,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":118}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:55Z daemon: first_divergence session=writes {"index":2,"block_id_old":"p0#0","block_id_new":"c#0","kind":"reordered","approx_token_depth":37}
+test transform::tests::a_note_says_that_the_user_took_its_turn_back ... ok
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p2#0","block_id_new":"p3#0","kind":"removed","approx_token_depth":73}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":10,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":109}
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p2#0","block_id_new":"a3#0","kind":"removed","approx_token_depth":73}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":9,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":100}
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":5,"block_id_old":"t2#0","block_id_new":"a2#0","kind":"reordered","approx_token_depth":64}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":8,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":91}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p2#0","block_id_new":"a2#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":7,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":82}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"c#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":9,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":262}
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"c#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+test transform::tests::a_users_message_of_which_the_strip_leaves_nothing_keeps_its_turn ... ok
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":6,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":72}
+test transform::tests::the_outline_of_a_stored_row_has_the_shape_of_the_row ... ok
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"c#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":5,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":63}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"s#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":2,"block_id_old":"p0#0","block_id_new":"eidnara:e#0","kind":"reordered","approx_token_depth":37}
+2026-12-30T23:38:55Z daemon: first_divergence session=cut {"index":4,"block_id_old":"p9#0","block_id_new":"n9#0","kind":"reordered","approx_token_depth":55}
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+test transform::tests::a_to_do_list_goes_where_its_own_turn_was_taken_back_alone ... ok
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:55Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+test transform::tests::nothing_is_made_of_a_text_that_the_store_has_no_room_for ... ok
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:56Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:56Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 0; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:57Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:57Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:57Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+test transform::tests::soft_pressure_classification_matches_frozen_thresholds ... ok
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":23}
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid a old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid b old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: a message of ses was edited under a summary that no request has held; removed the history_segments above sequence 1; epoch 1
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid c old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: identity re-adopted for tail mid d old_hash=1dfcfa6487e5 new_hash=f225a6f66cc5
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":4,"block_id_old":"d#0","block_id_new":"d#0","kind":"content_changed","approx_token_depth":62}
+2026-12-30T23:38:58Z daemon: first_divergence session=ses {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+test transform::tests::a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request ... ok
+
+test result: ok. 376 passed; 0 failed; 2 ignored; 0 measured; 4506 filtered out; finished in 6.36s
+

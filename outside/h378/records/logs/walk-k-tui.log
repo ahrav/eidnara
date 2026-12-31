@@ -1,0 +1,55 @@
+00:15:24 data root /data/tsw/tmp/opencode-e2e-myatbnvisqfi/data project /data/tsw/tmp/opencode-e2e-myatbnvisqfi/work
+00:15:30 session ses_d368c5660ffeLvuIAmAmR64KnJ
+00:15:46 the question is drawn: true | 'Type your own answer' on the screen: true
+00:15:53 questions still open behind the keys: 0
+00:16:01 permission drawn: true | behind Reject 'Tell OpenCode what to do differently': false
+00:16:13 before the drop queue read: 14 queued
+{"answerLeftTheRequestAtTurn":7,"screenWordsDropped":0,"screenWordsEidnara":0,"screenWordsReduce":7,"toastsOfTheSession":0}
+{"turn":1,"answerInTheRequest":1,"dropped":[]}
+{"turn":2,"answerInTheRequest":1,"dropped":[]}
+{"turn":3,"answerInTheRequest":1,"dropped":[]}
+{"turn":4,"answerInTheRequest":1,"dropped":[]}
+{"turn":5,"answerInTheRequest":1,"dropped":[]}
+{"turn":6,"answerInTheRequest":1,"dropped":[]}
+{"turn":7,"answerInTheRequest":0,"dropped":[]}
+{"turn":8,"answerInTheRequest":0,"dropped":[]}
+00:16:27 WALK DONE
+00:16:27   request 0 conversation -title 200 
+00:16:27   request 1 conversation  200 
+00:16:27   request 2 memory_capture  200 
+00:16:27   request 3 conversation  200 
+00:16:27   request 4 conversation  200 
+00:16:27   request 5 memory_capture  200 
+00:16:27   request 6 conversation  200 
+00:16:27   request 7 memory_capture  200 
+00:16:27   request 8 conversation  200 question
+00:16:27   request 9 conversation  200 
+00:16:27   request 10 memory_capture  200 
+00:16:27   request 11 conversation  200 bash
+00:16:27   request 12 memory_capture  200 
+00:16:27   request 13 conversation  200 
+00:16:27   request 14 memory_capture  200 
+00:16:27   request 15 conversation  200 eidnara_reduce
+00:16:27   request 16 conversation  200 
+00:16:27   request 17 conversation  200 
+00:16:27   request 18 memory_capture  200 
+00:16:27   request 19 conversation  200 
+00:16:27   request 20 conversation  200 
+00:16:27   request 21 memory_capture  200 
+00:16:27   request 22 memory_capture  200 
+00:16:27   request 23 history_summarizer  200 
+00:16:27   request 24 conversation  200 
+00:16:27   request 25 conversation  200 
+00:16:27   request 26 memory_capture  200 
+00:16:27   request 27 conversation  200 
+00:16:27   request 28 memory_capture  200 
+00:16:27   request 29 history_summarizer  200 
+00:16:27   request 30 conversation  200 
+00:16:27   request 31 conversation  200 
+00:16:27   request 32 memory_capture  200 
+00:16:27   request 33 memory_capture  200 
+00:16:27   request 34 history_summarizer  200 
+00:16:28 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

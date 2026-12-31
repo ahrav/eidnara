@@ -1,0 +1,59 @@
+23:55:56 data root /data/tsw/tmp/opencode-e2e-myasmmwm835v/data project /data/tsw/tmp/opencode-e2e-myasmmwm835v/work
+23:56:02 session ses_d369e27d3ffeBIwCnNWVBfZcja mode reduce
+23:56:23 before the edit queue read: 17 queued
+23:56:23   request 0 conversation -title 200 
+23:56:23   request 1 conversation  200 
+23:56:23   request 2 memory_capture  200 
+23:56:23   request 3 conversation  200 
+23:56:23   request 4 conversation  200 
+23:56:23   request 5 memory_capture  200 
+23:56:23   request 6 conversation  200 
+23:56:23   request 7 conversation  200 
+23:56:23   request 8 conversation  200 question
+23:56:23   request 9 memory_capture  200 
+23:56:23   request 10 memory_capture  200 
+23:56:23   request 11 conversation  200 
+23:56:23   request 12 memory_capture  200 
+23:56:23   request 13 conversation  200 bash
+23:56:23   request 14 conversation  200 
+23:56:23   request 15 conversation  200 bash
+23:56:23   request 16 memory_capture  200 
+23:56:23   request 17 conversation  200 
+23:56:23   request 18 memory_capture  200 
+23:56:23   request 19 conversation  200 eidnara_reduce
+23:56:23   request 20 conversation  200 
+23:56:31 summaries behind filler 3: 1
+23:56:34 summaries behind filler 3: 2
+23:56:34   request 21 memory_capture  200 
+23:56:34   request 22 conversation  200 
+23:56:34   request 23 conversation  200 
+23:56:34   request 24 conversation  200 
+23:56:34   request 25 memory_capture  200 
+23:56:34   request 26 memory_capture  200 
+23:56:34   request 27 history_summarizer  200 
+23:56:34   request 28 conversation  200 
+23:56:34   request 29 conversation  200 
+23:56:34   request 30 memory_capture  200 
+23:56:34   request 31 conversation  200 
+23:56:34   request 32 memory_capture  200 
+23:56:34   request 33 history_summarizer  200 
+23:56:34   request 34 conversation  200 
+23:56:34   request 35 conversation  200 
+23:56:34   request 36 memory_capture  200 
+{"label":"behind the call, before pressure","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":2,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 1","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":2,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 2","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":2,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 3","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":2,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 4","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":2,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 5","taipan_typed_message":1,"wallaby_typed_answer":1,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":1,"block":[],"results":["§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":[]}
+{"label":"filler 6","taipan_typed_message":1,"wallaby_typed_answer":0,"kookaburra_printed_line":1,"emu_printed_line_named_question":0,"spent_log_lines":1,"block":[],"results":["[dropped §12§]","§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":["[dropped §12§]"]}
+{"label":"filler 7","taipan_typed_message":1,"wallaby_typed_answer":0,"kookaburra_printed_line":0,"emu_printed_line_named_question":0,"spent_log_lines":1,"block":[],"results":["[dropped §12§]","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":["[dropped §12§]"]}
+{"label":"filler 8","taipan_typed_message":1,"wallaby_typed_answer":0,"kookaburra_printed_line":0,"emu_printed_line_named_question":0,"spent_log_lines":1,"block":[],"results":["[dropped §12§]","§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce","§21§ Queued: drop §9§, §12§, §15§, §18§. User text is not eligible for a drop."],"dropped":["[dropped §12§]"]}
+23:56:34 WALK DONE
+23:56:34   request 37 conversation  200 eidnara_search
+23:56:34   request 38 memory_capture  200 
+23:56:34   request 39 conversation  200 
+23:56:35 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

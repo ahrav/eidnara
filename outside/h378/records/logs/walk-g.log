@@ -1,0 +1,51 @@
+23:16:27 data root /data/tsw/tmp/opencode-e2e-myar7uijqorb/data project /data/tsw/tmp/opencode-e2e-myar7uijqorb/work
+23:16:32 session ses_d36c25004ffeFK6B29gaqz20dc
+23:16:50 before the edit queue read: 16 queued
+23:17:01   request 0 conversation -title 200 
+23:17:01   request 1 conversation  200 
+23:17:01   request 2 memory_capture  200 
+23:17:01   request 3 conversation  200 
+23:17:01   request 4 conversation  200 
+23:17:01   request 5 memory_capture  200 
+23:17:01   request 6 conversation  200 
+23:17:01   request 7 conversation  200 
+23:17:01   request 8 conversation  200 question
+23:17:01   request 9 memory_capture  200 
+23:17:01   request 10 memory_capture  200 
+23:17:01   request 11 conversation  200 
+23:17:01   request 12 memory_capture  200 
+23:17:01   request 13 conversation  200 bash
+23:17:01   request 14 conversation  200 
+23:17:01   request 15 memory_capture  200 
+23:17:01   request 16 conversation  200 eidnara_reduce
+23:17:01   request 17 conversation  200 
+23:17:01   request 18 conversation  200 
+23:17:01   request 19 memory_capture  200 
+23:17:01   request 20 conversation  200 
+23:17:01   request 21 conversation  200 
+23:17:01   request 22 memory_capture  200 
+23:17:01   request 23 memory_capture  200 
+23:17:01   request 24 history_summarizer  200 
+23:17:01   request 25 conversation  200 
+23:17:01   request 26 conversation  200 
+23:17:01   request 27 memory_capture  200 
+23:17:01   request 28 conversation  200 
+23:17:01   request 29 memory_capture  200 
+23:17:01   request 30 history_summarizer  200 
+23:17:01   request 31 conversation  200 
+23:17:01   request 32 conversation  200 
+{"label":"behind the call","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 1","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 2","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 3","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 4","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 5","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 6","galah_comment_on_a_line":1,"wallaby_typed_answer":1,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 7","galah_comment_on_a_line":1,"wallaby_typed_answer":0,"platypus_refusal_line":1,"dropped":[],"block":[]}
+{"label":"filler 8","galah_comment_on_a_line":1,"wallaby_typed_answer":0,"platypus_refusal_line":1,"dropped":[],"block":[]}
+23:17:01 WALK DONE
+23:17:01   request 33 memory_capture  200 
+23:17:02 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

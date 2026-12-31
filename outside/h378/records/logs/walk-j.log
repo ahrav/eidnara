@@ -1,0 +1,23 @@
+00:00:23 data root /data/tsw/tmp/opencode-e2e-myassd4b1334/data project /data/tsw/tmp/opencode-e2e-myassd4b1334/work
+00:00:29 session ses_d369a13adffelAljd1jqy6hN61
+00:00:38 stop pressed while the model's answer was on its way: 200 true
+00:00:48 behind the stop queue read: 8 queued
+00:00:56   request 0 conversation -title 200 
+00:00:56   request 1 conversation  200 
+00:00:56   request 2 memory_capture  200 
+00:00:56   request 3 conversation  200 
+00:00:56   request 4 conversation  200 question
+00:00:56   request 5 memory_capture  200 
+00:00:56   request 6 conversation  200 
+00:00:56   request 7 memory_capture  200 
+00:00:56   request 8 conversation  200 
+00:00:56   request 9 memory_capture  200 
+00:01:00   request 10 conversation -title 200 
+00:01:00   request 11 conversation  200 
+{"word":"quokka-1001","who":"typed as a message, its turn not stopped","requestBehindTheStop":1,"jobs":0,"list":1,"nextBlock":1}
+{"word":"wallaby-1013","who":"typed into the answer box, the turn stopped behind the answer","requestBehindTheStop":1,"jobs":0,"list":1,"nextBlock":1}
+00:01:00 WALK DONE
+00:01:01 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

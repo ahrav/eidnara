@@ -1,0 +1,45 @@
+22:58:54 data root /data/tsw/tmp/opencode-e2e-myaql9yptj0q/data project /data/tsw/tmp/opencode-e2e-myaql9yptj0q/work
+22:58:59 session ses_d36d26157ffeHHQpdngx68r7nS
+22:59:16 before the fold queue read: 23 queued
+22:59:21 wrapup round 1 summaries 4 reached the cells: true
+22:59:29   request 0 conversation -title 200 
+22:59:29   request 1 conversation  200 
+22:59:29   request 2 memory_capture  200 
+22:59:29   request 3 conversation  200 
+22:59:29   request 4 conversation  200 question
+22:59:29   request 5 memory_capture  200 
+22:59:29   request 6 conversation  200 
+22:59:29   request 7 memory_capture  200 
+22:59:29   request 8 conversation  200 bash
+22:59:29   request 9 conversation  200 
+22:59:29   request 10 conversation  200 bash
+22:59:29   request 11 memory_capture  200 
+22:59:29   request 12 conversation  200 
+22:59:29   request 13 conversation  200 
+22:59:29   request 14 conversation  200 
+22:59:29   request 15 memory_capture  200 
+22:59:29   request 16 conversation  200 
+22:59:29   request 17 conversation  200 
+22:59:29   request 18 conversation  200 
+22:59:29   request 19 memory_capture  200 
+22:59:29   request 20 conversation  200 
+22:59:29   request 21 memory_capture  200 
+22:59:29   request 22 history_summarizer  200 
+22:59:34   request 23 conversation  200 
+22:59:34   request 24 conversation -title 200 
+22:59:34   request 25 conversation  200 
+22:59:34   request 26 conversation  200 eidnara_search
+22:59:34   request 27 conversation  200 
+┌───┬─────────────────┬─────────────────────────────────────────────────────────┬──────┬───────────┬────────┐
+│   │ word            │ who                                                     │ list │ nextBlock │ search │
+├───┼─────────────────┼─────────────────────────────────────────────────────────┼──────┼───────────┼────────┤
+│ 0 │ taipan-1012     │ typed as a message                                      │ 0    │ 0         │ 0      │
+│ 1 │ wallaby-1013    │ typed into the answer box                               │ 0    │ 0         │ 0      │
+│ 2 │ kookaburra-1008 │ printed by a program (bash, described 'Print the line') │ 0    │ 0         │ 0      │
+│ 3 │ emu-1009        │ printed by a program (bash, described 'question')       │ 0    │ 0         │ 0      │
+└───┴─────────────────┴─────────────────────────────────────────────────────────┴──────┴───────────┴────────┘
+22:59:34 WALK DONE
+22:59:34 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

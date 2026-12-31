@@ -1,0 +1,23 @@
+23:16:27 data root /data/tsw/tmp/opencode-e2e-myar7uikdgn9/data project /data/tsw/tmp/opencode-e2e-myar7uikdgn9/work
+23:16:32 session ses_d36c2501cffeyTFPcM8Ty93BiI
+23:16:50 before the undo queue read: 7 queued
+23:16:59 behind the undo queue read: 9 queued
+23:17:04   request 0 conversation -title 200 
+23:17:04   request 1 conversation  200 
+23:17:04   request 2 memory_capture  200 
+23:17:04   request 3 conversation  200 
+23:17:04   request 4 conversation  200 question
+23:17:04   request 5 memory_capture  200 
+23:17:04   request 6 conversation  200 
+23:17:04   request 7 memory_capture  200 
+23:17:04   request 8 conversation  200 
+23:17:04   request 9 memory_capture  200 
+23:17:08   request 10 conversation -title 200 
+23:17:08   request 11 conversation  200 
+{"word":"quokka-1001","who":"typed as a message, not taken back","requestBehindTheUndo":1,"jobs":0,"list":1,"nextBlock":1}
+{"word":"wallaby-1013","who":"typed into the answer box of a turn that the person then took back","requestBehindTheUndo":0,"jobs":0,"list":1,"nextBlock":1}
+23:17:08 WALK DONE
+23:17:08 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

@@ -1,0 +1,18 @@
+00:11:02 data root /data/tsw/tmp/opencode-e2e-myat61mgjhbh/data project /data/tsw/tmp/opencode-e2e-myat61mgjhbh/work
+00:11:08 session ses_d36905666ffeahjpzwQqveFi2x
+00:11:28 permission drawn: true | behind Reject 'Tell OpenCode what to do differently': true | 'Reject permission': false
+{"asksWhy":true,"children":1,"parts":"[{\"session\":\"ses_d36901f29ffeoL7D69gRDyeZkv\",\"state\":{\"status\":\"error\",\"input\":{\"command\":\"rm -f package-lock.json\",\"description\":\"Remove the lockfile\"},\"error\":\"The user rejected permission to use this specific tool call with the following feedback: Always keep the platypus-1014 lockfile.\",\"time\":{\"start\":1798675882254,\"end\":1798675889760}}}]"}
+00:11:40 behind the refusal queue read: 4 queued
+00:11:40   request 0 conversation -title 200 
+00:11:40   request 1 conversation  200 
+00:11:40   request 2 memory_capture  200 
+00:11:40   request 3 conversation  200 task
+00:11:40   request 4 conversation  200 bash
+00:11:40   request 5 conversation  200 
+00:11:40   request 6 conversation  200 
+00:11:40   request 7 memory_capture  200 
+00:11:40 WALK DONE
+00:11:41 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

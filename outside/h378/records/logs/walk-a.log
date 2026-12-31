@@ -1,0 +1,77 @@
+23:04:23 data root /data/tsw/tmp/opencode-e2e-myaqsckyiftm/data project /data/tsw/tmp/opencode-e2e-myaqsckyiftm/work
+23:04:29 session 1 ses_d36cd5897ffevGy7I3WUgVT6GK
+23:04:37 cell c1 asked [["Always use the wombat-1002 package manager in this repository."]]
+23:04:38 cell c2 asked [["Always tag releases with numbat-1003"]]
+23:04:38 cell c3 asked [["Always lint with bilby-1004."]]
+23:04:39 cell c4 asked [["Unit tests","Always run the possum-1005 check before a push."]]
+23:04:39 cell c5 asked [["Yes"],["Never deploy on a Friday without the dingo-1006 sign-off."]]
+23:04:40 cell c9 asked [["Nightly, but only the koala-1010 build of it"]]
+23:04:41 cell c10 asked [["pnpm with --frozen-echidna-1011, always."]]
+23:04:41 cell c11 asked [["No, never do that here; ask in the channel taipan-1012 first."]]
+23:04:42 cell c14 asked [["The second one, always, with the wallaby-1013 preset."]]
+23:04:51 session 1 queue read: 35 queued
+23:04:51   request 0 conversation -title 200 
+23:04:51   request 1 conversation  200 
+23:04:51   request 2 memory_capture  200 
+23:04:51   request 3 conversation  200 
+23:04:51   request 4 conversation  200 question
+23:04:51   request 5 memory_capture  200 
+23:04:51   request 6 conversation  200 
+23:04:51   request 7 memory_capture  200 
+23:04:51   request 8 conversation  200 question
+23:04:51   request 9 conversation  200 
+23:04:51   request 10 memory_capture  200 
+23:04:51   request 11 conversation  200 question
+23:04:51   request 12 conversation  200 
+23:04:51   request 13 memory_capture  200 
+23:04:51   request 14 conversation  200 question
+23:04:51   request 15 conversation  200 
+23:04:51   request 16 memory_capture  200 
+23:04:51   request 17 conversation  200 question
+23:04:51   request 18 conversation  200 
+23:04:51   request 19 memory_capture  200 
+23:04:51   request 20 conversation  200 question
+23:04:51   request 21 conversation  200 
+23:04:51   request 22 memory_capture  200 
+23:04:51   request 23 conversation  200 question
+23:04:51   request 24 conversation  200 
+23:04:51   request 25 memory_capture  200 
+23:04:51   request 26 conversation  200 question
+23:04:51   request 27 conversation  200 
+23:04:51   request 28 memory_capture  200 
+23:04:51   request 29 conversation  200 question
+23:04:51   request 30 conversation  200 
+23:04:51   request 31 memory_capture  200 
+23:04:51   request 32 conversation  200 
+23:04:51   request 33 conversation  200 bash
+23:04:51   request 34 memory_capture  200 
+23:04:51   request 35 conversation  200 
+23:04:51   request 36 memory_capture  200 
+23:04:51   request 37 conversation  200 
+23:04:54 session 2 ses_d36ccf6c9ffeKo5mt0Muc5Sr1l
+23:04:56   request 38 conversation -title 200 
+23:04:56   request 39 conversation  200 
+23:04:56   request 40 conversation  200 eidnara_search
+23:04:56   request 41 conversation  200 
+┌────┬──────┬─────────────────┬──────┬──────┬───────┬────────┬────────────────────┐
+│    │ cell │ word            │ jobs │ list │ block │ search │ sameSessionRequest │
+├────┼──────┼─────────────────┼──────┼──────┼───────┼────────┼────────────────────┤
+│  0 │ c0   │ quokka-1001     │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  1 │ c1   │ wombat-1002     │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  2 │ c2   │ numbat-1003     │ 0    │ 0    │ 0     │ 0      │ 2                  │
+│  3 │ c3   │ bilby-1004      │ 0    │ 1    │ 1     │ 2      │ 2                  │
+│  4 │ c4   │ possum-1005     │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  5 │ c5   │ dingo-1006      │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  6 │ c6   │ galah-1007      │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  7 │ c7   │ kookaburra-1008 │ 0    │ 0    │ 0     │ 0      │ 1                  │
+│  8 │ c9   │ koala-1010      │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│  9 │ c10  │ echidna-1011    │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│ 10 │ c11  │ taipan-1012     │ 0    │ 1    │ 1     │ 2      │ 1                  │
+│ 11 │ c12  │ wallaby-1013    │ 0    │ 1    │ 1     │ 2      │ 1                  │
+└────┴──────┴─────────────────┴──────┴──────┴───────┴────────┴────────────────────┘
+23:04:56 WALK DONE 12 asking cells known
+23:04:57 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+23:04:57 left for reading: /data/tsw/tmp/opencode-e2e-myaqsckyiftm

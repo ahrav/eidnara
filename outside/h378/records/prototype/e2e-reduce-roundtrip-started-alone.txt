@@ -1,0 +1,19 @@
+bun test v1.3.14 (0d9b296a)
+tests/rust-eidnara-reduce-roundtrip.test.ts:
+51 |         await Bun.sleep(500);
+52 | 
+53 |         const wire = h.lastMainWireSerialized();
+54 |         // The daemon refuses a drop of a user's text, so the target is the oldest assistant reply.
+55 |         const dropTag = Number(/§(\d+)§ assistant reply 1\b/.exec(wire)?.[1]);
+56 |         expect(dropTag).toBeGreaterThan(0);
+                             ^
+error: expect(received).toBeGreaterThan(expected)
+Expected: > 0
+Received: NaN
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rust-eidnara-reduce-roundtrip.test.ts:56:25)
+(fail) rust invariant: eidnara_reduce round-trip > consumes an agent eidnara_reduce drop on the next producer-backed bust [67940.03ms]
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [68.44s]
+exit 1

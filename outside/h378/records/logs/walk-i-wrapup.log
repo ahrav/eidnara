@@ -1,0 +1,29 @@
+23:24:25 data root /data/tsw/tmp/opencode-e2e-myari3qhr5rx/data project /data/tsw/tmp/opencode-e2e-myari3qhr5rx/work
+23:24:31 session ses_d36bb02f8ffeELAgjwvvS8qrmu
+23:24:46 the box was open for 4485 ms; summaries 0 -> 3
+23:24:54 behind the answer queue read: 15 queued
+23:24:54   request 0 conversation -title 200 
+23:24:54   request 1 conversation  200 
+23:24:54   request 2 memory_capture  200 
+23:24:54   request 3 conversation  200 
+23:24:54   request 4 conversation  200 
+23:24:54   request 5 memory_capture  200 
+23:24:54   request 6 conversation  200 
+23:24:54   request 7 conversation  200 
+23:24:54   request 8 conversation  200 
+23:24:54   request 9 memory_capture  200 
+23:24:54   request 10 conversation  200 question
+23:24:54   request 11 memory_capture  200 
+23:24:54   request 12 history_summarizer  200 
+23:24:54   request 13 history_summarizer  200 
+23:24:54   request 14 conversation  200 
+23:24:54   request 15 memory_capture  200 
+23:24:54   request 16 conversation  200 
+{"request":"behind the answer","sessionHistory":1,"question":2,"answer":1,"typedRule":1,"block":[]}
+{"request":"the next turn","sessionHistory":1,"question":2,"answer":1,"typedRule":1,"block":[]}
+23:24:54 WALK DONE
+23:24:54   request 17 memory_capture  200 
+23:24:55 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
