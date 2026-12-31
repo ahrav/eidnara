@@ -146,12 +146,13 @@ fn is_of_capture(lineage: &str) -> bool {
 }
 
 /// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
-/// follows its own, the commit does not take its source kind, or it is shared and names whom it applies to, which a
-/// commit writes on a principal's own record alone.
-fn cannot_keep(revision: u64, provenance: &Provenance) -> bool {
+/// follows its own, the commit does not take its source kind, or it names another to apply to than the commit writes,
+/// which is the binding's `principal` on that principal's own record and nobody on a shared one.
+fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool {
+    let written = (provenance.scope == Scope::Principal).then_some(principal);
     revision >= MAX_REVISION
         || !COMMITTED_KINDS.contains(&&*provenance.source_kind)
-        || provenance.scope == Scope::Workspace && provenance.applies_to.is_some()
+        || provenance.applies_to.as_deref() != written
 }
 
 /// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
@@ -222,7 +223,8 @@ impl<D: Daemon> Sending<'_, D> {
         let (mut outcome, head) = read().await?;
         let mut is_protected = false;
         if let ReadOutcome::Content { provenance, .. } = &outcome {
-            let is_unkept = change.content.is_some() && cannot_keep(change.revision, provenance);
+            let is_unkept = change.content.is_some()
+                && cannot_keep(change.revision, provenance, self.writer.principal);
             is_protected = is_unkept || is_of_capture(&provenance.lineage);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));

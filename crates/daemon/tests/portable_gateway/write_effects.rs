@@ -684,7 +684,8 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
 }
 
 /// A `correct` that the commit could not write as the record's next revision is refused and commits nothing: at the last
-/// revision, of a source kind that the commit does not take, and of a shared record that names whom it applies to. A
+/// revision, of a source kind that the commit does not take, of a shared record that names whom it applies to, and of a
+/// principal's own record that names nobody or another than the binding's principal. A
 /// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept, and so is the scope
 /// of the principal's own record; sent again, each is known again.
 #[tokio::test]
@@ -717,18 +718,22 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         pair
     };
     // A lineage that opens as a failure's does and is none, which the daemon lets its principal change.
-    let memory = SeedMemory {
-        lineage: "tool_failures",
-        ..SeedMemory::tool("DECISION", "a silk kite")
-    };
-    let note = SeedStatement::Put {
-        name: "own",
-        memory,
-        writer: "p-1",
-    };
     let bind = bind_request("s", &[1], WORKSPACE, "p-1");
-    let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
-    let own = (own.expect("the note is written").object_id, 1);
+    let own_named = async |name: &str| {
+        let memory = SeedMemory {
+            lineage: "tool_failures",
+            ..SeedMemory::tool("DECISION", "a silk kite")
+        };
+        let (name, writer) = (name, "p-1");
+        let note = SeedStatement::Put {
+            name,
+            memory,
+            writer,
+        };
+        let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
+        (own.expect("the note is written").object_id, 1)
+    };
+    let own = own_named("own").await;
     for (kind, scope) in [
         ("assistant", "workspace"),
         ("model", "workspace"),
@@ -746,15 +751,21 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
             correct(&pair, "a wool kite"),
         );
         let written = named("written", &next(&pair));
+        let applies_to = (scope == "principal").then_some("p-1");
+        let before = writer.read(&pair).await["provenance"]["applies_to"].clone();
+        assert_eq!(before, json!(applies_to), "{id}");
         assert_eq!(writer.write(&id, form.clone()).await, written, "{id}");
         let provenance = writer.read(&next(&pair)).await["provenance"].clone();
+        assert_eq!(provenance["applies_to"], json!(applies_to), "{id}");
         let lineage = if scope == "principal" {
             "tool_failures"
         } else {
             "eidnara_memory"
         };
-        let kept = ["source_kind", "scope", "lineage"].map(|member| provenance[member].clone());
-        assert_eq!(kept, [kind, scope, lineage].map(Value::from));
+        // No `write` makes a record approved as the user's own statement: each kept kind is inferred behind a `correct`.
+        let kept = ["source_kind", "scope", "lineage", "label"];
+        let kept = kept.map(|member| provenance[member].clone());
+        assert_eq!(kept, [kind, scope, lineage, "inferred"].map(Value::from));
         // The look-up that knows it again names neither.
         let tip = daemon.tip().await;
         assert_eq!(writer.write(&id, form).await, written, "{id} again");
@@ -767,7 +778,25 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let set = "UPDATE decisions SET decision_payload = CAST(?1 AS BLOB) WHERE object_id = ?2";
     let planted = store(&daemon).execute(set, [&payload.to_string(), &names.0]);
     assert_eq!(planted.unwrap(), 1);
-    for pair in [("at-the-last".to_owned(), last), kind, names] {
+    // The review round's C18: a principal's own record that names nobody to apply to, or another than the binding's
+    // principal, whom the commit would write in that name's place.
+    let (nobodys, anothers) = (own_named("nobody's").await, own_named("another's").await);
+    for (pair, applies_to) in [(&nobodys, None), (&anothers, Some("p-2"))] {
+        let mut payload = json!({"summary": "a silk kite", "rationale": "", "author": "p-1"});
+        if let Some(name) = applies_to {
+            payload["applies_to"] = json!(name);
+        }
+        let planted = store(&daemon).execute(set, [&payload.to_string(), &pair.0]);
+        assert_eq!(planted.unwrap(), 1);
+    }
+    let unkept = [
+        ("at-the-last".to_owned(), last),
+        kind,
+        names,
+        nobodys,
+        anothers,
+    ];
+    for pair in unkept {
         assert_eq!(writer.read(&pair).await["outcome"], "content", "{pair:?}");
         let tip = daemon.tip().await;
         let answer = writer
