@@ -272,7 +272,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it. A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it, the lineage row that a pass's commit or a descent's copy writes among them. The lineage row that a call writes with a session's stored state holds the bound root (`route_lineage`). A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging. Its submits add no call to the project's `extraction` row of `model_usage`.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -371,7 +371,7 @@ fn binding_intent(
     first_pass: bool,
 ) -> FoldAuthorityIntent {
     FoldAuthorityIntent {
-        eidnara_folds: binding.config.eidnara_folds(),
+        eidnara_folds: binding.config.serves_edits(),
         admitted: binding.config.admission == config::ConfigAdmission::Admitted,
         sibling_bound,
         first_pass,
@@ -3339,7 +3339,8 @@ pub struct HandlerCore {
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
     /// table is the authority that outlives teardown and restart. Beside a root stands a [`marked_root`] of it for each
-    /// person whose accepted transform there this process ran or read; the store can hold marks that are missing here.
+    /// person of whose accepted transform there, or call that made the session's row there, this process knows; the store can
+    /// hold marks that are missing here.
     /// `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions. A `session.delete` that outlives its
     /// route and fails leaves its session's root here until the session's last route closes or a delete is served.
@@ -3615,6 +3616,9 @@ struct LiveHistorySummarizerSession {
     wrapup_generation: Option<u64>,
     /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
     retired: CancellationToken,
+    /// Set by the first Emergency95 pass that waits for this run, be it one that meets the run alive or the one that starts
+    /// it with time left. No later pass waits for it at that place.
+    waited_for: bool,
 }
 
 struct SessionSetGuard {
@@ -3641,7 +3645,7 @@ impl Drop for SessionSetGuard {
 
 enum LiveHistorySummarizerSessionClaim {
     Acquired(SessionSetGuard),
-    Busy(LiveHistorySummarizerCompletionWait),
+    Busy(Arc<()>, LiveHistorySummarizerCompletionWait),
 }
 
 struct PreparedHistorySummarizerFiring {
@@ -3653,6 +3657,8 @@ enum PreparedHistorySummarizerAction {
     Complete(HistorySummarizerDiagnostics),
     Busy {
         diagnostics: HistorySummarizerDiagnostics,
+        /// The token of the run that `completion` ends with.
+        token: Arc<()>,
         completion: LiveHistorySummarizerCompletionWait,
     },
     FireReady(Box<PreparedHistorySummarizerFiring>),
@@ -3983,9 +3989,10 @@ struct PassStart {
     lineage_root: PathBuf,
 }
 
-/// A pass that has transformed at least once. The result is replaced by each rerun; the floor
-/// is the publication floor read after the first transform and after each rerun that a
-/// history_summarizer step follows, which the settle's final check compares against; the trigger
+/// A pass that has transformed at least once. The result is replaced by each rerun; the settle's
+/// final check compares against `emergency_pre_floor`, the publication floor read after the first
+/// transform and after each rerun that a history_summarizer step follows, and for a pass that met
+/// a live run and did not rerun behind it the floor from ahead of the first transform; the trigger
 /// timings accumulate across the history_summarizer preparations.
 /// What the summarizer step reads from a transformed pass.
 #[derive(Clone, Copy)]
@@ -3999,6 +4006,8 @@ struct PassSummarizerInputs<'a> {
 struct TransformedPass {
     result: TransformWithProjection,
     emergency_pre_floor: Option<u64>,
+    /// The publication floor in the state that the first transform was handed, so none newer than what it rendered.
+    floor_ahead_of_transform: Option<u64>,
     trigger_timings: HistorySummarizerTriggerTimings,
     /// The response already carries its native messages, encoded beside the summarizer step.
     native_attached: bool,
@@ -5904,7 +5913,7 @@ impl HandlerCore {
             .any(|(session, root)| session == session_id && root == resolved_root)
     }
 
-    /// The persons of whom this process holds an accepted transform of `session_id` on `resolved_root`, by their terms.
+    /// The persons of whom this process holds a mark of `session_id` on `resolved_root`, by their terms.
     fn process_persons(&self, session_id: &str, resolved_root: &Path) -> Vec<String> {
         let roots = self
             .transform_session_roots
@@ -5917,7 +5926,7 @@ impl HandlerCore {
     }
 
     /// Whether what this process holds is enough to serve `session_id` on the route of `project`: the root is proven, and
-    /// the person that the route names, where it names one, has an accepted transform there. Another person's mark can
+    /// the person that the route names, where it names one, has a mark there. Another person's mark can
     /// stand in the store alone, so without the route's own the store is asked.
     fn process_serves(
         &self,
@@ -6422,14 +6431,36 @@ impl HandlerCore {
         &self,
         session_id: &str,
     ) -> Option<LiveHistorySummarizerCompletionWait> {
+        self.live_history_summarizer_run(session_id)
+            .map(|(_, completion)| completion)
+    }
+
+    /// The token of the session's live run and the wait for its end, both of one run.
+    fn live_history_summarizer_run(
+        &self,
+        session_id: &str,
+    ) -> Option<(Arc<()>, LiveHistorySummarizerCompletionWait)> {
         let live = self
             .live_history_summarizer_sessions
             .lock()
             .expect("live history_summarizer mutex");
         live.get(session_id).map(|entry| {
-            Box::pin(entry.completion.clone().notified_owned())
-                as LiveHistorySummarizerCompletionWait
+            let completion: LiveHistorySummarizerCompletionWait =
+                Box::pin(entry.completion.clone().notified_owned());
+            (Arc::clone(&entry.token), completion)
         })
+    }
+
+    /// Marks the run of `token` as waited for, and says whether a request has waited for it before. A run that has ended
+    /// has no entry to mark, and the wait for it ends at once.
+    fn mark_history_summarizer_run_waited_for(&self, session_id: &str, token: &Arc<()>) -> bool {
+        let mut live = self
+            .live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex");
+        live.get_mut(session_id)
+            .filter(|run| Arc::ptr_eq(&run.token, token))
+            .is_some_and(|run| std::mem::replace(&mut run.waited_for, true))
     }
 
     fn try_claim_live_history_summarizer_session(
@@ -6442,9 +6473,10 @@ impl HandlerCore {
             .lock()
             .expect("live history_summarizer mutex");
         if let Some(entry) = live.get(session_id) {
-            return LiveHistorySummarizerSessionClaim::Busy(Box::pin(
-                entry.completion.clone().notified_owned(),
-            ));
+            return LiveHistorySummarizerSessionClaim::Busy(
+                Arc::clone(&entry.token),
+                Box::pin(entry.completion.clone().notified_owned()),
+            );
         }
         let token = Arc::new(());
         let completion = Arc::new(Notify::new());
@@ -6458,6 +6490,7 @@ impl HandlerCore {
                 cancel: cancel.clone(),
                 wrapup_generation,
                 retired: retired.clone(),
+                waited_for: false,
             },
         );
         LiveHistorySummarizerSessionClaim::Acquired(SessionSetGuard {
@@ -6910,11 +6943,11 @@ impl HandlerCore {
             timings,
         };
         // Ahead of the load: a run that ends behind this look can have been under way in the state that is loaded. The
-        // run of a wrapup was told of its end when this pass began, so an emergency pass waits for no more than that end
-        // and can then begin one of its own.
+        // run of a wrapup was told of its end when this pass began, so the first emergency pass that meets it waits for no
+        // more than that end and can then begin one of its own. A later one waits for neither while that run lives.
         let live_run = self
-            .live_history_summarizer_completion_wait(&parsed.session_id)
-            .map(|completion| (completion, self.end_retired_wrapup_run(&parsed.session_id)));
+            .live_history_summarizer_run(&parsed.session_id)
+            .map(|run| (run, self.end_retired_wrapup_run(&parsed.session_id)));
         let loaded = match store.load(&parsed.session_id) {
             Ok(loaded) => loaded,
             Err(e) => {
@@ -7039,7 +7072,7 @@ impl HandlerCore {
                 parsed.session_id
             ),
         }
-        if let Some((completion, is_retired)) = live_run {
+        if let Some(((token, completion), is_retired)) = live_run {
             blocked("busy");
             let no_fire = if is_retired { "superseded" } else { "busy" };
             return PreparedHistorySummarizerAction::Busy {
@@ -7047,6 +7080,7 @@ impl HandlerCore {
                     no_fire: Some(no_fire.to_string()),
                     ..not_fired
                 },
+                token,
                 completion,
             };
         }
@@ -7460,7 +7494,7 @@ impl HandlerCore {
         let live_guard =
             match self.try_claim_live_history_summarizer_session(&parsed.session_id, None) {
                 LiveHistorySummarizerSessionClaim::Acquired(live_guard) => live_guard,
-                LiveHistorySummarizerSessionClaim::Busy(completion) => {
+                LiveHistorySummarizerSessionClaim::Busy(token, completion) => {
                     blocked("busy");
                     return PreparedHistorySummarizerAction::Busy {
                         diagnostics: HistorySummarizerDiagnostics {
@@ -7468,6 +7502,7 @@ impl HandlerCore {
                             no_fire: Some("busy".to_string()),
                             ..not_fired
                         },
+                        token,
                         completion,
                     };
                 }
@@ -7669,7 +7704,7 @@ impl HandlerCore {
             Some(snapshot_generation),
         ) {
             LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
-            LiveHistorySummarizerSessionClaim::Busy(completion) => {
+            LiveHistorySummarizerSessionClaim::Busy(_, completion) => {
                 return PreparedWrapupAction::Busy(completion);
             }
         };
@@ -8423,7 +8458,13 @@ impl HandlerCore {
         if !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
-        match store.set_todo_state(&session_id, &normalized, owner_message_id, &state_hash) {
+        match store.set_todo_state_by_route(
+            &session_id,
+            &normalized,
+            owner_message_id,
+            &state_hash,
+            route_lineage(&binding.reader()),
+        ) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
             }
@@ -8440,7 +8481,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, _binding) =
+        let (session_id, binding) =
             match self.bound_session(channel, request, "session.flush").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
@@ -8449,7 +8490,7 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
-        match store.arm_soft_refresh(&session_id) {
+        match store.arm_soft_refresh_by_route(&session_id, route_lineage(&binding.reader())) {
             Ok(armed) => respond(json!({ "ok": true, "armed": armed })),
             Err(error) => PreparedOutcome::Error {
                 code: "store_write_failed".to_string(),
@@ -8877,7 +8918,10 @@ impl HandlerCore {
         };
         let plan = fold_authority::plan(record, intent);
         let applied = match record.applied {
-            Some(true) if let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) => {
+            Some(true)
+                if !binding.config.edits_alone()
+                    && let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) =>
+            {
                 format!("eidnara, summarizer stalled ({why} at the last pass)")
             }
             Some(applied) => fold_authority::authority_name(applied).to_string(),
@@ -9241,6 +9285,7 @@ impl HandlerCore {
             && record
                 .applied
                 .unwrap_or_else(|| binding.config.eidnara_folds())
+            && !binding.config.edits_alone()
         {
             let summarizer = &mut response["history_summarizer"];
             if let Some(failures) = &loaded.meta.history_summarizer.model_failures {
@@ -9543,7 +9588,7 @@ impl HandlerCore {
             }
         };
         let eidnara_folds = applied.unwrap_or_else(|| binding.config.eidnara_folds());
-        if !eidnara_folds {
+        if !eidnara_folds || binding.config.edits_alone() {
             return respond(json!({
                 "ok": false,
                 "disposition": "failed",
@@ -10513,6 +10558,7 @@ impl HandlerCore {
             Ok(selection) => selection,
             Err(error) => return error,
         };
+        let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
             requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
         }
@@ -10546,9 +10592,11 @@ impl HandlerCore {
             prompt_surface::GuidanceVariant::NoReduce
         };
         let asset = prompt_surface::guidance_asset(selection.preset, variant);
+        let cut = has_no_summaries.then(|| prompt_surface::without_summaries(asset.bytes));
         let base_text = selection
             .guidance_override
             .as_deref()
+            .or(cut.as_deref())
             .unwrap_or(asset.bytes);
         let language_text = request
             .get("language")
@@ -10942,6 +10990,10 @@ impl HandlerCore {
             };
         }
         if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            // The harness has the tool, and a list that the daemon adds by itself is no drop of the agent's.
+            if binding.config.edits_alone() {
+                parsed.todo_tool_present = Some(false);
+            }
             parsed.transient_tools = binding.config.transient_tools;
         }
         let derive_ck = match derive_native_window(entry.meter, &mut parsed, serializer_profile) {
@@ -11428,10 +11480,24 @@ impl HandlerCore {
             action,
         } = carry;
         let wait_deadline = tokio::time::Instant::now() + history_summarizer::EMERGENCY_WAIT_BUDGET;
+        let session_id = &env.parsed.session_id;
+        let has_had_its_wait = match &action {
+            PreparedHistorySummarizerAction::Busy { token, .. } => {
+                // The run can have stored its summary behind the transform and still be alive, so a settle without a rerun
+                // compares with the floor from ahead of it.
+                pass.emergency_pre_floor = pass.floor_ahead_of_transform;
+                self.mark_history_summarizer_run_waited_for(session_id, token)
+            }
+            _ => false,
+        };
         let action = match action {
+            PreparedHistorySummarizerAction::Busy { diagnostics, .. } if has_had_its_wait => {
+                PreparedHistorySummarizerAction::Complete(diagnostics)
+            }
             PreparedHistorySummarizerAction::Busy {
                 diagnostics,
                 completion,
+                ..
             } => {
                 let waited_at = Instant::now();
                 #[cfg(test)]
@@ -11463,6 +11529,11 @@ impl HandlerCore {
                 (diagnostics, HistorySummarizerFollowup::Unchanged)
             }
             PreparedHistorySummarizerAction::FireReady(prepared) => {
+                // Where the wait for an earlier run took all of the time, this one is still to be waited for.
+                if tokio::time::Instant::now() < wait_deadline {
+                    let token = &prepared.task.live_guard.token;
+                    self.mark_history_summarizer_run_waited_for(session_id, token);
+                }
                 let mut diagnostics = prepared.diagnostics.clone();
                 let producer_started = Arc::clone(&prepared.task.producer_started);
                 let fired_at = Instant::now();
@@ -11746,6 +11817,7 @@ impl HandlerCore {
             memory_project: binding.kernel_project.digest(),
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            agent_drops_alone: binding.config.edits_alone(),
             folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -12043,6 +12115,10 @@ impl HandlerCore {
             derived,
             lineage_root,
         } = start;
+        let floor_ahead_of_transform = pass_load
+            .as_ref()
+            .ok()
+            .and_then(|meta| meta.publication_floor_ordinal);
         let deletes = self.source_capture.epoch();
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref(), None)
@@ -12098,7 +12174,7 @@ impl HandlerCore {
                 .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error.into()))?
                 .then_some(term);
         }
-        // Lineage is proof that this root produced accepted session state, so it is recorded
+        // Lineage is proof that this root produced session state, so a transform's is recorded
         // only after the transform succeeds; a rejected attempt must not authorize facade
         // routes for a root the session never served. The copy of a committed descent has its row
         // in the store from the descent on, also where the attempt is rejected behind it.
@@ -12134,6 +12210,7 @@ impl HandlerCore {
         Ok(TransformedPass {
             result,
             emergency_pre_floor,
+            floor_ahead_of_transform,
             trigger_timings: HistorySummarizerTriggerTimings::default(),
             native_attached: false,
         })
@@ -12165,6 +12242,26 @@ impl HandlerCore {
                 HistorySummarizerDiagnostics::disabled(NATIVE_AUTHORITY),
             );
         }
+        // Ahead of the archive too, which takes messages out of a full window.
+        let config = &env.binding.config;
+        if config.edits_alone() {
+            // A run of an earlier configuration is ended here too: while it stands, each ordinary pass waits for it.
+            self.maybe_spawn_reattach(
+                Arc::clone(&env.store),
+                summarizer.served,
+                &env.binding,
+                summarizer.projection,
+                env.pass_now,
+            );
+            let no_fire = if config.model_chain.is_empty() {
+                "no_models"
+            } else {
+                "compaction_off"
+            };
+            return PreparedHistorySummarizerAction::Complete(
+                HistorySummarizerDiagnostics::disabled(no_fire),
+            );
+        }
         self.prepare_history_summarizer_fire(
             Arc::clone(&env.store),
             summarizer.served,
@@ -12194,9 +12291,11 @@ impl HandlerCore {
         // Emergency passes return the freshest fold obtainable during the request.
         // An active run can publish after this request transforms.
         // A final check catches publications that occur after the earlier fallback paths.
-        // A PUBLISH is the only event that advances the publication floor; abandon also bumps the row version.
+        // Once a floor stands, a PUBLISH is the only event that advances it; abandon also bumps the row version.
         // Row advancement alone would rerun spuriously after a failed inline drive because abandon also bumps the row version.
         // The handler reruns once when the publication floor differs from the value observed by this request's transform.
+        // A pass that met a live run compares with the floor from ahead of its transform. Where the transform itself set a
+        // missing floor, or has rendered the new fold already, that costs one more transform.
         // The retry returns the published fold rather than pre-fold bytes.
         if !parsed.is_subagent && pass.result.scheduler_pass == scheduler::PassDecision::Emergency95
         {
@@ -13132,7 +13231,7 @@ impl HandlerCore {
         {
             hook();
         }
-        match store.apply_authority_state_sync(ModuleStateSyncRequest {
+        let sync = ModuleStateSyncRequest {
             session_id: &binding.session,
             project_path: &root_path,
             shadow_generation: parsed.shadow_generation,
@@ -13177,7 +13276,8 @@ impl HandlerCore {
             project_memory_epoch: parsed.project_memory_epoch,
             user_profile_version: parsed.user_profile_version,
             acked_watermarks,
-        }) {
+        };
+        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
                     binding.kernel_project.root(),
@@ -14382,8 +14482,7 @@ impl HandlerCore {
         // with lineage under another root and no accepted transform on this one, or with another person's here and none of
         // the route's own, is refused by
         // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
-        // A session without any transform lineage (one
-        // before its first accepted transform, or one running compaction-off, has sent none)
+        // A session without any transform lineage
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
         // on this root and not proven by it asks the resolver. The same predicate applies to
@@ -19069,6 +19168,17 @@ fn mcp_text_result(text: String, is_error: bool) -> PreparedOutcome {
 
 fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
     mcp_text_result(message.into(), true)
+}
+
+/// The lineage that a call of the route `reader` gives a session whose stored row it makes. The root is the one that the bind
+/// resolved, or the name that its directory had where that was gone by then, as for a person's separate mark. `None` for a
+/// root that is not UTF-8: the store holds roots as text, so the row would name another root and refuse the session its own.
+fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store::RouteLineage<'_>> {
+    let root = reader.named.as_deref().unwrap_or(reader).root();
+    Some(memory_store::RouteLineage {
+        root: root.to_str()?,
+        person: reader.principal_term(),
+    })
 }
 
 /// The refusal for a session whose transform lineage is on another root alone, or that another person's route made here.
@@ -27743,6 +27853,8 @@ mod tests {
         purge_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         /// `purge_session` waits on `notify` while `block_purge` is set, after recording the purge.
         block_purge: std::sync::atomic::AtomicBool,
+        /// `close` waits on `notify` while `block_close` is set, so a run that has stored its summary stays alive.
+        block_close: std::sync::atomic::AtomicBool,
         await_timeouts: Mutex<Vec<Duration>>,
         on_await_output: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// Whether a start is sent once more behind an end that nobody knows, where the gate lets it, as the real producer does.
@@ -28129,6 +28241,9 @@ mod tests {
         }
 
         async fn close(&mut self) -> Result<(), HistorySummarizerProducerError> {
+            while self.state.block_close.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             Ok(())
         }
 
@@ -30075,6 +30190,12 @@ mod tests {
         )
     }
 
+    /// How many extraction calls the daemon counts for `project`, `null` for none.
+    fn extraction_calls(handler: &Handler, project: &Path) -> Value {
+        let counted = json!(handler.model_usage.status(&capture_binding(project, "pi")));
+        counted["project"][0]["calls"].clone()
+    }
+
     /// A later session in the same queue can claim a batch as soon as the prior route is gone and
     /// the persisted retry deadline is due; the live lease and the retry deadline gate it separately.
     #[tokio::test]
@@ -30231,6 +30352,7 @@ mod tests {
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
+            assert_eq!(extraction_calls(&handler, &project), Value::Null, "{case}");
             let claimed = if is_dropped {
                 drop(claim);
                 release.send(()).unwrap();
@@ -30245,6 +30367,8 @@ mod tests {
             }
             let answered = answer.await;
             assert_eq!(answered["state"], answers, "{case}: {answered}");
+            let calls = extraction_calls(&handler, &project);
+            assert_eq!(calls.is_null(), answers == "stale", "{case}");
             if answers == "stale" {
                 let taken = claimed.expect("the claim got the batch");
                 let answered = capture_submit(&handler, 8, "later", &taken).await;
@@ -30252,6 +30376,7 @@ mod tests {
             }
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
+            assert_eq!(extraction_calls(&handler, &project), 1, "{case}");
         }
     }
 
@@ -30325,6 +30450,7 @@ mod tests {
             .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
             .unwrap();
         let reserved = || handler.native_capture.lock().unwrap().reserved_for_test();
+        let calls = || extraction_calls(&handler, &project);
 
         handler.unbind_route(test_route(9));
         let claimed = capture_next(&handler, 8, "later").await;
@@ -30360,6 +30486,7 @@ mod tests {
         assert_eq!(reserved(), 1);
         let twice = capture_submit(&handler, 10, "ses", &work).await;
         assert_eq!(twice["state"], "pending", "the lease is the same: {twice}");
+        assert_eq!(calls(), 1);
 
         release.send(()).unwrap();
         holder.join().unwrap();
@@ -30370,6 +30497,7 @@ mod tests {
         }
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
         assert_eq!((status.pending, status.completed), (0, 1));
+        assert_eq!(calls(), 1);
     }
 
     /// A harness that lost or closed its route with a batch in flight answers on a route that it opens
@@ -33528,6 +33656,7 @@ mod tests {
             model_chain: vec!["test/model".to_string()],
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -44164,6 +44293,67 @@ mod tests {
         }
     }
 
+    /// A stored state that a route made ahead of any pass counts on its root as an accepted transform of that route, also once
+    /// another project's pass is let in by its window: the first project is served, in the process and behind a restart. No
+    /// ordered calls give the session a stored message with no pass of the first project, so the test stores one. It rejects
+    /// a rule that asks the first project for an accepted transform there.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_write_proves_its_root_beside_the_pass_of_another() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        bind_ses(&handler, 7, &root);
+        bind_ses(&handler, 8, &other);
+        answer_on(&handler, 7, todo_of_ses()).await;
+        assert_refused_to(&handler, &store, 8, stored_window()).await;
+
+        let donor = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "donor");
+        handler.bind_route(test_route(9), donor);
+        let mut window = stored_window();
+        window["session_id"] = json!("donor");
+        accepted_pass(&handler, 9, window).await;
+        let shown = store.load_block_identities("donor", &["m1"]).unwrap();
+        store.upsert_block_identities_for_test("ses", shown);
+        accepted_pass(&handler, 8, stored_window()).await;
+        let mut roots = [root_values(&root, &[]), root_values(&other, &[])].concat();
+        roots.sort();
+        assert_eq!(rows_of(&store, "ses").2, roots);
+        let anew = restarted(&store, &[root.clone(), other]);
+        for handler in [&handler, &anew] {
+            let status = answer_on(handler, 7, status_with_segments()).await;
+            assert!(status.contains("\"ok\":true"), "{status}");
+        }
+        let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+        anew.bind_route(test_route(9), fork);
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let descent = answer_on(&anew, 9, descent).await;
+        assert!(!descent.contains("session_unresolved"), "{descent}");
+        let another = request(vec![ck("x1", 1, "another conversation")]);
+        accepted_pass(&anew, 7, another).await;
+    }
+
+    /// The row that a pass's commit writes follows the path that the route was opened with, and the daemon's own record of the
+    /// pass the root that the bind resolved: here a link that leads to another project's directory by then. It rejects a
+    /// commit that writes on the bind's root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_stores_the_root_that_its_opened_path_names_and_holds_the_binds() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+        std::fs::create_dir_all(&other).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let passed = accepted_pass(&handler, 7, stored_window()).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&other, &[]));
+        let held = handler.transform_session_roots.lock().unwrap();
+        assert_eq!(held["ses"], [canonical_root(&root)].into());
+    }
+
     /// A person's mark goes to the root that the route's bind resolved, which is the one the guard asks about, also where
     /// the link that the route was opened through leads elsewhere by the time of the pass.
     #[cfg(unix)]
@@ -44308,6 +44498,159 @@ mod tests {
         accepted_pass(&handler, HIS, stored_window()).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
         assert_refused_to(&handler, &store, HERS, stored_window()).await;
+    }
+
+    /// The methods that make the session's stored row ahead of any pass, each with a request of it.
+    fn makers_of_the_row() -> [(&'static str, Value); 3] {
+        [
+            ("todo_state.set", todo_of_ses()),
+            ("session.flush", flush_ses()),
+            ("state_sync", state_sync_of_ses()),
+        ]
+    }
+
+    /// Of the requests here, sent ahead of any pass, those of three methods alone make the session's stored row, and each
+    /// stores with it the root that its route's bind resolved, also where a link to another project has taken the place of that
+    /// root by then. It rejects a further method among them that makes the row, a row with no root, the spelling of the link
+    /// that the route was opened through, and a root that is resolved anew at the call.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_ahead_of_any_pass_stores_its_routes_root_with_the_sessions_row() {
+        let seed = json!({
+            "method": "authority.seed",
+            "context_store_uuid": "authority-uuid",
+            "project": "git:a",
+            "domain": "notes",
+            "rows": [{ "source_row_id": 1, "snapshot": {
+                "id": 1, "project_path": "git:a", "session_id": "ses", "type": "session",
+                "status": "active", "content": "a note", "created_at": 1, "updated_at": 1,
+            }}],
+        });
+        let register = json!({
+            "method": "note.evaluation.register",
+            "evaluator_instance": "evaluator",
+            "policy_version": 0,
+            "capacity": 2,
+            "wake_owned": false,
+        });
+        let requests = requests_of_the_session()
+            .into_iter()
+            .chain(further_requests_of_the_session())
+            .filter(|request| request["kind"] != "transform")
+            .chain([seed, register, seed_batch(0, 1, 0, 0)]);
+        let makers = makers_of_the_row().map(|(method, _)| method);
+        let mut made = std::collections::BTreeSet::new();
+        for request in requests {
+            let (handler, store, dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+            std::fs::create_dir_all(&other).unwrap();
+            std::os::unix::fs::symlink(&root, &link).unwrap();
+            bind_persons(&handler, &link, &default_test_config());
+            if ["authority.seed", "note.evaluation.register"]
+                .map(Value::from)
+                .contains(&request["method"])
+            {
+                activate_notes_module_authority_via_finish_prepare(&store, link.to_str().unwrap());
+                let served = answer_on(&handler, NOBODYS, request.clone()).await;
+                assert!(served.contains("\"ok\":true"), "{served}");
+                assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{request}");
+                continue;
+            }
+            let bound = root_values(&root, &[]);
+            replace_by_link(&root, &other);
+            answer_on(&handler, NOBODYS, request.clone()).await;
+            let (version, _, roots) = rows_of(&store, "ses");
+            if version.is_some() {
+                assert_eq!(roots, bound, "{request}");
+                made.insert(request["method"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(made, makers.map(str::to_owned).into());
+    }
+
+    /// A root that was gone at its bind and is a spelling through a link is stored by the name that its directory had, so that
+    /// a route bound at that name is served its session. It rejects the spelling.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_at_a_removed_root_stores_the_name_that_its_directory_had() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let own = canonical_root(&root);
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        bind_ses(&handler, 7, &dir.path().join("home/project"));
+        bind_ses(&handler, 8, &own);
+        answer_on(&handler, 7, flush_ses()).await;
+        assert_eq!(rows_of(&store, "ses").2, [own.to_str().unwrap()]);
+        for route in [7, 8] {
+            let status = answer_on(&handler, route, status_with_segments()).await;
+            assert!(status.contains("\"ok\":true"), "{route}: {status}");
+        }
+    }
+
+    /// A root whose directory's name is not UTF-8 is stored with no lineage row, and the session's own pass is served behind
+    /// the call. It rejects a row under the name with its bytes replaced, which is another root's to the lineage rule.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_at_a_root_that_is_not_utf8_leaves_the_session_to_its_own_project() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let (handler, store, dir, _) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (root, link) = (
+            dir.path().join(std::ffi::OsStr::from_bytes(b"app-\xff")),
+            dir.path().join("link"),
+        );
+        std::fs::create_dir(&root).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        let made = answer_on(&handler, 7, todo_of_ses()).await;
+        assert!(made.contains("\"ok\":true"), "{made}");
+        assert_eq!(rows_of(&store, "ses"), (Some(1), 0, Vec::new()));
+        accepted_pass(&handler, 7, stored_window()).await;
+    }
+
+    /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the
+    /// root is refused and changes nothing, and she and a route that names nobody are served. It rejects a write of the root
+    /// with no mark.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_persons_call_ahead_of_any_pass_marks_the_session() {
+        for (method, request) in makers_of_the_row() {
+            let (handler, store, _dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            bind_persons(&handler, &root, &default_test_config());
+            let made = answer_on(&handler, HERS, request).await;
+            assert!(made.contains("\"ok\":true"), "{method}: {made}");
+            let marked = root_values(&root, &[ALICES_TERM]);
+            assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
+            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            for channel in [HERS, NOBODYS] {
+                accepted_pass(&handler, channel, stored_window()).await;
+            }
+            assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
+        }
+    }
+
+    /// Behind a call that makes the session's stored row, another project's status, pass and `eidnara_note` are each answered
+    /// the one refusal and change nothing, and `eidnara_note` is served on the route of the project that sent the call, as
+    /// behind a pass. It rejects a row that proves the session on no root, and a proof that goes for any root.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_ahead_of_any_pass_proves_the_session_to_its_own_project_alone() {
+        for (method, request) in makers_of_the_row() {
+            let (handler, store, dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let other = dir.path().join("other-project");
+            std::fs::create_dir_all(&other).unwrap();
+            bind_ses(&handler, 7, &root);
+            bind_ses(&handler, 8, &other);
+            answer_on(&handler, 7, request).await;
+            let note = json!({ "name": "eidnara_note", "arguments": note_write() });
+            for request in [status_with_segments(), stored_window(), note.clone()] {
+                assert_refused_to(&handler, &store, 8, request).await;
+            }
+            let served = answer_on(&handler, 7, note).await;
+            assert!(served.contains("Saved session note"), "{method}: {served}");
+        }
     }
 
     /// With no store open the guard goes by the marks that this process holds, also where no live route proves the root,
@@ -58258,6 +58601,335 @@ mod tests {
         );
     }
 
+    /// A session whose requests reach the Emergency95 pass while the test's producer holds its summary runs. `events` tells in
+    /// order which request came to the wait for a live run and how each one was answered.
+    struct FullWindow {
+        session: &'static str,
+        producer: Arc<ProducerState>,
+        handler: Handler,
+        store: Arc<MemoryStore>,
+        events: Arc<Mutex<Vec<String>>>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl FullWindow {
+        const CHANNEL: u16 = 8;
+        const BELOW_THE_WALL: u64 = 45_000;
+        const AT_THE_WALL: u64 = 48_000;
+
+        /// The hook of the wait stands under the session's name for the whole process, so each test names its own.
+        fn with_held_runs(session: &'static str) -> Self {
+            let producer = Arc::new(ProducerState::default());
+            producer.block_output.store(true, Ordering::SeqCst);
+            let (handler, store, dir, project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            handler.bind_route(
+                test_route(Self::CHANNEL),
+                binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+            );
+            Self {
+                session,
+                producer,
+                handler,
+                store,
+                events: Arc::default(),
+                _dir: dir,
+            }
+        }
+
+        fn body(&self, used: u64) -> Value {
+            let mut request = request_with_usage(big_messages(), used, 50_000);
+            request["session_id"] = json!(self.session);
+            request
+        }
+
+        /// The paused clock moves only while a request is held, since a unit at work keeps it still.
+        async fn request(&self, name: &'static str, used: u64) -> Value {
+            let events = Arc::clone(&self.events);
+            transform::install_transform_attempt_hook(
+                &format!("emergency_wait:{}", self.session),
+                move || events.lock().unwrap().push(format!("{name} waits")),
+            );
+            let request = self.body(used);
+            let sent_at = tokio::time::Instant::now();
+            let answer =
+                call_transform_request_on_channel(&self.handler, Self::CHANNEL, request).await;
+            let is_held = tokio::time::Instant::now() > sent_at;
+            let reports_no_wait = answer["timings"]["emergency_wait"] == json!(0.0);
+            assert_eq!(reports_no_wait, !is_held, "{name}: {answer}");
+            let how = if is_held { "behind a wait" } else { "at once" };
+            let event = format!("{name} is answered {how}");
+            self.events.lock().unwrap().push(event);
+            answer
+        }
+
+        /// Begins the test's `nth` run by a request below the wall, which waits for nothing.
+        async fn begin_below_the_wall(&self, nth: usize) {
+            let below = self.request("below", Self::BELOW_THE_WALL).await;
+            assert_eq!(below["history_summarizer"]["fired"], true, "{below}");
+            wait_for_count(&self.producer.starts, nth).await;
+        }
+
+        /// How many times a transform of the session ran.
+        async fn transforms(&self) -> usize {
+            let request = json!({ "method": "session.status", "session_id": self.session });
+            let status = self
+                .handler
+                .handle_session_status_value(test_route(Self::CHANNEL), &request);
+            let history = tool_body(status.await)["pass_trace"]["scheduler_history"].clone();
+            history.as_array().unwrap().len()
+        }
+
+        fn take_events(&self) -> Vec<String> {
+            std::mem::take(&mut *self.events.lock().unwrap())
+        }
+
+        async fn comes_to(&self, event: &str) {
+            let events = || self.events.lock().unwrap();
+            Self::until(event, || events().iter().any(|e| e == event)).await;
+        }
+
+        async fn until(what: &str, has_come: impl Fn() -> bool) {
+            let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+            while !has_come() {
+                assert!(std::time::Instant::now() < deadline, "never: {what}");
+                tokio::task::yield_now().await;
+            }
+        }
+
+        /// The place of the session's one live run, which no producer runs.
+        fn claim(&self) -> SessionSetGuard {
+            match self
+                .handler
+                .try_claim_live_history_summarizer_session(self.session, None)
+            {
+                LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
+                LiveHistorySummarizerSessionClaim::Busy(..) => panic!("a run is alive"),
+            }
+        }
+
+        async fn end_the_run(&self) {
+            let ended = self
+                .handler
+                .live_history_summarizer_completion_wait(self.session)
+                .expect("the run is held");
+            self.producer.block_output.store(false, Ordering::SeqCst);
+            self.producer.notify.notify_waiters();
+            tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+                .await
+                .unwrap_or_else(|_| panic!("the run of {} never ended", self.session));
+            self.producer.block_output.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Rejects a daemon that holds each request at the wall for the run that the one before it has waited for, and one where a
+    /// request below the wall, which waits for nothing, takes the wait from the first at the wall.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn only_the_first_emergency_pass_waits_for_a_run_and_a_later_one_folds_its_summary() {
+        let window = FullWindow::with_held_runs("ses-one-wait");
+        window.begin_below_the_wall(1).await;
+        let met = window
+            .request("still below", FullWindow::BELOW_THE_WALL)
+            .await;
+        assert_eq!(met["history_summarizer"]["no_fire"], "busy", "{met}");
+        let mut sent = Vec::new();
+        for name in ["first", "second", "third"] {
+            let answer = window.request(name, FullWindow::AT_THE_WALL).await;
+            assert_eq!(answer["history_summarizer"]["no_fire"], "busy", "{answer}");
+            assert!(!m0_text(&answer).contains("autonomous summary"));
+            sent.push(answer["messages"].clone());
+        }
+        // The first waited in vain, and those that did not wait are sent as it was.
+        assert!(!sent[0].as_array().unwrap().is_empty());
+        assert!(sent[1] == sent[0] && sent[2] == sent[0], "{sent:?}");
+        assert_eq!(
+            window.take_events(),
+            [
+                "below is answered at once",
+                "still below is answered at once",
+                "first waits",
+                "first is answered behind a wait",
+                "second is answered at once",
+                "third is answered at once",
+            ]
+        );
+
+        // A run that the later request starts is held again, so the summary in its answer is that of the first run.
+        window.end_the_run().await;
+        let later = window.request("later", FullWindow::AT_THE_WALL).await;
+        assert!(m0_text(&later).contains("autonomous summary"), "{later}");
+    }
+
+    /// Rejects a request that waits in vain, or does not wait, and misses the summary that the run stores behind the
+    /// request's transform while the run is still alive.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_takes_the_summary_that_a_live_run_stored_behind_its_transform() {
+        for (session, waits) in [("ses-stored-waits", true), ("ses-stored-at-once", false)] {
+            let window = FullWindow::with_held_runs(session);
+            window.begin_below_the_wall(1).await;
+            if !waits {
+                window.request("earlier", FullWindow::AT_THE_WALL).await;
+            }
+            window.take_events();
+            window.producer.block_close.store(true, Ordering::SeqCst);
+            let (producer, store) = (Arc::clone(&window.producer), Arc::clone(&window.store));
+            *window.handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                producer.block_output.store(false, Ordering::SeqCst);
+                producer.notify.notify_waiters();
+                let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+                while store.load_history_segments(session).unwrap().is_empty() {
+                    assert!(std::time::Instant::now() < deadline, "no summary is stored");
+                    std::thread::sleep(TEST_WAIT_POLL);
+                }
+            }));
+            let answer = window.request("it", FullWindow::AT_THE_WALL).await;
+            let events = window.take_events();
+            assert_eq!(
+                events.contains(&"it waits".to_string()),
+                waits,
+                "{events:?}"
+            );
+            assert_eq!(answer["history_summarizer"]["no_fire"], "busy", "{answer}");
+            assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
+        }
+    }
+
+    /// Rejects a mark that is set behind the wait: a request that is dropped in its wait has had the run's one wait.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn no_emergency_pass_waits_for_a_run_behind_one_that_was_dropped_in_its_wait() {
+        for (session, starts_the_run) in [
+            ("ses-dropped-in-the-wait", false),
+            ("ses-dropped-as-it-ran", true),
+        ] {
+            let window = FullWindow::with_held_runs(session);
+            if !starts_the_run {
+                window.begin_below_the_wall(1).await;
+            }
+            tokio::select! {
+                answer = window.request("dropped", FullWindow::AT_THE_WALL) => panic!("{answer}"),
+                () = window.comes_to("dropped waits"), if !starts_the_run => {}
+                () = wait_for_count(&window.producer.starts, 1), if starts_the_run => {}
+            }
+            window.take_events();
+            let next = window.request("next", FullWindow::AT_THE_WALL).await;
+            assert_eq!(next["history_summarizer"]["no_fire"], "busy", "{next}");
+            assert_eq!(
+                window.take_events(),
+                ["next is answered at once"],
+                "{session}"
+            );
+        }
+    }
+
+    /// Rejects a mark that outlives its run, and one that is kept for the session. Rejects a request that does not wait and
+    /// transforms twice though no summary was stored since the last one.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_waits_once_again_for_a_new_run() {
+        let window = FullWindow::with_held_runs("ses-one-wait-each-run");
+        for run in 1..=2 {
+            window.begin_below_the_wall(run).await;
+            window.request("first", FullWindow::AT_THE_WALL).await;
+            let transforms = window.transforms().await;
+            window.request("second", FullWindow::AT_THE_WALL).await;
+            assert_eq!(window.transforms().await, transforms + 1, "run {run}");
+            assert_eq!(
+                window.take_events(),
+                [
+                    "below is answered at once",
+                    "first waits",
+                    "first is answered behind a wait",
+                    "second is answered at once",
+                ],
+                "run {run}"
+            );
+            window.end_the_run().await;
+        }
+    }
+
+    /// Rejects a mark that the request which set it reads: that request takes the run that ends in its wait. The run that it
+    /// starts behind that one has its one wait in what is left of the time, and where nothing is left the next request waits.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_takes_the_run_that_ends_in_its_wait_and_the_next_one_has_its_own_wait()
+     {
+        for (session, time_is_left, behind_it) in [
+            ("ses-time-is-left", true, "next is answered at once"),
+            ("ses-no-time-is-left", false, "next waits"),
+        ] {
+            let window = FullWindow::with_held_runs(session);
+            window.begin_below_the_wall(1).await;
+            let mut first = Box::pin(window.request("first", FullWindow::AT_THE_WALL));
+            tokio::select! {
+                answer = &mut first => panic!("{answer}"),
+                () = window.comes_to("first waits") => {}
+            }
+            // The request stands still until the time that it finds is settled.
+            window.end_the_run().await;
+            if !time_is_left {
+                tokio::time::advance(history_summarizer::EMERGENCY_WAIT_BUDGET).await;
+            }
+            let first = first.await;
+            assert!(m0_text(&first).contains("autonomous summary"), "{first}");
+            assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+            let saw_it_start = first["history_summarizer"]["started"] == true;
+            assert_eq!(saw_it_start, time_is_left, "{first}");
+            wait_for_count(&window.producer.starts, 2).await;
+            window.take_events();
+            let next = window.request("next", FullWindow::AT_THE_WALL).await;
+            assert_eq!(next["history_summarizer"]["no_fire"], "busy", "{next}");
+            assert_eq!(window.take_events()[0], behind_it, "{session}");
+        }
+    }
+
+    /// Rejects a daemon that marks a run only where a request meets it alive: the request that starts one has waited for it.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn no_emergency_pass_waits_for_a_run_that_an_earlier_one_started() {
+        let window = FullWindow::with_held_runs("ses-started-at-the-wall");
+        let starter = window.request("starter", FullWindow::AT_THE_WALL).await;
+        assert_eq!(starter["history_summarizer"]["fired"], true, "{starter}");
+        let second = window.request("second", FullWindow::AT_THE_WALL).await;
+        assert_eq!(second["history_summarizer"]["no_fire"], "busy", "{second}");
+        assert_eq!(
+            window.take_events(),
+            [
+                "starter is answered behind a wait",
+                "second is answered at once"
+            ]
+        );
+    }
+
+    /// Rejects a mark by the session's id alone: a request that met a run which has ended by its wait marks no newer one.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_that_met_an_ended_run_takes_no_wait_from_the_newer_one() {
+        let window = FullWindow::with_held_runs("ses-newer-run");
+        let older = window.claim();
+        let runner = blocking_unit_tests::JoinedUnitRunner::default();
+        let body = window.body(FullWindow::AT_THE_WALL);
+        let mut stale = Box::pin(window.handler.handle_transform_with_runner(
+            test_route(FullWindow::CHANNEL),
+            window.handler.test_client_prepare_request(body),
+            &runner,
+        ));
+        // The first unit has met the older run, and the request has yet to read what the unit brings: the count is looked at
+        // ahead of each poll of the request.
+        let unit_ends = || runner.completed.load(Ordering::SeqCst) == 1;
+        tokio::select! {
+            biased;
+            () = FullWindow::until("the first unit ends", unit_ends) => {}
+            _ = &mut stale => panic!("the request met no run"),
+        }
+        drop(older);
+        let newer = window.claim();
+        stale.await;
+        // The run that ended is taken by a rerun, as one that ends inside the wait is: first unit, rerun, settle.
+        assert_eq!(runner.completed.load(Ordering::SeqCst), 3);
+        window.request("next", FullWindow::AT_THE_WALL).await;
+        assert_eq!(
+            window.take_events(),
+            ["next waits", "next is answered behind a wait"]
+        );
+        drop(newer);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_shares_one_wait_budget_between_the_live_wait_and_an_inline_refire() {
         let producer = Arc::new(ProducerState::default());
@@ -58809,6 +59481,7 @@ mod tests {
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
+                agent_drops_alone: false,
                 folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
@@ -58882,7 +59555,7 @@ mod tests {
         let handler = Handler::new();
         let guard = match handler.try_claim_live_history_summarizer_session("ses", None) {
             LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
-            LiveHistorySummarizerSessionClaim::Busy(_) => {
+            LiveHistorySummarizerSessionClaim::Busy(..) => {
                 panic!("first claim must acquire the live latch")
             }
         };
@@ -58890,7 +59563,10 @@ mod tests {
             LiveHistorySummarizerSessionClaim::Acquired(_) => {
                 panic!("a second claim must observe the existing live session")
             }
-            LiveHistorySummarizerSessionClaim::Busy(completion) => completion,
+            LiveHistorySummarizerSessionClaim::Busy(token, completion) => {
+                assert!(Arc::ptr_eq(&token, &guard.token));
+                completion
+            }
         };
 
         drop(guard);
@@ -58912,6 +59588,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                waited_for: false,
             },
         );
         let old_guard = SessionSetGuard {
@@ -58933,6 +59610,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                waited_for: false,
             },
         );
 
@@ -59761,7 +60439,7 @@ mod tests {
         );
     }
 
-    /// An emergency pass waits for that end, and its own run is stored within the same request.
+    /// The first emergency pass that meets the run waits for that end, and its own run is stored within the same request.
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_takes_the_place_of_a_wrapup_s_run_within_its_request() {
         let producer = Arc::new(ProducerState::default());

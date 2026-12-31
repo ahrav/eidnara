@@ -156,6 +156,8 @@ export interface EidnaraMemoryToolDeps {
     resolveProjectPath: (directory: string) => string | undefined;
     /** The actions the tool admits; the default excludes `dispute` and `candidates`, as in OpenCode. */
     allowedActions?: readonly EidnaraMemoryAction[];
+    /** Why capture is off by what was loaded for the project at `projectRoot`, or `undefined` while it is on. */
+    captureOff?: (projectRoot: string) => string | undefined;
     /** Whether the user's file names a person, for the description and the schema alone. */
     namesPerson?: boolean;
 }
@@ -215,10 +217,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                         "Error: eidnara_memory mutation requires a stable tool-call identity.",
                     );
                 }
-                const client = deps.kernelClient({
-                    sessionId,
-                    projectRoot: resolveProjectRootDirectory(ctx.cwd),
-                });
+                const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+                const client = deps.kernelClient({ sessionId, projectRoot });
                 const text = await executeEidnaraMemory({
                     client,
                     args,
@@ -226,6 +226,7 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     identity: { sessionId, toolCallId: toolCallId || "read" },
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
+                    captureOff: () => deps.captureOff?.(projectRoot),
                     ...(signal ? { signal } : {}),
                 });
                 return text.startsWith("Error:") ? err(text) : ok(text);

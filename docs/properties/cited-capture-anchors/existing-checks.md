@@ -63,6 +63,7 @@ part.
 | `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
 | `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
 | `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` | same (the class that the scope's project gave the same bytes) | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_correction_cannot_relabel_a_predecessor_below_its_class` | same (the class of the row that a correction replaces, on rows that cite no evidence) | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/tests/harness_sources.rs:3799` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
 | `crates/kernel/src/local_file.rs:806` `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |

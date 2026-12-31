@@ -24,6 +24,8 @@ mod config_faults;
 mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/data_root.rs"]
+mod data_root;
 #[path = "portable_gateway/dependency.rs"]
 mod dependency;
 #[path = "portable_gateway/draws.rs"]

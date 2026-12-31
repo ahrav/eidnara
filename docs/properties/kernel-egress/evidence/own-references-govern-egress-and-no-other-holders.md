@@ -40,6 +40,10 @@ A holder is the value of the `project` term under which a reference was ingested
   asking project counts. A row of its own has the class of its ended ones. Where
   the answer rests on a row with no readable holder, the project's ended rows are
   read too, since no ingest of the project wrote onto that one.
+- `crates/kernel/src/cas/ingest.rs#class_given_by` reads what a project gave the bytes, for the
+  reader and the view, for a new row that cites evidence
+  (`crates/kernel/src/slice/write.rs#cited_class`) and for an admission by an
+  observation (`crates/kernel/src/admission.rs#validate_trigger`).
 - `crates/kernel/src/cas/forget.rs#forget_artifact_address` overwrites the
   digest of retired evidence behind an erase of the record it was published from.
   Such a row names the bytes no more and is no reference to them.
@@ -75,8 +79,11 @@ class that the fold returns is no oracle.
   `crates/kernel/tests/kernel_proofs/obligations/o9_egress.rs#o9_one_reference_with_no_holder_governs_both`.
 - Findings: a holder's ingest never writes such a row. An ingest that names no
   holder folds every row, so behind a stricter reference it takes that class and
-  writes it onto every holder's rows. No route and no pass of the daemon is known
-  to make one on bytes of a project.
+  writes it onto every holder's rows. The claim materializer makes such an
+  ingest for a record whose scope names no single project
+  (`crates/daemon/src/harness_sources.rs#check_scope_once`). The routes take a
+  record's scope from the request's binding, so no route is known to write
+  such a record.
 - Missing evidence: none.
 - Conclusion: resolved with answer: yes, where an ingest that names no holder
   comes behind a stricter reference; otherwise no.

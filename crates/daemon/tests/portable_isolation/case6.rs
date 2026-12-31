@@ -27,10 +27,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 36] = [
+const NAMES: [&str; 39] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
-    "6.26", "6.27", "6.28", "6.29", "6.33", "6.34", "6.35", "6.36", "6.37", "6.38", "6.39",
+    "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
+    "6.38", "6.39",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -38,11 +39,13 @@ const NAMES: [&str; 36] = [
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
 /// names its workspace by an id of its own is apart from the other whatever path the two share, also where the two ids
-/// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the second is refused
-/// each call of 6.11 to 6.21, and the first's session stands. Capture's queue keeps the messages of the two apart, but
-/// where the session has had passes on both. And a deletion by a project on which it has had a pass takes what waits of
-/// the other's under the id too. Where the two hold the same bytes, the class that one declares changes no answer to the
-/// other, and neither do bytes that one holds alone. An evidence id that either holds is refused to both alike.
+/// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the later one is
+/// refused each call of 6.11 to 6.21 and 6.30 to 6.32, and the session of the one that sent the first pass, or put the
+/// first state there, stands. Capture's queue keeps the messages of the two apart, but
+/// where the session has had passes on both. And a deletion by a project on which it has had a pass, or which put the
+/// first state there, takes what waits of the other's under the id too. Where the two hold the same bytes,
+/// the class that one declares changes no answer to the other, and neither do bytes that one holds alone. An evidence id
+/// that either holds is refused to both alike.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -274,6 +277,7 @@ async fn case6_identical_names() {
     one_session_id(&one, &other, &mut table).await;
     ids_that_read_alike(&one, &mut table).await;
     typed_messages(&one, &other, &mut table).await;
+    ahead_of_any_pass(&one, &other, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
@@ -439,6 +443,20 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
 /// model writes it: `state_sync` imports it. The first import leaves the boundary as the session's pass made it, and
 /// gives `session.recomp` a segment to reset; the second then sets the boundary.
 async fn fold(session: &Session<'_>) {
+    for (method, body) in [
+        ("state_sync", import()),
+        ("session.recomp", json!({"command_id": "c-0"})),
+        ("state_sync", import()),
+    ] {
+        let answer = session.call(method, body).await.expect("an answer");
+        assert_eq!(answer["ok"], true, "{answer}");
+    }
+    let served = session.say(&SAID).await;
+    assert!(served.to_string().contains(SEGMENT), "{served}");
+}
+
+/// The body of a `state_sync` that imports [`SEGMENT`] over the messages `m-1` and `m-2` and sets the boundary there.
+fn import() -> Value {
     let segment = json!({
         "sequence": 1,
         "start_message": 1,
@@ -448,22 +466,12 @@ async fn fold(session: &Session<'_>) {
         "content": SEGMENT,
         "p1": SEGMENT,
     });
-    let import = json!({
+    json!({
         "shadow_generation": 0,
         "expected_shadow_seq": 0,
         "seed_boundary_id": "m-2#0",
         "history_segments": [segment],
-    });
-    for (method, body) in [
-        ("state_sync", import.clone()),
-        ("session.recomp", json!({"command_id": "c-0"})),
-        ("state_sync", import),
-    ] {
-        let answer = session.call(method, body).await.expect("an answer");
-        assert_eq!(answer["ok"], true, "{answer}");
-    }
-    let served = session.say(&SAID).await;
-    assert!(served.to_string().contains(SEGMENT), "{served}");
+    })
 }
 
 /// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its
@@ -833,6 +841,103 @@ async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
          root of its own the second's is taken, and its delete leaves the first's",
         "one session, which has moved from the one project to the other: either deletes it whole",
     );
+}
+
+/// The served answer to a call of the session `id`. A refusal fails with a message that opens with the id.
+fn served(id: &str, answer: Result<Value, CallError>) -> Value {
+    let answer = answer.unwrap_or_else(|error| panic!("{id}: not served: {error}"));
+    assert_ne!(answer["ok"], false, "{id}: {answer}");
+    answer
+}
+
+/// Rows 6.30 to 6.32. The second project's route puts state under a session's id ahead of any pass, and then the first
+/// project's route of that id asks. In the control the first project asks at a data root where the second has put nothing.
+/// Each session's id opens with its probe's name, and so does the message of each assertion.
+async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
+    let (acme, globex) = (site.project("acme-early"), site.project("globex-early"));
+    let list = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
+    let list = json!({"state_json": list, "owner_message_id": "x-1"});
+    // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it, but for
+    // the list on a real build's daemon, which has no model and leaves the session to its harness's own folds.
+    let listed = ("todo_state.set", list, "heron");
+    let imported = ("state_sync", import(), "falcon");
+    for (name, (method, body, word)) in [("6.30", &imported), ("6.31", &listed)] {
+        for plugin in PLUGINS {
+            let id = &format!("{name}-{}", plugin.0);
+            let second = Session::open(site, &globex, plugin, id, None).await;
+            served(id, second.call(method, body.clone()).await);
+            let first = Session::open(site, &acme, plugin, id, None).await;
+            let apart = Session::open(own, &acme, plugin, id, None).await;
+            let [status, pass] = asks(&apart).await.map(|answer| served(id, answer));
+            assert_eq!(status["row_version"], Value::Null, "{id}: {status}");
+            assert_eq!(pass["committed"], true, "{id}: {pass}");
+            let answers = format!("{status} {pass}");
+            assert!(!answers.contains(word), "{id}: the control: {answers}");
+
+            refused(id, asks(&first).await);
+        }
+    }
+    for plugin in PLUGINS {
+        for (method, body, word) in [&imported, &listed, &("session.flush", json!({}), "")] {
+            let id = &format!("6.32-{}-{method}", plugin.0);
+            for (daemon, asked_between) in [(own, false), (site, true)] {
+                let second = Session::open(daemon, &globex, plugin, id, None).await;
+                let made = served(id, second.call(method, body.clone()).await);
+                assert_eq!(made["armed"] == true, word.is_empty(), "{id}: {made}");
+                if asked_between {
+                    let first = Session::open(daemon, &acme, plugin, id, None).await;
+                    refused(id, asks(&first).await);
+                }
+                let [status, pass] = asks(&second).await.map(|answer| served(id, answer));
+                assert_eq!(status["row_version"], 1, "{id}: {status}");
+                assert_eq!(pass["committed"], true, "{id}: {pass}");
+                let serves = !real_build() || *method != "todo_state.set";
+                assert_eq!(pass.to_string().contains(word), serves, "{id}: {pass}");
+            }
+        }
+    }
+    table.same(
+        "6.30",
+        "the routes of 6.12: the second imports a history segment by `state_sync` ahead of any pass, and \
+         the first sends `session.status` and a pass that shows the segment's message ids",
+        "each refused with `session_unresolved`; under a data root of its own the first is \
+         served with none of it",
+        "nothing of what the second put under the id",
+    );
+    table.same(
+        "6.31",
+        "the same, where the second sets a to-do list by `todo_state.set` in the place of the import",
+        "each refused with `session_unresolved`; under a data root of its own the first is \
+         served with none of it",
+        "nothing of what the second put under the id",
+    );
+    table.same(
+        "6.32",
+        "the calls of 6.30 and 6.31 and a `session.flush`, each ahead of any pass; then the first's two calls, and then \
+         the second's own `session.status` and pass",
+        "the second is served, its segment in the pass and its list where the daemon folds, as under a data root of its own",
+        "the project that put it there is served its own",
+    );
+}
+
+/// Holds two answers to refusals of the session `id` as another project's. The client shows the code of a refusal and not its
+/// message, whose words the daemon's own tests hold.
+fn refused(id: &str, answers: [Result<Value, CallError>; 2]) {
+    let said = format!("{answers:?}");
+    for answer in answers {
+        let code = answer.as_ref().err().map(CallError::code);
+        assert_eq!(code, Some(UNRESOLVED), "{id}: {said}");
+    }
+}
+
+/// The answers to `session.status` and to a pass of [`EQUAL_IDS`] whose harness has the to-do tool, in that order.
+async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
+    let mut pass = session.window(&EQUAL_IDS);
+    pass["todo_tool_present"] = json!(true);
+    [
+        session.call("session.status", json!({})).await,
+        session.send(pass).await,
+    ]
 }
 
 /// One project of a probe of [`same_bytes`], on the data root that the probe's two projects share and then on a data root

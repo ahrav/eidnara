@@ -424,11 +424,13 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
 const ARCHIVE_NOTE =
     "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
-/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where capture is off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores at normal sensitivity, for the whole project or, where the session's route names a person (`isNamed`), for that person alone unless its call says `forProject`. So the `create` is named with that argument there, and where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
     state: MemoryState,
     targetRows: readonly ReadRow[],
+    captureOff: ExecuteEidnaraMemoryArgs["captureOff"],
+    isNamed: boolean,
 ): string | undefined {
     if (stateKey(state) !== "invalid:admission_policy") return undefined;
     const ids = targetRows
@@ -439,11 +441,24 @@ function refusedRewriteText(
         ids.length === 1
             ? ["This memory rests", "it", `${ids[0]} to take it out`]
             : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
+    const off = captureOff?.();
+    const each = ids.length === 1 ? marked : "with each id to take out";
+    const isForEveryone = targetRows.every(
+        ({ object, decision }) =>
+            object.sensitivity === "normal" && decision?.payload.applies_to === undefined,
+    );
+    const stored = isForEveryone
+        ? `, and then store the new rule with this tool's create${isNamed ? ", with forProject set to true" : ""}. A rule stored so is found by a search and is given to no session unasked.`
+        : `. This tool's create would store the new rule for ${isNamed ? "this user alone, or with forProject set to true for " : ""}everyone in this project, so ask the user first.`;
     const ways =
         action === "archive"
             ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
-            : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}.`;
-    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+            : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}. The typed rule is normally enough; if the old rule still shows afterwards, take it out with that mark, and do not mark the new one.`;
+    const told =
+        off !== undefined
+            ? `Memory capture is off (${off}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${each}${stored}`
+            : `Tell the user the two ways, in a session opened at the root of this project: ${ways}`;
+    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. ${told} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
 /** The category of a pasted block of a user message: a copy of `CATEGORY` of the daemon's `pasted_text.rs`, which changes with it. The daemon knows such a block by it and keeps it out of memory review, so under another one the block would lose that. */
@@ -479,17 +494,39 @@ function refuseCapturedRewrite(
     );
 }
 
+/** Refuses a change of the whole project's memory that a person's session asks for without `forProject: true`. It asks about the rows of this tool's own lineage alone: the daemon refuses a rewrite of any other row of the project's on such a route, whatever the call says. A row whose scope tells no reader goes to the daemon too. Called behind the read, which can have opened the route, and behind the replay probes. */
+function refuseUnaskedProjectChange(
+    client: KernelClient,
+    args: EidnaraMemoryArgs,
+    targetRows: readonly ReadRow[],
+): void {
+    if (client.person() === undefined || args.forProject === true) return;
+    const ids = targetRows
+        .filter(
+            (row) =>
+                keptFor(row) === "project" && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
+        )
+        .map((row) => markableId(row.object.object_id));
+    if (ids.length === 0) return;
+    const are = ids.length === 1 ? "is a memory" : "are memories";
+    throw new MemoryInputError(
+        `${ids.join(" and ")} ${are} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`,
+    );
+}
+
 /** `written` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. A lost answer names the written object as well: the write stands under it, if it stands. */
 function renderCommit(
     action: EidnaraMemoryAction,
     result: CommitResult,
     targetRows: readonly ReadRow[],
     written?: ReturnType<typeof writtenMemory>,
+    captureOff?: ExecuteEidnaraMemoryArgs["captureOff"],
+    isNamed = false,
 ): string {
     const writtenObjectId = written?.objectId;
     if (!isAvailable(result)) {
         const text =
-            refusedRewriteText(action, result.state, targetRows) ??
+            refusedRewriteText(action, result.state, targetRows, captureOff, isNamed) ??
             renderEidnaraMemoryStateText(
                 result.state,
                 targetRows.map((row) => row.object.object_id),
@@ -532,6 +569,8 @@ export interface ExecuteEidnaraMemoryArgs {
     signal?: AbortSignal;
     /** Whether the tool's allowlist admits `dispute`; `candidates` replies name who can file their confirm forms. */
     disputeAdmitted: boolean;
+    /** Why capture is off by what the plugin knows, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
+    captureOff?: () => string | undefined;
 }
 
 /** `objectIds` scopes the read to the named objects, so a preflight or replay probe reaches a target beyond the daemon's row cap. */
@@ -973,6 +1012,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `memory not found or not visible from this project: ${target}`,
             );
         }
+        refuseUnaskedProjectChange(client, args, [row]);
         return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
@@ -1011,6 +1051,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         refuseCapturedRewrite(action, args, predecessors);
+        refuseUnaskedProjectChange(client, args, predecessors);
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -1035,6 +1076,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
             predecessors,
             writtenMemory(client, spec),
+            input.captureOff,
+            client.person() !== undefined,
         );
     }
 
@@ -1124,6 +1167,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             `merge targets are kept for different readers (for ${shownPersonName(person)} alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.`,
         );
     }
+    // Behind the refusals of two lineages and of two readers, which the word does not lift.
+    refuseUnaskedProjectChange(client, args, predecessors);
     const spec: DecisionSpecInput = {
         ...decisionSpec(merged, category, identity, {
             sourceId: lineage.sourceId,
@@ -1137,5 +1182,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
         predecessors,
         writtenMemory(client, spec),
+        input.captureOff,
+        person !== undefined,
     );
 }
