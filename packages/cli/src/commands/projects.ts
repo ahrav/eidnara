@@ -91,6 +91,12 @@ async function answerOf(
     return { ok: true, body, text: listText(projects, more) };
 }
 
+/** No daemon has published itself under the data root that was asked. */
+function isAbsentConnectionFile(error: unknown): boolean {
+    const { name, code } = (error ?? {}) as { name?: unknown; code?: unknown };
+    return name === "ConnectionFileError" && code === "not_found";
+}
+
 export async function runProjectsCommand(
     args: string[],
     dependencies: ProjectsCommandDependencies = defaultDependencies,
@@ -109,10 +115,19 @@ export async function runProjectsCommand(
     try {
         connection = await dependencies.connect(connectionFilePath(root.root));
         const { ok, body, text } = await answerOf(connection);
-        dependencies.stdout(json ? escapeControls(JSON.stringify(body)) : text);
+        // The answer names the data root that was asked: a shell with another data home than the harness has gets another list.
+        const named = { ...body, data_root: root.root };
+        const lines = `${escapeControls(`Data root: ${root.root}`)}\n${text}`;
+        dependencies.stdout(json ? escapeControls(JSON.stringify(named)) : lines);
         return ok ? 0 : 1;
     } catch (error) {
-        dependencies.stderr(failureText("Projects", error));
+        dependencies.stderr(
+            isAbsentConnectionFile(error)
+                ? escapeControls(
+                      `Projects failed: the daemon connection file is absent under the data root ${root.root}. Where your harness has another XDG_DATA_HOME, set the same one; otherwise start the daemon first.`,
+                  )
+                : failureText("Projects", error),
+        );
         return 1;
     } finally {
         await connection?.closeAsync().catch(() => {});

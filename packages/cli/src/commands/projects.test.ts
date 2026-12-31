@@ -44,7 +44,23 @@ async function run(args: string[], answer: Answer, ofOwnBuild = true) {
     try {
         const status = runProjectsCommand(args, deps);
         await answer(daemon);
-        const ended = { status: await status, out, err };
+        const code = await status;
+        // Each answer on standard output names the data root that was asked, here the default one under the home.
+        const root = path.join(home, ".local", "share");
+        if (args.includes("--json")) {
+            // The member is taken out of the line as printed, so that a test can still read the line byte by byte.
+            const member = `,"data_root":${JSON.stringify(root)}}`;
+            for (const [at, line] of out.entries()) {
+                expect(line.endsWith(member), line).toBe(true);
+                out[at] = `${line.slice(0, -member.length)}}`;
+            }
+        } else {
+            for (const [at, text] of out.entries()) {
+                expect(text.split("\n")[0]).toBe(`Data root: ${root}`);
+                out[at] = text.split("\n").slice(1).join("\n");
+            }
+        }
+        const ended = { status: code, out, err };
         // The Goodbye of the connection's end is all that is left.
         expect(daemon.drain()?.header.ty).toBe(FrameType.Goodbye);
         expect(daemon.drain()).toBeNull();
@@ -308,9 +324,11 @@ describe("eidnara projects", () => {
                 1,
                 "Projects failed: no data directory could be resolved.",
             ]);
+            // Rejects a refusal that names no data root: a shell with another data home than the harness has is told to
+            // start a daemon, and not where the command looked.
             expect(await ends([], { HOME: home })).toEqual([
                 1,
-                "Projects failed: the daemon connection file is absent; start the daemon first.",
+                `Projects failed: the daemon connection file is absent under the data root ${path.join(home, ".local", "share")}. Where your harness has another XDG_DATA_HOME, set the same one; otherwise start the daemon first.`,
             ]);
             const shared = path.join(home, "shared");
             await mkdir(shared);
