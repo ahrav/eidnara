@@ -40,7 +40,10 @@ on it (investigation log).
   `chain_rows_valid(subject)` still holds, else runs
   `demote_authority_dependents`
   (`crates/kernel/src/admission.rs#demote_dependents_if_authority_lost`).
-- `validate_approval` walks `authority_chain_cte` and requires
+- Since #2606 both gates ask `chain_rows_valid`, the stored rows alone;
+  `validate_approval` asks it and then for the class that the approval's
+  project gave the cited bytes, which starts no cascade.
+- `chain_rows_valid` walks `authority_chain_cte` and requires
   `approval_qualifies_predicate` on each member, whose `approval_row_
   fields` demand `disposition='active'`, `effective_maturity IN
   ('approved','enforced')` (`:951-964`). A disposition that writes
