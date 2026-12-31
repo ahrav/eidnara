@@ -921,9 +921,10 @@ impl HandlerCore {
         observed: &Observed,
         used_ms: i64,
     ) {
+        // The record is the reader's that showed the use: the project as the route reads it, with its principal.
         let Some(record) =
             self.named_files
-                .keep(&binding.kernel_project, &binding.session, observed, used_ms)
+                .keep(&binding.reader(), &binding.session, observed, used_ms)
         else {
             return;
         };

@@ -2719,3 +2719,26 @@ async fn a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone() 
     assert_eq!(listed(Some("otto")), ["docs/his.md", "docs/shared.md"]);
     assert_eq!(listed(None), ["docs/shared.md"]);
 }
+
+/// The same through the call that a pass makes. A route that names a principal shows a use: the
+/// record is kept for that reader, so the next session of that name is given the path and a
+/// session of another name, or of none, is not. Rejects a caller that hands the writer the
+/// project without the route's principal, which makes every record the workspace's.
+#[tokio::test]
+async fn a_pass_of_a_route_that_names_a_principal_keeps_its_file_for_that_reader() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let (mut binding, observed) = observed_use(&handler, &project, "s-mira");
+    binding.principal = Some("mira".to_owned());
+    handler.keep_named_files(&binding, &observed, now_ms());
+    settle(&handler).await;
+
+    let route = |name: Option<&str>| {
+        session_binding(&project, "next")
+            .kernel_project
+            .read_by(name)
+    };
+    let listed = |name: Option<&str>| paths_of(&delivered_lines_of(&handler, &route(name), "next"));
+    assert_eq!(listed(Some("mira")), [NOTES]);
+    assert!(listed(Some("otto")).is_empty());
+    assert!(listed(None).is_empty());
+}
