@@ -333,7 +333,8 @@ sessions, and a long session keeps working inside its context window where the h
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy that you put back holds its own day. What you
   erased, deleted, dropped, archived, corrected or marked since stands in it as before. What you stated since is not in
-  it. Where you go on in the session in which you stated it, capture can read the last 48 hours anew, and a memory
+  it. Where you go on in the session in which you stated it, or in OpenCode open another one of the project, capture can
+  read the last 48 hours anew, and a memory
   review, where you turned one on, what is older. Where ranked search is set up, its files beside the store can still
   hold what you stated since, also behind a delete that says `done`. Erase, delete, drop and archive again behind it,
   with `memory.auto_capture` set to `false` in your user file before you open a harness and until you are done. The
@@ -1605,7 +1606,9 @@ Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three a
 directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
-Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
+Eidnara's files are removed. While the plugin is on, the next session begins to store again. In OpenCode it also has read
+for memory what you typed in the project's eight latest sessions of the last 48 hours, unless you change your user file
+between the removal and that session. npm's cache,
 `~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
 It holds nothing that Eidnara stored, and it holds what npm fetched for your other projects.
 
@@ -2111,7 +2114,11 @@ offered to memory once, as you submit it. If the daemon refuses it or cannot be 
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
 most for the daemon, and four where the daemon's first start under a new data root still copies its files, or six then
 in a run without Pi's terminal, as with `pi -p`. What you typed and the daemon had not taken by then is read for memory
-only if you open that session again within 48 hours.
+only if you open that session again within 48 hours, or another one of the project in the same harness. The other one
+offers it from the harness's own file of that session, where you have the same keys in the environment and the same
+`principal`. It looks at the eight sessions that were used last, and in Pi at those that finished a turn. OpenCode offers
+this way what you typed in them in any case, and what the daemon has had already is not read twice. A session that you
+have deleted offers nothing. To keep out what you typed before, change your user file ahead of the next session.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8

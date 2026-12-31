@@ -128,6 +128,69 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
         }
     }, 300_000);
 
+    // A mark of capture's is for the plugin alone. OpenCode's part takes it to the daemon, and Pi's entry stands on the branch.
+    it("gives the provider the same bytes where the user's messages bear the marks of capture", async () => {
+        const sessions = ["oc-plain", "oc-marked", "pi-plain", "pi-marked"];
+        const f = await startFixture(sessions);
+        const { adapter, transport, maps } = await pluginModules();
+        const project = join(f.root, "marks");
+        const mark = { salt: "1".repeat(64), digest: "2".repeat(64) };
+        const client = transport.createHostModuleClient(f.stack.connectionFile);
+        const throughOpenCode = async (session: string) => {
+            const openCode = adapter.createRustModeTransform(
+                {
+                    client: {
+                        app: { agents: async () => ({ data: [] }) },
+                        session: { get: async () => ({ data: { directory: project } }) },
+                    },
+                    contextUsageMap: new maps.BoundedSessionMap(8),
+                    clearReasoningAge: 50,
+                    cacheTtl: "5m",
+                    directory: project,
+                    sessionDirectoryBySession: new Map(),
+                    isSubagentSession: () => false,
+                    systemPromptHashFor: () => "",
+                },
+                { moduleClient: client, projectRoot: project },
+            );
+            const messages = openCodeTranscript(session, MESSAGES + 1);
+            for (const { info, parts } of messages as { info: { role: string }; parts: object[] }[])
+                if (session === "oc-marked" && info.role === "user")
+                    Object.assign(parts[0] as object, { metadata: { "eidnara-capture": mark } });
+            const output = { messages };
+            expect((await openCode.run(session, output))?.kind).toBe("applied");
+            return output.messages.map(textOf);
+        };
+        const throughPi = async (session: string) => {
+            const run = await openPiSession(f.root, f.stack, session, project);
+            const { harness } = run;
+            try {
+                if (session === "pi-marked") {
+                    const { sessionManager } = harness as unknown as {
+                        sessionManager: { appendCustomEntry(type: string, data: unknown): string };
+                    };
+                    const data = { session, project, entries: [`m${MESSAGES - 1}`], ...mark };
+                    sessionManager.appendCustomEntry("eidnara-capture-waits", data);
+                }
+                await harness.session.prompt(body(MESSAGES + 1));
+                return (harness.requests[0]?.messages ?? []).map(textOf);
+            } finally {
+                await run.close();
+            }
+        };
+        try {
+            const plain = await throughOpenCode("oc-plain");
+            expect(isApplied(plain)).toBe(true);
+            expect(await throughOpenCode("oc-marked")).toEqual(plain);
+            const unmarked = await throughPi("pi-plain");
+            expect(isApplied(unmarked)).toBe(true);
+            expect(await throughPi("pi-marked")).toEqual(unmarked);
+        } finally {
+            client.disconnect();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
     it("re-walks to the same entry ids after a plugin restart and infers no revert", async () => {
         const f = await startFixture(["pi-restart"]);
         const project = join(f.root, "restart");

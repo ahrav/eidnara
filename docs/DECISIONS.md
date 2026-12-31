@@ -2968,3 +2968,35 @@ exception and no precedent.
   `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
   `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
   of that arm, behind which it still took the first end of a turn.
+
+### D136. What a session typed while no daemon served is offered by the project's next session
+
+- State: in force with the pull request that adds this entry. It adds to D115 and D133.
+- Choice: each plugin marks in the harness's own store of a session what can still be offered, and as a session of the
+  project opens it offers, from the store of the eight that were used last, what they marked. Each goes out under the id
+  of its own session, so the daemon knows what it has had already and makes no second row of it.
+- Reason: a first start can take longer than a session. The checkpoints that are made again (D115) end with the process,
+  and the close waits for the daemon for some seconds only. What was typed by then stood in the harness's store, and was
+  read for memory only where the user opened that very session again.
+- A mark holds no text. It holds a digest of the credentials in the environment and of the user's `principal` under a
+  random salt, and an opening offers only what is marked under its own. A digest without a salt, as the plugin uses it
+  in memory, could be compared from one file to the next, so none is written.
+- OpenCode's mark stands on each message as it is typed, since the plugin cannot change a message later. So an opening
+  offers again there what the daemon has had. Pi's plugin can write into the session at any time, and marks the messages
+  of an offer that failed, so that not every prompt gets a record.
+- OpenCode's opening offers nothing until the daemon answers a route of the plugin, and so starts no daemon by itself.
+  Pi's does it at once where something is marked, and again behind an accepted checkpoint where no answer came.
+- A session of OpenCode's whose last checkpoint the daemon answered `disabled` is passed over, by a small file with the
+  session's id. It bears marks, since the plugin had capture on.
+- Rejected: a file of the plugin's own with the text that waits, which would be one more copy of what was said and would
+  outlive a deletion of the session. To write into the toast on capture that typed text is handed in later: it depends on
+  another session within 48 hours.
+- Known limits: a Pi that is killed with an offer on its way marks nothing of it, and a Pi session that closed ahead of
+  the end of its first turn has no note of its file. Credentials that change with each login, as those of a temporary
+  AWS session in the environment, end the marks of before. A login that the harness keeps itself is no part of the
+  digest. The daemon also answers `disabled` where its file did not answer in time, and OpenCode's plugin cannot tell.
+- Evidence: `packages/opencode-plugin/src/hooks/context/earlier-sessions.test.ts`,
+  `packages/pi-plugin/src/earlier-sessions.test.ts`, `a_mark_counts_only_under_its_credentials` in
+  `packages/opencode-plugin/src/shared/memory-capture.test.ts`, "gives the provider the same bytes where the user's
+  messages bear the marks of capture" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and the runs in the pull
+  request.
