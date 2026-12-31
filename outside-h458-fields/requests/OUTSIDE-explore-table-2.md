@@ -25,6 +25,7 @@ Seat h458 (explore, fields; statement O2.1). Part 1 (`OUTSIDE-explore-table-1`) 
 | Q3 | a Bind of version 1 alone, a mapped Bind, a refused Bind | the first two lines hold the five members; the refused one (`unsupported_version`) holds none |
 | Q4 | commit `83087123e5`, the position of the whole project: a memory kept for `bob` alone written into `ws-h` | `alice`'s bound line went from `own_count` 9 to 10 with another chain, while her Find of the memory's word answered `complete` with no result |
 | Q5 | commit `5e3df39033`, the position of what a reader is served: the same store | `alice`'s bound line: `own_count` 9 and the chain from before Q4; `bob`'s: 10; `workspace show` without `--principal`: 9, with `--principal bob`: 10, with `--principal alice --kept-own …:9:42a176c0…`: `continues`; the reader's `project` with and without `bob`'s entity term agrees; the term in the store equals the SHA-256 worked by `sha256sum` |
+| Q6 | the same build, a Bind made while the user's file turns memory off | Find `complete` with no result, Read `missing`, and the bound line still names `"own_count":9` with its chain: the prototype asks for the position also where memory is off |
 | R4, M-R3 again | second runs of the two rows of part 1 | the same store id, positions, transaction ids, chains and verdicts as the first runs, to the character |
 
 **The figures.** x86_64, 96 processors, `/dev/nvme0n1p1`; release builds unless a row says otherwise; each bracket or list is what the named file of `outside-h458-fields/` holds.

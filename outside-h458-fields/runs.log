@@ -1245,3 +1245,20 @@ $ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 5
 {"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
 $ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8 principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b
 {"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":10,"own_chain":"82858f40fdeb66955b77f85fe43b149a16cee7173e3557a29993302e01b46a19"}
+=== Q6 a binding made while the user's file turns memory off ($S/cfg/eidnara/eidnara.jsonc holds {"memory":{"enabled":false}}): the prototype's bound line and what the binding is served [18:39:02]
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":27,"chain":"eade2c45f7d82741fd04f4ada80b8680281d906fbbb71291c4001f32e75ead7d","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"berth","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+-- the file removed again
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"berth","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+2026-12-31T18:39:02Z daemon: the user's configuration file /data/tsw/tmp/h458.eGXHmV/cfg/eidnara/eidnara.jsonc was read whole and turns memory off
+2026-12-31T18:39:04Z daemon: the user's configuration file /data/tsw/tmp/h458.eGXHmV/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
