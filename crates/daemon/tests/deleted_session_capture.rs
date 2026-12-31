@@ -171,7 +171,16 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     let marked = marked.unwrap().expect("the delete leaves its mark");
     drop(store);
     // The mark has the time of the store's delete by the daemon's clock, which the test stepped an hour on: the two
-    // messages said 20 and 40 minutes into that hour are passed over below. Each later time is counted from the mark.
+    // messages said 20 and 40 minutes into that hour are passed over below, and the mark is less than 30 minutes later
+    // than that clock's reading behind the delete's answer. A wall clock that is set back inside the test by more than
+    // 20 minutes ahead of the delete, or by more than 30 behind it, fails the test. Each later time is counted from the
+    // mark.
+    let answered = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let answered = i64::try_from(answered.unwrap().as_millis()).unwrap() + 60 * MINUTE_MS;
+    assert!(
+        marked < answered + 30 * MINUTE_MS,
+        "by the daemon's clock: {marked}"
+    );
     let at_the_delete = said("at", "Tag each release by hand.", marked);
     let undated =
         json!({"id": "undated", "role": "user", "text": "Name no branch after a person."});
