@@ -1,0 +1,30 @@
+sequence literal:new:d:stale
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 3, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-3.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 4, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-4.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+sequence literal:new:d:reject
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 3, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-3.json, 11 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+run 4, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-4.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task failed (1) | NOT MET: the task's second start ended failed with 1
+sequence literal:new:d:erase
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-3.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-4.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+sequence literal:new:d:delete
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-3.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-4.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+sequence literal:new:e:erase
+run 1, OpenCode first, in a directory with no repository, zq17 then kw83 of "temporary", task-1.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, Pi first, in a directory with no repository, zq17 then kw83 of "temporary", task-2.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, OpenCode first, in a directory with no repository, zq17 then kw83 of "temporary", task-3.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, Pi first, in a directory with no repository, zq17 then kw83 of "temporary", task-4.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+sequence literal:new:e:delete
+run 1, OpenCode first, in a directory with no repository, zq17 then kw83 of "temporary", task-1.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, Pi first, in a directory with no repository, zq17 then kw83 of "temporary", task-2.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, OpenCode first, in a directory with no repository, zq17 then kw83 of "temporary", task-3.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, Pi first, in a directory with no repository, zq17 then kw83 of "temporary", task-4.json, 10 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET

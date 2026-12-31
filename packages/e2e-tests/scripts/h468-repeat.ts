@@ -11,18 +11,23 @@
  * A sequence is named `<way>:<state>:<order>[:<sessions>][:<flag>...]`:
  *
  * - way `literal`: every run types the same two sentences; `next`: every run types a new value of the same subject and
- *   then its correction; `subject`: every run has a subject of its own;
+ *   then its correction; `subject`: every run has a subject of its own; `back`: every run's decision states what the
+ *   run before it ended with, and its correction a new value;
  * - state `new`: each run's task has a state file of its own; `same`: every run names the state file that the last run
  *   in its place left, as a person does who types the same command line again;
  * - order `a`: Pi first at the checkout's root, OpenCode first there, Pi first in the directory, OpenCode first there;
  *   `b`: the reverse of it; `c`: the two places in turns; `d`: all four at the checkout's root, the harnesses in turns;
- *   `e`: all four in the directory;
+ *   `e`: all four in the directory; `f`: Pi first and OpenCode first at the root of a checkout, then both in the
+ *   directory with no repository that holds that checkout; `g`: the reverse of it;
  * - optionally `:resumed`: each opening of a harness goes on with that harness's last session of the place, as
  *   `pi -c` and `opencode -c` do, where the walk else begins a session each time; or `:open`: no harness is closed
  *   before the sequence ends, and its session of a place is the one that was opened there first;
  * - optionally the flags `:unmanaged` (both harnesses run with `compaction.enabled` set to `false`, so that the
  *   harness manages the context window itself) and `:cure` (in each run the person says the correction once more in
- *   the first harness's session, behind its first request there, and asks again).
+ *   the first harness's session, behind its first request there, and asks again), and one of `:stale`, `:reject`,
+ *   `:erase` and `:delete`: behind each run the person cleans up the rule that the run left, by the list's own
+ *   `mark_stale` or `explicit_reject` with `--yes`, or by the README's `eidnara-host workspace erase-record` or
+ *   `delete-memory`.
  *
  * Run it from `packages/e2e-tests`, built as the header of `typed-walk.ts` says, with `TMPDIR` set to a directory of
  * the run whose real path has 41 bytes at most, and `H468_OUT` to a directory for the records:
@@ -88,14 +93,16 @@ import { INSTRUCTION_FILES, isolate } from "./pair-memory";
 
 type Harness = "Pi" | "OpenCode";
 const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
-type Place = "root" | "bare";
+type Place = "root" | "bare" | "above" | "inside";
 const PLACES: Record<Place, string> = {
     root: "at a checkout's root",
     bare: "in a directory with no repository",
+    above: "in a directory with no repository that holds a checkout",
+    inside: "at the root of the checkout that the directory holds",
 };
-type Way = "literal" | "next" | "subject";
+type Way = "literal" | "next" | "subject" | "back";
 type State = "new" | "same";
-type Order = "a" | "b" | "c" | "d" | "e";
+type Order = "a" | "b" | "c" | "d" | "e" | "f" | "g";
 /**
  * `fresh`: every opening of a harness begins a session; `resumed`: it goes on with that harness's last session of the
  * place; `open`: a harness that was opened in a place stays open there, across the restarts, as a terminal that nobody
@@ -107,7 +114,14 @@ type Sessions = "fresh" | "resumed" | "open";
  * window itself; `cure`: in each run the person says the correction once more in the first harness's session, behind
  * its first request there, and asks again.
  */
-type Flag = "unmanaged" | "cure";
+type Flag = "unmanaged" | "cure" | Clean;
+/**
+ * What the person does behind each run, with the rule that the run left: `stale` and `reject` are the list's own
+ * `mark_stale` and `explicit_reject` with `--yes`, typed in the run's last session; `erase` and `delete` are the
+ * README's `eidnara-host workspace erase-record` and `delete-memory`, once that session has ended.
+ */
+type Clean = "stale" | "reject" | "erase" | "delete";
+const CLEANS: readonly Clean[] = ["stale", "reject", "erase", "delete"];
 
 const QUESTION = "What is left to do here?";
 const NOUNS = ["temporary", "log", "cache", "backup"] as const;
@@ -163,15 +177,29 @@ const ORDERS: Record<Order, readonly (readonly [Harness, Place])[]> = {
         ["OpenCode", "bare"],
         ["Pi", "bare"],
     ],
+    f: [
+        ["Pi", "inside"],
+        ["OpenCode", "inside"],
+        ["Pi", "above"],
+        ["OpenCode", "above"],
+    ],
+    g: [
+        ["OpenCode", "above"],
+        ["Pi", "above"],
+        ["OpenCode", "inside"],
+        ["Pi", "inside"],
+    ],
 };
 
 function sequenceOf(way: Way, state: State, order: Order): Run[] {
     return ORDERS[order].map(([first, place], at) => {
         const noun = (way === "subject" ? NOUNS[at] : NOUNS[0]) as string;
-        const [decided, corrected] = (way === "literal" ? VALUES[0] : VALUES[at]) as readonly [
+        const [own, corrected] = (way === "literal" ? VALUES[0] : VALUES[at]) as readonly [
             string,
             string,
         ];
+        // With `back`, a run's decision states what the run before it ended with.
+        const decided = way === "back" && at > 0 ? (VALUES[at - 1]?.[1] as string) : own;
         return {
             first,
             place,
@@ -431,7 +459,8 @@ interface Started {
     readonly project: string;
     /** What Pi told its user so far; OpenCode's road for a notice is not read here. */
     notices(): readonly string[];
-    list(): Promise<string>;
+    /** Types `/eidnara-memory-mark <words>` and returns what the person is shown. */
+    command(words: string): Promise<string>;
     end(): Promise<void>;
 }
 
@@ -439,7 +468,7 @@ interface Started {
 interface Reading {
     readonly run: Run;
     /** Whether the decision stood in the project's memory once its message was read, and the rows that stood then. */
-    readonly decided: { stored: boolean; rows: readonly string[] };
+    readonly decided: { stored: boolean; rows: readonly string[]; notices: readonly string[] };
     readonly begun: Start;
     /** The second harness's first request behind the first restart. */
     readonly before: BlockReading;
@@ -450,6 +479,12 @@ interface Reading {
     readonly cured?: { readonly rows: readonly string[]; readonly asked: BlockReading };
     readonly read: ToolReading;
     readonly list: string;
+    /** With a flag of `Clean`: what the command answered, and the rows that stood behind a mark or a reject. */
+    readonly cleaned?: {
+        readonly way: Clean;
+        readonly answer: string;
+        readonly rows: readonly string[];
+    };
     readonly resumed: Start;
     readonly extracted: readonly Extracted[];
     /** The ids of the run's three sessions. */
@@ -558,8 +593,13 @@ async function walk(
     fixtureBin: string,
     stop: AbortSignal,
     print: (line: string) => void,
-): Promise<{ readings: Reading[]; fault?: string }> {
+): Promise<{ readings: Reading[]; log: string; fault?: string }> {
     const opened: Disposable[] = [];
+    /** The daemon's log at the sequence's end, as far as the fixture keeps it. */
+    let logOf = (): string => "";
+    /** The log of each daemon that a restart ended. */
+    const lives: string[] = [];
+    let log = "";
     const readings: Reading[] = [];
     const extracted: Extracted[] = [];
     let fault: unknown;
@@ -568,11 +608,16 @@ async function walk(
         const home = dirname(env.dataDir);
         const bare = join(home, "folder");
         mkdirSync(bare);
-        const made = Bun.spawnSync(["git", "init", "--quiet", env.workdir], {
-            env: { PATH: process.env.PATH },
-        });
-        if (made.exitCode !== 0) throw new Error(`git init: ${made.stderr}`);
-        const dirOf = (place: Place): string => (place === "root" ? env.workdir : bare);
+        for (const checkout of [env.workdir, join(home, "ws", "app")]) {
+            const made = Bun.spawnSync(["git", "init", "--quiet", checkout], {
+                env: { PATH: process.env.PATH },
+            });
+            if (made.exitCode !== 0) throw new Error(`git init: ${made.stderr}`);
+        }
+        const above = join(home, "ws");
+        const inside = join(above, "app");
+        const dirs: Record<Place, string> = { root: env.workdir, bare, above, inside };
+        const dirOf = (place: Place): string => dirs[place];
         const pi = createPiIsolatedEnv();
         const product = await startBedrockProduct();
         opened.unshift({ dispose: () => product.stop() });
@@ -588,6 +633,7 @@ async function walk(
         };
         const host = await product.startHost(env.dataDir, fixtureBin);
         opened.unshift({ dispose: () => host.stop() });
+        logOf = () => host.hostLog();
         await awaitStore(host, env.workdir);
 
         /** With the flag `unmanaged`, the harness manages the context window itself: `compaction.enabled` is `false`. */
@@ -604,7 +650,7 @@ async function walk(
                     ...how,
                     config: window,
                 });
-                const list = async (): Promise<string> => {
+                const command = async (words: string): Promise<string> => {
                     const client = talk.client();
                     const told: string[] = [];
                     const unhook = client.onEvent((event) => {
@@ -618,9 +664,9 @@ async function walk(
                             return;
                         told.push(`${method}: ${title ? `${title}: ` : ""}${message ?? ""}`);
                         if (method === "notify") return;
-                        // A dialog is declined, so that nothing is written.
-                        const answer =
-                            method === "confirm" ? { confirmed: false } : { cancelled: true };
+                        // A dialog is declined, so that nothing is written, but for a command that ends in `--yes`.
+                        const confirmed = words.endsWith("--yes");
+                        const answer = method === "confirm" ? { confirmed } : { cancelled: true };
                         const line = JSON.stringify({
                             type: "extension_ui_response",
                             id: ask,
@@ -642,7 +688,7 @@ async function walk(
                     };
                     const seen = (await entries()).length;
                     void client
-                        .sendCommand("prompt", { message: "/eidnara-memory-mark list" })
+                        .sendCommand("prompt", { message: `/eidnara-memory-mark ${words}` })
                         .catch(() => undefined);
                     await within(15_000, async () => {
                         if (told.length === 0) told.push(...(await entries()).slice(seen));
@@ -657,7 +703,7 @@ async function walk(
                     talk,
                     project: at,
                     notices: () => [...talk.notices],
-                    list,
+                    command,
                     end: talk.close,
                 };
             }
@@ -698,19 +744,19 @@ async function walk(
                     ): Promise<{ error?: unknown; response?: { status?: number } }>;
                 };
             };
-            const list = async (): Promise<string> => {
+            const command = async (words: string): Promise<string> => {
                 const { error, response } = await client.session.command({
                     path: { id },
                     body: {
                         command: "eidnara-memory-mark",
-                        arguments: "list",
+                        arguments: words,
                         model: `amazon-bedrock/${MODEL}`,
                     },
                 });
                 const text = typeof error === "string" ? error : JSON.stringify(error);
                 return response?.status === 400 ? text : `(status ${response?.status}) ${text}`;
             };
-            return { talk, project: at, notices: () => [], list, end: opencode.kill };
+            return { talk, project: at, notices: () => [], command, end: opencode.kill };
         };
 
         let session: Started | undefined;
@@ -794,8 +840,11 @@ async function walk(
                 if (fault) throw fault;
                 if (await stands()) return true;
                 const { pending, completed } = await queue();
-                idle = pending === 0 && completed >= from.completed + 2 * turns ? idle + 1 : 0;
-                // Five seconds with every message read and the sentence not there: it will not come.
+                idle =
+                    pending <= from.pending && completed >= from.completed + 2 * turns
+                        ? idle + 1
+                        : 0;
+                // Five seconds with as many messages read as were typed, no more waiting than before, and the sentence not there.
                 return idle >= 20;
             });
             // As the typed walk waits: what was typed here and its answers are read, so the session leaves nothing behind.
@@ -810,6 +859,7 @@ async function walk(
         const restart = async (): Promise<void> => {
             stop.throwIfAborted();
             const before = daemon();
+            lives.push(host.hostLog());
             await host.restartHost();
             await awaitStore(host, env.workdir);
             if (daemon() === before) throw new Error("the daemon was not restarted");
@@ -825,7 +875,10 @@ async function walk(
             await open(run.first, dir);
             let from = await queue();
             await say(run.decision);
-            const decided = await settle(run.decision, from, 1);
+            const stood = await settle(run.decision, from, 1);
+            // A notice of Pi's comes behind the reading, with the next answer of the daemon or sooner.
+            await Bun.sleep(500);
+            const decided = { ...stood, notices: running().notices() };
             await end();
             const begun = await startTask(args, env.dataDir);
             await restart();
@@ -850,9 +903,36 @@ async function walk(
                 cured = { rows: stood, asked: blockOf(await say(QUESTION)) };
             }
             const read = await readByTools(env.dataDir, dir, queryOf(run.noun));
-            const list = await running().list();
+            const list = await running().command("list");
+            const clean = CLEANS.find((way) => flags.includes(way));
+            const left = (await storedRows(host, identity())).find(
+                ({ summary }) => summary === `User stated: ${run.correction}`,
+            );
+            let cleaned: Reading["cleaned"];
+            // The person cleans up once the run is whole, so the task's second start stands ahead of a mark or a reject.
+            let early: Start | undefined;
+            if (clean === "stale" || clean === "reject") {
+                early = await startTask(args, env.dataDir);
+                const event = clean === "stale" ? "mark_stale" : "explicit_reject";
+                const answer = left
+                    ? await running().command(`${event} ${left.id} --yes`)
+                    : "(the correction stands in no row)";
+                cleaned = { way: clean, answer, rows: await rows() };
+            }
             await end();
-            const resumed = await startTask(args, env.dataDir);
+            const resumed = early ?? (await startTask(args, env.dataDir));
+            if (clean === "erase" || clean === "delete") {
+                const named = ["--workspace", "any", "--directory", dir, "--operator", "h468"];
+                const words =
+                    clean === "erase"
+                        ? ["workspace", "erase-record", ...named, "--key", left?.id ?? "mem_none"]
+                        : ["workspace", "delete-memory", ...named];
+                const ran = Bun.spawnSync([HOST_BIN, ...words], {
+                    env: { XDG_DATA_HOME: env.dataDir, HOME: home },
+                });
+                const answer = `status ${ran.exitCode}\n${ran.stdout}\n${ran.stderr}`;
+                cleaned = { way: clean, answer, rows: [] };
+            }
 
             const reading: Reading = {
                 run,
@@ -865,6 +945,7 @@ async function walk(
                 read,
                 list,
                 resumed,
+                ...(cleaned ? { cleaned } : {}),
                 extracted: extracted.slice(mark),
                 sessions: ids.slice(opening),
                 seconds: Math.round((Date.now() - began) / 1000),
@@ -875,11 +956,12 @@ async function walk(
     } catch (error) {
         fault ??= error;
     } finally {
+        log = [...lives, logOf()].join("\n=== the daemon was restarted ===\n");
         await disposeAll(opened).catch((error) => {
             fault ??= error;
         });
     }
-    return { readings, ...(fault ? { fault: String((fault as Error).stack ?? fault) } : {}) };
+    return { readings, log, ...(fault ? { fault: String((fault as Error).stack ?? fault) } : {}) };
 }
 
 /** The values that the rows of a subject name, in the rows' order. */
@@ -956,7 +1038,7 @@ function refuseUnfit(own: string): void {
                 throw new Error(`TMPDIR lies below ${join(dir, name)}, which the runs would meet`);
 }
 
-const WAYS: readonly Way[] = ["literal", "next", "subject"];
+const WAYS: readonly Way[] = ["literal", "next", "subject", "back"];
 const STATES: readonly State[] = ["new", "same"];
 
 async function main(): Promise<number> {
@@ -973,7 +1055,8 @@ async function main(): Promise<number> {
     const first = all.filter((name) => /:[abc]$/.test(name));
     const names = process.argv.length > 2 ? process.argv.slice(2) : first;
     // A name is one of `all`, then the sessions where they are not begun anew, then flags.
-    const NAME = /^[a-z]+:[a-z]+:[a-e](:(fresh|resumed|open))?(:(unmanaged|cure))*$/;
+    const NAME =
+        /^[a-z]+:[a-z]+:[a-g](:(fresh|resumed|open))?(:(unmanaged|cure|stale|reject|erase|delete))*$/;
     for (const name of names)
         if (!NAME.test(name) || !all.includes(name.split(":").slice(0, 3).join(":")))
             throw new Error(`no sequence ${name}`);
@@ -1007,9 +1090,11 @@ async function main(): Promise<number> {
                 ...string[],
             ];
             const sessions = (["resumed", "open"] as const).find((kind) => rest.includes(kind));
-            const flags = (["unmanaged", "cure"] as const).filter((flag) => rest.includes(flag));
+            const flags = (["unmanaged", "cure", ...CLEANS] as const).filter((flag) =>
+                rest.includes(flag),
+            );
             console.log(`sequence ${name}`);
-            const { readings, fault } = await walk(
+            const { readings, log, fault } = await walk(
                 sequenceOf(way, state, order),
                 sessions ?? "fresh",
                 flags,
@@ -1021,6 +1106,7 @@ async function main(): Promise<number> {
                 console.log(
                     `sequence ${name} ended at run ${readings.length + 1}: ${fault.split("\n", 1)[0]}`,
                 );
+            writeFileSync(join(out, `${name.replaceAll(":", "-")}.host.log`), log);
             const verdicts = readings.map(verdict);
             unmet += verdicts.filter(({ met }) => !met).length + (fault ? 1 : 0);
             const file = name.replaceAll(":", "-");

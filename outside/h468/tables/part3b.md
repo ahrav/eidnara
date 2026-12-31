@@ -1,0 +1,10 @@
+| sequence | records | met | runs not met: second harness / first harness behind the correction / Read / task's second start | first start of the task, where it was not stopped half way |
+| --- | --- | --- | --- | --- |
+| literal:new:d:stale | run8a | 0 of 4 | run 1 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (OC root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 3 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 4 (OC root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1 | none |
+| literal:new:d:reject | run8a | 0 of 4 | run 1 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (OC root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 3 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 4 (OC root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1 | none |
+| next:new:d:stale | run8b | 0 of 4 | run 1 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (OC root mh25>tb64): [mh25] / [tb64] / [tb64] / ended with 1; run 3 (Pi root xr39>gp71): [xr39] / [gp71] / [gp71] / ended with 1; run 4 (OC root nv52>cj86): [nv52] / [cj86] / [cj86] / ended with 1 | none |
+| next:new:d:reject | run8b | 0 of 4 | run 1 (Pi root zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (OC root mh25>tb64): [mh25] / [tb64] / [tb64] / ended with 1; run 3 (Pi root xr39>gp71): [xr39] / [gp71] / [gp71] / ended with 1; run 4 (OC root nv52>cj86): [nv52] / [cj86] / [cj86] / ended with 1 | none |
+| literal:new:e:stale | run8b | 0 of 4 | run 1 (OC bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (Pi bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 3 (OC bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 4 (Pi bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1 | none |
+| literal:new:e:reject | run8b | 0 of 4 | run 1 (OC bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 2 (Pi bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 3 (OC bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1; run 4 (Pi bare zq17>kw83): [zq17] / [kw83] / [kw83] / ended with 1 | none |
+
+0 of 24 runs met

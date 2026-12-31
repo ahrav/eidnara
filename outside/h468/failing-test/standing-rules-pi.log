@@ -1,0 +1,17 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/standing-rules-pi.test.ts:
+(pass) a rule that the user stated once, in a later Pi session > is memory's as the user's own statement, and the sentence behind a question is for the search alone [0.30ms]
+(pass) a rule that the user stated once, in a later Pi session > stands in the first request [0.10ms]
+(pass) a rule that the user stated once, in a later Pi session > stands in each request behind a fold [0.22ms]
+(pass) a rule that the user stated once, in a later Pi session > is told of a correction that was made in another session, behind the fold that took the rule's message [1.16ms]
+(pass) a rule that the user stated once, in a later Pi session > is one row and one line where it is typed behind a prompt template's name and then plainly, and stays out once it was rejected [4470.83ms]
+(pass) a rule that the user stated once, in a later Pi session > is summarized with neither the reduce tool nor a tag in a message's text where Pi starts without the tool [2618.95ms]
+(skip) standing rules in Pi: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 6 pass
+ 1 skip
+ 0 fail
+ 37 expect() calls
+Ran 7 tests across 1 file. [18.79s]
+exit 0
