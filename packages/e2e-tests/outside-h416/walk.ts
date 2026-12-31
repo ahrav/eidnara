@@ -86,13 +86,14 @@ interface Session {
 }
 
 let started = 0;
-async function open(name: string, packages?: string[]): Promise<Session> {
+async function open(name: string, packages?: string[], sessionFile?: string): Promise<Session> {
     const { baseURL } = { baseURL: mockUrl };
     const rpc = new PiRpcClient({
         env,
         mockProviderURL: baseURL,
         modelContextLimit: WINDOW,
         extraEnv,
+        ...(sessionFile === undefined ? {} : { sessionFile }),
         // A session with a package of the person's own is started as the person starts Pi: by its settings, with no flag.
         keepsConfigs: started > 0 && packages === undefined,
         ...(packages === undefined ? {} : { command: PI_CLI as string, piSettingsExtra: { packages } }),
@@ -210,7 +211,9 @@ async function doctor(name: string, args: string[], steps: TtyStep[] | null, mor
 
 let mockUrl = "";
 try {
-    stack = await HermeticHostStack.start({ dataDir, fixtureBin: await buildDirectHostFixture(), startTimeoutMs: 120_000 });
+    // A command in the place of the fixture's scripted summarizer: one that fails makes each run of the summarizer fail.
+    const summarizer = process.env.H416_SUMMARIZER_COMMAND;
+    stack = await HermeticHostStack.start({ dataDir, fixtureBin: await buildDirectHostFixture(), startTimeoutMs: 120_000, ...(summarizer ? { daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_COMMAND: summarizer } } : {}) });
     const host = stack;
     await awaitStore(host, env.workdir);
     mockUrl = (await mock.start()).baseURL;
@@ -245,7 +248,7 @@ try {
             try {
                 const status = (await host.contextRequest({ project_root: env.workdir, harness: "pi", session: session.id }, { method: "session.status", session_id: session.id, include_history_segments_after_seq: -1 })) as Json;
                 const segments = (status.history_segments as Json[] | undefined) ?? [];
-                marks.push({ what: `probe ${what}`, at: new Date().toISOString(), row_version: status.row_version ?? null, segments: segments.length, last_segment: segments.length > 0 ? `${segments.at(-1)?.start_message_id}..${segments.at(-1)?.end_message_id}` : null, keys: Object.keys(status).join(",") });
+                marks.push({ what: `probe ${what}`, at: new Date().toISOString(), row_version: status.row_version ?? null, segments: segments.length, last_segment: segments.length > 0 ? `${segments.at(-1)?.start_message_id}..${segments.at(-1)?.end_message_id}` : null, coverage_ordinal: status.coverage_ordinal ?? null, max_sequence: status.max_sequence ?? null, boundary_present: status.boundary_present ?? null, pass_trace: status.pass_trace ?? null });
             } catch (error) {
                 marks.push({ what: `probe ${what} failed: ${(error as Error).message.slice(0, 160)}` });
             }
@@ -323,6 +326,35 @@ try {
             await Bun.sleep(5_000);
             await probe("five seconds behind the hold");
             await turns(5, 48);
+        } else if (name === "twins") {
+            // A second Pi goes on with the same session file, as a second window does, and both are typed into at once.
+            await turns(1, 6);
+            const second = await open(`${name}-second`, undefined, session.file);
+            marks.push({ what: "a second Pi opened the session file", its_session: second.id });
+            for (let k = 7; k <= 12; k += 1) await Promise.all([session.prompt(`Step ${k} of the build. ${FILL}`), second.prompt(`Step ${k} of the build, in the second window. ${FILL}`)]);
+            session.steps.push(...second.steps.map((step) => ({ ...step, window: 2 })));
+            await second.rpc.shutdown().catch(() => undefined);
+        } else if (name === "caught") {
+            // The daemon's process is held some milliseconds behind the start of a turn, so that a pass can be under way in it.
+            await turns(1, 6);
+            const delays = (process.env.H416_DELAYS ?? "20,40,60,80,100,120").split(",").map(Number);
+            let k = 7;
+            for (const delay of delays) {
+                await probe(`ahead of the hold at ${delay} ms`);
+                const turn = session.prompt(`Step ${k} of the build. ${FILL}`, 60_000);
+                await Bun.sleep(delay);
+                await host.pauseHost();
+                mark(`daemon held ${delay} ms behind the turn's start`);
+                await turn;
+                mark("turn over");
+                await host.resumeHost();
+                await Bun.sleep(2_000);
+                await probe(`two seconds behind the hold at ${delay} ms`);
+                k += 1;
+                await session.prompt(`Step ${k} of the build. ${FILL}`);
+                await probe("behind the next plain turn");
+                k += 1;
+            }
         } else if (name.startsWith("short")) {
             await turns(1, 2);
         }
@@ -405,7 +437,56 @@ try {
                     ],
                     more,
                 );
+            if (name === "gh-notitle")
+                await doctor(
+                    name,
+                    args,
+                    [
+                        ...typed,
+                        ...pick(0),
+                        {
+                            after: "Post it?",
+                            send: "y<ENTER>",
+                            before: () => {
+                                const file = join(childTmp, newest());
+                                writeFileSync(file, readFileSync(file, "utf8").split("\n").slice(3).join("\n"));
+                            },
+                        },
+                        { after: "Post it?", send: "<ENTER>" },
+                    ],
+                    more,
+                );
             doctors.push({ name: `${name} posted`, posted_bytes: existsSync(body) ? statSync(body).size : null });
+        }
+        if (name === "paths") {
+            const told = `The plan was lost in ${env.workdir}/src/main.rs. My notes are in ${env.baseDir}/notes/plan.md, the log is /var/log/syslog, and a page is at file://${env.workdir.replaceAll("/", "%2F")}%2Fa%20b.html.`;
+            await doctor("paths", args, [{ after: "Issue title", send: `${title}<ENTER>` }, { after: "Issue description", send: `${told}<ENTER>` }, ...pick(0)]);
+        }
+        if (name === "secrets") {
+            // One line each, with a made-up value that begins h416secret. The record says where a value stands in a report.
+            const lines: [string, string][] = [
+                ["pwd", "It failed with Pwd=h416secretA and nothing else."],
+                ["token", "I ran tool --token h416secretB and it failed."],
+                ["url", "The remote is https://h416user:h416secretC@example.com/repo.git today."],
+                ["bearer", "The header was Authorization: Bearer h416secretD.h416 and it failed."],
+                // Put together here, so that this file holds nothing in the form of a provider's key.
+                ["provider", `My key ${["sk", "ant", "api03"].join("-")}-${"h416secretE".repeat(5)}-AAAA was refused.`],
+                ["curl", "I ran curl -u h416user:h416secretF https://example.com and it failed."],
+                ["mysql", "I ran mysql -ph416secretG mydb and it failed."],
+                ["again", "I typed h416secretH twice. Then password: h416secretH"],
+                ["unnamed", "I set it to h416secretI and it failed."],
+            ];
+            for (const [cell, told] of lines) await doctor(`secret-${cell}`, args, [{ after: "Issue title", send: `${title}<ENTER>` }, { after: "Issue description", send: `${told}<ENTER>` }, ...pick(0)]);
+        }
+        if (name === "no-sessions" || name === "no-sessions-yes") {
+            // The sessions of Pi are away, as behind a deletion; the log still holds their lines.
+            const kept = join(env.agentDir, "sessions");
+            renameSync(kept, `${kept}.away`);
+            try {
+                await doctor(name, args, [...typed, { after: "Include records from every session", send: name === "no-sessions" ? "<ENTER>" : "y<ENTER>" }]);
+            } finally {
+                renameSync(`${kept}.away`, kept);
+            }
         }
         if (name === "paste") {
             const three = "The agent lost the plan.\nIt happened behind step twelve.\nyes\nI expected the summary to hold the first steps.";

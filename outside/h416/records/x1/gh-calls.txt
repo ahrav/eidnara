@@ -1,0 +1,18 @@
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh --version
+gh auth status --hostname github.com

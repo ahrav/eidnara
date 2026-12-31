@@ -61,3 +61,42 @@ for (const run of runs) {
         console.log(`| ${run} | ${name} | ${exit} | ${tagged.length} | ${tagged.filter((line) => line.includes("applied true")).length} | ${tagged.filter((line) => line.includes("applied false")).length} | ${read} | ${free} | ${untagged.length} |`);
     }
 }
+
+// The cell `caught`: for each hold of the daemon, what the daemon's own status says of the pass beside the plugin's fact.
+const caught: string[] = [];
+for (const run of runs) {
+    const record = JSON.parse(readFileSync(join(out, run, "record.json"), "utf8")) as { sessions: Json[] };
+    for (const session of record.sessions.filter((entry) => entry.name === "caught")) {
+        const marks = session.marks as Json[];
+        const facts = (session.facts as string[]).filter((line) => line.includes(" fact pass "));
+        const requests = session.requests as { has_session_history: boolean; messages: number }[];
+        for (let at = 0; at < marks.length; at += 1) {
+            const before = marks[at] as Json;
+            const delay = /^probe ahead of the hold at (\d+) ms$/.exec(String(before.what))?.[1];
+            if (delay === undefined) continue;
+            const after = marks.slice(at + 1).find((mark) => String(mark.what).startsWith("probe two seconds behind the hold")) as Json | undefined;
+            const over = marks.slice(at + 1).find((mark) => mark.what === "turn over") as Json | undefined;
+            if (after === undefined || over === undefined) continue;
+            const traceBefore = (before.pass_trace ?? {}) as Json;
+            const traceAfter = (after.pass_trace ?? {}) as Json;
+            const received = traceAfter.last_received_at_ms !== traceBefore.last_received_at_ms;
+            const completed = traceAfter.last_completed_at_ms !== traceBefore.last_completed_at_ms;
+            // The request of the held turn is the one that the mock provider had got when the turn was over.
+            const request = requests[Number(over.requests) - 1];
+            // The fact of the held turn is the last one written before the turn was over.
+            const overAt = String(over.at);
+            const fact = facts.filter((line) => line.slice(1, 25) <= overAt).at(-1) ?? "";
+            const told = fact.slice(fact.indexOf(" fact pass ") + " fact pass ".length);
+            const turnOverMs = Date.parse(overAt);
+            caught.push(
+                `| ${run} | ${delay} | ${received ? "yes" : "no"} | ${completed ? `yes, ${Number(traceAfter.last_completed_at_ms) - turnOverMs} ms behind the turn's end` : "no"} | ${String(before.coverage_ordinal)} to ${String(after.coverage_ordinal)} | ${String(before.row_version)} to ${String(after.row_version)} | ${request ? `${request.messages} messages, ${request.has_session_history ? "with" : "without"} the daemon's output` : "-"} | \`${told}\` |`,
+            );
+        }
+    }
+}
+if (caught.length > 0) {
+    console.log("");
+    console.log("| run | daemon held, ms behind the turn's start | the daemon received the pass | the daemon completed it | coverage ordinal, ahead of the hold to two seconds behind it | row version | the request the model got | the plugin's fact |");
+    console.log("| --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const line of caught) console.log(line);
+}
