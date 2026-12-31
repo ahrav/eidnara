@@ -324,7 +324,7 @@ pub fn observe_rendered(
         // An earlier pass's decision still stands and may be served; this pass
         // says nothing about it.
         Some(UserHintPass::Skipped {
-            reason: UserHintSkip::AlreadyDecided | UserHintSkip::BehindFrontier,
+            reason: UserHintSkip::AlreadyDecided,
         }) => {
             ledger.observe(Observation::unjoinable(
                 Surface1Stage::TailEligibility,

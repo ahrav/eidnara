@@ -163,9 +163,9 @@ pub struct UserHintTrace {
     pub selected: Vec<i64>,
 }
 
-/// Why a pass decided no hint for its tail. `AlreadyDecided` and
-/// `BehindFrontier` mean an earlier pass's decision stands and may still be
-/// served; the others mean no live user tail was eligible.
+/// Why a pass decided no hint for its tail. `AlreadyDecided` means an earlier
+/// pass's decision stands and may still be served; the others mean no live
+/// user tail was eligible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserHintSkip {
@@ -173,7 +173,6 @@ pub enum UserHintSkip {
     ExemptTail,
     NoTextBlock,
     AlreadyDecided,
-    BehindFrontier,
     DeferralsFull,
 }
 
@@ -5931,7 +5930,6 @@ fn apply_once(
             ctx,
             &projection,
             &user_hints,
-            overlay_frontier,
             mutation_exempt_mid,
             lineage_anchor_mid,
         )? {
@@ -10910,7 +10908,6 @@ fn maybe_decide_live_user_hint(
     _ctx: &ProducerContext<'_>,
     projection: &FlatProjection,
     user_hint_rows: &[UserHintRow],
-    overlay_frontier: Option<u64>,
     mutation_exempt_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
 ) -> Result<Result<(UserHintDecisionInput, UserHintTrace), UserHintSkip>, TransformError> {
@@ -10935,9 +10932,6 @@ fn maybe_decide_live_user_hint(
     };
     if user_hint_rows.iter().any(|row| row.block_id == block.id) {
         return Ok(Err(UserHintSkip::AlreadyDecided));
-    }
-    if overlay_frontier.is_some_and(|frontier| message.ordinal <= frontier) {
-        return Ok(Err(UserHintSkip::BehindFrontier));
     }
 
     // Suppression must inspect raw user text before sanitization removes markers identifying an existing augmentation.
@@ -10967,7 +10961,6 @@ fn maybe_decide_live_user_hint(
     };
     Ok(Ok((
         UserHintDecisionInput {
-            ordinal: message.ordinal,
             block_id: block.id.clone(),
             hint_text,
         },

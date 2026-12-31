@@ -3019,7 +3019,6 @@ pub struct TemporalMarkRow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserHintDecisionInput {
-    pub ordinal: u64,
     pub block_id: String,
     pub hint_text: String,
 }
@@ -3032,9 +3031,9 @@ pub struct TransformOverlayBatch<'a> {
     pub tag_mints: &'a [TagMintInput],
     pub temporal_marks: &'a [TemporalMarkInput],
     pub user_hint: Option<&'a UserHintDecisionInput>,
-    /// Texts that take the place of stored hints, each beside the id of its text block. One that names no row writes none.
-    /// The texts that take the place of stored hints, each behind the id of its text block. It passes the scan that
-    /// `user_hint` passes, and its receipt joins that of the text it replaces, which names no text.
+    /// The texts that take the place of stored hints, each behind the id of its text block. An id that names no row writes
+    /// none. Each text passes the scan that `user_hint` passes, and its receipt joins that of the text it replaces, which
+    /// names no text.
     pub replaced_hints: &'a [(String, String)],
     pub channel1_append: Option<&'a Channel1AppendRow>,
     pub identities: Option<&'a BlockIdentityDelta>,
@@ -11956,13 +11955,6 @@ impl MemoryStore {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let hint_ordinal = user_hint
-            .map(|hint| -> Result<_, MemoryStoreError> {
-                i64::try_from(hint.ordinal).map_err(|_| {
-                    MemoryStoreError::Serde("message ordinal exceeds SQLite range".to_string())
-                })
-            })
-            .transpose()?;
 
         Ok(self.inner.with_conn_fenced(|tx| {
             let previous = tx
@@ -12002,10 +11994,7 @@ impl MemoryStore {
                         },
                     )
                     .optional()?;
-                if existing.is_some()
-                    || hint_ordinal
-                        .is_some_and(|ordinal| previous.is_some_and(|frontier| ordinal <= frontier))
-                {
+                if existing.is_some() {
                     existing
                 } else {
                     tx.execute(
@@ -12927,7 +12916,6 @@ impl MemoryStore {
             .map(|hint| -> Result<_, MemoryStoreError> {
                 write.identity("user_hint_block_id", &hint.block_id)?;
                 Ok(UserHintDecisionInput {
-                    ordinal: hint.ordinal,
                     block_id: hint.block_id.clone(),
                     hint_text: write.content("hint_text", &hint.hint_text)?,
                 })
@@ -12965,14 +12953,6 @@ impl MemoryStore {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let hint_ordinal = user_hint
-            .as_ref()
-            .map(|hint| {
-                i64::try_from(hint.ordinal).map_err(|_| {
-                    MemoryStoreError::Serde("message ordinal exceeds SQLite range".to_string())
-                })
-            })
-            .transpose()?;
         let core = prepare_core_state_for_write(&mut write, core)?;
         let core_json =
             serde_json::to_string(&core).map_err(|e| MemoryStoreError::Serde(e.to_string()))?;
@@ -13311,22 +13291,17 @@ impl MemoryStore {
                 }
             }
             if let Some(hint) = user_hint.as_ref() {
-                let eligible = hint_ordinal.is_some_and(|ordinal| {
-                    previous_frontier.is_none_or(|frontier| ordinal > frontier)
-                });
-                if eligible {
-                    tx.execute(
-                        "INSERT OR IGNORE INTO user_hints
-                             (session_id, block_id, hint_text, created_at)
-                         VALUES (?1, ?2, ?3, ?4)",
-                        params![
-                            session_id,
-                            hint.block_id,
-                            hint.hint_text,
-                            created_at_ms
-                        ],
-                    )?;
-                }
+                tx.execute(
+                    "INSERT OR IGNORE INTO user_hints
+                         (session_id, block_id, hint_text, created_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        session_id,
+                        hint.block_id,
+                        hint.hint_text,
+                        created_at_ms
+                    ],
+                )?;
             }
             for (block_id, hint_text) in &replaced_hints {
                 tx.execute(
@@ -26483,6 +26458,24 @@ mod tests {
         let masked = row("m1#0", "password=<REDACTED:password>");
         assert_eq!(hints("ses"), [masked, told[1].clone()]);
         assert_eq!(hints("other"), told[..1]);
+
+        // The rewrite falls with the commit that it belongs to.
+        let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        raw.execute(
+            "UPDATE user_hints SET hint_text = 'told text' WHERE session_id = 'ses'",
+            [],
+        )
+        .unwrap();
+        raw.execute(
+            "CREATE TRIGGER fail_pass BEFORE INSERT ON pass_trace
+             BEGIN SELECT RAISE(ABORT, 'injected'); END",
+            [],
+        )
+        .unwrap();
+        let version = store.load("ses").unwrap().row_version;
+        assert!(commit(version).is_err());
+        assert_eq!(hints("ses"), told);
+        assert_eq!(store.load("ses").unwrap().row_version, version);
     }
 
     #[test]
@@ -26507,7 +26500,6 @@ mod tests {
             marker_text: "<!-- +5m -->\n".to_string(),
         }];
         let hint = UserHintDecisionInput {
-            ordinal: 1,
             block_id: "m1#0".to_string(),
             hint_text: "<eidnara-search-hint>memory</eidnara-search-hint>".to_string(),
         };
@@ -26585,7 +26577,6 @@ mod tests {
             marker_text: "marker".to_string(),
         }];
         let hint = UserHintDecisionInput {
-            ordinal: 1,
             block_id: "m1#0".to_string(),
             hint_text: "hint".to_string(),
         };
@@ -27229,7 +27220,6 @@ mod tests {
                     marker_text: "<!-- +5m -->\n".to_string(),
                 }];
                 let hint = UserHintDecisionInput {
-                    ordinal: 3,
                     block_id: "m3#0".to_string(),
                     hint_text: hint_text.to_string(),
                 };
@@ -27278,7 +27268,6 @@ mod tests {
             marker_text: "late marker".to_string(),
         }];
         let late_hint = UserHintDecisionInput {
-            ordinal: 2,
             block_id: "m2#0".to_string(),
             hint_text: "late hint".to_string(),
         };
@@ -27298,7 +27287,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(store.overlay_watermark("race").unwrap(), Some(4));
-        assert_eq!(store.load_user_hints("race").unwrap().len(), 1);
+        // A message typed behind a revert takes the number of one that left, and its hint is its first decision.
+        assert_eq!(store.load_user_hints("race").unwrap().len(), 2);
         assert_eq!(store.load_temporal_marks("race").unwrap().len(), 1);
     }
 

@@ -664,11 +664,14 @@ components with no production caller; these results are labelled
 
 ### Default-surface taps and shell
 
-The transform returns what auto-search did: `TransformResponse.user_hint`
+The transform returns what it did about the hint of the live tail: `TransformResponse.user_hint`
 (daemon-internal, never on the wire) is a `UserHintPass`, either `Decided`
 with a `UserHintOutcome` or `Skipped` with a `UserHintSkip` reason
 (`no_eligible_tail`, `exempt_tail`, `no_text_block`, `already_decided`,
-`behind_frontier`), or `None` when auto-search did not run. The outcome holds
+`deferrals_full`), or `None` when auto-search is off and the pass can tell no
+added memory. With auto-search off, such a pass decides a hint that holds no
+search result, and `hint_text` can hold the `<project-memory-added>` element
+alone. The outcome holds
 the frozen `block_id` and `hint_text`, a `UserHintTrace`, and three fates. The
 trace records each stage as the stage computed it: the suppression, length,
 and token gates as passed or not (a gate field is meaningful only when every
@@ -695,9 +698,8 @@ every segment and a refusing gate kept none, with the search stages unreached;
 the window, match filter, threshold, and cap keep the traced sequences; render,
 decision freeze, deferral, overlay apply, and attachment keep the selection
 when the hint is non-empty, not deferred, applied, and attached respectively.
-A pass skipped as `already_decided` or `behind_frontier` is unjoinable at the
-tail, because an earlier decision may still be served; any other skip is an
-empty tail. Segment sequences reach occurrence ids through the segment's
+A pass skipped as `already_decided` is unjoinable at the tail, because an
+earlier decision may still be served; any other skip is an empty tail. Segment sequences reach occurrence ids through the segment's
 stored native identity, and the identity proof runs the production adapter
 over the request's own native message and the evaluator encoder over its
 units to reproduce the renderer's expected id. Five injections classify to
