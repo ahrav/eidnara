@@ -220,8 +220,9 @@ async fn a_call_of_any_other_name_reaches_no_decoder() {
 /// result under the source that the launch gave its workspace, and the listing names that source. The same call on a
 /// launch without `--reach` reports the alias `denied` and returns the bound workspace's record alone. A third
 /// workspace, which neither launch names, holds a record of the query's word and stands in no answer. A launch whose
-/// Bind does not allow `reach` serves no call and ends with status 3. A mode that drops the alias at its Bind, one that
-/// maps the alias to the bound workspace, and one that serves on behind a `reach` that was denied each fail.
+/// Bind does not allow `reach`, or names version 1 alone, serves no call and ends with status 3. A mode that drops the
+/// alias at its Bind, one that maps the alias to the bound workspace, and one that serves on behind a `reach` that was
+/// not answered `reached` each fail.
 #[tokio::test]
 async fn a_launch_with_the_hosts_reach_serves_one_find_over_both_workspaces() {
     let daemon = Daemon::start().await;
@@ -319,6 +320,18 @@ async fn a_launch_with_the_hosts_reach_serves_one_find_over_both_workspaces() {
     let (status, replies, log) = refused.finish();
     assert_eq!((status, replies.len()), (3, 0), "{log}");
     assert_eq!(outcomes(&log), ["bound", "denied"], "{log}");
+
+    // Version 1 knows no `reach`: the launch binds and serves no call.
+    let older = allowed.replace(r#""versions":[2]"#, r#""versions":[1]"#);
+    assert_ne!(older, allowed);
+    let refused = started(&daemon, &["--tools", &older, "--reach", &reach]).await;
+    let (status, replies, log) = refused.finish();
+    assert_eq!((status, replies.len()), (3, 0), "{log}");
+    assert_eq!(
+        outcomes(&log).first().map(String::as_str),
+        Some("bound"),
+        "{log}"
+    );
 }
 
 /// ID6: a call that names an authority, or any member its tool does not define, is refused with `malformed_request` as
