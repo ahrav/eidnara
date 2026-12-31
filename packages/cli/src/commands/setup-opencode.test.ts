@@ -73,6 +73,33 @@ describe("setup-opencode config safety", () => {
         expect(readFileSync(path, "utf-8")).toBe(malformed);
     });
 
+    // A file that a release's setup wrote names the schema at that release's tag. This build, of no
+    // tag, moves the line to its own schema; a setup that only fills an absent line would leave it.
+    it("moves the schema line of another build to this build's address and keeps a user's own", () => {
+        const path = join(tempDir(), "eidnara.jsonc");
+        const options = {
+            summarizer: { kind: "model", model: "anthropic/claude-haiku-4-5" },
+            context_researcherEnabled: false,
+            context_researcherModel: null,
+            claudeMax: false,
+        } as const;
+        const schemaLineOf = () =>
+            (parseJsonc(readFileSync(path, "utf-8")) as Record<string, unknown>).$schema;
+
+        writeFileSync(
+            path,
+            '{ "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/eidnara-2026.12.29/assets/eidnara.schema.json" }',
+        );
+        writeProposal(path, options);
+        expect(schemaLineOf()).toBe(
+            "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+        );
+
+        writeFileSync(path, '{ "$schema": "https://example.test/eidnara.schema.json" }');
+        writeProposal(path, options);
+        expect(schemaLineOf()).toBe("https://example.test/eidnara.schema.json");
+    });
+
     it("writes the schema URL, history_summarizer model, and context_researcher block into a new config", () => {
         const path = join(tempDir(), "eidnara.jsonc");
 

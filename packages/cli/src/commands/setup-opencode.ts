@@ -60,6 +60,7 @@ import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
 import { copiedRelease } from "../lib/runner-copy";
+import { buildRef, schemaLine } from "../lib/schema-url";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -349,10 +350,8 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
     const config = user.document;
     const summarizerModel = options.summarizer.kind === "model" ? options.summarizer.model : null;
 
-    if (!config.$schema) {
-        config.$schema =
-            "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
-    }
+    const $schema = schemaLine(config.$schema, buildRef());
+    if ($schema !== undefined) config.$schema = $schema;
 
     if (options.summarizer.kind === "remove")
         removeSummarizerChain(config, configPath, options.onModuleChainRemoved);

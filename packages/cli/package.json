@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/",
+    "build": "bun run clean && REF=$(git describe --tags --exact-match --match 'eidnara-*' HEAD 2>/dev/null || echo main) && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' --define __EIDNARA_BUILD_REF__=\\\"$REF\\\" && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser --define __EIDNARA_BUILD_REF__=\\\"$REF\\\" && cp ../../release/harness-closures/pi-*.json dist/",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "biome check .",

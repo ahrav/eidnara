@@ -31,6 +31,7 @@ import {
 } from "../lib/pi-helpers";
 import { offerPi, type RunnerSteps, runnerSteps } from "../lib/pi-runner";
 import type { PromptIO } from "../lib/prompts";
+import { buildRef, schemaLine } from "../lib/schema-url";
 import { standaloneVersion } from "../lib/semver";
 import {
     keepResearcher,
@@ -138,10 +139,8 @@ export function proposeEidnaraConfig(
         if (removed.length > 0) options.onInvalidAgentFields?.(kind, removed);
     };
 
-    if (!config.$schema) {
-        config.$schema =
-            "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
-    }
+    const $schema = schemaLine(config.$schema, buildRef());
+    if ($schema !== undefined) config.$schema = $schema;
 
     // Model pickers return harness-native provider IDs. Persist only canonical
     // OpenCode-form IDs so every harness reads the same shared config.

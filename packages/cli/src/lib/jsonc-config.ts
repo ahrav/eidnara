@@ -11,6 +11,7 @@ import {
 } from "@eidnara/opencode/shared/jsonc-parser";
 import { parse as parseCommentJson } from "comment-json";
 import type { Node } from "jsonc-parser";
+import { buildRef, schemaUrl } from "./schema-url";
 
 export type JsoncReadResult =
     | { kind: "missing" }
@@ -267,8 +268,7 @@ export function readJsoncTextForUpdate(path: string): {
  * A sibling that cannot be removed stays, and the file is written all the same.
  */
 export function writeEmptyUserConfig(path: string): void {
-    const $schema =
-        "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
+    const $schema = schemaUrl(buildRef());
     fs.mkdirSync(dirname(path), { recursive: true });
     const staged = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
     try {

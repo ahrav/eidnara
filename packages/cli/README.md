@@ -71,7 +71,11 @@ writes:
   which entry to take out. For OpenCode it does the same with each file that it
   has written, and names those that it leaves.
 - Both: the user configuration at
-  `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
+  `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL. A build made
+  from a release's tag names the schema at that tag, and any other build the one
+  on `main`, which can describe what no release does yet. Setup moves a line
+  that another build of Eidnara wrote to its own address, and leaves any other
+  value as it is.
 
 You can run setup again. Where your user file names a summarizer, keeping it is
 the first answer, and the question on the ContextResearcher has as its default
