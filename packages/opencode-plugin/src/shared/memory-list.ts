@@ -615,7 +615,8 @@ async function renderPage(
     const found = stored.filter((row) => holdsWords(row, request.words));
     const leftOut = read.block_left_out;
     const withoutRoom = new Set(leftOut);
-    const searched = isSearched(client);
+    // The ranked search shows a memory that is kept for a person to nobody.
+    const searched = isSearched(client) && name === undefined;
     const findsNoRoom = (row: ReadRow) => placeOf(row, withoutRoom) === "no room in block";
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
@@ -766,7 +767,7 @@ async function renderPage(
         ...(isOff || shown.some(findsNoRoom)
             ? []
             : [
-                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched && name === undefined ? ", and `eidnara_search` returns them" : ""}.`,
+                  `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched ? ", and `eidnara_search` returns them" : ""}.`,
               ]),
         ...roomLines(shown),
         ...(name === undefined

@@ -497,6 +497,15 @@ describe("renderMemoryList", () => {
         });
         expect((await h.list(`list ${id(7)}`)).split("\n")).toContain(later);
         for (const n of [7, 8]) h.kernel.objects.delete(id(n));
+        h.kernel.blockLeftOut = [id(4)];
+        for (const args of ["list wrap", "list --all"]) {
+            const page = await h.list(args);
+            expect(page).toContain(`- ${id(4)}\n  no room in block, yours: `);
+            expect(page).toContain(
+                "so your next session here starts without it. Open work has a quarter of the block at most.",
+            );
+        }
+        h.kernel.blockLeftOut = [];
         // A form that begins as one of the two is neither, and so is one that ends as one, or whose digest is in capitals.
         const capitals = (scope: string) =>
             scope.replace(/[0-9a-f]{64}$/, (digest) => digest.toUpperCase());
