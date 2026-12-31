@@ -1487,7 +1487,7 @@ fn text_parts<'a>(
 }
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
-/// It is not asked of a withheld block, whose shown text is another. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
+/// The words of another part can only withhold an attachment's mark. It is not asked of a withheld block, whose shown text is another. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
 fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::ops::Range<usize>> {
     if let Some(output) = &block.wire.shell_output {
         return block.text().get(output.clone()).map(|_| output.clone());
@@ -1509,18 +1509,17 @@ fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::
     is_not_typed.then(|| 0..block.text().len())
 }
 
-/// The user's `text` as the chunk shows it, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
+/// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
 /// its mark. Each piece is cleaned by itself, so no tag in one takes words out of another.
 fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
-    let clean = |piece: &str| normalize_text(&clean_user_text(piece));
     let (ahead, behind) = (&text[..not_typed.start], &text[not_typed.end..]);
-    let mut mark: String = (clean(&text[not_typed]).chars())
+    let mut mark: String = (clean_user_text(&text[not_typed]).chars())
         .map(crate::tool_outcome::rewrite_character)
         .collect();
     if !mark.is_empty() {
         mark = format!("[not typed: \"{mark}\"]");
     }
-    [clean(ahead), mark, clean(behind)].join(" ")
+    [clean_user_text(ahead), mark, clean_user_text(behind)].join(" ")
 }
 
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {

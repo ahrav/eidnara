@@ -229,8 +229,9 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
                 noted("Port the parser.", run(json!("/port"))),
                 noted("Keep the tests.", run(json!("/port"))),
                 synthetic("Use spaces."),
+                { "type": "file", "mime": "text/plain", "filename": "notes.md", "url": "file:///work/notes.md" },
             ])]),
-            "[1] U: «s1»Port the parser. / Keep the tests. / [not typed: \"Use spaces.\"]",
+            "[1] U: «s1»Port the parser. / Keep the tests. / [not typed: \"Use spaces.\"] / [media:file text/plain notes.md]",
         ),
         // A person can type a prompt in the form of an attachment, which then has that record. A part that is not typed beside it
         // does not say otherwise.
@@ -239,8 +240,10 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
                 noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
                 { "type": "text", "text": "" },
                 synthetic("Use spaces."),
+                noted("[/work/notes.md]\nUse two.", json!({ "eidnara-attachment": true })),
+                noted("Use four.", json!({ "marker": { "kind": "inbox" } })),
             ])]),
-            "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Use spaces.\"]",
+            "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Use spaces.\"] / [/work/notes.md] Use two. / [not typed: \"Use four.\"]",
         ),
         (
             opencode(vec![json!([{ "type": "text", "text": "Go on." }, comment])]),
@@ -314,6 +317,10 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
         &[],
     );
     let part = &built.chunk.aliases.aliases[0];
+    assert_eq!(
+        part.presented,
+        "Keep \"it\". / [not typed: \"'a' 'b'\"] / [not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs."
+    );
     let words: Vec<_> = (part.user_text.iter())
         .map(|range| &part.presented[range.clone()])
         .collect();
