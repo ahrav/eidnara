@@ -1,0 +1,10 @@
+# phase L: 257 projects with one memory each on a data root of their own (/data/tsw/tmp/h422.yRZDYV/d3); written by the plugin's tool body, so no path is kept
+$ eidnara projects | tail -3
+project:fc16e3b242c43898240a5aa02ae538ccd5c298e9cda6937c9a968cca2a0bac21  (no path is kept for it)  memories stored: 1  waiting: none
+project:fdade8e7e9a8eb1541f5a4188cb32ecc7ce07de3309633133443e68992768401  (no path is kept for it)  memories stored: 1  waiting: none
+1 more project is not shown.
+status: 0
+$ eidnara projects | grep -c memories
+256
+$ eidnara projects --json | (count of projects, more)
+256 1 26665 bytes

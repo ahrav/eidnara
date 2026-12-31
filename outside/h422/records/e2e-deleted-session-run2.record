@@ -1,0 +1,16 @@
+OpenCode, eidnara_memory create
+  answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_577be9826d9ad3e2b0a833b2e6707db6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_577be9826d9ad3e2b0a833b2e6707db6"]}
+## behind the agent's create
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybcff6ybxhz/data
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybcff6ybxhz/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+$ opencode session delete ses_d34a2b88bffeFjCMeuCAvFnXgP
+[92m[1mSession ses_d34a2b88bffeFjCMeuCAvFnXgP deleted[0m
+[status 0]
+## behind the session's delete
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybcff6ybxhz/data
+project:b58044cc942cf2c09ab315469662f8e42d71c20c8ed72592acbfed807dba94ce  (no path is kept for it)  memories stored: 1  waiting: none
+A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+[status 0]

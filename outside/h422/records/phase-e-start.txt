@@ -1,0 +1,6 @@
+## E20 the command in the seconds of a daemon's start (data root /data/tsw/tmp/h422.yRZDYV/d4): each answer once, with how often it came
+     40 [status 0] This data root holds memory for no project.
+--- the daemon's standard error in that time:
+2026-12-31T08:55:06Z daemon: the user's configuration file /data/tsw/tmp/h422.yRZDYV/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T08:55:06Z daemon: memory_reviewer activation gate closed: no activation record
+--- lines of its log under the data root that name projects:

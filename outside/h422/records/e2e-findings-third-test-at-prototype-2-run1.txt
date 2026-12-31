@@ -1,0 +1,41 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-findings.test.ts:
+190 |         expect(archived).toContain("Its text stays stored until the user erases it.");
+191 |         expect(storeHolds("quokkaberry")).toBe(true);
+192 |         const line = lineOf(projects(), project);
+193 |         expect(line, "the project has a line").not.toBe("");
+194 |         // "memories stored" is "what is stored" (README, wire Section 7.24): a stored text is counted, or named beside the count.
+195 |         expect(line).not.toContain("memories stored: 0  waiting: none");
+                               ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "memories stored: 0  waiting: none"
+Received: "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-H943yi/archived  directory: here  memories stored: 0  waiting: none"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-findings.test.ts:195:26)
+(fail) what the operator cannot read from eidnara projects > does not read 0 for a project whose archived note still has its text in the store [1437.39ms]
+(pass) what the operator cannot read from eidnara projects > reaches the memories of a nested checkout by the advice that the command prints for a gone directory [1283.58ms]
+263 |             (line) => line.startsWith(`${project}  `) && line.includes("memories stored: 1 "),
+264 |         );
+265 |         expect(
+266 |             named,
+267 |             `${lines.join("\n")}\n--directory: status ${asked.status}: ${asked.stdout}${asked.stderr}`,
+268 |         ).toBeDefined();
+                ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-H943yi/data
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-H943yi/archived  directory: here  memories stored: 0  waiting: none
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-H943yi/outer/inner  directory: here  memories stored: 1  waiting: none
+project:bf274000f2d69a145c1c3e1154e994cec74ca2410d292d01fbfd15bb36fbb27e  (no path is kept for it)  memories stored: 1  waiting: none
+--directory: status 2: Usage: eidnara projects [--json]
+
+
+Received: undefined
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-findings.test.ts:268:11)
+(fail) what the operator cannot read from eidnara projects > names by its path a project that a host with tool access alone wrote to by its directory [261.36ms]
+
+ 1 pass
+ 2 fail
+ 20 expect() calls
+Ran 3 tests across 1 file. [3.85s]

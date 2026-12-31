@@ -1,0 +1,60 @@
+# phase P: the operator's own acts sent twice (project gamma, data root /data/tsw/tmp/h422.yRZDYV/d2); before:
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+## P01 archive
+$ eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"state":"archived","at":"2026-12-31T09:11:46Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T09:11:46Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P02 the same archive again
+$ eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"state":"archived","at":"2026-12-31T09:11:46Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T09:11:46Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P03 the archive again under another operator's name
+$ eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator someone-else
+{"state":"archived","at":"2026-12-31T09:11:46Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T09:11:46Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P04 restore
+$ eidnara-host workspace restore --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P05 the same restore again
+$ eidnara-host workspace restore --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P06 delete-memory
+$ eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h422.yRZD
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 0  waiting: none
+workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P07 the same delete-memory again
+$ eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h422.yRZD
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 0  waiting: none
+workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## P08 the whole list behind it
+Data root: /data/tsw/tmp/h422.yRZDYV/d2
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 0  waiting: none
+project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+project:f11419219f2b963efbb14e4a329da8023a63bd570ab115a6fd18922714eccb6b  (no path is kept for it)  memories stored: 1  waiting: none
+A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+status: 0

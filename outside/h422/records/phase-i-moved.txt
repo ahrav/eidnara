@@ -1,0 +1,18 @@
+# phase I (second part): the project's directory is moved away, and the command's advice is followed to the letter
+## I03 the project's directory is moved: mv /data/tsw/tmp/h422.yRZDYV/outer/inner /data/tsw/tmp/h422.yRZDYV/inner-moved
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: gone  memories stored: 1  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+## I04 the advice followed: an empty directory at that path (mkdir /data/tsw/tmp/h422.yRZDYV/outer/inner)
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+/data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+$ eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h422.yRZDYV/outer/inner
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h422.yRZDYV/d2
+## I05 the same with an empty .git in it, as the README's section on an erase writes (mkdir /data/tsw/tmp/h422.yRZDYV/outer/inner/.git)
+$ eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h422.yRZDYV/outer/inner
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer/inner"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h422.yRZDYV/d2

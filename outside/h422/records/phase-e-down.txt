@@ -1,0 +1,27 @@
+## E10 a data home where no daemon ever ran (/data/tsw/tmp/h422.yRZDYV/none, absent)
+
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+status: 1
+
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+status: 1
+## E11 a data home that is an empty directory
+
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+status: 1
+## E12 the daemon of d1 stopped (SIGTERM by the rig that started it)
+
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+status: 1
+
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.
+status: 1
+## E13 no XDG_DATA_HOME and no HOME
+Projects failed: no data directory could be resolved.
+[status 1]
+## E14 a relative XDG_DATA_HOME
+Projects failed: the daemon connection file is absent; start the daemon first.
+[status 1]
+## E15 HOME alone, whose .local/share holds no daemon
+Projects failed: the daemon connection file is absent; start the daemon first.
+[status 1]

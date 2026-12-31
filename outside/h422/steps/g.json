@@ -1,0 +1,6 @@
+[
+ {"label":"G01 create G1, a note with a made-up word","kind":"tool","callId":"toolu_g01","as":"G1","input":{"action":"create","content":"The quokkaberry cluster is reached through bastion-7.","category":"CONFIG_VALUES"}},
+ {"label":"G02 the agent archives G1","kind":"tool","callId":"toolu_g02","input":{"action":"archive","objectId":"${G1}","reason":"wrong"}},
+ {"label":"G03 the list","kind":"typed","line":"/eidnara-memory-mark list"},
+ {"label":"G04 the list by the made-up word","kind":"typed","line":"/eidnara-memory-mark list quokkaberry"}
+]

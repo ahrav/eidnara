@@ -1,0 +1,32 @@
+# phase N: a host with tool access alone writes into a project by its directory (no session of Pi or OpenCode ever ran there)
+## N01 a put with directory delta and existing_project true
+statement: {"workspace":"any","directory":"/data/tsw/tmp/h422.yRZDYV/proj/delta","existing_project":true,"write":{"put":{"name":"n01","memory":{"category":"FACT","summary":"The dunnartpear index is rebuilt on deploy.","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_19430264200c06b684dd4c7a6426354d","revision":1}
+stderr: 
+status: 0
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+/data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+project:f11419219f2b963efbb14e4a329da8023a63bd570ab115a6fd18922714eccb6b  (no path is kept for it)  memories stored: 1  waiting: none
+status: 0
+$ eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/delta
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/delta"}
+sha256 of the path's bytes: f11419219f2b963efbb14e4a329da8023a63bd570ab115a6fd18922714eccb6b
+## N02 the tool mode bound to the same directory, one Find (the launch as the README writes it)
+## N02 the real tool mode bound to the directory delta (the README's launch), one Find and one Read; then the operator's command
+bind: {"request_id":"launch","versions":[1],"workspace":"ws-1","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h422.yRZDYV/proj/delta","existing_project":true}
+{"launch":"no handshake","hello":{"ended":3},"stderr":"{\"event\":\"answered\",\"outcome\":\"malformed_request\",\"fault\":{\"what\":\"missing_member\",\"member\":\"principal\"},\"duration_us\":67,\"wait_us\":0,\"data_root\":\"/data/tsw/tmp/h422.yRZDYV/d2\"}"}
+$ eidnara projects
+project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+project:f11419219f2b963efbb14e4a329da8023a63bd570ab115a6fd18922714eccb6b  (no path is kept for it)  memories stored: 1  waiting: none
+status: 0
+## N03 the same launch with the member principal, as the README's line has it
+bind: {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h422.yRZDYV/proj/delta","existing_project":true}
+{"label":"find","structuredContent":{"request_id":"call-1","results":[{"key":"mem_19430264200c06b684dd4c7a6426354d","label":"inferred","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and c
+{"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3228,\"wait_us\":0,\"mapped\":true,\"data_root\":\"/data/tsw/tmp/h422.yRZDYV/d2\",\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"}],\"version\":1}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":1279,\"wait_us\":7}","{\"event\":\"input_ended\"}"]}
+$ eidnara projects
+project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+project:f11419219f2b963efbb14e4a329da8023a63bd570ab115a6fd18922714eccb6b  (no path is kept for it)  memories stored: 1  waiting: none
+status: 0

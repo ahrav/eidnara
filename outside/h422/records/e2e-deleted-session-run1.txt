@@ -1,0 +1,24 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-deleted-session-opencode.test.ts:
+112 |         );
+113 |         const behind = projects("behind the session's delete");
+114 |         const stored = behind.filter((line) => line.includes("memories stored: 1 "));
+115 |         expect(stored, behind.join("\n")).toHaveLength(1);
+116 |         // The memory stays, as the README says of a session's delete, and the operator still finds its project by the path.
+117 |         expect(stored[0], behind.join("\n")).toStartWith(`${root}  `);
+                                                   ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybcek88r8wf/data
+project:5c34515b939117de75288bc9c63e27f5e6aefe1264a7aa7100496a08fddaca41  (no path is kept for it)  memories stored: 1  waiting: none
+A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+
+Expected to start with: "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybcek88r8wf/work  "
+Received: "project:5c34515b939117de75288bc9c63e27f5e6aefe1264a7aa7100496a08fddaca41  (no path is kept for it)  memories stored: 1  waiting: none"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-deleted-session-opencode.test.ts:117:46)
+(fail) a project whose one OpenCode session the person deleted > keeps the path of the project in the operator's list while the project's memory stands [5072.47ms]
+
+ 0 pass
+ 1 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [8.90s]

@@ -1,0 +1,15 @@
+## E17 the list of two data roots, as printed: no line says which root was asked
+$ XDG_DATA_HOME=/data/tsw/tmp/h422.yRZDYV/d3 eidnara projects | head -2
+project:002f03b08701a070e2fe2dec4c03e9e52e1a7f4c4ddda612824955b5b59388fe  (no path is kept for it)  memories stored: 1  waiting: none
+project:010f2a14fbef7d20259e646c4a0b7a036c0ef72fc837afef68242fb7e948c204  (no path is kept for it)  memories stored: 1  waiting: none
+$ XDG_DATA_HOME=/data/tsw/tmp/h422.yRZDYV/d2 eidnara projects | head -2
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+$ XDG_DATA_HOME=/data/tsw/tmp/h422.yRZDYV/d2 eidnara projects --json | cut -c1-200
+{"kind":"projects","projects":[{"digest":"03ef457f04b7d931a26644410a83eed03e35279467e8e4adacd9ff88a6a88d68","path":"/data/tsw/tmp/h422.yRZDYV/outer/inner","directory":"present","memories":1,"waiting":
+$ XDG_DATA_HOME=/data/tsw/tmp/h422.yRZDYV/d2 eidnara projects | grep -c -e d2 -e 'data root' -e 'Data root'
+0
+## E18 --json with the daemon away: standard output, then standard error, then the status
+status: 1
+stdout bytes: 0
+stderr: Projects failed: the daemon connection file is absent; start the daemon first.

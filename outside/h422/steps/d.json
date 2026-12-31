@@ -1,0 +1,16 @@
+[
+ {"label":"D01 the list, page 1","kind":"typed","line":"/eidnara-memory-mark list"},
+ {"label":"D02 the list, page 2","kind":"typed","line":"/eidnara-memory-mark list 2"},
+ {"label":"D03 the person marks M2 stale","kind":"typed","line":"/eidnara-memory-mark mark_stale ${M2} --yes"},
+ {"label":"D04 the same mark typed again","kind":"typed","line":"/eidnara-memory-mark mark_stale ${M2} --yes"},
+ {"label":"D05 the person rejects M5","kind":"typed","line":"/eidnara-memory-mark explicit_reject ${M5} --yes"},
+ {"label":"D06 the same reject typed again","kind":"typed","line":"/eidnara-memory-mark explicit_reject ${M5} --yes"},
+ {"label":"D07 the person quarantines M6","kind":"typed","line":"/eidnara-memory-mark quarantine ${M6} --yes"},
+ {"label":"D08 the person contradicts M7","kind":"typed","line":"/eidnara-memory-mark contradict ${M7} --path notes.txt@0123456789abcdef0123456789abcdef01234567 --yes"},
+ {"label":"D09 the list","kind":"typed","line":"/eidnara-memory-mark list"},
+ {"label":"D10 merge M1b and a new note of its category","kind":"tool","callId":"toolu_d10","as":"M9","input":{"action":"create","content":"Deploys need the VPN.","category":"ARCHITECTURE"}},
+ {"label":"D11 merge M1b and M9 into one","kind":"tool","callId":"toolu_d11","as":"M10","input":{"action":"merge","objectIds":["${M1b}","${M9}"],"content":"Deploys run scripts/ship.sh over the VPN.","category":"ARCHITECTURE","reason":"one rule"}},
+ {"label":"D12 the merge delivered again under the same id","kind":"tool","callId":"toolu_d11","input":{"action":"merge","objectIds":["${M1b}","${M9}"],"content":"Deploys run scripts/ship.sh over the VPN.","category":"ARCHITECTURE","reason":"one rule"}},
+ {"label":"D13 the merge asked again under a new id","kind":"tool","callId":"toolu_d13","input":{"action":"merge","objectIds":["${M1b}","${M9}"],"content":"Deploys run scripts/ship.sh over the VPN.","category":"ARCHITECTURE","reason":"one rule"}},
+ {"label":"D14 the list","kind":"typed","line":"/eidnara-memory-mark list"}
+]

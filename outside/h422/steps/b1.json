@@ -1,0 +1,7 @@
+[
+ {"label":"B1 a typed sentence","kind":"say","text":"hello"},
+ {"label":"B2 create, call toolu_b2","kind":"tool","callId":"toolu_b2","input":{"action":"create","content":"Tests run with make check.","category":"PROJECT_RULES"}},
+ {"label":"B3 the same create delivered again under toolu_b2","kind":"tool","callId":"toolu_b2","input":{"action":"create","content":"Tests run with make check.","category":"PROJECT_RULES"}},
+ {"label":"B4 the same create under a new id toolu_b4","kind":"tool","callId":"toolu_b4","input":{"action":"create","content":"Tests run with make check.","category":"PROJECT_RULES"}},
+ {"label":"B5 the list","kind":"typed","line":"/eidnara-memory-mark list"}
+]

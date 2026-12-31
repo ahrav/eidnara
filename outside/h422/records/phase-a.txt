@@ -1,0 +1,12 @@
+# phase A: build 4a6ff1b9eb, data root /data/tsw/tmp/h422.yRZDYV/d1, project /data/tsw/tmp/h422.yRZDYV/proj/alpha; 08:24:59Z
+## A0 before any act
+projects: (no line names /data/tsw/tmp/h422.yRZDYV/proj/alpha)
+workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/alpha"}
+list: {"atMs":26,"parsedAs":{"page":1,"words":[]},"list":"/data/tsw/tmp/h422.yRZDYV/proj/alpha has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory, or capture alone, as off for this project. That goes by the configuration
+## A1
+call: harness=pi principal=- project=/data/tsw/tmp/h422.yRZDYV/proj/alpha session=pi-1 toolCallId=call-a1 action=create args={"content":"The deploy script lives in tools/ship.sh.","category":"ARCHITECTURE"}
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_974f9dd49a3244bc70a1fa81c3f244bb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_974f9dd49a3244bc70a1fa81c3f244bb\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/alpha"}
+projects: (no line names /data/tsw/tmp/h422.yRZDYV/proj/alpha)
+workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/alpha"}
+list: {"atMs":27,"parsedAs":{"page":1,"words":[]},"list":"1 memory of /data/tsw/tmp/h422.yRZDYV/proj/alpha, page 1 of 1.\n\n- mem_974f9dd49a3244bc70a1fa81c3f244bb\n  not in block (written with the memory tool; a search finds it): The deploy script lives in tools/ship.sh.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written 

@@ -1,0 +1,62 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-findings.test.ts:
+190 |         expect(archived).toContain("Its text stays stored until the user erases it.");
+191 |         expect(storeHolds("quokkaberry")).toBe(true);
+192 |         const line = lineOf(projects(), project);
+193 |         expect(line, "the project has a line").not.toBe("");
+194 |         // "memories stored" is "what is stored" (README, wire Section 7.24): a stored text is counted, or named beside the count.
+195 |         expect(line).not.toContain("memories stored: 0  waiting: none");
+                               ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "memories stored: 0  waiting: none"
+Received: "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/archived  directory: here  memories stored: 0  waiting: none"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-findings.test.ts:195:26)
+(fail) what the operator cannot read from eidnara projects > does not read 0 for a project whose archived note still has its text in the store [1437.02ms]
+219 |         mkdirSync(inner);
+220 |         if (advice.includes(".git")) mkdirSync(join(inner, ".git"));
+221 |         const shown = JSON.parse(
+222 |             hostRuns(["workspace", "show", "--workspace", "any", "--directory", inner]),
+223 |         );
+224 |         expect(shown, `the advice was: ${advice}`).toMatchObject({ memories: 1, root: inner });
+                                                         ^
+error: the advice was: An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+
+  {
+-   "memories": 1,
+-   "root": "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/outer/inner",
++   "kept_for_one_person": 0,
++   "memories": 0,
++   "root": "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/outer",
++   "state": "open",
+  }
+
+- Expected  - 2
++ Received  + 4
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-findings.test.ts:224:52)
+(fail) what the operator cannot read from eidnara projects > reaches the memories of a nested checkout by the advice that the command prints for a gone directory [1284.36ms]
+252 |             hostRuns(["workspace", "show", "--workspace", "any", "--directory", project]),
+253 |         );
+254 |         expect(shown).toMatchObject({ memories: 1, root: project });
+255 |         const lines = projects();
+256 |         // The write named the directory, and the store's own `workspace show` prints it as the root.
+257 |         expect(lineOf(lines, project), lines.join("\n")).toContain("memories stored: 1 ");
+                                                               ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/data
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/archived  directory: here  memories stored: 0  waiting: none
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-h422-88UbY0/outer/inner  directory: here  memories stored: 1  waiting: none
+project:a56eedb44b04d33a369989deca7001791d47054807a221c4d27248bd018958e1  (no path is kept for it)  memories stored: 1  waiting: none
+
+Expected to contain: "memories stored: 1 "
+Received: ""
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-findings.test.ts:257:58)
+(fail) what the operator cannot read from eidnara projects > names by its path a project that a host with tool access alone wrote to by its directory [155.86ms]
+
+ 0 pass
+ 3 fail
+ 20 expect() calls
+Ran 3 tests across 1 file. [3.73s]

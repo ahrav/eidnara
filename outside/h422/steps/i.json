@@ -1,0 +1,4 @@
+[
+ {"label":"I01 create a note in the project inner (a checkout of its own inside the checkout outer)","kind":"tool","callId":"toolu_i01","as":"I1","input":{"action":"create","content":"The pademelonkiwi job runs nightly.","category":"PROJECT_RULES"}},
+ {"label":"I02 the list","kind":"typed","line":"/eidnara-memory-mark list"}
+]

@@ -1,0 +1,52 @@
+# phase K: a named person; phase M: a workspace archived by the operator. data root /data/tsw/tmp/h422.yRZDYV/d2, project /data/tsw/tmp/h422.yRZDYV/proj/gamma; before:
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":1,"waiting":{}}
+workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## K01 a create in Pi under the name alice (kept for her alone)
+call: harness=pi principal=alice project=/data/tsw/tmp/h422.yRZDYV/proj/gamma session=pi-alice-1 toolCallId=call-k01 action=create args={"content":"Alice wants the potoroolime report on Fridays.","category":"PROJECT_RULES"}
+{"atMs":26,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":29,\"knownAsOf\":29,\"objectId\":\"mem_3d4da3d5fd6c28c5cdc484b8f5409efe\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3d4da3d5fd6c28c5cdc484b8f5409efe\"]}"}
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 2  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":2,"waiting":{}}
+workspace show: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## K02 the same call delivered again
+call: harness=pi principal=alice project=/data/tsw/tmp/h422.yRZDYV/proj/gamma session=pi-alice-1 toolCallId=call-k01 action=create args={"content":"Alice wants the potoroolime report on Fridays.","category":"PROJECT_RULES"}
+{"atMs":22,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":29,\"knownAsOf\":29,\"objectId\":\"mem_3d4da3d5fd6c28c5cdc484b8f5409efe\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it ei
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 2  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":2,"waiting":{}}
+workspace show: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## K03 a create in OpenCode under the name bob, for the project
+call: harness=opencode principal=bob project=/data/tsw/tmp/h422.yRZDYV/proj/gamma session=oc-bob-1 toolCallId=call-k03 action=create args={"content":"The potoroolime report is built by make report.","category":"PROJECT_RULES","forProject":true}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":30,\"knownAsOf\":30,\"objectId\":\"mem_60a09403752dd482ff11de0e3d04adfa\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":3,"waiting":{}}
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## M01 the operator archives the project's memory
+$ eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --operator h422
+{"state":"archived","at":"2026-12-31T08:51:01Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h422.yRZDYV/d2
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":3,"waiting":{}}
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T08:51:01Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## M02 a create in Pi while the workspace is archived
+call: harness=pi principal=- project=/data/tsw/tmp/h422.yRZDYV/proj/gamma session=pi-2 toolCallId=call-m02 action=create args={"content":"The archive is taken on Sundays.","category":"PROJECT_RULES"}
+{"atMs":21,"answer":"Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore."}
+count: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T08:51:01Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":3,"waiting":{}}
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T08:51:01Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## M03 the list in Pi while the workspace is archived
+typed: harness=pi principal=- project=/data/tsw/tmp/h422.yRZDYV/proj/gamma session=pi-2 /eidnara-memory-mark list
+parsedAs: {"page":1,"words":[]}
+list: /data/tsw/tmp/h422.yRZDYV/proj/gamma has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.
+The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+count: {"memories":3,"kept_for_one_person":1,"state":"archived","operator":"h422","at":"2026-12-31T08:51:01Z","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}
+## M04 the operator restores it
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h422.yRZDYV/d2
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 3  waiting: none
+eidnara projects --json: {"digest":"85a693a04814cdfc57640e2dc0f8ec824edf6a358dfb7b481cbd0f3aef3dc8f3","path":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","directory":"present","memories":3,"waiting":{}}
+workspace show: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/gamma"}

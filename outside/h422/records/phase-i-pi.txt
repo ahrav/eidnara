@@ -1,0 +1,16 @@
+## pi started, nothing typed
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi) | /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none | project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none  [status 0]
+  workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer/inner"}
+## I01 create a note in the project inner (a checkout of its own inside the checkout outer)
+  call: {"action":"create","content":"The pademelonkiwi job runs nightly.","category":"PROJECT_RULES"} toolCallId=toolu_i01
+  answer: {"action":"create","outcome":"applied","commitSeq":28,"knownAsOf":28,"objectId":"mem_726fd1fe87c68eceef78e8bb8cc57c33","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessi
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none | /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi) | /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none | project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none  [status 0]
+  workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer/inner"}
+## I02 the list
+  typed: /eidnara-memory-mark list
+  answer: ## Eidnara Memory |  | 1 memory of /data/tsw/tmp/h422.yRZDYV/outer/inner, page 1 of 1. |  | - mem_726fd1fe87c68eceef78e8bb8cc57c33 |   not in block (written with the memory tool; a search finds it): The pademelonkiwi job runs nightly. |  | "block": the agent can be given it when your next session he
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none | /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi) | /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none | project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none  [status 0]
+  workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer/inner"}
+## pi closed
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none | /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi) | /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none | project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none  [status 0]
+  workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/outer/inner"}

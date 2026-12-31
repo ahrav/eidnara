@@ -1,0 +1,31 @@
+# phase F: the operator's erase and delete, data root /data/tsw/tmp/h422.yRZDYV/d2, project /data/tsw/tmp/h422.yRZDYV/proj/beta; before:
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 6  waiting: 16 (Pi)
+workspace show: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## F01 erase the rejected M5
+$ eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/beta --key mem_c0c21fc8bc5418d20233664fcc628d69 --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## F02 the same erase again
+$ eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/beta --key mem_c0c21fc8bc5418d20233664fcc628d69 --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## F03 erase the archived M4
+$ eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/beta --key mem_34257bb4f7f3cb884287d296dff2eab1 --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## F04 erase by the id of the first version M1 (revised to M1b, merged into M10)
+$ eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/beta --key mem_e949d6f853927d31869a87f5a1aefe88 --operator h422
+{"joined":["mem_e135564380f6df0da9e20b8834a7b344"],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h422.yRZDYV/d2
+[status 0]
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}

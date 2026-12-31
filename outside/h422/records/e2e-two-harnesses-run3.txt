@@ -1,0 +1,10 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-two-harnesses.test.ts:
+(pass) the operator's count of an explicit write, in OpenCode and in Pi > counts a note once across a write in OpenCode, its correction in Pi and the correction sent again [5165.64ms]
+(pass) the operator's count of an explicit write, in OpenCode and in Pi > shows one line with a path for the notes that both harnesses wrote from a subdirectory of the checkout [2332.55ms]
+
+ 2 pass
+ 0 fail
+ 21 expect() calls
+Ran 2 tests across 1 file. [11.53s]

@@ -1,0 +1,9 @@
+## G06 before the erase: the line, and the files under the data root that hold the made-up word of the archived G1
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+4 lines with the word in d2/eidnara/context/kernel/kernel.sqlite-wal
+## G07 the operator erases the archived G1 by the id that the agent's call was given
+$ eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h422.yRZDYV/proj/gamma --key mem_7fd7b56539333e6ff9953abb39bbebdd --operator h422
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h422.yR
+eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+files with the word behind the erase: 0

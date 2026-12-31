@@ -1,0 +1,131 @@
+## pi started, nothing typed
+  eidnara projects: This data root holds memory for no project.  [status 0]
+  workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C01 a typed sentence (hello)
+  answer: hello
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 0  waiting: none  [status 0]
+  workspace show: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C02 create M1
+  call: {"action":"create","content":"The deploy script lives in tools/ship.sh.","category":"ARCHITECTURE"} toolCallId=toolu_c02
+  answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_e949d6f853927d31869a87f5a1aefe88","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e949d6f853927d31869a87f5a1aefe88"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 1  waiting: 1 (Pi)  [status 0]
+  workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C03 the create of M1 delivered again under the same id
+  call: {"action":"create","content":"The deploy script lives in tools/ship.sh.","category":"ARCHITECTURE"} toolCallId=toolu_c02
+  answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_e949d6f853927d31869a87f5a1aefe88","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e949d6f853927d31869a87f5a1aefe88"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 1  waiting: 2 (Pi)  [status 0]
+  workspace show: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C04 create M2
+  call: {"action":"create","content":"Database migrations run with make migrate.","category":"PROJECT_RULES"} toolCallId=toolu_c04
+  answer: {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_93fa2eb28578033ec352f950a7653015","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_93fa2eb28578033ec352f950a7653015"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 3 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C05 revise M1
+  call: {"action":"revise","objectId":"mem_e949d6f853927d31869a87f5a1aefe88","content":"The deploy script lives in scripts/ship.sh.","category":"ARCHITECTURE","reason":"the directory was renamed"} toolCallId=toolu_c05
+  answer: {"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_f6070075bd10ba4f2f1f952cf93ca31e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e949d6f853927d31869a87f5a1aefe88","mem_f6070075bd10ba4f2f1f952cf93ca31e"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 4 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C06 the revise delivered again under the same id
+  call: {"action":"revise","objectId":"mem_e949d6f853927d31869a87f5a1aefe88","content":"The deploy script lives in scripts/ship.sh.","category":"ARCHITECTURE","reason":"the directory was renamed"} toolCallId=toolu_c05
+  answer: {"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_f6070075bd10ba4f2f1f952cf93ca31e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e949d6f853927d31869a87f5a1aefe88","mem_f6070075bd10ba4f2f1f952cf93ca31e"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 5 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C07 the revise asked again under a new id
+  call: {"action":"revise","objectId":"mem_e949d6f853927d31869a87f5a1aefe88","content":"The deploy script lives in scripts/ship.sh.","category":"ARCHITECTURE","reason":"the directory was renamed"} toolCallId=toolu_c07
+  answer: Error: mem_e949d6f853927d31869a87f5a1aefe88 is an earlier version of mem_f6070075bd10ba4f2f1f952cf93ca31e, which already reads as this call asks: the change stands, and nothing was written.
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 6 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C08 merge M1b and M2 into one
+  call: {"action":"merge","objectIds":["mem_f6070075bd10ba4f2f1f952cf93ca31e","mem_93fa2eb28578033ec352f950a7653015"],"content":"Deploys run scripts/ship.sh after make migrate.","category":"PROJECT_RULES","reason":"one rule"} toolCallId=toolu_c08
+  answer: Error: merge targets span categories (ARCHITECTURE, PROJECT_RULES); one survivor cannot replace facts from different categories. Merge same-category memories only.
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 7 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C09 the merge asked again under a new id
+  call: {"action":"merge","objectIds":["mem_f6070075bd10ba4f2f1f952cf93ca31e","mem_93fa2eb28578033ec352f950a7653015"],"content":"Deploys run scripts/ship.sh after make migrate.","category":"PROJECT_RULES","reason":"one rule"} toolCallId=toolu_c09
+  answer: Error: merge targets span categories (ARCHITECTURE, PROJECT_RULES); one survivor cannot replace facts from different categories. Merge same-category memories only.
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 8 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C10 create M4
+  call: {"action":"create","content":"The staging host is stage.example.invalid.","category":"CONFIG_VALUES"} toolCallId=toolu_c10
+  answer: {"action":"create","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_34257bb4f7f3cb884287d296dff2eab1","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_34257bb4f7f3cb884287d296dff2eab1"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 3  waiting: 9 (Pi)  [status 0]
+  workspace show: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C11 archive M4
+  call: {"action":"archive","objectId":"mem_34257bb4f7f3cb884287d296dff2eab1","reason":"no longer used"} toolCallId=toolu_c11
+  answer: {"action":"archive","outcome":"applied","commitSeq":5,"knownAsOf":5,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_34257bb4f7f3cb884287d296dff2eab1"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 10 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C12 the archive delivered again under the same id
+  call: {"action":"archive","objectId":"mem_34257bb4f7f3cb884287d296dff2eab1","reason":"no longer used"} toolCallId=toolu_c11
+  answer: {"action":"archive","outcome":"applied","commitSeq":5,"knownAsOf":5,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_34257bb4f7f3cb884287d296dff2eab1"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 11 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C13 the archive asked again under a new id
+  call: {"action":"archive","objectId":"mem_34257bb4f7f3cb884287d296dff2eab1","reason":"no longer used"} toolCallId=toolu_c13
+  answer: Error: mem_34257bb4f7f3cb884287d296dff2eab1 was taken out, as an archive or an erase does, and no version replaced it; nothing was written.
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 12 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C14 the list
+  typed: /eidnara-memory-mark list
+  answer: ## Eidnara Memory |  | 2 memories of /data/tsw/tmp/h422.yRZDYV/proj/beta, page 1 of 1. |  | - mem_f6070075bd10ba4f2f1f952cf93ca31e |   not in block (written with the memory tool; a search finds it): The deploy script lives in scripts/ship.sh. | - mem_93fa2eb28578033ec352f950a7653015 |   not in block (written with the memory tool; a search finds it): Database migrations run with make migrate. |  | "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on. | A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on). | Find one by words of its text or by its id: | /eidnara-memory-mark list WORDS | Take one out of the block. You confirm it first, and it stays listed here: | /eidnara-memory-mark mark_stale ID
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 12 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C15 the person marks M3 stale
+  typed: /eidnara-memory-mark mark_stale M3-unknown
+  answer: ## Eidnara Memory: Preview Refused |  | The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 12 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C16 the same mark typed again
+  typed: /eidnara-memory-mark mark_stale M3-unknown
+  answer: ## Eidnara Memory: Preview Refused |  | The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 2  waiting: 12 (Pi)  [status 0]
+  workspace show: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C17 create M5
+  call: {"action":"create","content":"Releases are tagged on Mondays.","category":"PROJECT_RULES"} toolCallId=toolu_c17
+  answer: {"action":"create","outcome":"applied","commitSeq":6,"knownAsOf":6,"objectId":"mem_c0c21fc8bc5418d20233664fcc628d69","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c0c21fc8bc5418d20233664fcc628d69"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 3  waiting: 13 (Pi)  [status 0]
+  workspace show: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C18 the person rejects M5
+  threw: Error: Timed out after 120000ms waiting for Pi RPC response to prompt
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 3  waiting: 13 (Pi)  [status 0]
+  workspace show: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C19 the same reject typed again
+  threw: Error: Timed out after 120000ms waiting for Pi RPC response to prompt
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 3  waiting: 13 (Pi)  [status 0]
+  workspace show: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C20 create M6
+  call: {"action":"create","content":"The linter is ruff.","category":"PROJECT_RULES"} toolCallId=toolu_c20
+  answer: {"action":"create","outcome":"applied","commitSeq":7,"knownAsOf":7,"objectId":"mem_ea798d3ed6c316295cd69d44322614b4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ea798d3ed6c316295cd69d44322614b4"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 4  waiting: 14 (Pi)  [status 0]
+  workspace show: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C21 the person quarantines M6
+  threw: Error: Timed out after 120000ms waiting for Pi RPC response to prompt
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 4  waiting: 14 (Pi)  [status 0]
+  workspace show: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C22 create M7
+  call: {"action":"create","content":"The build uses Bazel.","category":"ARCHITECTURE"} toolCallId=toolu_c22
+  answer: {"action":"create","outcome":"applied","commitSeq":8,"knownAsOf":8,"objectId":"mem_a67ac073a995dbee76e3edb614fef542","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a67ac073a995dbee76e3edb614fef542"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 15 (Pi)  [status 0]
+  workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C23 the person contradicts M7
+  threw: Error: Timed out after 120000ms waiting for Pi RPC response to prompt
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 15 (Pi)  [status 0]
+  workspace show: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C24 create M8
+  call: {"action":"create","content":"CI runs on every push.","category":"PROJECT_RULES"} toolCallId=toolu_c24
+  answer: {"action":"create","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_d4d5c2edc9ee2c9701e2aac010135c3a","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d4d5c2edc9ee2c9701e2aac010135c3a"]}
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 6  waiting: 16 (Pi)  [status 0]
+  workspace show: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C25 the person disputes M8
+  typed: /eidnara-memory-mark mark_disputed mem_d4d5c2edc9ee2c9701e2aac010135c3a --path notes.txt@0123456789abcdef0123456789abcdef01234567
+  answer: ## Eidnara Memory: Applied |  | mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it. | Disposition active -> disputed, by mark_disputed on mem_d4d5c2edc9ee2c9701e2aac010135c3a | Receipt #10.
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 6  waiting: 16 (Pi)  [status 0]
+  workspace show: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## C26 the list
+  typed: /eidnara-memory-mark list
+  answer: ## Eidnara Memory |  | 6 memories of /data/tsw/tmp/h422.yRZDYV/proj/beta, page 1 of 2. |  | - mem_d4d5c2edc9ee2c9701e2aac010135c3a |   not in block (written with the memory tool; a search finds it): CI runs on every push. | - mem_a67ac073a995dbee76e3edb614fef542 |   not in block (written with the memory tool; a search finds it): The build uses Bazel. | - mem_ea798d3ed6c316295cd69d44322614b4 |   not in block (written with the memory tool; a search finds it): The linter is ruff. |  | Next page: | /eidnara-memory-mark list 2 | "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on. | A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on). | Find one by words of its text or by its id: | /eidnara-memory-mark list WORDS | Take one out of the block. You confirm it first, and it stays listed here: | /eidnara-memory-mark mark_stale ID
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 6  waiting: 16 (Pi)  [status 0]
+  workspace show: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}
+## pi closed
+  eidnara projects: /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 6  waiting: 16 (Pi)  [status 0]
+  workspace show: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/proj/beta"}

@@ -1,0 +1,46 @@
+# phase H: the seeding mode of the gateway (the road of a host with tool access alone), data root /data/tsw/tmp/h422.yRZDYV/d2; before:
+eidnara projects:
+  /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+  /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 0  waiting: none
+  status: 0
+## H01 a put into the project of a harness (directory gamma, existing_project true)
+statement: {"workspace":"any","directory":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","existing_project":true,"write":{"put":{"name":"h01","memory":{"category":"FACT","summary":"The wombatfig service listens on port 7443.","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_f97be08787780d66484aa82cd626f86d","revision":1}
+stderr: 
+status: 0
+eidnara projects:
+  /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+  /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+  status: 0
+## H02 the same statement sent again
+statement: {"workspace":"any","directory":"/data/tsw/tmp/h422.yRZDYV/proj/gamma","existing_project":true,"write":{"put":{"name":"h01","memory":{"category":"FACT","summary":"The wombatfig service listens on port 7443.","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_f97be08787780d66484aa82cd626f86d","revision":1}
+stderr: 
+status: 0
+eidnara projects:
+  /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+  /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+  status: 0
+## H03 a put into a workspace of the host's own (team-notes, existing_project false)
+statement: {"workspace":"team-notes","existing_project":false,"write":{"put":{"name":"h03","memory":{"category":"FACT","summary":"The numbatplum queue drains at midnight.","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_d1584d9aefa058d6f6cd7d48f0b2887c","revision":1}
+stderr: 
+status: 0
+eidnara projects:
+  /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+  /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+  project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+  status: 0
+## H04 the same statement sent again
+statement: {"workspace":"team-notes","existing_project":false,"write":{"put":{"name":"h03","memory":{"category":"FACT","summary":"The numbatplum queue drains at midnight.","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_d1584d9aefa058d6f6cd7d48f0b2887c","revision":1}
+stderr: 
+status: 0
+eidnara projects:
+  /data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: 16 (Pi)
+  /data/tsw/tmp/h422.yRZDYV/proj/gamma  directory: here  memories stored: 1  waiting: none
+  project:9e67c803bac5dda347b002ebf157a15923325e6f2883a7fc9b317089e449dfe3  (no path is kept for it)  memories stored: 1  waiting: none
+  status: 0
+## H05 workspace show of team-notes
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h422.yRZDYV/d2

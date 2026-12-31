@@ -1,0 +1,51 @@
+OpenCode, eidnara_memory {"action":"create","content":"The wallabyquince service is deployed from the release branch.","category":"PROJECT_RULES"}
+  answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_3ac21042f7bddf063297f52537874498","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_3ac21042f7bddf063297f52537874498"]}
+## behind OpenCode's create
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+Pi, eidnara_memory {"action":"revise","objectId":"mem_3ac21042f7bddf063297f52537874498","content":"The wallabyquince service is deployed from the main branch.","category":"PROJECT_RULES","reason":"the branch was renamed"} toolCallId=toolu_h422_revise
+  answer: {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_9fca5bf83a7e514e9f3c1e734091cc2f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_3ac21042f7bddf063297f52537874498","mem_9fca5bf83a7e514e9f3c1e734091cc2f"]}
+## behind Pi's call toolu_h422_revise
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+Pi, eidnara_memory {"action":"revise","objectId":"mem_3ac21042f7bddf063297f52537874498","content":"The wallabyquince service is deployed from the main branch.","category":"PROJECT_RULES","reason":"the branch was renamed"} toolCallId=toolu_h422_revise
+  answer: {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_9fca5bf83a7e514e9f3c1e734091cc2f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_3ac21042f7bddf063297f52537874498","mem_9fca5bf83a7e514e9f3c1e734091cc2f"]}
+## behind Pi's call toolu_h422_revise
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+Pi, eidnara_memory {"action":"revise","objectId":"mem_3ac21042f7bddf063297f52537874498","content":"The wallabyquince service is deployed from the main branch.","category":"PROJECT_RULES","reason":"the branch was renamed"} toolCallId=toolu_h422_revise_anew
+  answer: Error: mem_3ac21042f7bddf063297f52537874498 is an earlier version of mem_9fca5bf83a7e514e9f3c1e734091cc2f, which already reads as this call asks: the change stands, and nothing was written.
+## behind Pi's call toolu_h422_revise_anew
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+## behind Pi's three sends of one correction
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+## before the subdirectory's writes
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+OpenCode, eidnara_memory {"action":"create","content":"The bilbyguava cache lives in sub/cache.","category":"ARCHITECTURE"}
+  answer: {"action":"create","outcome":"applied","commitSeq":6,"knownAsOf":6,"objectId":"mem_0eb5d01118fdddba8240d0a0ab9a899e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_0eb5d01118fdddba8240d0a0ab9a899e"]}
+## behind OpenCode's create from the subdirectory
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 2  waiting: none
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work/sub  directory: here  memories stored: 0  waiting: none
+[status 0]
+Pi, eidnara_memory {"action":"create","content":"The bilbyguava cache is cleared weekly.","category":"PROJECT_RULES"} toolCallId=toolu_h422_sub
+  answer: {"action":"create","outcome":"applied","commitSeq":8,"knownAsOf":8,"objectId":"mem_757e3a4c47e15080d42e50456a2bcdde","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_757e3a4c47e15080d42e50456a2bcdde"]}
+## behind Pi's call toolu_h422_sub
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 3  waiting: none
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work/sub  directory: here  memories stored: 0  waiting: none
+[status 0]
+## behind Pi's create from the subdirectory
+$ eidnara projects
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work  directory: here  memories stored: 3  waiting: none
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybbp888zhdq/work/sub  directory: here  memories stored: 0  waiting: none
+[status 0]

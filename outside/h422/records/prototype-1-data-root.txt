@@ -1,0 +1,14 @@
+# the first prototype (the command names its data root): the cells E10, E14, E17 and E18 again, with packages/cli built from the prototype
+## E10' a data home where no daemon ever ran
+
+stderr: Projects failed: the daemon connection file is absent under the data root /data/tsw/tmp/h422.yRZDYV/none. Where your harness has another XDG_DATA_HOME, set the same one; otherwise start the daemon first.
+status: 1
+## E14' a relative XDG_DATA_HOME
+Projects failed: the daemon connection file is absent under the data root /data/tsw/tmp/h422.yRZDYV/home/.local/share. Where your harness has another XDG_DATA_HOME, set the same one; otherwise start the daemon first.
+[status 1]
+## E17' the list of d2
+Data root: /data/tsw/tmp/h422.yRZDYV/d2
+/data/tsw/tmp/h422.yRZDYV/outer/inner  directory: here  memories stored: 1  waiting: none
+/data/tsw/tmp/h422.yRZDYV/proj/beta  directory: here  memories stored: 5  waiting: none
+## E17'' --json
+{"kind":"projects","projects":5,"more":0,"data_root":"/data/tsw/tmp/h422.yRZDYV/d2"}
