@@ -452,10 +452,14 @@ and its rebuild outcomes without parsing the log:
 
 The counters and the observation live in the daemon process and start from
 zero at each start. The slice loop logs `search lifecycle rebuild completed:
-attempt=<id> consumer=<id> cause=<cause> target=<commit> elapsed_ms=<ms>` when
+attempt=<id> consumer=<id> cause=<cause> target=<commit> elapsed_ms=<ms>
+authorization=<ref>` when
 a build reaches Current. `elapsed_ms` is monotonic time since this process's
 slice loop recorded or last renewed that attempt, and `unknown` for an attempt
-the loop of this process did not record or renew.
+the loop of this process did not record or renew. `authorization` is the
+reference that `search recover` was given, and `none` for every other build;
+the record keeps the reference only until the next build, and the status does
+not show it, so the log is where it can be read afterwards.
 
 A disable wakes the slice loop once its record is persisted. The loop runs
 its claim-source slice and then the lifecycle slice that clears `checkpoint`

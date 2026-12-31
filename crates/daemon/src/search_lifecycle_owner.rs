@@ -973,13 +973,14 @@ impl SearchLifecycleOwner {
                     |(_, since)| since.elapsed().as_millis().to_string(),
                 );
             reportln!(
-                "daemon: search lifecycle rebuild completed: attempt={} consumer={} cause={:?} target={} elapsed_ms={elapsed}",
+                "daemon: search lifecycle rebuild completed: attempt={} consumer={} cause={:?} target={} elapsed_ms={elapsed} authorization={}",
                 record.attempt_id,
                 record.consumer.consumer_id,
                 record.cause,
                 record
                     .recovery_target
                     .map_or_else(|| "none".to_owned(), |target| target.commit_seq.to_string()),
+                record.authorization_ref.as_deref().unwrap_or("none"),
             );
         }
     }
