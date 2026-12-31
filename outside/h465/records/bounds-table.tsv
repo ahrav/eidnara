@@ -1,0 +1,30 @@
+field	smallest	largest	files at the largest	smallest in joint files	largest in joint files	joint files at it
+bind host_session bytes	1	14	2	1	14	1
+bind operations entries	1	9	1	1	9	1
+bind principal bytes	1	6	1	1	6	1
+bind source word bytes	2	15	11	2	15	1
+bind sources entries	1	9	1	1	9	1
+bind versions entries	1	3	1	1	3	1
+capture deadline_ms	1000	1000	13	1000	1000	5
+capture offer parts	0	3	7	1	3	4
+capture part text bytes	2	47	1	2	35	5
+correct rationale bytes	14	71	1	14	71	1
+correct summary bytes	6	38	1	6	38	1
+find candidate fields	1	2	5	1	2	4
+find candidate fields bytes	4	59	1	4	59	1
+find candidate key bytes	1	21	2	1	21	2
+find candidate revision	0	9007199254740991	1	0	9007199254740991	1
+find candidates	0	3	2	0	3	2
+find deadline_ms	0	5001	1	0	5001	1
+find limit	0	33	1	0	33	1
+find query bytes	0	26	2	0	26	1
+find sources entries	1	8	1	1	8	1
+put lineage bytes	3	4097	2	3	4097	1
+put rationale bytes	8	105	3	8	105	3
+put summary bytes	4	108	1	4	108	1
+reach sources entries	1	9	1	1	9	1
+read deadline_ms	0	5001	1	0	5001	1
+read stated key bytes	9	9	21	9	9	18
+write content bytes	14	68	4	40	42	8
+write deadline_ms	0	5000	27	1000	1000	8
+write write_id bytes	0	24	1	12	14	8
