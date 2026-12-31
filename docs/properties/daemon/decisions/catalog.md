@@ -549,7 +549,10 @@ default `4000`; that document is absent at HEAD. At
 `.max(1.0)` to the standard key and legacy fallback. Both keys are user-only
 (`:664-672`); project values warn without reaching those assignments
 (`:723-733`). `lib.rs:4832-4845` passes the configured budget to the canonical
-memory reader.
+memory reader. In the current tree a pass hands the reader
+`crates/daemon/src/lib.rs#pass_memory_budget`: the configured budget, or the
+summaries' share of the window where the request states a window of at least
+1,024 usable tokens and that share is less, and never less than 500 tokens.
 Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`,
 `a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`,
 and `memory_budget_range_and_default_match_the_plugin_schema` in

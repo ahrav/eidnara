@@ -6881,8 +6881,8 @@ impl HandlerCore {
         }
     }
 
-    /// The canonical memory read for one pass, trimmed to the configured memory
-    /// budget; `None` when memory is disabled, so a disabled deployment never
+    /// The canonical memory read for the pass of `parsed`, trimmed to its
+    /// [`pass_memory_budget`]; `None` when memory is disabled, so a disabled deployment never
     /// touches the kernel store for it. It serves the canonical rows at the tip
     /// at any consumer lag; lag marks come from a fresh kernel health block,
     /// and a read without one keeps the report's prior verdict.
@@ -6890,22 +6890,23 @@ impl HandlerCore {
         &self,
         binding: &SessionBinding,
         cfg: &DaemonConfig,
-        session_id: &str,
+        parsed: &TransformRequest,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.reader(),
-                session_id,
-                cfg.memory_budget_tokens,
+                &parsed.session_id,
+                pass_memory_budget(parsed, cfg),
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
-    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, and by the project
-    /// alone: the prompt goes to a background model, and its summary is no record of one principal.
+    /// [`Self::project_memory_read`] under the configured budget, without the `NAMED_FILES` lines, which the prompt
+    /// leaves out, and by the project alone: the prompt goes to a background model, and its summary is no record of one
+    /// principal.
     fn project_facts_read(
         &self,
         binding: &SessionBinding,
@@ -11703,7 +11704,7 @@ impl HandlerCore {
         let project_memory = binding
             .config
             .memory_auto_inject
-            .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
+            .then(|| self.project_memory_read(&binding, &binding.config, &parsed))
             .flatten();
         // Exactly 0 where the statement made no read.
         let project_memory_read_ms = project_memory.as_ref().map_or(0.0, |_| {
@@ -11784,7 +11785,7 @@ impl HandlerCore {
                     &self.kernel,
                     &reader,
                     &parsed.session_id,
-                    binding.config.memory_budget_tokens,
+                    pass_memory_budget(parsed, &binding.config),
                     common,
                     stood,
                     joins,
@@ -21265,6 +21266,15 @@ fn scheduler_usage_numbers(
     let usage =
         transform::effective_usage(parsed.usage.as_ref(), persisted, parsed.geometry.as_ref());
     usage_numbers(Some(&usage), parsed.geometry.as_ref())
+}
+
+/// The token budget of the memory block in the pass of `parsed`. The share that the request states for its summaries
+/// bounds it only beside a plausible window: with none, the harness worked that share from a window that it assumed.
+fn pass_memory_budget(parsed: &TransformRequest, bound: &DaemonConfig) -> f64 {
+    let has_window = (parsed.geometry.as_ref())
+        .is_some_and(|geometry| geometry.usable_soft >= scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT);
+    let share = parsed.history_budget_tokens.filter(|_| has_window);
+    config::memory_budget_within(bound.memory_budget_tokens, share)
 }
 
 /// The execute threshold the scheduler applies: the request override, else the route's bound config, resolved and capped as the scheduler resolves it.

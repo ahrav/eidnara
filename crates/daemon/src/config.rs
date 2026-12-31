@@ -3608,6 +3608,16 @@ fn number_at(value: &Value, pointer: &str) -> Option<f64> {
 const MIN_MEMORY_BUDGET_TOKENS: f64 = 500.0;
 const MAX_MEMORY_BUDGET_TOKENS: f64 = 20_000.0;
 
+/// The smaller of the `configured` budget of the memory block and `share`, the tokens that the summaries may take of a
+/// stated window. A share below the least budget that can be set counts as that one, and one that is not finite bounds
+/// nothing.
+pub(crate) fn memory_budget_within(configured: f64, share: Option<f64>) -> f64 {
+    match share {
+        Some(share) if share.is_finite() => configured.min(share.max(MIN_MEMORY_BUDGET_TOKENS)),
+        _ => configured,
+    }
+}
+
 /// Stores `budget` in `cfg.memory_budget_tokens` when it lies in the inclusive range. Otherwise leaves
 /// `cfg.memory_budget_tokens` at its incoming value and adds a range warning naming `pointer`.
 fn apply_memory_budget(
@@ -4173,6 +4183,25 @@ mod tests {
         assert_eq!(leaf["minimum"].as_f64(), Some(MIN_MEMORY_BUDGET_TOKENS));
         assert_eq!(leaf["maximum"].as_f64(), Some(MAX_MEMORY_BUDGET_TOKENS));
         assert_eq!(leaf["default"].as_f64(), Some(DEFAULT_MEMORY_BUDGET_TOKENS));
+    }
+
+    /// A stated share bounds the default budget and one that the person set, down to 500 tokens and no lower. Without
+    /// that floor a very small share leaves a block that holds no entry.
+    #[test]
+    fn the_memory_budget_follows_a_stated_share_down_to_the_least_that_can_be_set() {
+        for (configured, share, budget) in [
+            (4_000.0, None, 4_000.0),
+            (4_000.0, Some(1_170.0), 1_170.0),
+            (4_000.0, Some(100.0), 500.0),
+            (4_000.0, Some(0.0), 500.0),
+            (4_000.0, Some(-1.0), 500.0),
+            (4_000.0, Some(9_000.0), 4_000.0),
+            (20_000.0, Some(19_500.0), 19_500.0),
+            (4_000.0, Some(f64::NAN), 4_000.0),
+        ] {
+            let bounded = memory_budget_within(configured, share);
+            assert_eq!(bounded, budget, "{configured} beside {share:?}");
+        }
     }
 
     /// `memory.injection_budget_tokens` sets the block budget. `memory.budget_tokens` is not a

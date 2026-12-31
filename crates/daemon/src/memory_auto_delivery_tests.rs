@@ -297,6 +297,19 @@ async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
 }
 
 async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: bool) -> Value {
+    serve_with(handler, channel, session, |request| {
+        request["is_subagent"] = json!(is_subagent);
+    })
+    .await
+}
+
+/// [`serve`] with `fill` applied to the request ahead of the pass.
+async fn serve_with(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    fill: impl FnOnce(&mut Value),
+) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -308,7 +321,8 @@ async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: b
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
-    request["is_subagent"] = json!(is_subagent);
+    request["is_subagent"] = json!(false);
+    fill(&mut request);
     call_transform_request_on_channel(handler, channel, request).await
 }
 
@@ -5760,6 +5774,77 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
             "the budget keeps the newest statements: {block}"
         );
     }
+}
+
+/// The summaries' share of a window of 16,000 tokens, worked by hand: an output reserve of 4,000 leaves 12,000 usable,
+/// a session fills 65 percent of them ahead of a fold, and the summaries take 15 percent of those 7,800.
+const SMALL_WINDOW_SHARE: f64 = 1_170.0;
+
+/// The block of a pass whose request states [`SMALL_WINDOW_SHARE`] for the summaries, beside a window of `usable`
+/// tokens where there is one.
+async fn block_beside(
+    handler: &Handler,
+    (channel, session): (u16, &str),
+    usable: Option<u64>,
+) -> String {
+    let served = serve_with(handler, channel, session, |request| {
+        request["history_budget_tokens"] = json!(SMALL_WINDOW_SHARE);
+        if let Some(usable) = usable {
+            request["geometry"] =
+                json!({ "usable_soft": usable, "usable_hard": usable, "derivation": "d" });
+        }
+    })
+    .await;
+    delivered_block(&served).expect("the pass carries a block")
+}
+
+/// Under a stated window the block takes no more than the summaries may, and it holds the newest statement whole. The
+/// share bounds nothing where no window is stated, as OpenCode then works it from a window that it assumes, or where
+/// the window is below the least that the daemon believes. A build that holds the configured budget whatever the window
+/// fails the first reader, and one that reads the share alone fails the two others.
+#[tokio::test]
+async fn a_stated_window_bounds_the_block_by_the_share_of_the_summaries() {
+    const STATEMENTS: usize = 40;
+    let config = capture_config();
+    let (handler, _store, _dir, project) = delivery_handler(config.clone()).await;
+    capture_statements(&handler, FIRST, "s1", &numbered(STATEMENTS, "billing")).await;
+    let whole = delivered_block(&serve(&handler, SECOND, "s2").await).unwrap();
+    assert!(block_tokens(&whole) > SMALL_WINDOW_SHARE, "{whole}");
+
+    let block = block_beside(&handler, (THIRD, "s3"), Some(12_000)).await;
+    let tokens = block_tokens(&block);
+    assert!(tokens <= SMALL_WINDOW_SHARE, "{tokens} tokens: {block}");
+    let (_, newest) = numbered(STATEMENTS, "billing").pop().unwrap();
+    assert!(block.contains(&stated(&newest)), "{block}");
+
+    for (channel, session, usable) in [(50, "unstated", None), (51, "implausible", Some(1_023))] {
+        bind(&handler, channel, &project, session, config.clone());
+        let block = block_beside(&handler, (channel, session), usable).await;
+        assert_eq!(block, whole, "{session}");
+    }
+}
+
+/// The fold that brings a session's own statements into its block builds the block again, inside the same bound. A build
+/// that hands that second fit the configured budget adds them on top of a block that is full.
+#[tokio::test]
+async fn a_block_that_a_fold_builds_again_stays_in_the_share_of_the_summaries() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    capture_statements(&handler, FIRST, "s1", &numbered(40, "billing")).await;
+    capture_statements(&handler, SECOND, "s2", &numbered(8, "upload")).await;
+    let reader = (SECOND, "s2");
+    let first = block_beside(&handler, reader, Some(12_000)).await;
+    assert!(!first.contains("The upload service"), "{first}");
+
+    let summary = "The headings of the README were tidied.";
+    let segment = stored_comp(1, 1, 2, "00000002", summary);
+    store.append_history_segments("s2", &[segment]).unwrap();
+    let flush = json!({ "method": "session.flush", "session_id": "s2" });
+    call_dispatch_request_on_channel(&handler, SECOND, flush).await;
+    let folded = block_beside(&handler, reader, Some(12_000)).await;
+    let (_, own) = numbered(8, "upload").pop().unwrap();
+    assert!(folded.contains(&stated(&own)), "{folded}");
+    let tokens = block_tokens(&folded);
+    assert!(tokens <= SMALL_WINDOW_SHARE, "{tokens} tokens: {folded}");
 }
 
 /// Fills the statement lineage of capture job `job` with 64 accepted records,
