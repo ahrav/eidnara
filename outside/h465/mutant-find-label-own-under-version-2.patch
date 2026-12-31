@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index bd6f89602f..4ae86e130d 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -915,7 +915,7 @@ pub(crate) async fn search<D: Daemon>(
+                 source: source.name.to_owned(),
+                 key: keyed.first_id,
+                 revision: keyed.memory.revision,
+-                label: keyed.caution,
++                label: if source.is_own && source.shared_scope.is_some() { None } else { keyed.caution },
+                 provenance: keyed.memory.attribution,
+             });
+         }

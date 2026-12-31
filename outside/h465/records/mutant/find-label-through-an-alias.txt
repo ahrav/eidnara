@@ -1,0 +1,30 @@
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build ... FAILED
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... FAILED
+test result: FAILED. 56 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 68.87s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+test end::a_reach_that_names_an_ended_alias_maps_nothing_and_opens_no_route ... FAILED
+test end::behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached_it ... FAILED
+test reach::a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records ... FAILED
+test reach::a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_records ... FAILED
+test reach::a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one_maps ... FAILED
+test reach::a_record_hidden_between_the_checks_of_two_sources_is_no_result ... FAILED
+test reach::a_restore_in_the_middle_of_a_cold_find_leaves_a_gap ... FAILED
+test reach::a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gateways ... FAILED
+test reach::a_source_lost_behind_its_first_page_leaves_its_state_to_the_next ... FAILED
+test reach::a_source_not_reached_is_denied_with_no_call ... FAILED
+test reach::an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does ... FAILED
+test reach::an_answer_that_leaves_a_key_open_costs_its_source_alone ... FAILED
+test reach::an_equal_record_of_the_next_source_parts_no_tie ... FAILED
+test reach::one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once ... FAILED
+test reach::the_last_commit_of_the_daemons_range_is_read_on_each_source ... FAILED
+test reach::the_sources_of_a_find_share_one_deadline ... FAILED
+test reach::an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory ... FAILED
+test reach::an_alias_keeps_the_memory_switch_that_its_reach_read ... FAILED
+test conformance::every_case_of_version_2_that_the_library_serves_passes_through_it ... FAILED
+test result: FAILED. 364 passed; 19 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.05s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... FAILED
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... FAILED
+test result: FAILED. 227 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.05s
+exit=101

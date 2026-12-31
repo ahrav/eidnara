@@ -1,0 +1,30 @@
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test result: FAILED. 56 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 70.10s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+test reach::a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gateways ... FAILED
+test reach::an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does ... FAILED
+test own::a_result_and_a_read_answer_the_three_stored_values ... FAILED
+test scripted::a_tie_at_a_ranked_pages_edge_is_asked_again_whole ... FAILED
+test scripted::a_tie_row_with_a_name_out_of_bounds_loses_by_its_key ... FAILED
+test scripted::a_tie_row_without_a_key_is_partial ... FAILED
+test scripted::a_tie_whose_whole_page_fails_gives_none_of_its_rows ... FAILED
+test scripted::two_corrections_of_one_commit_come_in_the_order_of_their_keys ... FAILED
+test scripted::a_tie_past_the_bound_is_partial ... FAILED
+test reach::an_alias_keeps_the_memory_switch_that_its_reach_read ... FAILED
+test tools::a_launch_that_allows_host_records_lets_no_call_send_one ... FAILED
+test tools::an_empty_find_reads_the_same_for_every_cause ... FAILED
+test draws::short_deadlines_answer_alike_or_as_the_deadline_rules_allow ... FAILED
+test draws::deadlines_that_end_at_a_reading_of_the_clock_answer_alike_or_as_the_deadline_rules_allow ... FAILED
+test draws::cautioned_memories_answer_alike ... FAILED
+test draws::calls_across_restarts_answer_alike ... FAILED
+test draws::a_fault_passes_the_tree_s_sequences::and_a_restart_fails_one_that_forgets_a_pair ... FAILED
+test result: FAILED. 366 passed; 17 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.27s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+test isolation::a_statement_sent_again_behind_delete_memory_stores_nothing ... FAILED
+test isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace ... FAILED
+test isolation::an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes ... FAILED
+test isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone ... FAILED
+test result: FAILED. 225 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.28s
+exit=101
