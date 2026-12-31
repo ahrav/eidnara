@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "b9397ec95d440516c53b6e4c9a08ba940a0d6b916354d6e62b440e6dc3dedf9f";
+    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -2887,12 +2887,14 @@ fn chain_rows_valid(
 }
 
 /// Whether no member of a valid `approval`'s chain cites bytes that the project of its scope, or one of the scope's set,
-/// has given a class stricter than normal. The predicate reads the class of the cited row alone, and an ingest by the
-/// project leaves that row as it is where its holder cannot be told. The chain is the one at the commit `at`, which is
-/// today's at `i64::MAX`; a class is always today's. Where the address of a cited row has been overwritten, which a read
-/// at an earlier commit can meet, nothing tells what class the project gave the bytes, so the answer is no. So it is where
-/// the scope's stored set is JSON of another shape than an array of strings, which names no project to ask about; a set
-/// that is no JSON is an error.
+/// has given a class stricter than normal. Only a member that cites evidence and whose scope names a project, by an exact
+/// value or a set, is asked: one that cites nothing, that has no scope, or whose scope has no such term gives no row and
+/// stands. The predicate reads the class of the cited row alone, and an ingest by the project leaves that row as it is
+/// where its holder cannot be told. The chain is the one at the commit `at`, which is today's at `i64::MAX`; a class is
+/// always today's. For a member that is asked, the answer is no as well where the address of its cited row has been
+/// overwritten, which a read at an earlier commit can meet and where nothing tells what class the project gave the bytes,
+/// and where the scope's stored set is JSON of another shape than an array of strings, which names no project to ask
+/// about; its set that is no JSON is an error.
 fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
     static SQL: LazyLock<String> = LazyLock::new(|| {
         let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
