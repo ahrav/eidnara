@@ -1,0 +1,23 @@
+{
+  "name": "write_ids that read alike are each a write of its own: two that differ in the case of their letters alone, two that differ in a space at the end alone, two of the longest length that differ in their last byte alone, and two whose letters a normalization would make one; each leaves a record, and each sent again answers its own",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under small letters"}}}, "name": "small", "expect": {"written": {"memory": "small"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "A-First-Lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under capital letters"}}}, "name": "capital", "expect": {"written": {"memory": "capital"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp ", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under a space at the end"}}}, "name": "spaced", "expect": {"written": {"memory": "spaced"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllla", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under 128 bytes that end in a"}}}, "name": "long-a", "expect": {"written": {"memory": "long-a"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllb", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under 128 bytes that end in b"}}}, "name": "long-b", "expect": {"written": {"memory": "long-b"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "caf\u00e9-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under a letter with its accent in one code point"}}}, "name": "composed", "expect": {"written": {"memory": "composed"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "cafe\u0301-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "under a letter and its accent in two code points"}}}, "name": "decomposed", "expect": {"written": {"memory": "decomposed"}}}},
+    {"write": {"gateway": "g", "again": "small", "expect": {"written": {"memory": "small"}}}},
+    {"write": {"gateway": "g", "again": "capital", "expect": {"written": {"memory": "capital"}}}},
+    {"write": {"gateway": "g", "again": "spaced", "expect": {"written": {"memory": "spaced"}}}},
+    {"write": {"gateway": "g", "again": "long-a", "expect": {"written": {"memory": "long-a"}}}},
+    {"write": {"gateway": "g", "again": "long-b", "expect": {"written": {"memory": "long-b"}}}},
+    {"write": {"gateway": "g", "again": "composed", "expect": {"written": {"memory": "composed"}}}},
+    {"write": {"gateway": "g", "again": "decomposed", "expect": {"written": {"memory": "decomposed"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 10, "deadline_ms": 1000, "expect": {"count": 7, "includes": ["small", "capital", "spaced", "long-a", "long-b", "composed", "decomposed"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"close": {"gateway": "g"}}
+  ]
+}

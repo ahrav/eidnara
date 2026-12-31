@@ -118,6 +118,8 @@ enum Mutant {
     FoldsTheCase,
     /// Two `write_id`s that differ in spaces at their end alone are one.
     TrimsTheEnd,
+    /// Two `write_id`s that differ in how a letter and its accent are written, as one code point or as two, are one.
+    ComposesTheLetters,
     /// Two `write_id`s that are equal in their first bytes, this many, are one.
     CutsAt(usize),
     /// A `write` that was `denied` spends its `write_id`.
@@ -133,12 +135,13 @@ enum Mutant {
     ForgetsAtARestart,
 }
 
-const MUTANTS: [Mutant; 15] = [
+const MUTANTS: [Mutant; 16] = [
     Mutant::ErasePutsBack,
     Mutant::DeletePutsBack,
     Mutant::RefusesARetireBehindAnErase,
     Mutant::FoldsTheCase,
     Mutant::TrimsTheEnd,
+    Mutant::ComposesTheLetters,
     Mutant::CutsAt(64),
     Mutant::CutsAt(32),
     Mutant::CutsAt(16),
@@ -472,6 +475,9 @@ impl<P: Provider> Shadow<P> {
                     true => Route::Same,
                     false => Route::Under(trimmed.to_owned()),
                 }
+            }
+            (Mutant::ComposesTheLetters, _) => {
+                Route::Under(request.write_id.replace("e\u{301}", "\u{e9}"))
             }
             (Mutant::CutsAt(bytes), _) => {
                 let mut cut = request.write_id.clone();
@@ -1330,6 +1336,7 @@ fn ids_for(mutant: Option<Mutant>) -> [String; 2] {
     match mutant {
         Some(Mutant::FoldsTheCase) => ["h440-id-a".into(), "h440-id-A".into()],
         Some(Mutant::TrimsTheEnd) => ["h440-id".into(), "h440-id ".into()],
+        Some(Mutant::ComposesTheLetters) => ["h440-caf\u{e9}".into(), "h440-cafe\u{301}".into()],
         Some(Mutant::CutsAt(_)) => [long('a'), long('b')],
         _ => ["w1".into(), "w2".into()],
     }
@@ -1517,6 +1524,16 @@ fn the_wrong_providers_against_the_published_cases() {
         for line in failed.iter().take(4) {
             writeln!(text, "{line}").unwrap();
         }
+        // The whole table of the mutant's histories, in a file of its own.
+        if let Ok(dir) = std::env::var("H440_OUT") {
+            let name = format!("{mutant:?}").replace(['(', ')'], "-");
+            let whole = render(
+                &format!("{mutant:?} against the model: depth {depth}"),
+                &tally,
+            );
+            let path = format!("{dir}/wrong-provider-{name}-depth-{depth}.txt");
+            std::fs::write(path, whole).expect("the record is written");
+        }
         for ((rules, due, was), (count, history)) in tally.effects.iter().take(3) {
             writeln!(
                 text,
@@ -1585,4 +1602,63 @@ fn the_loader_takes_no_case_of_the_erase_rule() {
         writeln!(text, "{form}: {:?}", report.cases[0].result).unwrap();
     }
     keep("loader-on-the-erase-rule.txt", &text);
+}
+
+/// The seat's own case files, which the loader of this tree takes as they stand.
+fn own_cases() -> Vec<portable_conformance::Case> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h440/cases");
+    load_cases(&dir).expect("the seat's cases load")
+}
+
+/// Each of the seat's case files on the scripted provider and on each wrong provider.
+#[test]
+fn the_new_cases_against_the_wrong_providers() {
+    let cases = own_cases();
+    let on = |mutant: Option<Mutant>| {
+        let mut shadow = Shadow::new(scripted(), mutant);
+        let report = run(&mut shadow, &cases, "h440");
+        let parted = (shadow.log.iter())
+            .filter(|seen| {
+                seen.predicted
+                    .as_ref()
+                    .is_some_and(|predicted| *predicted != seen.actual)
+            })
+            .count();
+        (report.cases, parted)
+    };
+    let mut text = format!("## the seat's {} case files\n", cases.len());
+    let (plain, parted) = on(None);
+    writeln!(
+        text,
+        "\non the scripted provider (writes whose answer parts from the model: {parted}):"
+    )
+    .unwrap();
+    for case in &plain {
+        let name: String = case.name.chars().take(70).collect();
+        writeln!(text, "    {:?} | {name}", case.result).unwrap();
+    }
+    for mutant in MUTANTS {
+        let (results, _) = on(Some(mutant));
+        let failed: Vec<String> = (results.iter())
+            .filter_map(|case| match &case.result {
+                CaseResult::Fail { step, reason } => {
+                    let name: String = case.name.chars().take(60).collect();
+                    let reason: String = reason.chars().take(150).collect();
+                    Some(format!("    fails {name:?} at step {step:?}: {reason}"))
+                }
+                _ => None,
+            })
+            .collect();
+        writeln!(
+            text,
+            "\n{mutant:?}: fails {} of the {} new cases",
+            failed.len(),
+            cases.len()
+        )
+        .unwrap();
+        for line in failed {
+            writeln!(text, "{line}").unwrap();
+        }
+    }
+    keep("new-cases-against-the-wrong-providers.txt", &text);
 }

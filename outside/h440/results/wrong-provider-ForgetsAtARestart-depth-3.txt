@@ -1,0 +1,31 @@
+## ForgetsAtARestart against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493416 | answers that part 552 | effects that part 216
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+16 | again.other.content | write_id_reused | changed | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:correct(S@First,y)
+12 | again.other.content | write_id_reused | written:new-pair | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:put(y)
+16 | again.other.form | write_id_reused | changed | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:retire(S@First)
+144 | again.other.form | write_id_reused | missing | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:correct(S@Latest,x)
+32 | again.other.form | write_id_reused | written:first-pair | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:retire(S@Latest)
+80 | again.other.form | write_id_reused | written:its-pair | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:correct(S@Latest,x)
+48 | again.other.form | write_id_reused | written:new-pair | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:put(x)
+80 | again.other.pair | write_id_reused | missing | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:retire(P@Latest)
+32 | again.other.pair | write_id_reused | written:its-pair | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:correct(S@Latest,x)
+16 | again.same.correct again.same.correct+restart | written:first-pair | changed | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:correct(S@First,x)
+12 | again.same.put again.same.put+restart | written:first-pair | written:new-pair | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:put(x)
+16 | again.same.retire again.same.retire+restart | written:first-pair | missing | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:retire(S@Latest)
+32 | erased.correct.same-members | write_id_reused | written:first-pair | gc(carol@a):w1:correct(S@First,x) ; erase(S) ; gc(carol@a):w1:correct(S@First,x)
+16 | erased.put.same-members | write_id_reused | written:first-pair | gc(carol@a):w2:put(x) ; erase(P) ; gc(carol@a):w2:put(x)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+6 | again.other.content | nothing | +1 "delta x-ray" | gc(carol@a):w1:put(y) ; restart ; gc(carol@a):w1:put(x)
+6 | again.other.content | nothing | +1 "delta yankee" | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:put(y)
+24 | again.other.form | nothing | +1 "delta x-ray" | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:put(x)
+24 | again.other.form | nothing | +1 "delta yankee" | gb(bob@a):w2:retire(S@Latest) ; restart ; gb(bob@a):w2:put(y)
+48 | again.other.form | nothing | -1 in gb | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:retire(S@Latest)
+32 | again.other.form | nothing | ~1 "delta x-ray" | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:correct(S@Latest,x)
+32 | again.other.form | nothing | ~1 "delta yankee" | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:correct(S@Latest,y)
+16 | again.other.pair | nothing | ~1 "delta x-ray" | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:correct(S@Latest,x)
+16 | again.other.pair | nothing | ~1 "delta yankee" | gc(carol@a):w1:correct(S@First,x) ; restart ; gc(carol@a):w1:correct(S@Latest,y)
+6 | again.same.put again.same.put+restart | nothing | +1 "delta x-ray" | gc(carol@a):w2:put(x) ; restart ; gc(carol@a):w2:put(x)
+6 | again.same.put again.same.put+restart | nothing | +1 "delta yankee" | gc(carol@a):w1:put(y) ; restart ; gc(carol@a):w1:put(y)

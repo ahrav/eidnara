@@ -1,0 +1,14 @@
+{
+  "name": "a correct sent again behind another principal's retire of its record answers the pair it gave the first time, and the record stays retired",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "carol", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the text that the correct gave"}}}, "name": "sent", "expect": {"written": {"memory": "kept"}}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "kept"}}}, "expect": {"written": {"memory": "kept"}}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "kept"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

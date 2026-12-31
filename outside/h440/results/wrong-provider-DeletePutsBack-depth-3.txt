@@ -1,0 +1,20 @@
+## DeletePutsBack against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493608 | answers that part 360 | effects that part 48
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+176 | erased.correct.other-members | write_id_reused | missing | gb(bob@a):w2:correct(S@First,x) ; delete(a) ; gb(bob@a):w2:correct(S@Latest,x)
+32 | erased.correct.other-members | write_id_reused | written:new-pair | gb(bob@a):w2:correct(S@First,x) ; delete(a) ; gb(bob@a):w2:put(x)
+16 | erased.correct.same-members | write_id_reused | missing | gb(bob@a):w2:correct(S@First,x) ; delete(a) ; gb(bob@a):w2:correct(S@First,x)
+16 | erased.correct.same-members | write_id_reused | written:first-pair | gb(bob@a):w2:correct(S@First,x) ; erase(S) ; gb(bob@a):w2:correct(S@First,x)
+96 | erased.put.other-members | write_id_reused | missing | gc(carol@a):w2:put(x) ; delete(a) ; gc(carol@a):w2:correct(S@Latest,x)
+8 | erased.put.other-members | write_id_reused | written:new-pair | gc(carol@a):w2:put(x) ; delete(a) ; gc(carol@a):w2:put(y)
+8 | erased.put.same-members | write_id_reused | written:first-pair | gc(carol@a):w2:put(x) ; erase(P) ; gc(carol@a):w2:put(x)
+8 | erased.put.same-members | write_id_reused | written:new-pair | gc(carol@a):w2:put(x) ; delete(a) ; gc(carol@a):w2:put(x)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+16 | erased.correct.other-members | nothing | +1 "delta x-ray" | gb(bob@a):w2:correct(S@First,x) ; delete(a) ; gb(bob@a):w2:put(x)
+16 | erased.correct.other-members | nothing | +1 "delta yankee" | gb(bob@a):w2:correct(S@First,x) ; delete(a) ; gb(bob@a):w2:put(y)
+4 | erased.put.other-members | nothing | +1 "delta x-ray" | gc(carol@a):w2:put(y) ; delete(a) ; gc(carol@a):w2:put(x)
+4 | erased.put.other-members | nothing | +1 "delta yankee" | gc(carol@a):w2:put(x) ; delete(a) ; gc(carol@a):w2:put(y)
+4 | erased.put.same-members | nothing | +1 "delta x-ray" | gc(carol@a):w2:put(x) ; delete(a) ; gc(carol@a):w2:put(x)
+4 | erased.put.same-members | nothing | +1 "delta yankee" | gc(carol@a):w2:put(y) ; delete(a) ; gc(carol@a):w2:put(y)

@@ -1,0 +1,9 @@
+## RefusesARetireBehindAnErase against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493904 | answers that part 64 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+16 | again.same.retire again.same.retire+erased-since | written:first-pair | write_id_reused | gb(bob@a):w1:retire(S@First) ; delete(a) ; gb(bob@a):w1:retire(S@Latest)
+32 | erased.correct.same-members | write_id_reused | written:first-pair | gc(carol@a):w2:correct(S@First,y) ; erase(S) ; gc(carol@a):w2:correct(S@First,y)
+16 | erased.put.same-members | write_id_reused | written:first-pair | gc(carol@a):w1:put(y) ; erase(P) ; gc(carol@a):w1:put(y)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
