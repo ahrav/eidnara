@@ -21,6 +21,22 @@ const WORKSPACE_TAG: &[u8] = b"eidnara.portable.workspace.v1";
 /// The domain tag of the internal session's digest.
 const SESSION_TAG: &[u8] = b"eidnara.portable.session.v1";
 
+/// The domain tag of an unmapped root's digest under an organization. It parts from [`WORKSPACE_TAG`] in its
+/// eighteenth byte, so no digest of the two forms has one input.
+const ORGANIZATION_WORKSPACE_TAG: &[u8] = b"eidnara.portable.organization.workspace.v1";
+
+/// The domain tag of the internal session's digest under an organization, apart from [`SESSION_TAG`] as
+/// [`ORGANIZATION_WORKSPACE_TAG`] is from [`WORKSPACE_TAG`].
+const ORGANIZATION_SESSION_TAG: &[u8] = b"eidnara.portable.organization.session.v1";
+
+/// The most bytes of an organization's name, the bound of a principal.
+const MAX_ORGANIZATION_BYTES: usize = 256;
+
+/// Whether `organization` names an organization: 1 to 256 bytes with no NUL, as a principal is bounded.
+pub(crate) fn names_organization(organization: &str) -> bool {
+    (1..=MAX_ORGANIZATION_BYTES).contains(&organization.len()) && !organization.contains('\0')
+}
+
 /// The root of a workspace no statement maps: [`RESERVED_PATH`], `/./` and the lower-case SHA-256 of the bytes
 /// `eidnara.portable.workspace.v1`, one zero byte and the workspace id.
 ///
@@ -43,6 +59,30 @@ pub fn internal_session(workspace: &str, principal: &str, host_session: &str) ->
         "gw-{}",
         tagged_digest(SESSION_TAG, &[workspace, principal, host_session])
     )
+}
+
+/// The root of a workspace that no statement maps, as a gateway that was launched for `organization` derives it:
+/// [`RESERVED_PATH`], `/./` and the lower-case SHA-256 of the bytes `eidnara.portable.organization.workspace.v1`
+/// followed by the organization and the workspace id, each preceded by its length as eight big-endian bytes.
+///
+/// Two organizations that choose one workspace id thus get two roots, and neither is the root that
+/// [`unmapped_root`] gives any workspace id: the three digests have three inputs.
+pub fn organization_root(organization: &str, workspace: &str) -> PathBuf {
+    let digest = tagged_digest(ORGANIZATION_WORKSPACE_TAG, &[organization, workspace]);
+    PathBuf::from(format!("{RESERVED_PATH}/./{digest}"))
+}
+
+/// The session that a gateway launched for `organization` binds with the daemon: `gw-` and the lower-case SHA-256 of
+/// the bytes `eidnara.portable.organization.session.v1` followed by the organization, the workspace id, the principal
+/// and the host session, each preceded by its length as eight big-endian bytes.
+pub fn organization_session(
+    organization: &str,
+    workspace: &str,
+    principal: &str,
+    host_session: &str,
+) -> String {
+    let parts = [organization, workspace, principal, host_session];
+    format!("gw-{}", tagged_digest(ORGANIZATION_SESSION_TAG, &parts))
 }
 
 /// The lower-case SHA-256 of `tag` followed by each part, preceded by its length as eight big-endian bytes.
@@ -168,9 +208,18 @@ impl<'a> Identity<'a> {
         (real != root).then_some(root)
     }
 
-    /// The internal session of the workspace, the principal and the host session.
-    pub(crate) fn session(&self) -> String {
-        internal_session(self.workspace, self.principal, self.host_session)
+    /// The internal session of the workspace, the principal and the host session, under the organization that the
+    /// gateway of `config` was launched for, where it was launched for one.
+    pub(crate) fn session(&self, config: &GatewayConfig) -> String {
+        match config.organization() {
+            Some(organization) => organization_session(
+                organization,
+                self.workspace,
+                self.principal,
+                self.host_session,
+            ),
+            None => internal_session(self.workspace, self.principal, self.host_session),
+        }
     }
 
     /// The principal that the identity's route names, where it names one.
@@ -188,7 +237,10 @@ impl<'a> Identity<'a> {
             Statement::Unmapped if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
             }
-            Statement::Unmapped => Ok(unmapped_root(self.workspace)),
+            Statement::Unmapped => Ok(match config.organization() {
+                Some(organization) => organization_root(organization, self.workspace),
+                None => unmapped_root(self.workspace),
+            }),
         }
     }
 }
@@ -250,6 +302,60 @@ mod tests {
     use serde_json::Value;
 
     use super::{mapped_root, new_handle};
+
+    /// A launch for an organization gives a workspace id a root, and a Bind a session, of that organization's own, and
+    /// a launch for none keeps the root and the session it had. The digests are those of `sha256sum` over the bytes
+    /// that the functions' documents give, written out by `printf`; a build that hashed the parts without their
+    /// lengths, left the organization out, or changed the form of a launch for none, fails here.
+    #[test]
+    fn an_organization_has_roots_and_sessions_of_its_own() {
+        use super::{internal_session, organization_root, organization_session, unmapped_root};
+
+        let root = |digest: &str| format!("/proc/eidnara-workspace/./{digest}");
+        let as_text = |path: std::path::PathBuf| path.to_str().expect("UTF-8").to_owned();
+        assert_eq!(
+            as_text(unmapped_root("main")),
+            root("c537d46f4cb4a58c7124f34e91d866282c6c910f507045e96e44074f29fcb9bf")
+        );
+        assert_eq!(
+            as_text(organization_root("acme", "main")),
+            root("5346c0c5f85a0087214228603a69435d04f492322b8eb330a905b5d1c28ce3cc")
+        );
+        assert_eq!(
+            as_text(organization_root("globex", "main")),
+            root("0c88da2d6089a64368ba9a7b9b1d5513622b1dd10c15b54be3455c56c7c0963a")
+        );
+        assert_eq!(
+            as_text(organization_root("ab", "c")),
+            root("8b76f28a9c51003533e526d60bd588437c73e0aedf767385cedeedb3fff6d412")
+        );
+        assert_eq!(
+            as_text(organization_root("a", "bc")),
+            root("fbf7e52e67c094b65cdcbc001747f95a4f06a0bd5a3e6b010c0505fd0f807bd4")
+        );
+        assert_eq!(
+            internal_session("main", "admin", "s-1"),
+            "gw-887d70314681dac806a818fe377bfcdf8eebc2035654e3969fcbafd8dfce3c68"
+        );
+        assert_eq!(
+            organization_session("acme", "main", "admin", "s-1"),
+            "gw-eda80a552bcda25206bcb30588a70808a399da724ec7895ddf7da1a7d308192f"
+        );
+    }
+
+    /// An organization's name is bounded as a principal is, and a value outside the bound names none.
+    #[test]
+    fn a_value_outside_the_bound_names_no_organization() {
+        use crate::GatewayConfig;
+
+        let config = || GatewayConfig::new("/no/connection/file");
+        for named in ["a", "acme", &"n".repeat(256)] {
+            assert!(config().with_organization(named).is_some(), "{named:?}");
+        }
+        for unnamed in ["", "ac\0me", &"n".repeat(257)] {
+            assert!(config().with_organization(unnamed).is_none(), "{unnamed:?}");
+        }
+    }
 
     /// ID1: every character of a handle comes from the random source. Across 32 handles no position holds one
     /// value alone, which a handle with a fixed part would; a random position does so once in 16^31 runs.

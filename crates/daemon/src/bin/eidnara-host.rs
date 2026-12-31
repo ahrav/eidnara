@@ -962,7 +962,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let mut config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut config = gateway_config(connection_file);
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
@@ -1128,7 +1128,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1175,7 +1175,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1218,7 +1218,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1243,7 +1243,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1278,7 +1278,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let config = gateway_config(connection_file);
     let written = runtime.block_on(statement.seed(&config, &managed));
     runtime.shutdown_background();
     let written = match written {
@@ -1329,6 +1329,27 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
 
 fn gateway_error(reason: &str) {
     errln!("eidnara-host gateway: {reason}");
+}
+
+/// The environment variable by which a launch names the organization that its gateway serves, as `XDG_DATA_HOME`
+/// names its data root.
+const ORGANIZATION_ENV: &str = "EIDNARA_ORGANIZATION";
+
+/// The gateway's configuration for the daemon at `connection_file`, for the organization that the launch names in
+/// [`ORGANIZATION_ENV`], or for none where the launch leaves the variable out. A launch that sets it to a value that
+/// names no organization (an empty one, one over 256 bytes, one that holds a NUL or is not UTF-8) serves nothing: the
+/// process says so on standard error and exits 3, since a gateway that went on would reach the memory of the
+/// launches that name no organization.
+fn gateway_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let Some(named) = std::env::var_os(ORGANIZATION_ENV) else {
+        return config;
+    };
+    let launched = (named.to_str()).and_then(|organization| config.with_organization(organization));
+    launched.unwrap_or_else(|| {
+        errln!("eidnara-host: {ORGANIZATION_ENV} is set and names no organization, so nothing is served");
+        std::process::exit(3)
+    })
 }
 
 const USAGE: &str = "\

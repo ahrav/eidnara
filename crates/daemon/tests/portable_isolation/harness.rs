@@ -34,7 +34,8 @@ use super::support::direct_host::{
 };
 pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
-    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
+    GatewayProcess as Process, ended as run, erase_command, find, gateway_command, handle_of,
+    private_dir, read,
 };
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
@@ -561,6 +562,35 @@ impl Site {
         let answer = seed_as(&self.config(), &who.request("seed"), statement, standing).await;
         self.settled(1).await;
         answer
+    }
+
+    /// [`Self::state`] through the gateway library as a launch for `organization` configures it, sent while the daemon
+    /// holds at most `held` connections: the test's client and the gateways that the test keeps bound.
+    pub async fn state_for(
+        &self,
+        (organization, held): (&str, u64),
+        who: &Who,
+        statement: &SeedStatement<'_>,
+        standing: SeedStanding,
+    ) -> Result<Written, SeedError> {
+        self.settled(held).await;
+        let config =
+            (self.config().with_organization(organization)).expect("an organization's name");
+        let answer = seed_as(&config, &who.request("seed"), statement, standing).await;
+        self.settled(held).await;
+        answer
+    }
+
+    /// [`Self::bound`] by a gateway process that is launched for `organization`, with `EIDNARA_ORGANIZATION` in its
+    /// environment beside the data root.
+    pub async fn bound_for(&self, held: u64, organization: &str, who: &Who) -> (Process, String) {
+        self.settled(held).await;
+        let mut command = gateway_command(&self.root, &[]);
+        command.env("EIDNARA_ORGANIZATION", organization);
+        let mut process = Process::spawn(command);
+        let bind = who.request("b-1");
+        let handle = bound_handle(&process.exchange(&json!({"bind": bind})), &bind);
+        (process, handle)
     }
 
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.

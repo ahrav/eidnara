@@ -222,7 +222,9 @@ pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
-pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use identity::{
+    RESERVED_PATH, internal_session, organization_root, organization_session, unmapped_root,
+};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
@@ -258,13 +260,15 @@ const REACH: &str = "reach";
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
 
-/// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
+/// Where a gateway finds its daemon, the paths its identity rules read, the data root that its log names, and the
+/// organization that it was launched for.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
     data_root: Option<String>,
+    organization: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -292,6 +296,7 @@ impl GatewayConfig {
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
             data_root: None,
+            organization: None,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
@@ -304,6 +309,24 @@ impl GatewayConfig {
     pub fn with_data_root(self, data_root: &Path) -> Self {
         let data_root = Some(data_root.to_string_lossy().into_owned());
         Self { data_root, ..self }
+    }
+
+    /// The same configuration launched for `organization`, or `None` where that names none: it is empty, longer than
+    /// 256 bytes or holds a NUL. Every workspace that no statement maps, and every session, is then the
+    /// organization's own: its root and its session are digests over the organization too, so two gateways of one
+    /// data root that were launched for two organizations reach two memories with one Bind, byte for byte. The
+    /// organization is the launch's, as the data root is, and no request names it. A workspace that a statement maps
+    /// to an existing project is that project's under every organization, since the project is its path.
+    pub fn with_organization(self, organization: &str) -> Option<Self> {
+        identity::names_organization(organization).then(|| Self {
+            organization: Some(organization.to_owned()),
+            ..self
+        })
+    }
+
+    /// The organization that the gateway was launched for, where it was launched for one.
+    pub(crate) fn organization(&self) -> Option<&str> {
+        self.organization.as_deref()
     }
 
     /// The same configuration running `hook` once a route stands and before the identity is derived again, so a

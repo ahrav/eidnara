@@ -510,7 +510,7 @@ pub(crate) async fn open_with<R>(
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<(R, PathBuf), NotOpened> {
     let project_root = (identity.resolved(config)).map_err(|refusal| (refusal, None))?;
-    let route = open_at(&project_root, identity, open_route).await?;
+    let route = open_at(config, &project_root, identity, open_route).await?;
     still_at(config, identity, &project_root)?;
     Ok((route, project_root))
 }
@@ -533,7 +533,7 @@ pub(crate) async fn open_all_beside<D: Daemon>(
         let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
             daemon.open_beside(first, root, session, principal).await
         };
-        let opened = open_at(project_root, identity, open_route).await;
+        let opened = open_at(config, project_root, identity, open_route).await;
         let stands = opened.and_then(|route| {
             routes.push(route);
             still_at(config, identity, project_root)
@@ -563,11 +563,12 @@ pub(crate) async fn close_all_beside<D: Daemon>(daemon: &D, met: &Met, routes: &
 /// `open_route`: a bound of `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing
 /// the `Send` check of the daemon's tests.
 async fn open_at<R>(
+    config: &GatewayConfig,
     project_root: &Path,
     identity: &Identity<'_>,
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<R, NotOpened> {
-    let (session, principal) = (identity.session(), identity.route_principal());
+    let (session, principal) = (identity.session(config), identity.route_principal());
     let started = tokio::time::Instant::now();
     loop {
         match open_route.clone()(project_root, &session, principal).await {
