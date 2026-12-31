@@ -94,12 +94,13 @@ describe("review vocabularies are pinned to docs/host-wire-protocol.md", () => {
 
     test("status states and counters match the metrics.memory_reviewer table in its order", () => {
         const { names, types } = memoryReviewerTable();
-        expect(names.slice(0, 3)).toEqual([
+        expect(names.slice(0, 4)).toEqual([
             "memory_reviewer_state",
             "activation_state",
             "sampled_at_ms",
+            "session_given_up_at_ms",
         ]);
-        expect(names.slice(3)).toEqual([...STATUS_COUNTERS]);
+        expect(names.slice(4)).toEqual([...STATUS_COUNTERS]);
         expect(quotedAlternatives(types.get("memory_reviewer_state") ?? "")).toEqual([
             ...MEMORY_REVIEWER_STATES,
         ]);

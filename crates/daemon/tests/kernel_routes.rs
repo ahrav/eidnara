@@ -536,6 +536,7 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
 fn sanitized_status_keeps_every_memory_reviewer_counter_the_daemon_emits() {
     use daemon::memory_reviewer::lifecycle::{
         ActivationState, ActivationStateText, MemoryReviewerHealthBlock, MemoryReviewerState,
+        SessionReviewCounts,
     };
     let block = MemoryReviewerHealthBlock {
         memory_reviewer_state: MemoryReviewerState::Ready,
@@ -544,6 +545,10 @@ fn sanitized_status_keeps_every_memory_reviewer_counter_the_daemon_emits() {
         swept_jobs: 1,
         swept_selections: 2,
         facts: Some(memory_store::MemoryReviewerStatusFacts::default()),
+        session_review: SessionReviewCounts {
+            session_given_up_at_ms: Some(now_ms()),
+            ..SessionReviewCounts::default()
+        },
     }
     .to_json();
     let health = host_runtime::HealthReport {
