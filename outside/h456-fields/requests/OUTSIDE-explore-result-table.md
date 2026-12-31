@@ -11,6 +11,10 @@ Default branch at a0b06f5f8 (fetched 16:29 UTC). Branch `eid-outside/eid-1/outsi
 The bet: `OUTSIDE-explore-bet`. The findings: `OUTSIDE-explore-order-not-shown` (the tip),
 `OUTSIDE-explore-registration-prototype` (the idea and its prototype), `OUTSIDE-explore-clean-checkout-unseen-edit`
 (beside the bet). Records: `outside/h456-fields/records/` on the branch and `~/research/outside/` on the host.
+The default branch moved to 7f07b722b1 during the seat (five merges, read at 18:59 UTC): of the command, its test,
+the driver's directory, `crates/eval-core`, the runner's shell and the two documents, `git diff --stat a0b06f5f8
+origin/main` names `crates/eval-core/fault-cases.tsv` alone, and `git merge-tree --write-tree origin/main HEAD` of
+the branch ends 0. Nothing was run at that tip.
 
 ### 1. What a run of record shows of the order, tip against prototype
 
