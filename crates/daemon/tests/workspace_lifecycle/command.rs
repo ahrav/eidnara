@@ -1,9 +1,11 @@
 //! The operator's command, `eidnara-host workspace erase-record`, as a process: its line on standard output, its line
 //! on standard error and its status, on the fixture daemon and on a host of the test's own that answers as told.
 
+use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -1059,15 +1061,33 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
 }
 
 /// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
-/// route it opened.
+/// route it opened. The read that the gateway sends behind each route's open, `kernel.project.show`, it answers as a
+/// daemon that resolved the root as its caller did, and keeps it out of the requests: `unshown` counts the routes whose
+/// open that read has not followed yet.
 #[derive(Clone)]
 pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
+    /// The answers of single methods, each in the place of an `answer` that is no error.
+    pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
+    /// Whether a route that names a person is refused.
+    pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
+    pub unshown: Arc<Mutex<usize>>,
 }
 
 impl Scripted {
+    pub fn answering(answer: Value) -> Self {
+        Self {
+            answer: Arc::new(Mutex::new(Ok(answer))),
+            answers: Arc::default(),
+            unshown: Arc::default(),
+            refuses_persons: Arc::default(),
+            requests: Arc::default(),
+            routes: Arc::default(),
+        }
+    }
+
     /// Runs the host on the data root `root` with `wire` as its word for the wire it speaks: once it answers, the token
     /// that stops it and its task.
     pub async fn serve(
@@ -1121,15 +1141,34 @@ impl HostHandler for Scripted {
 
     async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
         self.routes.lock().unwrap().push(identity.harness);
+        if identity.principal.is_some() && self.refuses_persons.load(Ordering::SeqCst) {
+            return BindOutcome::Reject {
+                code: "zebrine".to_owned(),
+                message: "zebrine-key is not taken".to_owned(),
+            };
+        }
+        *self.unshown.lock().unwrap() += 1;
         BindOutcome::Accept
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        let request = serde_json::from_slice(&ctx.body).unwrap();
-        self.requests.lock().unwrap().push(request);
-        let answer = match &*self.answer.lock().unwrap() {
-            Ok(answer) => answer.to_string(),
-            Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+        let request: Value = serde_json::from_slice(&ctx.body).unwrap();
+        let method = request["method"].as_str().unwrap_or_default();
+        let of_the_method = self.answers.lock().unwrap().get(method).cloned();
+        let follows_an_open = {
+            let mut unshown = self.unshown.lock().unwrap();
+            let follows = *unshown > 0 && method == "kernel.project.show";
+            *unshown -= usize::from(follows);
+            follows
+        };
+        let answer = if follows_an_open {
+            json!({"state": {"kind": "available"}}).to_string()
+        } else {
+            self.requests.lock().unwrap().push(request);
+            match &*self.answer.lock().unwrap() {
+                Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
+                Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+            }
         };
         let mut body = ctx.reserve_output(answer.len()).await.unwrap();
         body.extend_from_slice(answer.as_bytes()).unwrap();
@@ -1154,15 +1193,6 @@ fn until(what: &str, mut reached: impl FnMut() -> bool) {
     while !reached() {
         assert!(std::time::Instant::now() < deadline, "{what}: not reached");
         std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// A scripted host that answers `answer`.
-fn scripted(answer: Value) -> Scripted {
-    Scripted {
-        answer: Arc::new(Mutex::new(Ok(answer))),
-        requests: Arc::default(),
-        routes: Arc::default(),
     }
 }
 
@@ -1192,7 +1222,7 @@ async fn a_signal_ahead_of_the_answer_ends_each_act_in_a_line_of_its_own() {
         ),
     ] {
         // A host for each act: a handler that waits for the lock holds a thread of the runtime.
-        let host = scripted(Value::Null);
+        let host = Scripted::answering(Value::Null);
         let wire = host_runtime::wire_digest().to_owned();
         let (stop, running) = host.serve(&root, Some(wire)).await;
         let (end, stdout, stderr) = {
@@ -1224,7 +1254,7 @@ async fn a_signal_ends_a_command_whose_print_nobody_reads() {
     let erased = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
         "known_as_of": 7, "tokens": [], "merged": [], "erase": done()});
     for is_answered in [true, false] {
-        let host = scripted(erased.clone());
+        let host = Scripted::answering(erased.clone());
         let wire = host_runtime::wire_digest().to_owned();
         let (stop, running) = host.serve(&root, Some(wire)).await;
         // Behind a timeout below the reader goes with the test, and the print that waits then fails.
@@ -1266,7 +1296,7 @@ async fn a_signal_ends_a_command_whose_print_nobody_reads() {
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
 /// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the
 /// text of an error or a reason holds one. An applied erase is printed as the daemon sent it, with a cause and a
-/// member that this build does not know. Each run opens one route with the harness `cli` and sends one request, the one the ticket states; its digest and its
+/// member that this build does not know. Each run opens one route with the harness `cli` and sends, behind the read that follows the route's open, one request, the one the ticket states; its digest and its
 /// session are worked by `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
@@ -1330,11 +1360,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         &nothing("erase refused with daemon_unreachable"),
     );
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.
