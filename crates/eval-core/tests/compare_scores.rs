@@ -376,7 +376,8 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
     let nothing_held = std::array::from_fn(|_| empty());
     assert_eq!(missed(nothing_held, late).lost, one_at(Some(ModelInput)));
 
-    // A correct task and one with nothing settled are no misses, though neither holds the value.
+    // A correct task is no miss, though its final action does not hold the value. One with nothing
+    // settled has no value to lose, and the withdrawn value that its answer names entered there.
     let mut correct = row("48213");
     correct.stages.final_action = empty();
     let scores = fresh(vec![
@@ -384,7 +385,51 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
         (row("30111"), label(None, &["30111"])),
     ]);
     assert_eq!(scores.lost, StageCounts::default());
-    assert_eq!(scores.replaced_entered, StageCounts::default());
+    assert_eq!(scores.replaced_entered, one_at(Some(FinalAction)));
+}
+
+/// Rejects a trace that passes over a task with nothing settled (no count), one that counts it as
+/// a lost value, one that starts at the capture whatever the label's entry is, and one that counts
+/// a wrong answer which no withdrawn value reached.
+#[test]
+fn a_withdrawn_value_that_reached_the_answer_is_traced_to_the_stage_at_which_it_entered() {
+    use ComparisonStage::ModelInput;
+    let withdrawn = || label(None, &["30111"]);
+    let lived = |texts: [&str; 4], answer: &str| {
+        let mut row = row(answer);
+        let [capture, retrieval, selection, model_input] = texts.map(text);
+        row.stages = ComparedStages {
+            capture,
+            retrieval,
+            selection,
+            model_input,
+            final_action: text(answer),
+        };
+        row
+    };
+    let (old, none) = ("The port is 30111.", "");
+    // The withdrawn value stands at every stage and in the answer; it enters at the model input alone
+    // and is answered; it stands at every stage and the task abstains, which is right; and the task
+    // is answered with a word that is neither.
+    let mut prompted = withdrawn();
+    prompted.entry = ModelInput;
+    let tasks = vec![
+        (lived([old, old, old, old], "30111"), withdrawn()),
+        (lived([none, none, none, old], "30111"), withdrawn()),
+        (lived([old, old, old, old], "unknown"), withdrawn()),
+        (lived([old, old, old, old], "no port"), withdrawn()),
+        (lived([old, old, old, old], "30111"), prompted),
+    ];
+    let scores = fresh(tasks);
+    assert_eq!(scores.stale_answers, of(3, 5));
+    assert_eq!(scores.correctness, of(1, 5));
+    assert_eq!(scores.lost, StageCounts::default());
+    let entered = StageCounts {
+        capture: 1,
+        model_input: 2,
+        ..StageCounts::default()
+    };
+    assert_eq!(scores.replaced_entered, entered);
 }
 
 /// Rejects one joint fold, which would name the entry at selection in place of the later loss, and

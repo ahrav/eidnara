@@ -758,8 +758,8 @@ work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `call
 for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and \
 `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and \
 `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for \
-every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached \
-the model.";
+every other score. `replaced_entered` counts the tasks that were not correct alone, so a zero does not say that no \
+replaced value reached the model; `stale_evidence` counts the requests that held one.";
 
 /// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
 const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \

@@ -961,7 +961,8 @@ pub struct QualityScores {
     /// named where an unseen one leaves that open, or where no seen one from the
     /// label's `entry` on lacks the value.
     pub lost: StageCounts,
-    /// Where a replaced value that reached the final action of such a task entered. No stage is
+    /// Where a replaced value that reached the final action of such a task entered, or of a task
+    /// with nothing settled that is not correct. No stage is
     /// named where an unseen one leaves that open, the final action among them.
     ///
     /// The count starts at the label's `entry` and includes the final action.
@@ -1008,9 +1009,10 @@ pub fn quality_scores(
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
-            if !current {
-                scores.trace_miss(row, label.entry, required, replaced);
-            }
+        }
+        // A task with nothing settled has no value to lose, and a withdrawn one can reach its answer.
+        if !current && (label.required.is_some() || !replaced.is_empty()) {
+            scores.trace_miss(row, label.entry, label.required.as_deref(), replaced);
         }
     }
     unlived.is_empty().then_some(scores)
@@ -1020,12 +1022,13 @@ impl QualityScores {
     /// `trace_miss` starts both folds at the label's `entry` stage.
     ///
     /// Folds one miss twice: a joint fold would name the entry of a replaced value in place of a
-    /// later loss of the required one.
+    /// later loss of the required one. A task with nothing settled is folded for the entry of a
+    /// replaced value alone.
     fn trace_miss(
         &mut self,
         row: &ComparisonRow,
         entry: ComparisonStage,
-        required: &str,
+        required: Option<&str>,
         old: &[String],
     ) {
         let replaced: BTreeSet<String> = old.iter().cloned().collect();
@@ -1041,7 +1044,7 @@ impl QualityScores {
             let unjudged = Observation::unjoinable(stage, 0, None);
             ledger.observe(match text {
                 StageText::Text(text) => {
-                    let values = old.iter().map(String::as_str).chain([required]);
+                    let values = old.iter().map(String::as_str).chain(required);
                     let held = values.filter(|at| carries(text, at)).map(str::to_string);
                     // More values than one observation holds leave the stage unjudged.
                     Observation::new(stage, 0, None, held.collect()).unwrap_or(unjudged)
@@ -1050,12 +1053,14 @@ impl QualityScores {
             });
         }
         let through = ComparisonStage::FinalAction;
-        let path = Required {
-            occurrence: required.to_string(),
-            entry,
-        };
-        self.lost
-            .count(ledger.verdict(&[path], &BTreeSet::new(), through));
+        if let Some(required) = required {
+            let path = Required {
+                occurrence: required.to_string(),
+                entry,
+            };
+            self.lost
+                .count(ledger.verdict(&[path], &BTreeSet::new(), through));
+        }
         let entered = ledger.verdict(&[], &replaced, through);
         if !old.is_empty() && entered != StageVerdict::Clean {
             self.replaced_entered.count(entered);

@@ -4959,6 +4959,11 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   replaced value reached stands in no count. A replaced value that the required one
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
 
+A task with nothing settled that is not correct is no miss: it has no value to lose
+and stands in no count of `lost`. Where its label holds a replaced value, a value that
+was withdrawn, it is folded once from its `entry` on and counted in `replaced_entered`
+as a miss is.
+
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
 by the names above, `unseen_inputs`, `unseen_stale_inputs`, `lost`, and `replaced_entered`. `calls` holds
