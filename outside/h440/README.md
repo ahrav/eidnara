@@ -23,7 +23,7 @@ one sentence broken in each, run against the published cases (a specification's 
 
 ## What stands here
 
-- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, six tests.
+- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, seven tests.
   - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over the first `H440_WRITERS`
     of seven writers (bob in `a`, carol in `a`, bob in `b`, bob in `a` on a binding that lists no `write`, bob in `a`
     under another host session, and dora under two workspace names of one existing project), two `write_id`s, fourteen
@@ -40,6 +40,8 @@ one sentence broken in each, run against the published cases (a specification's 
     an erase of its record.
   - `the_new_cases_give_the_same_results_through_a_program`: the seat's case files through `env` in a client's place,
     as the tree's own test runs version 2's.
+  - `behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone`: with the prototype, what the loader says of
+    three writes behind an erase that expect `written`.
 - `cases/`: six case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
 - `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);

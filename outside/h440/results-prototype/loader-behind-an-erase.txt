@@ -1,0 +1,4 @@
+## behind an erase of the text that a put wrote, what the loader and the scripted provider say
+the put sent again, expected written: Fail { step: None, reason: "step 6: no answer to the `write` \"sent\" sent again on \"g\" is Written { memory: \"new\" }: a binding of its first send's workspace identity and principal is answered as that one was, or with `write_id_reused` once the text that it wrote is erased, one that does not allow it `denied`, and one behind the loss of the store `unavailable`" }
+another text under its write_id, expected written: Fail { step: None, reason: "step 6: a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and `again` alone sends the same one: Written { memory: \"other\" }" }
+the same text under a new write_id, expected written: Pass

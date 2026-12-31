@@ -1817,3 +1817,49 @@ fn the_new_cases_give_the_same_results_through_a_program() {
     assert_eq!(differ, Vec::<String>::new());
     assert_eq!(passed(&through), cases.len());
 }
+
+/// With the prototype, what the loader and the scripted provider say of three cases behind an erase of a text that a `put`
+/// wrote: the `put` sent again that expects `written`, another text under its `write_id` that expects `written`, and the
+/// same text under a new `write_id`, which is a first write and stores the text anew.
+#[test]
+fn behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone() {
+    let bind = serde_json::json!({"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}});
+    let put = |write_id: &str, rationale: &str, expect: serde_json::Value| serde_json::json!({"write": {"gateway": "g", "source": "memory", "write_id": write_id, "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": rationale}}}, "expect": expect}});
+    let written = |memory: &str| serde_json::json!({"written": {"memory": memory}});
+    let mut first = put("a-first-lamp", "the first text", written("new"));
+    first["write"]["name"] = "sent".into();
+    let behind = [
+        (
+            "the put sent again, expected written",
+            serde_json::json!({"write": {"gateway": "g", "again": "sent", "expect": written("new")}}),
+        ),
+        (
+            "another text under its write_id, expected written",
+            put("a-first-lamp", "another text", written("other")),
+        ),
+        (
+            "the same text under a new write_id, expected written",
+            put("a-second-lamp", "the first text", written("anew")),
+        ),
+    ];
+    let mut text = String::from(
+        "## behind an erase of the text that a put wrote, what the loader and the scripted provider say\n",
+    );
+    for (name, step) in behind {
+        let steps = serde_json::json!([
+            {"workspace": {"name": "a"}},
+            bind,
+            first,
+            {"close": {"gateway": "g"}},
+            {"erase": {"memory": "new"}},
+            bind,
+            step,
+        ]);
+        let case = serde_json::json!({"name": name, "steps": steps});
+        let case: portable_conformance::Case =
+            serde_json::from_value(case).expect("the case decodes");
+        let report = run(&mut scripted(), &[case], "h440");
+        writeln!(text, "{name}: {:?}", report.cases[0].result).unwrap();
+    }
+    keep("loader-behind-an-erase.txt", &text);
+}
