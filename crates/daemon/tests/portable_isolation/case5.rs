@@ -754,7 +754,7 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
     let (cancel, began) = (client.canceller(), Instant::now());
     let sources = ["other_team", "memory"];
     let find = finding(&handle, &format!("rotation {HELD_TERM}"), sources);
-    let pending = std::thread::spawn(move || (client.find(find), client));
+    let pending = std::thread::spawn(move || (client.find(find), began.elapsed(), client));
     let line = || serde_json::from_str::<Value>(&next().1).expect("a line of JSON");
     let sent = line();
     assert!(sent.to_string().contains(HELD_TERM), "{sent}");
@@ -771,8 +771,8 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
         assert_eq!(next(), ("read", end), "the `end`, ahead of the release");
     }
     release().expect("the page is held");
-    let (reply, mut client) = pending.join().expect("the Find returns");
-    assert!(began.elapsed() < Duration::from_secs(5), "her own deadline");
+    let (reply, took, mut client) = pending.join().expect("the Find returns");
+    assert!(took < Duration::from_secs(5), "her own deadline");
 
     assert_eq!(next().0, "let go");
     let current = |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
