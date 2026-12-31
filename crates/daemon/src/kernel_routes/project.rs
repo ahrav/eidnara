@@ -120,6 +120,20 @@ impl ProjectBinding {
         scope_id_of(&self.reader_key())
     }
 
+    /// Whether a row under `scope_id` stands under one of the two scopes that the route reads, by the id alone: the
+    /// workspace's, or the one of the rows that its principal alone reads. It reads no scope term and asks no function
+    /// that [`ScopeFilter`] asks, so one fault there leaves this test standing: the second barrier of a page and of a
+    /// session's block, which no client stands behind.
+    pub(crate) fn reads_scope_id(&self, scope_id: Option<&str>) -> bool {
+        // Outside seat h445's switch, which no change lands: `no_second` gives the daemon of `0c8b9e4804`.
+        if kernel::h445_fault("no_second") {
+            return true;
+        }
+        scope_id.is_some_and(|id| {
+            id == self.scope_id() || (self.principal.is_some() && id == self.reader_id())
+        })
+    }
+
     /// What keeps the receipts and the capture queue of one reader apart from another's: the project's digest, and
     /// behind it the term of the route's principal, where it names one.
     pub(crate) fn reader_key(&self) -> String {
@@ -505,5 +519,40 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
+    }
+
+    /// The second test of a served row's scope reads the id alone and holds it to the route's two: the workspace's, and
+    /// on a route that names a person that person's own. The expected ids are worked apart from the code: the scope of
+    /// the root by `printf '%s' "$ROOT" | sha256sum`, as the gateway's tests hold it for `ws-alpha`, alice's term from
+    /// the worked example of Section 7.2 of `docs/host-wire-protocol.md`, and bob's by `sha256sum`. It fails a test
+    /// that takes every scope of the form `:principal:` under the project's, and one that takes a person's own rows on
+    /// a route that names nobody.
+    #[test]
+    fn a_served_row_is_held_to_the_routes_two_scope_ids() {
+        const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+        const SHARED: &str =
+            "project:d55540f8e1256d64246d7583dda11799ada71cf7fab2f2f221532646d1468a0e";
+        const OTHER: &str =
+            "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
+        const ALICE: &str = "87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+        const BOB: &str = "7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+        let project = ProjectBinding::new(Path::new(ROOT));
+        let alice = project.clone().read_by(Some("alice"));
+        let (hers, his) = (
+            format!("{SHARED}:principal:{ALICE}"),
+            format!("{SHARED}:principal:{BOB}"),
+        );
+        let elsewhere = format!("{OTHER}:principal:{ALICE}");
+        let asked = [
+            Some(SHARED),
+            Some(&*hers),
+            Some(&*his),
+            Some(OTHER),
+            Some(&*elsewhere),
+            None,
+        ];
+        let read = |reader: &ProjectBinding| asked.map(|scope| reader.reads_scope_id(scope));
+        assert_eq!(read(&alice), [true, true, false, false, false, false]);
+        assert_eq!(read(&project), [true, false, false, false, false, false]);
     }
 }

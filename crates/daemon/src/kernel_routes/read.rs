@@ -637,6 +637,9 @@ fn newest_page(
             if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
+            if !project.reads_scope_id(row.scope_id.as_deref()) {
+                continue;
+            }
             if rows.len() == MAX_READ_ROWS {
                 break 'page true;
             }
@@ -1295,7 +1298,10 @@ pub(crate) fn domain_decisions_in_serving_order(
     let mut terms = stored_terms(store);
     let mut rows = Vec::new();
     for row in visible.rows {
-        if selection.keeps(&row) && filter.matches(row.scope_id.as_deref(), &mut terms)? {
+        if selection.keeps(&row)
+            && filter.matches(row.scope_id.as_deref(), &mut terms)?
+            && project.reads_scope_id(row.scope_id.as_deref())
+        {
             rows.push(ServingOrderLast(row));
         }
     }
@@ -1379,6 +1385,7 @@ fn selected_rows(
                 failed = Some(error);
                 false
             })
+            && project.reads_scope_id(row.scope_id.as_deref())
     });
     match failed {
         Some(error) => Err(error),
