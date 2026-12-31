@@ -11153,11 +11153,12 @@ impl HandlerCore {
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         // A state that does not decode is refused by the transform, with its own code. An answer ahead of that, or work beside it, still takes text of the window, so the walk goes by the rows alone then.
-        let undecoded = ModuleMeta::default();
+        static NO_STATE: std::sync::LazyLock<ModuleMeta> =
+            std::sync::LazyLock::new(ModuleMeta::default);
         if withholds {
             let meta = match pass_load.as_ref() {
                 Err(MemoryStoreError::Serde(_)) if parsed.transient_tools.is_empty() => {
-                    Ok(&undecoded)
+                    Ok(&*NO_STATE)
                 }
                 load => load.map_err(ToString::to_string),
             };
