@@ -892,7 +892,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1041,8 +1041,9 @@ describe("registerRpcHandlers", () => {
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
-                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, {}] as const) {
+                // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
+                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
                     const isSaid = at === otherAt || !("capture" in status);
