@@ -9675,8 +9675,8 @@ impl MemoryStore {
     }
 
     /// Resolve a facade-supplied identity while it is module-owned or draining. DRAINING remains
-    /// visible so callers can return a retryable transition error instead of falling back to a
-    /// filesystem route.
+    /// visible so that the caller decides what a draining project means for the write: a refusal
+    /// that can be retried, or a write under the route's own scope.
     pub fn facade_authority_for_project(
         &self,
         project: &str,
