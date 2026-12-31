@@ -2,6 +2,8 @@
  * A rule that the user stated in one Pi session, in the requests of a later one: in the first, and in those behind a
  * fold. The replay of recorded sessions counts what stands in a first request, so a rule that is lost only behind
  * it changes no count there.
+ *
+ * A session of a Pi that starts without `eidnara_reduce` is asked the same: it is summarized all the same.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -17,6 +19,8 @@ import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runn
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    dropsIn,
+    EIDNARA_REDUCE,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -140,6 +144,21 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         );
         expect(await heldOf(PLAIN.quote)).toEqual({ stored: [], shown: [] });
     }, 600_000);
+
+    // The daemon's a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce holds the results of tools.
+    it("is summarized with neither the reduce tool nor a tag in a message's text where Pi starts without the tool", async () => {
+        if (!product || !env || !host) throw new Error("no harness runs");
+        // The peer sees both where they are.
+        expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
+        await talk?.close();
+        talk = piTalk(product.peers, env, host, {
+            extraArgs: ["--exclude-tools", EIDNARA_REDUCE],
+        });
+        // It throws where fewer than two requests use a summary.
+        const { requests } = await laterSession(talk);
+        expect(dropsIn(requests)).toEqual({ tool: false, tag: false });
+        for (const { toolNames } of requests) expect(toolNames).toContain("eidnara_search");
+    }, 900_000);
 });
 
 describe.skipIf(active || !REQUIRED)("standing rules in Pi: prerequisites", () => {

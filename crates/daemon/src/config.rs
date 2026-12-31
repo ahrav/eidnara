@@ -262,6 +262,8 @@ pub struct DaemonConfig {
     pub execute_threshold_percentage: f64,
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
+    /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
+    pub compaction_edits: bool,
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
@@ -360,6 +362,7 @@ impl Default for DaemonConfig {
             model_chain: Vec::new(),
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -580,10 +583,24 @@ impl DaemonConfig {
             .chain(self.memory_reviewer.stage1_model.as_deref())
     }
 
+    fn summarizes(&self) -> bool {
+        self.compaction_enabled && !self.model_chain.is_empty()
+    }
+
     pub fn eidnara_folds(&self) -> bool {
-        self.admission == ConfigAdmission::Admitted
-            && self.compaction_enabled
-            && !self.model_chain.is_empty()
+        self.admission == ConfigAdmission::Admitted && self.summarizes()
+    }
+
+    /// Whether the fold engine is to serve a session, be it for `compaction.edits` alone.
+    pub fn serves_edits(&self) -> bool {
+        self.admission == ConfigAdmission::Admitted && (self.summarizes() || self.compaction_edits)
+    }
+
+    /// Whether a session that the fold engine serves gets the agent's drops alone. The harness's own compaction
+    /// summarizes it, so Eidnara takes nothing by itself and makes no summary, whatever the user's file says by now.
+    /// The admission is left out: a session keeps its authority behind a refused file, whose key holds the cuts back.
+    pub fn edits_alone(&self) -> bool {
+        self.compaction_edits && !self.summarizes()
     }
 
     /// The resolver preserves whether the model walk matched an entry while resolving the effective cache TTL.
@@ -1059,6 +1076,7 @@ impl MergedConfig {
             model_chain,
             execute_threshold_percentage: _,
             compaction_enabled: _,
+            compaction_edits: _,
             memory_enabled: _,
             opt_out_missing: _,
             memory_auto_inject: _,
@@ -1658,6 +1676,8 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
+                // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
+                effective.compaction_edits |= own.edits_alone();
                 for (key, is_on, switch, follows) in [
                     (
                         ConfigKey::MemoryEnabled,
@@ -2578,6 +2598,7 @@ pub enum ConfigKey {
     HistorySummarizerDisable,
     ExecuteThresholdPercentage,
     CompactionEnabled,
+    CompactionEdits,
     MemoryEnabled,
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
@@ -2623,6 +2644,7 @@ impl ConfigKey {
         Self::HistorySummarizerDisable,
         Self::ExecuteThresholdPercentage,
         Self::CompactionEnabled,
+        Self::CompactionEdits,
         Self::MemoryEnabled,
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
@@ -2666,6 +2688,7 @@ impl ConfigKey {
             Self::HistorySummarizerDisable => "/history_summarizer/disable",
             Self::ExecuteThresholdPercentage => "/execute_threshold_percentage",
             Self::CompactionEnabled => "/compaction/enabled",
+            Self::CompactionEdits => "/compaction/edits",
             Self::MemoryEnabled => "/memory/enabled",
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
@@ -2737,6 +2760,7 @@ impl ConfigKey {
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
@@ -2757,6 +2781,7 @@ impl ConfigKey {
             | Self::HistorySummarizerFallbackModels
             | Self::HistorySummarizerDisable
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
@@ -3102,6 +3127,11 @@ fn apply_key(
         ConfigKey::CompactionEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.compaction_enabled = enabled;
+            }
+        }
+        ConfigKey::CompactionEdits => {
+            if let Some(edits) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.compaction_edits = edits;
             }
         }
         ConfigKey::MemoryEnabled => {
@@ -3518,6 +3548,7 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
     }
     for key in [
         ConfigKey::CompactionEnabled,
+        ConfigKey::CompactionEdits,
         ConfigKey::HistorySummarizerDisable,
     ] {
         let pointer = key.pointer();
@@ -4375,6 +4406,60 @@ mod tests {
     }
 
     #[test]
+    fn compaction_edits_defaults_false_and_is_user_tier_only() {
+        assert!(!merge_tiers(None, None).compaction_edits);
+        let tier = |edits: bool| serde_json::json!({ "compaction": { "edits": edits } });
+        for (user, project) in [(true, false), (false, true)] {
+            let (config, warnings) =
+                merge_tiers_with_warnings(Some(&tier(user)), Some(&tier(project)));
+            assert_eq!(config.compaction_edits, user);
+            assert_eq!(
+                warnings,
+                ["ignoring /compaction/edits from project tier; setting is user-tier only"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_users_file_still_holds_a_passs_own_cuts_back_and_serves_no_session() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        for (edits, model, holds) in [
+            (true, None, true),
+            (false, None, false),
+            (true, Some("test/model"), false),
+        ] {
+            let mut tier = serde_json::json!({ "compaction": { "edits": edits, "mistyped": 1 } });
+            if let Some(model) = model {
+                tier["history_summarizer"] = serde_json::json!({ "model": model });
+            }
+            std::fs::write(&file, tier.to_string()).unwrap();
+            let (config, _) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert_ne!(config.admission, ConfigAdmission::Admitted);
+            assert_eq!(
+                (config.serves_edits(), config.edits_alone()),
+                (false, holds)
+            );
+        }
+
+        // An admitted document stands in for the refused one, with its key.
+        let mut cache = ConfigCache::default();
+        let mut load = |tier: Value| {
+            std::fs::write(&file, tier.to_string()).unwrap();
+            let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+            config.0.edits_alone()
+        };
+        assert!(load(serde_json::json!({ "compaction": { "edits": true } })));
+        assert!(load(serde_json::json!({ "compaction": { "mistyped": 1 } })));
+    }
+
+    #[test]
     fn auto_search_and_terse_text_compression_config_follow_user_then_project_tiers() {
         let user = serde_json::json!({
             "memory": { "auto_search": {
@@ -5128,7 +5213,7 @@ mod tests {
                 "context_limit_tokens": 999
             },
             "execute_threshold_percentage": 10,
-            "compaction": { "enabled": true },
+            "compaction": { "enabled": true, "edits": true },
             "memory": {
                 "enabled": true,
                 "auto_inject": { "enabled": false },
@@ -5426,7 +5511,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 37);
+        assert_eq!(ConfigKey::ALL.len(), 38);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -6676,7 +6761,7 @@ mod fold_authority_parity {
         "../../../packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json"
     );
 
-    type Outcome = (Option<Vec<String>>, String, Option<bool>);
+    type Outcome = (Option<Vec<String>>, String, Option<bool>, bool);
 
     fn rows() -> Vec<Value> {
         let fixture: Value = serde_json::from_str(FIXTURE).expect("the parity fixture parses");
@@ -6700,19 +6785,24 @@ mod fold_authority_parity {
                 .expect("admission")
                 .to_string(),
             row["expected_eidnara_folds"].as_bool(),
+            (row.get("expected_edits_alone"))
+                .is_some_and(|alone| alone.as_bool().expect("a boolean")),
         )
     }
 
     fn outcome(config: &DaemonConfig) -> Outcome {
+        let admitted = config.admission == ConfigAdmission::Admitted;
+        let (folds, alone) = (
+            Some(config.eidnara_folds()),
+            admitted && config.edits_alone(),
+        );
+        assert_eq!(config.serves_edits(), folds == Some(true) || alone);
         match &config.admission {
-            ConfigAdmission::Admitted => (
-                Some(config.model_chain.clone()),
-                "admitted".to_string(),
-                Some(config.eidnara_folds()),
-            ),
-            ConfigAdmission::Unresolved { .. } => {
-                (None, "unresolved".to_string(), Some(config.eidnara_folds()))
+            ConfigAdmission::Admitted => {
+                let chain = Some(config.model_chain.clone());
+                (chain, "admitted".to_string(), folds, alone)
             }
+            ConfigAdmission::Unresolved { .. } => (None, "unresolved".to_string(), folds, alone),
         }
     }
 

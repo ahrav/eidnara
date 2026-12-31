@@ -124,7 +124,7 @@ producer.
 | hv-degenerate-body-passes-content-gate | A producer returning one well-formed history_segment with a one-character `p1`, a non-empty `title`, a matching `<unprocessed_from>`, and `end_message - start_message` at least 100 (H1) | **Yes** |
 | hv-no-cross-history_segment-content-distinctness | A producer returning N contiguous history_segments whose ranges partition the chunk and whose `(title, p1, p2, p3, p4)` tuples are copies of one another (H1) | **Yes** |
 | hv-importance-unbounded-then-truncating-cast | A producer emitting `importance="4294967296"` on an otherwise valid history_segment, then reading the stored row (H1 plus H6). Parsed as bare `\d+` at `history_summarizer_validate.rs:1195`, captured to `u64` at `:306`, narrowed by `as i32` at `history_summarizer.rs:57` | **Yes** |
-| hv-control-characters-reach-durable-rows | A producer emitting a history_segment whose `p1` body or `title` attribute contains `\u{2028}`, `\r`, or an ANSI escape introducer (H6). The oracle reads the durable row, not the render, because `decay_render.rs:104-121` strips controls from titles only | **Yes** |
+| hv-control-characters-reach-durable-rows | A producer emitting a history_segment whose `p1` body or `title` attribute contains `\u{2028}`, `\r`, or an ANSI escape introducer (H6). The oracle reads the durable row, not the render, because `crates/daemon/src/decay_render.rs#single_line_title` strips controls from titles only | **Yes** |
 | hv-unescape-xml-double-decodes-entities | **No fault class at all.** A direct call: assert `unescape_xml(escape_xml_content(s)) == s` over a domain that includes the literal five-character sequence `&lt;` as prose. `unescape_xml` (`history_summarizer_validate.rs:1148-1154`) replaces `&amp;` first, so `&amp;lt;` becomes `&lt;` becomes `<` (H6) | **Yes** — the cheapest oracle in the part |
 | hv-single-history_segment-skips-lookahead-discard | A chunk whose content yields a **single** history_segment ending at or within two ordinals of `chunk.end_index`, with `in_emergency` and `force_keep_last_history_segment` both false, so the whole discard-last block at `history_summarizer_validate.rs:539-558` is skipped by the `>= 2` guard (H1) | **Yes** |
 | hv-side-channel-anchor-out-of-range-drops-silently | A producer emitting a fact, event, or primer anchored to a history_segment index above the count that survives discard-last, plus a second case with more than one surviving primer to reach the undocumented `.take(1)` at `history_summarizer_validate.rs:611` (H1). The oracle counts items in, items out, and reported drops | **Yes** |
@@ -338,9 +338,10 @@ lens:
 - Whether `ValidatedChunk` should carry a private field so only the gate can
   construct it, which is an API change with a `pub`-surface cost.
 - Whether the gate or the renderer owns content sanitation. The asymmetry between
-  `decay_render.rs:104-121`, which strips controls from titles and calls
-  history_summarizer-authored titles untrusted, and `:138-147`, which guards only a body's
-  `\n##` sequence, suggests the split was not designed as a whole.
+  `crates/daemon/src/decay_render.rs#single_line_title`, which strips controls
+  from titles so that none forges a heading, and
+  `crates/daemon/src/decay_render.rs#push_guarded_body`, which guards only a `## `
+  behind one of seven line ends of a body, suggests the split was not designed as a whole.
 - Whether a validation rejection should increment
   `consecutive_publish_failures`. The name suggests store-side failures only, but
   `publish_health_degraded` (`lib.rs:6360`) is the only signal users see, and no
