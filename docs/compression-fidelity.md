@@ -181,7 +181,7 @@ shows a larger one through two excerpts. A result of a transient tool
 (`retention.transient_tools`) is shown as
 `<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
 the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
-output's place.
+place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
 Of the model's
 answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is

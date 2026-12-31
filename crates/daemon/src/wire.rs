@@ -198,7 +198,7 @@ impl FlatBlock {
         if self.transient { "" } else { text }
     }
 
-    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place. `None` for any other block, and for a line whose place does not fit its text.
+    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
         let output = self.wire.shell_output.clone()?;
         let text = self.text();

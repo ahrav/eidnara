@@ -58,6 +58,7 @@ impl Offered {
                 lead: &self.beside.lead,
                 tail: &self.beside.tail,
             },
+            self.beside.said_at_ms,
             now_ms(),
         )
     }
@@ -268,7 +269,7 @@ impl HandlerCore {
         {
             // A route that binds meanwhile waits here, and then begins with what is shown now.
             let bindings = self.bindings.lock().expect("bindings mutex");
-            for hold in bindings.holds_of(&session, Some(&binding.config.transient_tools)) {
+            for hold in bindings.holds_of(&session, &binding.config.transient_tools) {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
                 let shown = held.show(&shown);
@@ -294,7 +295,7 @@ impl HandlerCore {
                 .map(|project| {
                     memo.admit(&project);
                     MemoPin {
-                        epoch: memo.epoch(&session),
+                        epoch: memo.epoch(&session_in(&project, &session)),
                         memo: Arc::clone(&self.capture_memo),
                         session: session.clone(),
                         project,
