@@ -22,9 +22,9 @@
 //! is a link or another mount adds no path, and neither does any on a host
 //! that refuses `openat2`.
 
-use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
 
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::OFlags;
 use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
@@ -86,7 +86,7 @@ pub(crate) fn lines(
     tip: i64,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
-    let Some(root) = open_own_root(project) else {
+    let Some(root) = crate::named_files::open_root(project) else {
         return Ok(Vec::new());
     };
     let paths = list_markdown(root.as_fd());
@@ -117,20 +117,9 @@ pub(crate) fn lines(
     Ok(rows(&choose(unread)))
 }
 
-/// The project's root, opened to be listed. `None` where the opened directory
-/// is at neither the bound root nor the name noted for a root that was gone at
-/// the bind. The name is asked of the descriptor, behind the open, so no later
-/// exchange of the path changes which directory the pass lists and samples.
-fn open_own_root(project: &ProjectBinding) -> Option<OwnedFd> {
-    let root = rustix::fs::open(project.root(), DIR_FLAGS, Mode::empty()).ok()?;
-    let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
-    let named = project.named.as_deref().map(ProjectBinding::root);
-    (name == project.root() || named == Some(name.as_path())).then_some(root)
-}
-
 /// The kernel's own link to the directory that `dir` holds, whatever stands at
 /// that directory's path by now. It names that directory while `dir` is open.
-fn fd_link(dir: BorrowedFd<'_>) -> String {
+pub(crate) fn fd_link(dir: BorrowedFd<'_>) -> String {
     format!("/proc/self/fd/{}", dir.as_raw_fd())
 }
 
@@ -174,11 +163,12 @@ fn oldest_row(
 /// changed on disk last, a checkout or a pull setting that time, ties by
 /// path. The set is the same from pass to pass at an unchanged tree, so the
 /// history reader's kept answers serve it, and a document changed last is
-/// asked about however its name sorts.
+/// asked about however its name sorts. Empty where the root cannot be listed.
 fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
     let mut found = Vec::new();
-    push_markdown(&mut found, root, "");
-    if let Ok(docs) = crate::confined_path::open_beneath(root, "docs", DIR_FLAGS) {
+    if push_markdown(&mut found, root, "")
+        && let Ok(docs) = crate::confined_path::open_beneath(root, "docs", DIR_FLAGS)
+    {
         push_markdown(&mut found, docs.as_fd(), "docs/");
     }
     found.sort_by(|(left, left_ms), (right, right_ms)| {
@@ -188,9 +178,10 @@ fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
     found.into_iter().map(|(path, _)| path).collect()
 }
 
-fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &str) {
+/// Adds the governed files of `dir`. `false` where it cannot be listed.
+fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &str) -> bool {
     let Ok(entries) = std::fs::read_dir(fd_link(dir)) else {
-        return;
+        return false;
     };
     for entry in entries.take(MAX_DIR_ENTRIES) {
         let Some((entry, kind, name)) = entry.ok().and_then(|entry| {
@@ -215,6 +206,7 @@ fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &s
             found.push((path, modified_ms));
         }
     }
+    true
 }
 
 fn day(at_ms: i64) -> String {
@@ -231,6 +223,8 @@ fn digest(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::named_files::open_root;
+    use rustix::fs::Mode;
     use std::os::unix::fs::{MetadataExt as _, symlink};
     use std::path::Path;
 
@@ -331,10 +325,10 @@ mod tests {
             .as_secs() as i64;
         let head = commit(&repo, now_s + 86_400, &[], &files);
         check_out(dir.path(), head, &files);
-        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
+        let candidates = list_markdown(open_root(&project).unwrap().as_fd());
 
         let tip = store.tip().unwrap();
-        let root = crate::named_files::open_root(project.root()).unwrap();
+        let root = open_root(&project).unwrap();
         let strict = rustix::fs::openat2(
             &root,
             "docs/Details.md",
@@ -488,7 +482,7 @@ mod tests {
         let project = ProjectBinding::new(&at("own"));
         let own = std::fs::metadata(at("own")).unwrap().ino();
         let opened = || {
-            let root = open_own_root(&project)?;
+            let root = open_root(&project)?;
             Some(std::fs::File::from(root).metadata().unwrap().ino())
         };
         let done = AtomicBool::new(false);
@@ -547,8 +541,34 @@ mod tests {
             std::fs::create_dir_all(dir.path().join("second/own")).unwrap();
             std::fs::remove_file(dir.path().join("above")).unwrap();
             symlink(dir.path().join("second"), dir.path().join("above")).unwrap();
-            assert_eq!(open_own_root(&project).is_none(), gone_at_the_bind);
+            assert_eq!(open_root(&project).is_none(), gone_at_the_bind);
         }
+    }
+
+    /// A root that can be searched and not read lists nothing, though `docs`
+    /// beneath it can be. Rejects a listing of `docs` behind a root that gave
+    /// no listing. A user that reads every directory shows nothing here, so
+    /// the row ends early.
+    #[test]
+    fn a_root_that_can_be_searched_and_not_read_lists_no_document() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("own");
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/Details.md"), "Made up.\n").unwrap();
+        let project = ProjectBinding::new(&root);
+        let opened = open_root(&project).unwrap();
+        assert_eq!(list_markdown(opened.as_fd()), ["docs/Details.md"]);
+        let mode = |mode| std::fs::set_permissions(&root, std::fs::Permissions::from_mode(mode));
+        mode(0o300).unwrap();
+        let readable = std::fs::read_dir(&root).is_ok();
+        let listed = open_root(&project).map(|opened| list_markdown(opened.as_fd()));
+        mode(0o700).unwrap();
+        if readable {
+            eprintln!("this user reads every directory; the row shows nothing");
+            return;
+        }
+        assert_eq!(listed, Some(Vec::new()));
     }
 
     /// More documents changed last than history is asked about, in a `docs`
@@ -571,7 +591,7 @@ mod tests {
         }
         let (_store_dir, store, project) = begun(&root);
         symlink(&elsewhere, root.join("docs")).unwrap();
-        let opened = open_own_root(&project).unwrap();
+        let opened = open_root(&project).unwrap();
         assert_eq!(list_markdown(opened.as_fd()), ["Guide.md"]);
 
         std::fs::remove_file(root.join("docs")).unwrap();
@@ -620,7 +640,7 @@ mod tests {
             .as_secs() as i64;
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
-        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
+        let candidates = list_markdown(open_root(&project).unwrap().as_fd());
         assert!(candidates.iter().any(|path| path == last));
         let tip = store.tip().unwrap();
         let listed = listing_past_partial_passes(&store, &project, tip, None);

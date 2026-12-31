@@ -493,15 +493,22 @@ fn used_by_calls(
     used.into_iter().cloned().collect()
 }
 
-/// The project's root directory, opened once for a batch of file probes.
-pub(crate) fn open_root(root: &Path) -> Option<OwnedFd> {
+/// The project's root directory, opened once for a batch of file probes, also
+/// where it can be searched and not read. `None` where the opened directory is
+/// at neither the bound root nor the name noted for a root that was gone at the
+/// bind. The name is asked of the descriptor, behind the open, so no later
+/// exchange of the path changes which directory the caller reads.
+pub(crate) fn open_root(project: &ProjectBinding) -> Option<OwnedFd> {
     use rustix::fs::{Mode, OFlags};
-    rustix::fs::open(
-        root,
+    let root = rustix::fs::open(
+        project.root(),
         OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .ok()
+    .ok()?;
+    let name = std::fs::read_link(crate::unread_docs::fd_link(root.as_fd())).ok()?;
+    let named = project.named.as_deref().map(ProjectBinding::root);
+    (name == project.root() || named == Some(name.as_path())).then_some(root)
 }
 
 /// Whether `relative` names a regular file beneath `root`, reached through
@@ -785,9 +792,10 @@ impl NamedFiles {
     /// left, that name regular files of the project now and that the Kernel
     /// stores as written. `None` when it holds no path, when the Kernel
     /// would rewrite the record's rationale, when the project root does not
-    /// open, when every write slot is taken, and when a session was deleted
-    /// since the pass was observed. The caller runs on the blocking pool:
-    /// the files are looked for.
+    /// open or its path leads to another directory ([`open_root`]), when
+    /// every write slot is taken, and when a session was deleted since the
+    /// pass was observed. The caller runs on the blocking pool: the files are
+    /// looked for.
     pub(crate) fn keep(
         &self,
         project: &ProjectBinding,
@@ -813,7 +821,7 @@ impl NamedFiles {
                 .collect();
             (memo.room(&owner).min(MAX_PASS_FILES), unrecorded)
         };
-        let root = open_root(project.root())?;
+        let root = open_root(project)?;
         let paths: Vec<String> = unrecorded
             .into_iter()
             .filter(|path| is_stored_as_written(path) && is_project_file(root.as_fd(), path))
@@ -1044,7 +1052,7 @@ pub(crate) fn delivered(
             .then_with(|| right.last_ms.cmp(&left.last_ms))
             .then_with(|| left_path.cmp(right_path))
     });
-    let Some(root) = open_root(project.root()) else {
+    let Some(root) = open_root(project) else {
         return Ok((Vec::new(), Vec::new(), read.truncated));
     };
     let mut listed: Vec<(&str, File)> = ordered

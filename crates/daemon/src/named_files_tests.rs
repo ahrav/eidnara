@@ -233,8 +233,13 @@ fn delivered_lines_within(
     session: &str,
     budget: f64,
 ) -> Vec<String> {
-    let binding = session_binding(project, session);
-    canonical_memory::read_project_memory(&handler.kernel, &binding.kernel_project, session, budget)
+    lines_read_with(handler, &session_binding(project, session), budget)
+}
+
+/// The lines of the element a pass of `binding` reads, with the project that the binding holds.
+fn lines_read_with(handler: &Handler, binding: &SessionBinding, budget: f64) -> Vec<String> {
+    let (project, session) = (&binding.kernel_project, &binding.session);
+    canonical_memory::read_project_memory(&handler.kernel, project, session, budget)
         .rows()
         .iter()
         .filter(|row| row.category == memory_render::NAMED_FILES_SECTION)
@@ -636,6 +641,113 @@ async fn a_path_outside_the_project_and_a_link_are_left_out() {
     std::os::unix::fs::symlink(&outside, project.join("docs")).unwrap();
     assert!(project.join(NOTES).is_file());
     assert!(delivered_lines(&handler, &project, "reader").is_empty());
+}
+
+/// Moves `project` aside to `moved` beside it and puts a link in its place, to a sibling
+/// directory that holds [`NOTES`].
+fn put_a_link_in_the_roots_place(project: &Path) {
+    let sibling = project.with_file_name("sibling");
+    std::fs::create_dir_all(sibling.join("docs")).unwrap();
+    std::fs::write(sibling.join(NOTES), "Elsewhere.\n").unwrap();
+    std::fs::rename(project, project.with_file_name("moved")).unwrap();
+    std::os::unix::fs::symlink(&sibling, project).unwrap();
+}
+
+/// The window of a pass of `session` whose message names [`NOTES`] and whose call reads it.
+fn notes_window(session: &str) -> TransformRequest {
+    let mut messages = vec![ck("u1", 1, &format!("Read {NOTES} first."))];
+    messages.extend(read("a1", 2, NOTES));
+    window(session, &messages)
+}
+
+/// A recorded file is gone from the project, and a link at the root's path leads to a sibling
+/// directory that holds a file under its name: a block read with the binding held from before
+/// lists nothing and is no withheld read, which would take the facts from the block too.
+/// Rejects an open of the root that asks nothing of the directory it reached, which lists the
+/// file with the time of the sibling's.
+#[tokio::test]
+async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let writer = session_binding(&project, "s1");
+    assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
+    let reader = session_binding(&project, "s2");
+    let budget = reader.config.memory_budget_tokens;
+    let listed = lines_read_with(&handler, &reader, budget);
+    assert_eq!(paths_of(&listed), [NOTES]);
+
+    std::fs::remove_file(project.join(NOTES)).unwrap();
+    put_a_link_in_the_roots_place(&project);
+    assert!(project.join(NOTES).is_file(), "the path leads to a file");
+    assert_eq!(lines_read_with(&handler, &reader, budget), [""; 0]);
+    let project = &reader.kernel_project;
+    let read = canonical_memory::read_project_memory(&handler.kernel, project, "s2", budget);
+    assert!(
+        matches!(read, canonical_memory::CanonicalMemoryRead::Available(_)),
+        "{read:?}"
+    );
+}
+
+/// A message names a file that stands only in the directory a link at the root's path leads
+/// to, and a call reads it: the pass records nothing. The same pass records the path once the
+/// project's own directory is back and holds the file. Rejects a check of the block's read
+/// alone, which leaves the recorder storing the path.
+#[tokio::test]
+async fn a_link_in_the_roots_place_records_no_file_of_the_directory_it_names() {
+    let (handler, _dir, project) = project_with(&[]).await;
+    let binding = session_binding(&project, "s1");
+    put_a_link_in_the_roots_place(&project);
+    assert!(project.join(NOTES).is_file(), "the path leads to a file");
+    assert_eq!(pass(&handler, &binding, &notes_window("s1")), 0);
+
+    std::fs::remove_file(&project).unwrap();
+    std::fs::rename(project.with_file_name("moved"), &project).unwrap();
+    assert_eq!(stored_paths(&handler, &project), [""; 0]);
+    std::fs::create_dir(project.join("docs")).unwrap();
+    std::fs::write(project.join(NOTES), BODY).unwrap();
+    assert_eq!(pass(&handler, &binding, &notes_window("s1")), 1);
+    assert_eq!(stored_paths(&handler, &project), [NOTES]);
+}
+
+/// A root spelled through a link above it, whose directory was gone at the bind and is made
+/// afterwards, records and lists its files. Rejects a comparison of the opened directory's
+/// name with the bound spelling alone.
+#[tokio::test]
+async fn a_root_that_was_gone_at_the_bind_and_came_back_lists_its_files() {
+    let (handler, dir, _project) = project_with(&[]).await;
+    let (real, spelled) = (dir.path().join("real/own"), dir.path().join("above/own"));
+    std::fs::create_dir(dir.path().join("real")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("above")).unwrap();
+    let writer = session_binding(&spelled, "s1");
+    let reader = session_binding(&spelled, "s2");
+    assert_eq!(writer.kernel_project.root(), spelled);
+
+    std::fs::create_dir_all(real.join("docs")).unwrap();
+    std::fs::write(real.join(NOTES), BODY).unwrap();
+    assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
+    let budget = reader.config.memory_budget_tokens;
+    let listed = lines_read_with(&handler, &reader, budget);
+    assert_eq!(paths_of(&listed), [NOTES]);
+}
+
+/// A root that can be searched and not read lists its files. Rejects an open that asks for
+/// reading. A user that reads every directory shows nothing here, so the row ends early.
+#[tokio::test]
+async fn a_root_that_can_be_searched_and_not_read_lists_its_files() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let writer = session_binding(&project, "s1");
+    assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
+    let reader = session_binding(&project, "s2");
+    let mode = |mode| std::fs::set_permissions(&project, std::fs::Permissions::from_mode(mode));
+    mode(0o300).unwrap();
+    let readable = std::fs::read_dir(&project).is_ok();
+    let listed = lines_read_with(&handler, &reader, reader.config.memory_budget_tokens);
+    mode(0o700).unwrap();
+    if readable {
+        eprintln!("this user reads every directory; the row shows nothing");
+        return;
+    }
+    assert_eq!(paths_of(&listed), [NOTES]);
 }
 
 /// A file more sessions used comes first, then the file used last, then the lesser path. The
