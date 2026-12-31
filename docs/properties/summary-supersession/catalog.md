@@ -260,7 +260,7 @@ Open questions: None.
 ### m0-bytes-change-only-at-hard
 
 Type: safety
-Reachability: default-production - m0 is frozen only on HARD passes; a folding pass of a route whose memory is off that defers while the m0 rebuild is owed (`crates/daemon/src/transform.rs#memory_disable_due`) composes an m0 for its answer alone
+Reachability: default-production - m0 is frozen only on HARD passes; a folding pass of a route whose memory is off that defers while the m0 rebuild is owed (`crates/daemon/src/transform.rs#memory_disable_due`) composes an m0 for its answer alone; so does a deferred pass of a primary session whose state-sync seed no pass has folded (`bootstrap_seed_fold_pending` of `crates/memory-store/src/lib.rs#ModuleMeta`)
 Status: active
 Exercised: partial - `a_correction_rides_m1_until_the_next_hard_splices_it_into_m0` writes two correcting folds through `replace_history_segments` between HARDs and runs SOFT passes after each; `a_hard_under_budget_pressure_renders_one_correction_set_and_replays` composes twice under a budget that demotes the stale row; the HARDs a SOFT plan takes on m1 overflow and on a soft pressure refold are not driven with claims
 Guarantee: Between two HARD passes the stored m0 bytes are constant even when superseding segments publish, and every answer that serves the stored m0 serves those bytes; within one HARD every retry renders the same corrections, and the final bytes replay from the same state. The memory-off deferral serves an m0 composed from the documents of that moment and the summaries that a stored unit renders, so an edited document can change it from one such answer to the next.

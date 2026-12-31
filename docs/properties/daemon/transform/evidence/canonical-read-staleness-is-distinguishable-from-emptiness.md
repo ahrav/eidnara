@@ -163,7 +163,10 @@ the store tip.
   whose memory is off that defers while the m0 rebuild is owed
   (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
   m0 composed without memory and carries no record
-  (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
+  (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`);
+  and except on a deferred pass ahead of a seed's first fold, whose m0 holds no
+  memory and has no record
+  (`crates/daemon/src/transform/unfolded_seed.rs#a_seeded_session_that_defers_is_served_no_memory_whether_memory_is_on_or_off`).
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 

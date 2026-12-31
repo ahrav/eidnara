@@ -93,7 +93,10 @@ but can replace m1 and other rendered units; pressure refold can rematerialize
 m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
 folding route whose memory is off while the m0 rebuild is owed
 (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
-composed for it, and the retained prefix stays stored. The
+composed for it, and the retained prefix stays stored. A primary session whose
+state-sync seed no pass has folded
+(`bootstrap_seed_fold_pending` of `crates/memory-store/src/lib.rs#ModuleMeta`) retains no m0,
+and its deferred answer serves one composed for it. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.

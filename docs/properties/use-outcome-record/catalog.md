@@ -133,7 +133,10 @@ Check: `always` - when the pass replays m0 rather than freezing or removing
 it, the served bytes and `meta.project_memory` must agree with that frozen
 unit, except where `crates/daemon/src/transform.rs#memory_disable_due` holds on
 the folding path of a primary: that answer serves an m0 composed without memory
-and carries no `project_memory`, while the stored unit and composition stay.
+and carries no `project_memory`, while the stored unit and composition stay; or
+where a state-sync seed is still unfolded
+(`bootstrap_seed_fold_pending` of `crates/memory-store/src/lib.rs#ModuleMeta`): that primary's
+deferred answer serves such an m0 too, and no m0 or composition is stored.
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
