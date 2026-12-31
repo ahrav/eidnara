@@ -1,0 +1,13 @@
+the first query	scripted provider	real build
+a part of a word, its head (valv)	pass	pass
+a part of a word, its tail (alve)	pass	pass
+two words in the summary's order	pass	pass
+two words in the other order	pass	pass
+a word of the summary and one it holds twice over (the)	pass	pass
+the word with a full stop	pass	pass
+two words with a hyphen	pass	pass
+a word of the rationale alone	pass	pass
+a word of the summary and one of no text	pass	pass
+the word with a capital	pass	pass
+the word cut by a space	pass	pass
+the word in the plural	fail at step 3: the answer holds 0 results, not 1	fail at step 3: the answer holds 0 results, not 1
