@@ -2,7 +2,7 @@
 
 The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-said-again-stores-twice`,
 `OUTSIDE-explore-said-again-real-harnesses`, `OUTSIDE-explore-check-then-act-loses`, `OUTSIDE-explore-words-id-limits`,
-`OUTSIDE-explore-store-form-patch`,
+`OUTSIDE-explore-store-form-patch`, `OUTSIDE-explore-row-644-capture-looks-already`,
 `OUTSIDE-explore-result-table` and `OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory
 writes and corrections work across harnesses, and a retried write takes effect once). This directory is a seat's
 measurement and belongs to no tree that a ticket lands.
@@ -124,3 +124,8 @@ The requests were read whole and ruled on; the answers stand beside them. In bri
 - Two corrections of the seat's text: the contract's "a new one would store the text anew" tells a caller not to send
   an erased text again and speaks of no lost answer; and "A rule stored again has a new id." is an answer of the mark's
   command (`memory-mark-command.ts`), not a sentence of the README. The requests are left as they were read.
+
+A last request, `OUTSIDE-explore-row-644-capture-looks-already` (20:27 UTC), names what the seat read too late: decision
+D25 of `docs/DECISIONS.md`. The capture road already looks by the words inside its commit (`statement_text`,
+`STATEMENT_SCAN`, `MATCHED_RECORDS` in `crates/daemon/src/memory_capture.rs`), so a look in `kernel.commit` has that one
+to extend, with one meaning of "the same words" for capture, the plugins and the daemon.
