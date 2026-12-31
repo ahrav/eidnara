@@ -383,6 +383,7 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
+        pinned: liveSessionState.sessionDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,

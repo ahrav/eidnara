@@ -29,6 +29,8 @@ export function createToolRegistry(args: {
     directory: string;
     /** The directory of each session, by its id, that OpenCode has named. */
     named: ReadonlyMap<string, string>;
+    /** The directory that each session's calls to OpenCode and its text go by, once it is held to one. */
+    pinned?: ReadonlyMap<string, string>;
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
     /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
@@ -64,9 +66,15 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
-            // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted.
-            captureOff: (session, route) =>
-                (captureNoStands(pluginConfig, args.directory, args.named.get(session), route) &&
+            // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted. The
+            // session's own directory is asked, and not the tool's, which is the root of the checkout around it.
+            captureOff: (session) =>
+                (captureNoStands(
+                    pluginConfig,
+                    args.directory,
+                    args.named.get(session),
+                    args.pinned?.get(session),
+                ) &&
                     captureOffCause(pluginConfig)) ||
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
             namesPerson: pluginConfig.principal !== undefined,
