@@ -8,14 +8,17 @@ record. The branch opens no pull request.
 
 ## Which code a row is of
 
-The tables and the findings are of the default branch at `0c8b9e4804`. This branch also holds a failing test
-(`26794e9e84`), a section of `docs/evaluator.md` on the workflow file (`187e0bc241`) and a prototype (`412cecb35f`:
-`packages/e2e-tests/src/ab-eval/file-pair.ts`, its test, and the plan of `scripts/eval-compare.ts`). To make a row of
-the default branch again, take the command's two files as that branch holds them, and take them back afterwards:
+The tables and the findings are of the default branch at `0c8b9e4804`. This branch also holds two failing tests
+(`26794e9e84`, `4595bbaedd`), a section of `docs/evaluator.md` on the workflow file (`187e0bc241`) and four prototypes:
+the plan's check of a workflow and its labels (`412cecb35f` and `b39046e59e`: `packages/e2e-tests/src/ab-eval/file-pair.ts`,
+its test, and the plan of `scripts/eval-compare.ts`), one line under the report's Limits (`758d269130`), the command
+`eval:compare:pair` (`5eedd58b79`), and refusals of a workflow file that name what the form takes (`993a3ac585`). To
+make a row of the default branch again, take the command's two files and the workflow's reader as that branch holds
+them, and take them back afterwards; a report made with this branch's `eval_runner` holds one line more under Limits:
 
 ```sh
-git checkout 26794e9e84 -- packages/e2e-tests/scripts/eval-compare.ts packages/e2e-tests/src/ab-eval/usage.ts
-git checkout HEAD -- packages/e2e-tests/scripts/eval-compare.ts packages/e2e-tests/src/ab-eval/usage.ts
+git checkout 26794e9e84 -- packages/e2e-tests/scripts/eval-compare.ts packages/e2e-tests/src/ab-eval/usage.ts packages/e2e-tests/src/ab-eval/workflow.ts
+git checkout HEAD -- packages/e2e-tests/scripts/eval-compare.ts packages/e2e-tests/src/ab-eval/usage.ts packages/e2e-tests/src/ab-eval/workflow.ts
 ```
 
 Builds: `cargo build -p daemon --example eval_runner --features eval-runner --locked` for every run; for the runs with
@@ -48,7 +51,9 @@ that runs Bun.
 - `results-oc/`: the base and four slips with OpenCode and all four means.
 - `results-pi/`: the base and one slip with Pi and all four means; `pi-tools.json` holds the tools that Pi 1.10.0 offers under
   each means, as the command's refusals named them.
-- `results-prototype/`: the plan of each state with the prototype, and `check-states.txt`.
+- `results-prototype/`: the plan of each state with the prototype, `check-states.txt`, `road-1/` (the command's line, the
+  plan and the report of one generated pair with the first three prototypes), and `learn-with-prototype.txt` (the walk by
+  the refusals with the fourth).
 - `requests/`: the seat's requests as filed.
 
 ## Limits
