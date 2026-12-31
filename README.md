@@ -46,7 +46,7 @@ sessions, and a long session keeps working inside its context window where the h
   and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
   statement; a rule typed behind a file stays out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to more: in an outage a message's
-  reading is asked again for up to six hours. It is off by default:
+  reading is asked again for up to six hours, and what the message adds to memory waits for it. It is off by default:
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
   (`docs/DECISIONS.md`, D11).
