@@ -8,15 +8,19 @@
 //! second data root. Each reader asks once through a gateway with the check of the build of `0c8b9e4804`
 //! (`EIDNARA_H445_CHECK=off`) and once through one with the prototype's check, under versions 1 and 2, and once as a
 //! plugin's route reads, which no gateway stands behind; beside that line stands what the rule of the plugin's prototype
-//! leaves of it. On the fixture daemon two people also type a rule each in one project, and in each turn three new
-//! sessions send their first pass, whose block no client reads: the line `plugin-block` says which rules the answer holds.
+//! leaves of it. Two people also type a rule each in one project, and in each turn three new sessions send their first
+//! pass, whose block no client reads: the line `plugin-block` says which rules the answer holds. That road runs on the
+//! fixture daemon, and on a real build's daemon where `H445_BLOCK_ON_BUILD` is set and a file `eidnara/eidnara.jsonc` in
+//! the directory of the switch's file names a model, as `{"history_summarizer":{"model":"test/model"}}` does; with
+//! `H445_BLOCK_PTERM` each person types a second rule while the fault `pterm` stands.
 //! `H445_DAEMON_CHECK=off` gives the daemon's read the one filter of `0c8b9e4804` in the place of the seat's second test.
 //!
 //! The test asserts nothing of the answers under a fault: it writes one line a probe to the file that `H445_OUT`
 //! names, tab-separated: the fault, the check, the road, the reader, the probe, the count of the reader's own records
 //! delivered, the count of foreign records delivered, their labels, and a note. Without both variables it does
 //! nothing. `H445_FAULTS` names the turns where the default list is not meant, with `;` between the turns and commas
-//! between the faults of one turn, and `H445_TIMED` adds the timing of a Find under the two checks.
+//! between the faults of one turn, and `H445_TIMED` adds the timing of a Find under the two checks. A turn named
+//! `still:none` has no fault and leaves the store's tip where it is, so that its passes show what the daemon kept.
 //!
 //! Run, from the repository's root, with the switch's file named `h445-fault` in a directory of its own, since a real
 //! build's daemon (`PORTABLE_ISOLATION_DAEMON=build`) is handed that directory as its user tier and finds the file
@@ -582,10 +586,11 @@ async fn h445_barriers() {
     record.line("-", "setup", "-", "twin-keys", 0, &[], &note);
 
     let x_root = unmapped_root("team-x");
-    // The block's road, on the fixture daemon alone, since a real build's daemon is given no model here and so captures
-    // nothing: in one project two people each type a rule in a session that names them, and capture keeps each rule for
-    // its person.
-    let block_project = (!real_build()).then(|| org_a.project("block-project"));
+    // The block's road. A real build's daemon is given no model by this target and so captures nothing; it runs the road
+    // where `H445_BLOCK_ON_BUILD` is set and the directory of the switch's file, which is its user tier, names a model. In
+    // one project two people each type a rule in a session that names them, and capture keeps each rule for its person.
+    let runs_block = !real_build() || std::env::var_os("H445_BLOCK_ON_BUILD").is_some();
+    let block_project = runs_block.then(|| org_a.project("block-project"));
     if let Some(project) = &block_project {
         org_a.name_a_model();
         for (person, typed) in [("alice", RULES[0]), ("bob", RULES[1])] {
@@ -748,8 +753,13 @@ async fn h445_barriers() {
             // turn's faults, where the daemon would else serve the lists that it kept at the tip before.
             let moved = format!("mem-h445-tip-{turn}");
             let ids = (moved.as_str(), &*format!("dec-{moved}"));
-            let answer =
-                (org_a.plugin_insert(project, &moved, ids, "the tide gauge is read at noon")).await;
+            // A turn named `still:none` moves nothing and has no fault: its passes show what the daemon kept from the turn
+            // before it.
+            let answer = if fault.starts_with("still:") {
+                json!({"state": {"kind": "available"}})
+            } else {
+                (org_a.plugin_insert(project, &moved, ids, "the tide gauge is read at noon")).await
+            };
             if answer["state"]["kind"] != "available" {
                 record.line(
                     "-",

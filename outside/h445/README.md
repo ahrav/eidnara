@@ -31,3 +31,12 @@ Two further runs beside the 36 turns:
   typed while it stood (`H445_BLOCK_PTERM=1`), with the tip's read and with the second test.
 - `runs/table18a`, `18b`, `19a`, `19b`: the timing of a Find (`H445_TIMED=1`) with the daemon's read as the tip has it
   and with the second test, two rounds in turn.
+- `runs/table20...`, `runs/table21...`: all 36 turns on a real build's daemon, with the tip's read and with the second
+  test; every line but the block's agrees with the fixture's (`table13`, `table14`) in every column but the note.
+- `runs/table22...` to `runs/table25...`: the real build's daemon with the block's road (`H445_BLOCK_ON_BUILD=1`, and
+  a file `eidnara/eidnara.jsonc` that names a model in the directory of the switch's file, which that daemon is handed
+  as its user tier): all 36 turns with the tip's read and with the second test, and the block under `pterm`. Every
+  line agrees with the fixture's (`table13`, `table14`, `table16`, `table17`) in every column but the note.
+- `runs/table26...`, `runs/table27...`: five turns on each daemon, `none`, `decide`, two turns named `still:none` (no
+  fault, the store's tip unmoved) and `none-again`: the block that the daemon kept under the fault is served to new
+  sessions until the store changes.
