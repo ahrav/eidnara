@@ -4,12 +4,12 @@
 //! `live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]` asks once,
 //! keeps nothing for a next run and writes no file. The host vouches for the person and for the service at
 //! `<ip>:<port>`, whose connection is plain. The service takes one request a connection, a JSON line of `ask`, `person`
-//! and `key`, which is `null` but for `record`. It answers a JSON line, `"denied"` where she may read nothing, else
-//! `{"given":...}` with:
+//! and `key`, which is `null` but for `record`. It answers a JSON line, ended by a line feed: `"denied"` where she may
+//! read nothing, else `{"given":...}` with:
 //!
 //! - for `access`, `null`: she may read;
-//! - for `records`, `{"records":[...],"all":...}`: the records that she may read, each a `key`, a `revision` and a
-//!   `text`, and whether these are all that the service holds for her;
+//! - for `records`, `{"records":[...],"all":...}`: the records that she may read, each a `key`, an unsigned 64-bit
+//!   `revision` and a `text`, and whether these are all that the service holds for her;
 //! - for `record`, the record of that key as it is now, or `null` where there is none that she may read.
 //!
 //! The example asks `access` ahead of any fetch, then `records`. It binds the workspace, an id that maps no project,
@@ -21,16 +21,17 @@
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
 //! key or revision than the ranking. What is gone is left out, and nothing takes its place.
 //!
-//! Each report is the gateway's as it came, but for its `complete` for `host_records`, which speaks of the candidates
-//! alone. In its place stands the host's word, `complete` where the service gave all and else `partial`, with
+//! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
+//! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. A record that repeats a key, or whose key,
 //! revision or text is out of the contract's bounds, is not sent, and the word is then `partial` too. Where the service
 //! denies her at any request, the word is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`.
 //! It is asked nothing more then, and the memory is searched without the records, which so leave no gap in the list.
 //!
-//! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise. An end with 1 says what failed in one
-//! line on standard error, beside the gateway's log: `live_question: ` and a phrase that holds no text, key, query or
-//! handle. Where it names the log, a value out of the contract's bounds stands in none: the client refuses it itself.
+//! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where the service gives more than
+//! 1,024 records or a line over 8 MiB, or a memory changes at every Read. An end with 1 says what failed on standard
+//! error, beside the gateway's log: `live_question: ` and a phrase that holds no text, key, query or handle. The log
+//! says nothing of a value out of the contract's bounds, which the client refuses itself.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -270,9 +271,10 @@ impl<'a> Question<'a> {
                 Err(closed) => closed,
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
-            // Find carries none, and its answer asks the service nothing.
+            // Find carries none, so by the contract its answer names none and the service is asked nothing more.
             return self.answered(client, handle, Err(closed), fetched_at_ms);
         }
+        // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {
             let partial = |_| json!({"source": report.source, "outcome": "partial"});
             serde_json::to_value(report).unwrap_or_else(partial)

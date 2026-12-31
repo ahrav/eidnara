@@ -2,9 +2,9 @@
 //! asks it: on the fixture daemon, with the built gateway, against a service that a test holds in its own process. No clock
 //! orders anything here, since the service changes behind an answer that it wrote and takes no request meanwhile.
 //!
-//! The query has three terms. An answer's order is worked by hand from the gateway's rule for one list: more terms first,
-//! then a memory ahead of a record, then the lower key of two records. Each memory's text and each record's key and text
-//! holds the word `harbor`, apart from the texts that match nothing, and none holds a character that JSON escapes.
+//! The query has three terms. An answer's order is worked by hand from the gateway's rule: more terms first, then a memory
+//! ahead of a record, then the newer memory and the lower key of two records. The texts and keys that a test looks for
+//! hold the word `harbor` and no character that JSON escapes.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -261,12 +261,13 @@ async fn behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_
 
 #[tokio::test]
 async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text() {
-    let turned = [content(BUOY), shown(TIDE, 2, "changed", TURNED)];
-    let crane = [content(CRANE)];
+    let buoy = shown(BUOY, 3, "changed", "harbor quay buoy");
+    let changed = [buoy, shown(TIDE, 2, "changed", TURNED)];
+    let [buoy, crane] = [BUOY, CRANE].map(|key| [content(key)]);
     #[rustfmt::skip]
     let rows: [(&str, Change, Shown<'_>, usize); 5] = [
-        ("changed", |held| held.change = Some(("records", |held| held.put(TIDE, 2, TURNED))), (&turned, &crane, "complete"), 5),
-        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&turned[..1], &crane, "complete"), 5),
+        ("changed", |held| held.change = Some(("records", |held| { held.put(BUOY, 3, "harbor quay buoy"); held.put(TIDE, 2, TURNED); })), (&changed, &crane, "complete"), 5),
+        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 5),
         ("ended ahead of the fetch", |held| held.change = Some(("access", |held| held.readers.clear())), (&[], &[], "denied"), 2),
         ("ended behind the fetch", |held| held.change = Some(("records", |held| held.readers.clear())), (&[], &[], "denied"), 3),
         ("ended behind a second reading", |held| held.change = Some(("record", |held| held.readers.clear())), (&[], &[], "denied"), 4),
@@ -306,10 +307,8 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
     let memory = |at| insert_decision(&format!("mem_{at:032x}"), "harbor", json!({}));
-    let more = (0..32).map(memory).collect();
-    host.daemon
-        .commit(Path::new(ALPHA_ROOT), "more", more)
-        .await;
+    let (root, more) = (Path::new(ALPHA_ROOT), (0..32).map(memory).collect());
+    host.daemon.commit(root, "more", more).await;
     let service = Service::start(Held::new());
     let memories = |answer: &Value| {
         let results = answer["results"].as_array().expect("results").iter();
@@ -323,12 +322,11 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
 }
 
 #[test]
-fn a_service_address_that_is_none_is_a_usage_error() {
+fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
     for (address, status) in [("harbor", 2), ("127.0.0.1:1", 1)] {
         let mut command = Command::new(example_of(&PACKAGE, "live_question"));
         command.args([address, "ada", "ws-alpha", QUERY, "no-gateway"]);
         let (code, printed, said) = ended(command);
-        assert_eq!((code, said.len()), (status, 1), "{said:?}");
-        assert!(printed.is_empty(), "{printed:?}");
+        assert_eq!((code, printed, said.len()), (status, vec![], 1));
     }
 }
