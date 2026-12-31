@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { __setProjectIdentityTestHooks } from "../../features/context/project-identity";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
+import { _resetProcessAwsSourceForTesting } from "../../shared/host-client/aws-source";
 import type { CaptureMessage } from "../../shared/memory-capture";
 import {
     _resetAddressesForTesting,
@@ -35,7 +36,7 @@ interface Stored {
 
 const MARK = "eidnara-capture";
 const HOUR_MS = 60 * 60 * 1000;
-const NAMES = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENAI_API_KEY"];
+const NAMES = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENAI_API_KEY", "AWS_PROFILE", "AWS_REGION"];
 const saved = NAMES.map((name) => [name, process.env[name]] as const);
 const nameWait = { ...__nameWaitForTest };
 const isMark = {
@@ -74,6 +75,7 @@ afterEach(() => {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
     }
+    _resetProcessAwsSourceForTesting();
     rmSync(root, { recursive: true, force: true });
 });
 
@@ -99,16 +101,27 @@ const starting = () =>
         code: "lifecycle_busy",
     });
 
+/** What a process that starts now selects of AWS. */
+function awsProfile(name: string | undefined, region = "us-east-1") {
+    if (name === undefined) delete process.env.AWS_PROFILE;
+    else Object.assign(process.env, { AWS_PROFILE: name, AWS_REGION: region });
+    _resetProcessAwsSourceForTesting();
+}
+
 /** One process of OpenCode with the plugin in `directory`, and what `daemon.answer` has the daemon say to an offer. */
 function openCode({
     config = {},
     directory = project,
+    ...more
 }: {
     config?: Json;
     directory?: string;
+    addresses?: AddressSource;
+    processArgv?: string[];
 } = {}) {
     const daemon = { answer: (): unknown => ({ state: "accepted" }) };
     const offers: { session: string; messages: CaptureMessage[] }[] = [];
+    const roots: string[] = [];
     const drained: string[] = [];
     const closed: string[] = [];
     const list = mock(async (_given: unknown) => ({
@@ -130,13 +143,14 @@ function openCode({
         tui: { showToast: async () => undefined },
     } as unknown as EidnaraDeps["client"];
     const moduleClient: RustModeModuleClient = {
-        call: async ({ sessionId, method, body }) => {
+        call: async ({ sessionId, projectRoot, method, body }) => {
             if (method !== "memory.capture") {
                 drained.push(sessionId);
                 return { state: "ready" };
             }
             const { messages } = body as { messages: CaptureMessage[] };
             offers.push({ session: sessionId, messages });
+            roots.push(projectRoot);
             const said = daemon.answer();
             if (said instanceof Error) throw said;
             return said;
@@ -157,12 +171,14 @@ function openCode({
         foldAuthority: pluginFoldAuthority(directory, loaded, () => undefined),
         rustModeModuleClient: moduleClient,
         processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
+        ...more,
     } as EidnaraDeps);
     if (!hook) throw new Error("the hook was not made");
     return {
         hook,
         daemon,
         offers,
+        roots,
         drained,
         closed,
         list,
@@ -347,11 +363,30 @@ const passedOver: [string, () => Promise<unknown>][] = [
         },
     ],
     [
+        "one that was marked under another AWS profile",
+        async () => {
+            awsProfile("work");
+            await typedEarlier("ses-not");
+            awsProfile(undefined);
+        },
+    ],
+    [
         "one that was typed behind a gateway",
         async () => {
             addresses = { current: () => ({ openai: "https://gateway.example/v1" }) };
             await typedEarlier("ses-not");
             addresses = { current: () => ({}) };
+        },
+    ],
+    [
+        "one that was typed behind a gateway in the instance of another folder",
+        async () => {
+            const behind = { current: () => ({ openai: "https://gateway.example/v1" }) };
+            session("ses-not");
+            const other = openCode({ directory: root, addresses: behind });
+            other.daemon.answer = starting;
+            await other.type("ses-not", "Always run clippy.");
+            await other.hook.closeMemoryCapture();
         },
     ],
     [
@@ -416,6 +451,57 @@ it.each(
     const next = openCode();
     await next.open("ses-next");
     expect(said(next.offers)).toEqual([["ses-good", ["Indent with tabs."]]]);
+});
+
+it("the_opening_offers_earlier_sessions_marked_messages: behind the same gateway alone, and under the same key there", async () => {
+    const behind = (host: string): AddressSource => ({
+        current: () => ({ openai: `https://${host}.example/v1` }),
+    });
+    addresses = behind("one");
+    await typedEarlier("ses-1");
+    session("ses-next");
+    const offered = async (at: AddressSource) => {
+        const next = openCode({ addresses: at });
+        await next.open("ses-next");
+        return said(next.offers) as unknown[];
+    };
+    expect(await offered(behind("another"))).toEqual([]);
+    process.env.OPENAI_API_KEY = "another person";
+    expect(await offered(behind("one"))).toEqual([]);
+    process.env.OPENAI_API_KEY = "one person";
+    // An instance of a folder below with an address of its own says nothing of this one.
+    watchAddresses(join(project, "sub"), behind("another"));
+    expect(await offered(behind("one"))).toEqual([["ses-1", ["Always run clippy."]]]);
+});
+
+it("marks nothing while the credentials cannot be read", async () => {
+    awsProfile("work", "");
+    session("ses-none");
+    const [part] = await openCode().type("ses-none", "Always run clippy.");
+    expect(part?.metadata).toBeUndefined();
+});
+
+it("offers nothing in opencode run", async () => {
+    await typedEarlier("ses-1");
+    session("ses-next");
+    const next = openCode({ processArgv: ["bun", "opencode", "run", "Say ok."] });
+    await next.open("ses-next");
+    expect(next.offers).toEqual([]);
+});
+
+it("keeps a session to its project where the read of it failed at the offer", async () => {
+    await typedEarlier("ses-1");
+    session("ses-next");
+    const next = openCode({ directory: root });
+    let fails = 1;
+    next.get.mockImplementation(async ({ path }) => {
+        if (path.id === "ses-1" && fails-- > 0) throw new Error("busy");
+        return { data: store.get(path.id)?.info };
+    });
+    await next.open("ses-next");
+    await next.event("session.idle", { sessionID: "ses-1" });
+    expect(next.roots.length).toBeGreaterThan(0);
+    expect(new Set(next.roots)).toEqual(new Set([project]));
 });
 
 it("the_opening_offers_earlier_sessions_marked_messages: but passes over one kept under no name, once somebody is named", async () => {
@@ -648,7 +734,7 @@ it("the_opening_offers_earlier_sessions_marked_messages: once a late daemon answ
     expect(next.list).toHaveBeenCalledTimes(2);
 });
 
-it("leaves a session to its own checkpoints that this process has gone on with", async () => {
+it("offers once what a session of this process holds, and what another process typed in it since", async () => {
     await typedEarlier("ses-1");
     const next = openCode();
     await next.event("session.idle", { sessionID: "ses-1" });
@@ -656,5 +742,12 @@ it("leaves a session to its own checkpoints that this process has gone on with",
     session("ses-next");
     await next.open("ses-next");
     expect(next.offers).toHaveLength(1);
+    const other = openCode();
+    other.daemon.answer = starting;
+    await other.type("ses-1", "Indent with tabs.");
+    session("ses-later");
+    await next.open("ses-later");
+    expect(said(next.offers.slice(1))).toEqual([["ses-1", ["Indent with tabs."]]]);
+    // Its route stays, since the user has it open here.
     expect(next.closed).toEqual([]);
 });

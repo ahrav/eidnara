@@ -58,11 +58,7 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import {
-    hasNoAnswer,
-    isBehindUpdate,
-    isCaptureNotUp,
-} from "@eidnara/opencode/hooks/context/not-up";
+import { canGoLater, isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -2122,7 +2118,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 } catch (error) {
                     if (isEnding) return;
                     warnFailed(sessionId, "memory capture of an earlier session pending:", error);
-                    if (hasNoAnswer(error)) return;
+                    if (canGoLater(error)) return;
                 } finally {
                     moduleClient.closeSession?.(sessionId);
                 }
@@ -2391,7 +2387,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
      * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
-     * summarizer model no text is read, so this asks nothing and starts no daemon.
+     * summarizer model no text is read, so the drains ask nothing and start no daemon. What earlier sessions marked is
+     * offered in any case.
      */
     function drainMemoryAfterOpening(ctx: ExtensionContext): void {
         dropOpeningDrains();

@@ -361,9 +361,10 @@ sessions, and a long session keeps working inside its context window where the h
   [Configuration](#configuration) says how to keep two of them apart.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
-  They also carry the marks of what you typed there while no daemon ran, which hold none of it. With no provider's key in
-  the environment, whoever has such a mark can confirm a guess of your `principal`, of the project's path and of an AWS
-  profile's name; an exported OpenCode session has one on each message.
+  They also carry the marks of what you typed there while no daemon ran, which hold none of it but name the session, its
+  messages and the project's path. With no provider's key in the environment, whoever has such a mark can confirm a guess
+  of your `principal`, of a gateway's address and of an AWS profile's name, and in an exported OpenCode session, which has
+  one on each message that you typed with capture on, of the project's path.
   They can also carry what Eidnara's commands answered in it, and with an answer that says it, the name that the session
   reads as. For `/eidnara-memory-mark list`, the Pi terminal shows
   the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
@@ -2124,9 +2125,10 @@ only if you open that session again within 48 hours, or another one of the proje
 offers it from what the harness itself keeps of that session, under the same `principal`, the same keys in the
 environment and the same addresses of the providers, and not in `pi -p` or `opencode run`. It looks at the eight
 sessions that were used last, and in Pi at those that finished a turn and whose file has 32 MiB at most. OpenCode offers
-there again what you typed, and what the daemon has had already is not read twice. An answer to the agent's question and
-a comment on a line are read only if you go on in their own session, and a session that you have deleted offers nothing.
-To keep out what you typed before, change your user file ahead of the next session.
+there again what you typed, and what the daemon has had already is as a rule not read twice. An answer to the agent's
+question and a comment on a line that the daemon had not taken are read only if you go on in their own session, and a
+session that you have deleted offers nothing. To keep out what you typed before, change your user file ahead of the next
+session.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8

@@ -67,17 +67,19 @@ describe("memory auto-capture gate", () => {
 it("a_mark_counts_only_under_its_credentials", () => {
     const own = { OPENAI_API_KEY: "one person", ANTHROPIC_API_KEY: "the same person" };
     const none = selectAwsSource({});
+    const profile = (AWS_PROFILE: string) =>
+        selectAwsSource({ AWS_PROFILE, AWS_REGION: "us-east-1", HOME: "/home/one" });
     const under =
         (
             env: Record<string, string>,
             {
                 owner = ["/project", ""],
-                moved = [],
                 harness = "pi",
-            }: { owner?: string[]; moved?: string[]; harness?: "opencode" | "pi" } = {},
+                aws = none,
+            }: { owner?: string[]; harness?: "opencode" | "pi"; aws?: typeof none } = {},
         ) =>
         (salt: Uint8Array) =>
-            sourceClaimDigest(salt, harness, env, none, moved, owner);
+            sourceClaimDigest(salt, harness, env, aws, owner);
     const mark = credentialMark(under(own));
     expect(isMarkOf(mark, under({ ...own }))).toBe(true);
     for (const [others, digestUnder] of Object.entries({
@@ -87,11 +89,13 @@ it("a_mark_counts_only_under_its_credentials", () => {
         "no key": under({}),
         "somebody with a name": under(own, { owner: ["/project", "alice"] }),
         "another project": under(own, { owner: ["/other", ""] }),
-        "a gateway ahead of a provider": under(own, { moved: ["openai"] }),
-        "a gateway ahead of one without a key": under(own, { moved: ["google"] }),
+        "an AWS profile": under(own, { aws: profile("work") }),
         "the other harness": under(own, { harness: "opencode" }),
     }))
         expect([others, isMarkOf(mark, digestUnder)]).toEqual([others, false]);
+    const atWork = credentialMark(under(own, { aws: profile("work") }));
+    expect(isMarkOf(atWork, under(own, { aws: profile("work") }))).toBe(true);
+    expect(isMarkOf(atWork, under(own, { aws: profile("home") }))).toBe(false);
     const again = credentialMark(under(own));
     for (const [what, value] of Object.entries({
         "another mark's salt": { ...mark, salt: again.salt },

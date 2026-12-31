@@ -33,6 +33,8 @@ const NAMES = [
     "XDG_DATA_HOME",
     "OPENAI_API_KEY",
     "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
     EIDNARA_PI_SUBAGENT_ENV,
 ];
 const saved = NAMES.map((name) => [name, process.env[name]] as const);
@@ -363,6 +365,28 @@ it.each(passedOver)("the_redo_reads_nothing_it_must_not: a session %s", async (_
     await start({ config });
     await eventually(() => offeredOf(good.id, from).length > 0);
     expect(offeredOf(not, from)).toEqual([]);
+});
+
+it("the_redo_reads_nothing_it_must_not: what was typed behind another gateway for Bedrock, or under another account there", async () => {
+    const behind = (host: string, account: string) =>
+        Object.assign(process.env, {
+            AWS_ENDPOINT_URL_BEDROCK_RUNTIME: `https://${host}.example`,
+            AWS_ACCESS_KEY_ID: account,
+            AWS_SECRET_ACCESS_KEY: "secret",
+        });
+    behind("another", "one");
+    const elsewhere = await closedSession();
+    behind("gateway", "another");
+    const others = await closedSession();
+    behind("gateway", "one");
+    const good = await closedSession();
+    written(good.file, 60_000);
+    const from = calls.length;
+    serve();
+    await start();
+    await eventually(() => offeredOf(good.id, from).length > 0);
+    expect(offeredOf(elsewhere.id, from)).toEqual([]);
+    expect(offeredOf(others.id, from)).toEqual([]);
 });
 
 it("the_redo_reads_nothing_it_must_not: what a session marked for another project than it went on in", async () => {

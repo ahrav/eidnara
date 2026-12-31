@@ -377,6 +377,7 @@ const server: Plugin = async (ctx) => {
         lifetime: lifetime.signal,
         promptSurfaceRuntime,
         foldAuthority,
+        addresses,
         pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;

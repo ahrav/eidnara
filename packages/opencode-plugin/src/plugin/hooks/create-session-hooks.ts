@@ -7,6 +7,7 @@ import type { LiveSessionState } from "../../hooks/context/live-session-state";
 import type { RustModeModuleClient } from "../../hooks/context/transform-session-client";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import type { AddressSource } from "../../shared/provider-address";
 import type { PluginContext } from "../types";
 
 export function buildEidnaraHookConfig(pluginConfig: EidnaraPluginConfig) {
@@ -28,6 +29,7 @@ export async function createSessionHooksAsync(args: {
     lifetime?: AbortSignal;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
+    addresses?: AddressSource;
     pluginUrl?: string;
 }) {
     const { ctx, pluginConfig, liveSessionState } = args;
@@ -48,6 +50,7 @@ export async function createSessionHooksAsync(args: {
         lifetime: args.lifetime,
         promptSurfaceRuntime: args.promptSurfaceRuntime,
         foldAuthority: args.foldAuthority,
+        addresses: args.addresses,
         pluginUrl: args.pluginUrl,
         config: buildEidnaraHookConfig(pluginConfig),
         admission: args.admission,

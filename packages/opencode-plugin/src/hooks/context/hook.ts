@@ -84,7 +84,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { askAddresses, resolved } from "../../shared/provider-address";
+import { type AddressSource, askAddresses, resolved } from "../../shared/provider-address";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -137,7 +137,7 @@ import {
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { answersLater, credentialDigest } from "./module-transport";
-import { hasNoAnswer, isCaptureNotUp, isToldByNotice } from "./not-up";
+import { canGoLater, isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -197,7 +197,8 @@ function nameLinesOnTheirWay(): void {
     flushLogger();
 }
 
-/** How long a prompt waits for OpenCode to name its session, which it answers in a few milliseconds. A working value. */
+/** How long a prompt waits for OpenCode to name its session and where it sends its calls, which it answers in a few
+ * milliseconds. A working value. */
 const MARK_WAIT_MS = 250;
 /** A session whose checkpoint found no daemon is checkpointed again so long behind that failure, then at twice the
  * wait each time, up to the most, and for so long in all. */
@@ -224,6 +225,8 @@ const MAX_LISTED_REPEATS = 2;
 export interface EidnaraDeps {
     client: PluginContext["client"];
     directory: string;
+    /** Where this instance's OpenCode sends its calls. Without it the sources that are registered for a directory count. */
+    addresses?: AddressSource;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     liveSessionState?: LiveSessionState;
     config: LoadedOffSources & {
@@ -908,12 +911,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * for which one of the two stays away. */
     const markTyped = async (sessionId: string, parts: readonly unknown[]): Promise<void> => {
         if (captureDisabled(sessionId, deps.directory)) return;
-        const named = [sessionDirectoryFor(sessionId), askAddresses(resolved(deps.directory))];
+        const named = [
+            sessionDirectoryFor(sessionId),
+            askAddresses(resolved(deps.directory), deps.addresses),
+        ];
         await withTimeout(Promise.all(named), MARK_WAIT_MS, "OpenCode does not answer").catch(
             () => undefined,
         );
         if (ownSessionCreatedAt(sessionId) === undefined || captureDisabled(sessionId)) return;
-        const digestUnder = credentialDigest(namedDirectoryBySession.get(sessionId) ?? "");
+        const directory = namedDirectoryBySession.get(sessionId) ?? "";
+        const digestUnder = credentialDigest(directory, deps.addresses);
         if (digestUnder) markOpenCodeCapture(credentialMark(digestUnder), parts);
     };
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
@@ -1272,7 +1279,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (isCaptureClosing) return;
-            if (isMarked) return isOffering && hasNoAnswer(error) ? "no_daemon" : undefined;
+            if (isMarked) return isOffering && canGoLater(error) ? "no_daemon" : undefined;
             // Where the session's own checkpoint was accepted meanwhile, a further one that fails brings no new wait.
             const mayWait = isOffering && (!isFurther || waitingSessions.has(sessionId));
             const waits = mayWait && !guard.stop() && failsForWantOfDaemon(error, isFurther);
@@ -1327,9 +1334,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .sort((a, b) => b.time.updated - a.time.updated)
             .slice(0, MAX_EARLIER_SESSIONS);
     };
-    /** Offers what was typed in the project's earlier sessions while no daemon served. It comes for each opening that the
-     * plugin hears of, as soon as the daemon answers a route of this instance, and again behind such an answer and behind
-     * each accepted checkpoint until the daemon has had the offers. */
+    /** Offers what was typed while no daemon served in the earlier sessions of the project whose session was opened last.
+     * It comes as soon as the daemon answers a route of this instance, and again behind such an answer and behind each
+     * accepted checkpoint until the daemon has had the offers. */
     const offerEarlierSessions = async (): Promise<void> => {
         const opened = openedLast;
         if (opened === undefined || isOfferingEarlier || isCaptureClosing) return;
@@ -1337,18 +1344,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         try {
             const projectRoot = await sessionDirectoryFor(opened);
             if (goesByHome(projectRoot) && !deps.config.allow_home_project) return;
-            const digestUnder = credentialDigest(projectRoot);
+            const digestUnder = credentialDigest(projectRoot, deps.addresses);
             if (!digestUnder) return;
             const isMarked = (mark: unknown) => isMarkOf(mark, digestUnder);
-            for (const session of await earlierSessions(opened, projectRoot)) {
+            for (const { id, time } of await earlierSessions(opened, projectRoot)) {
                 if (isCaptureClosing) return;
-                const { id } = session;
-                const { updated } = session.time;
-                // Its own checkpoints hand in what is typed in it here.
-                const owns = [captureWatermark, waitingSessions, readingSessions];
-                if (owns.some((own) => own.has(id))) continue;
+                const { updated } = time;
                 if (offeredEarlier.peek(id) === updated || hasDisabledAnswer(id)) continue;
-                if (openDeletionOf(moduleClient, id)) continue;
+                // One that is open here has checkpoints of its own, and another process can have been typed in as well.
+                if (readingSessions.has(id) || openDeletionOf(moduleClient, id)) continue;
                 await sessionDirectoryFor(id, projectRoot);
                 const outcome = await checkpointMemory(id, true, isMarked);
                 // Its route is done with, unless the user has gone on with the session or deleted it meanwhile.

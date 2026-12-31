@@ -159,7 +159,21 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     Object.assign(parts[0] as object, { metadata: { "eidnara-capture": mark } });
             const output = { messages };
             expect((await openCode.run(session, output))?.kind).toBe("applied");
-            return output.messages.map(textOf);
+            return output.messages;
+        };
+        /** Each message as the harness sends it on. The mark on a part is the plugin's own, and goes to no provider. */
+        const sent = (messages: readonly unknown[]) =>
+            messages.map((message) =>
+                JSON.stringify(message, (key, value) =>
+                    key === "metadata" && Object.keys(value as object).join() === "eidnara-capture"
+                        ? undefined
+                        : value,
+                ),
+            );
+        /** Without the time of each message, which is that of the run. */
+        const contentOf = (message: unknown) => {
+            const { role, content } = message as { role: unknown; content: unknown };
+            return { role, content };
         };
         const throughPi = async (session: string) => {
             const run = await openPiSession(f.root, f.stack, session, project);
@@ -173,18 +187,21 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     sessionManager.appendCustomEntry("eidnara-capture-waits", data);
                 }
                 await harness.session.prompt(body(MESSAGES + 1));
-                return (harness.requests[0]?.messages ?? []).map(textOf);
+                return harness.requests[0]?.messages ?? [];
             } finally {
                 await run.close();
             }
         };
         try {
             const plain = await throughOpenCode("oc-plain");
-            expect(isApplied(plain)).toBe(true);
-            expect(await throughOpenCode("oc-marked")).toEqual(plain);
+            expect(isApplied(plain.map(textOf))).toBe(true);
+            const marked = await throughOpenCode("oc-marked");
+            expect(sent(marked)).toEqual(
+                sent(plain).map((message) => message.replaceAll("oc-plain", "oc-marked")),
+            );
             const unmarked = await throughPi("pi-plain");
-            expect(isApplied(unmarked)).toBe(true);
-            expect(await throughPi("pi-marked")).toEqual(unmarked);
+            expect(isApplied(unmarked.map(textOf))).toBe(true);
+            expect((await throughPi("pi-marked")).map(contentOf)).toEqual(unmarked.map(contentOf));
         } finally {
             client.disconnect();
             await f.stack.stop();

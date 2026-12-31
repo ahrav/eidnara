@@ -34,7 +34,7 @@ export function isCaptureNotUp(
  * Whether an offer that failed with `error` can be taken later as it is: the daemon gave no answer, has no place for it now,
  * or could not write it. An error whose members cannot be read says nothing of that.
  */
-export function hasNoAnswer(error: unknown): boolean {
+export function canGoLater(error: unknown): boolean {
     try {
         return caughtField(error, "code") === "store_failed" || answersLater(error) !== undefined;
     } catch {
