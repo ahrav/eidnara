@@ -1,0 +1,1029 @@
+catalog	record	status	kind	witness	stands
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	permits no further dispatch or publication when an accessor is installed during preflight	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	rejects publication when a message is edited in place while the transform response is pending	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	preserves a host member|append|rebind|metadata during transport with shared|distinct source	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	rejects nested accessor|toJSON|proxy installed at source-await|pre-apply without invoking it	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	declines before publication and NACKs known deliveries when the source changes between pages	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	stops a series restart after reconnect|attempt-mismatch when mutation|accessor|invalidation lands first	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	test-name	does not dispatch a need_full_sync retry after mutation|supersession|clear|invalidation of the valid first send	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	file	hook.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	file	packages/opencode-plugin/src/shared/host-lifecycle/paths.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	captured-input-stays-coherent	active	file	module-transport.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	rejects mutation|supersession|clear|invalidation at the persisted ordinal yield with shared|distinct arrays	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	does not dispatch a need_full_sync retry after ...	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	charges every existing ordinal entry and ID before copying a warm memo	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	discards a partly shifted ordinal memo before host publication when shifting throws	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	rejects ordinal continuation overflow before publication and recovers on a valid response	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	rejects publication and promotes no memo when the wire state is invalidated mid-flight	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	declines before publication and NACKs known deliveries when the source changes between pages	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	keeps the supplied map untouched on <fault> during <mode>	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	charges row and memo storage plus short|long IDs at exact byte boundaries	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	test-name	preserves the memo through a full restart ending in <outcome>	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	ordinal-memo-promotion-is-owned	invalidated	file	module-wire.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects symbol-keyed accessors and coercion callbacks without invocation	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects proxy roots, including revoked arrays, before reflective traps	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects hidden accessors without depending on consumer field names	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects an accessor without invoking it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects a proxy without running its traps	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects toJSON hooks, class instances, functions, symbols, bigints, and non-finite numbers	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects cycles, sparse arrays, undefined elements, and excessive depth	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	reads own data properties without touching accessors or proxies	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	fails the recheck without running an accessor installed after capture	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	revalidates hooks installed between inspection and reserved capture	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects an accessor inherited from Object.prototype without calling it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects an Array.prototype iterator accessor without calling it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects an Object.prototype value accessor alongside a source accessor without calling either	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects prototype-reset boxed primitives whose tapes cannot distinguish their values	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects a String.prototype accessor without calling it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	records whether a nested object has a null prototype	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects an inherited then on the root array without calling it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	accepts a metadata-heavy history of short messages within the walk budget	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	rejects inherited membership and does not consult its getter	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	logs a polluted built-in prototype at warn and skips the inner hook	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	test-name	leaves array-slot inspection at entry|await to the inner owner	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	transform-capture.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	messages-transform.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	transform-capture.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	hook.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	referenceable-json-rejects-hooks-before-reading	active	file	messages-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	reports a destination slot that stopped accepting writes and reads no candidate getter	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	refuses a numeric accessor on a built-in prototype and defines slots without invoking it	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	replaces every slot and the length of an accepted destination in place	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	rejects inherited membership and does not consult its getter	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	accepts a plain extensible array and replaces its contents in place	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	rejects containers whose element or length assignment could throw	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	publishes at the exact candidate charge and leaves the host array intact	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	declines a proxied or non-replaceable host container without dispatch	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	stops an in-flight pass when the session is cleared and keeps the host array intact	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	rejects publication when a message is edited in place while the transform response is pending	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	declines before publication and NACKs known deliveries when the source changes between pages	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	preserves host array and returned payload identity through the actual hook|wrapper	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	keeps the current host contents when the inner hook mutates then throws	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	does not roll back a concurrent replace-member|rebind-array when the pending hook throws	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	checks only the return container after the hook publishes	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	shrinks first and leaves exactly the candidate in the original array object	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	restores the captured references after a shrink stopped by a planted non-configurable slot	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	reports a throw while restoring the captured references as the same failed publication	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	leaves exactly a shorter candidate in the original array object	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	test-name	restores the captured references and promotes nothing when a planted slot stops the shrink	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	transform-capture.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	messages-transform.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	transform-capture.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	hook.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	publication-is-current-and-atomic	invalidated	file	messages-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	test-name	preserves the payload identity of kept and returned messages on publication	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	test-name	applies a native_messages_delta in place and acks its note deliveries	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	test-name	rejects a delta whose prefix fingerprint is not acknowledged	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	test-name	retries with full arrays when a delta response omits native content	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	previous-base-is-applied-and-live	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	releases rejected capture state before a paused NACK and keeps delivery IDs separate	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	nacks initial and retry delivery IDs when the full retry still cannot be applied	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	disposes each duplicate delivery pass ID only once	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	attempts every ack sequentially before reporting aggregate failures	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	attempts every nack without replacing the original apply error	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	nacks note deliveries and serves the input unchanged when the boundary lacks a synthetic m0	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	applies a native_messages_delta in place and acks its note deliveries	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	nacks note deliveries when a pass is superseded while its transform response is pending	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	declines before publication and NACKs known deliveries when the source changes between pages	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	test-name	does not dispatch a need_full_sync retry after mutation|supersession|clear|invalidation of the valid first send	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	delivery-disposition-follows-publication	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	admits a full pass over 1,000 realistic messages under the default budget with room for a second session	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	declines on byte pressure alone while the aggregate charge stays within the budget	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	keeps every pass within the global count limit and declines without queueing	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	releases capture admission before the ACK so a paused ACK does not block the next pass	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	releases rejected capture state before a paused NACK and keeps delivery IDs separate	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	shares default admission across factories and cancels the earlier session owner	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	keeps counts and charges equal to a reference model across generated lease sequences	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	shares the default 64-pass and 64 MiB owner across independent borrowers	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	rejects invalid charges, isolates accounting, and cannot release a replacement lease	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	holds one lease per session, declines a newer call, and cancels the holder	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	declines beyond the global pass count without queueing	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	charges bytes against one aggregate budget and releases them exactly once	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	requires reservation before capture and refuses released or cancelled leases	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	accepts the exact byte charge and rejects one byte less	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	logs a byte-budget decline at warn before preflight	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	admits before the actual hook directory await and never restores a rebound output	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	test-name	never releases an active capture lease when the session count|byte budget evicts its session's output	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	file	transform-capture.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	file	transform-capture.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	owner-admission-covers-live-captures	active	file	hook.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	test-name	propagates supersede|clear|invalidate to the transport signal and waits for rejection before release	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	test-name	holds the charge through a slow cancellation until the cancelled owner settles	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	test-name	shares default admission across factories and cancels the earlier session owner	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	test-name	charges bytes against one aggregate budget and releases them exactly once	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	test-name	holds one lease per session, declines a newer call, and cancels the holder	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	file	transform-capture.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	capture-charge-outlives-cancellation	active	file	transform-capture.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	test-name	does not resend after an outcome-unknown transport failure and recovers on the next attempt	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	test-name	retains full-sync recovery after a failed retry until a full request publishes	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	test-name	stops a series restart after reconnect|attempt-mismatch when mutation|accessor|invalidation lands first	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	test-name	restarts a paged transform series after a thrown-code|returned-code|message attempt mismatch	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	test-name	restarts a paged transform series after a mid-series reconnect	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	uncertain-send-never-replays-blindly	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	keeps every pass within the global count limit and declines without queueing	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	declines on byte pressure alone while the aggregate charge stays within the budget	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	recovers with a full request when byte pressure rejects a full-sync retry	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	charges every existing ordinal entry and ID before copying a warm memo	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	shares default admission across factories and cancels the earlier session owner	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	does not resend after an outcome-unknown transport failure and recovers on the next attempt	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	test-name	forces a full send after a dispatched delta pass is source-declined	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	bounded-recovery-after-pressure-clears	active	file	rust-mode-transform.test.ts	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	test-name	releases capture admission before the ACK so a paused ACK does not block the next pass	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	test-name	keeps applied note output when a newer pass starts during the ack	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	test-name	in-place mutation of an older message forces a full send instead of a delta	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	test-name	forces a full send after a dispatched delta pass is source-declined	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	test-name	sends the whole captured array on every pass with no delta or fingerprint	yes
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	file	rust-mode-transform.ts	NO
+docs/properties/opencode-plugin/transform-edit-responses/catalog.md	inbound-baseline-independent-of-output-base	invalidated	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	Authority model	34	file	packages/opencode-plugin/src/hooks/context/hook.ts	yes
+docs/properties/window-protocol/catalog.md	Authority model	34	file	crates/daemon/src/config.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e01-boundary-presence-gates-reconcile	active	rust-fn	empty_store_bootstrap_then_defers_stably_without_hard_oscillation	yes
+docs/properties/window-protocol/catalog.md	wp-e01-boundary-presence-gates-reconcile	active	rust-fn	reconcile_rematerialize_after_revert_is_not_blocked_by_the_mint_guard	yes
+docs/properties/window-protocol/catalog.md	wp-e01-boundary-presence-gates-reconcile	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	rust-fn	reconcile_rematerialize_with_unrecut_store_truncates_and_refolds_prefix	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	rust-fn	a_cas_conflict_after_the_revert_truncate_folds_in_the_same_request	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	rust-fn	a_panic_plus_reopen_after_the_revert_truncate_folds_on_the_next_pass	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	rust-fn	truncate_history_segments_for_revert_deletes_suffix_and_bumps_epoch	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	file	transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e02-recut-keeps-the-surviving-prefix	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	pending_rewrite_absent_shape	NO
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_compaction_off_pass_that_matches_no_anchor_keeps_the_history	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_revert_before_the_first_anchor_resets_and_serves_the_window_as_a_first_pass	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	reconcile_recut_nothing_survives_arms_pending_raw_without_truncate	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	block_identity_by_mid	NO
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	pending_rewrite_passes_isolate_ingress_meta_usage_and_reconcile	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	pending_rewrite_persists_across_store_restart	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_cas_conflict_on_the_no_survivor_reset_resolves_again_and_resets_once	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_no_survivor_reset_that_always_loses_its_cas_surfaces_the_conflict	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_committed_reset_leaves_the_whole_retry_budget_to_the_pass	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	rust-fn	a_second_no_survivor_resolution_in_one_pass_fails_with_a_cas_conflict	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e03-no-survivor-arms-pending-without-truncation	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	selected_range_identity_drift_during_await_rejects_without_cooldown	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	tail_identity_extension_during_await_still_publishes	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	publish_rejects_a_firing_whose_set_was_truncated_and_regrown_to_the_same_maximum	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	withdraw_selection_outside_window	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	rust-fn	publish_rejects_a_firing_whose_selected_message_left_the_window	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	file	crates/daemon/src/config.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e04-publish-requires-current-identities-and-epoch	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	test-name	agree with the shared cases on acceptance and exact output	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	test-name	keeps a previous entry by reference and never edits either source	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	test-name	rejects mutated retained output ${mutationTime}	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	test-name	keeps from the applied previous output and the submitted input, then acks its note deliveries	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	rust-fn	native_previous_keeps_bind_the_applied_revision	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	file	packages/opencode-plugin/src/hooks/context/hook.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	file	packages/opencode-plugin/src/hooks/context/edit-recipe.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e05-recipes-bind-positions-and-revisions	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e06-host-publication-is-in-place-and-all-or-none	invalidated	test-name	rejects containers whose element or length assignment could throw	yes
+docs/properties/window-protocol/catalog.md	wp-e06-host-publication-is-in-place-and-all-or-none	invalidated	file	packages/opencode-plugin/src/hooks/context/transform-capture.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e06-host-publication-is-in-place-and-all-or-none	invalidated	file	transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	test-name	keeps counts and charges equal to a reference model across generated lease sequences	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	test-name	holds one lease per session, declines a newer call, and cancels the holder	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	test-name	charges bytes against one aggregate budget and releases them exactly once	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	test-name	never releases an active capture lease when the ${limit} evicts its session's output	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	file	transform-capture.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e07-capture-charges-outlive-cancellation	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e08-ready-snapshots-reject-stale-generations	active	rust-fn	transform_snapshot_cache_is_generation_safe_and_lru_bounded	yes
+docs/properties/window-protocol/catalog.md	wp-e08-ready-snapshots-reject-stale-generations	active	rust-fn	snapshot_lease_budget_survives_cache_churn_and_releases_exact_charge	yes
+docs/properties/window-protocol/catalog.md	wp-e08-ready-snapshots-reject-stale-generations	active	rust-fn	ready_snapshot_holds_no_native_payload_and_a_lease_pins_its_generation	yes
+docs/properties/window-protocol/catalog.md	wp-e08-ready-snapshots-reject-stale-generations	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e09-tag-protection-is-session-relative	active	rust-fn	window_tag_read_keeps_every_session_relative_tag_decision	yes
+docs/properties/window-protocol/catalog.md	wp-e09-tag-protection-is-session-relative	active	rust-fn	shared_row_iterator_matches_slice_for_protected_legacy_orphan	yes
+docs/properties/window-protocol/catalog.md	wp-e09-tag-protection-is-session-relative	active	file	crates/daemon/src/tail_hygiene.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e09-tag-protection-is-session-relative	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	rust-fn	ensure_durable_text_bound	yes
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	rust-fn	a_hundred_thousand_message_session_commits_a_three_hundred_message_window	yes
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	rust-fn	first_hard_pass_meta_respects_the_store_durable_text_bound	NO
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	rust-fn	meta_bytes_stay_flat_as_covered_history_grows	NO
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	file	crates/daemon/src/transform_meta_bound.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e10-durable-meta-bound-refuses-the-cliff	active	file	transform_meta_bound.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e11-head-fail-open-does-not-publish-a-failed-candidate	invalidated	test-name	does not resend after an outcome-unknown transport failure and recovers on the next attempt	yes
+docs/properties/window-protocol/catalog.md	wp-e11-head-fail-open-does-not-publish-a-failed-candidate	invalidated	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-e11-head-fail-open-does-not-publish-a-failed-candidate	invalidated	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e11-head-fail-open-does-not-publish-a-failed-candidate	invalidated	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	native_output_store_enforces_entry_cap_lru_and_revert_epoch	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	handler_native_cache_adopts_the_bumped_durable_revert_epoch	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	truncate_history_segments_for_revert_deletes_suffix_and_bumps_epoch	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	serialized_output_cache_revert_epoch_bump_evicts_session	NO
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	serialized_output_cache_take_under_a_new_epoch_returns_nothing	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	rust-fn	a_same_pass_reset_reuses_no_previous_output	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-e12-revert-epoch-invalidates-retained-output	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	test-name	sends the declared window in both representations and publishes the recipe at boundaryIndex + i	NO
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	test-name	rejects a duplicate id inside the window and ignores one outside it	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	test-name	declines when the host moves the discovered anchor before the window is copied	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	rust-fn	impossible_declarations_are_invalid_params	NO
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	rust-fn	boundary_presence_head_sequence_and_duplicates_are_invalid_params	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	rust-fn	paged_revision_and_boundary_are_final_page_scalars_checked_on_the_assembled_request	NO
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	rust-fn	paged_boundary_is_a_final_page_scalar_checked_on_the_assembled_request	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/pi-plugin/src/transform/pi-transform.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/pi-plugin/src/transform/pi-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	transform-session-client.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	pi-delivery.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p01-window-is-the-complete-declared-suffix	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	each_resolution_outcome_has_its_cut_ordinals_and_keeps	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_publish_between_the_core_read_and_the_declared_read_is_invisible	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_removal_between_the_core_read_and_the_intersection_is_invisible	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	each_resolution_outcome_runs_through_the_handler_with_its_effects	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_publish_during_a_null_boundary_pass_keeps_the_cut_at_the_rendered_boundary	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_reset_that_moves_the_cut_leaves_the_served_window_in_the_ready_snapshot	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	set_coverage_snapshot_hook	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_declared_row_without_a_rendered_boundary_is_unknown	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	impossible_declarations_are_invalid_params	NO
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_pending_reconcile_renders_the_newest_row_the_truncate_left	NO
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	rust-fn	a_null_anchor_hit_above_the_rendered_row_is_not_cut_at	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	file	crates/daemon/src/window_coverage.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p02-anchor-resolution-uses-authoritative-snapshot	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	rust-fn	resolved_ordinals_equal_the_independent_model	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	rust-fn	synthetic_borrowing_matches_the_plugin_rule_case_for_case	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	file	crates/daemon/src/window_coverage.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	file	window_coverage.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	file	window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p03-ordinals-derive-from-the-effective-anchor	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	test-name	declines a daemon ${status} pass without publishing or promoting	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	session_lane_activates_in_join_order_under_contention	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	cancelled_pass_keeps_its_lane_place_until_its_blocked_unit_finishes	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	session_lane_waiter_dropped_after_hand_off_releases_the_lane	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	session_lane_handed_off_waiter_dropped_unpolled_wakes_the_next	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	session_lane_waiter_leaving_before_hand_off_frees_the_slot	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	rust-fn	waiting_unpaged_pass_is_refused_when_a_page_stream_started_meanwhile	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	file	crates/daemon/src/transform_unit.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	file	crates/daemon/src/transform_unit/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p04-session-serialization-preserves-capture-order	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p05-recipe-keeps-use-submitted-window-coordinates	active	rust-fn	a_stale_cut_keep_reconstructs_the_served_array_from_the_unsliced_input	yes
+docs/properties/window-protocol/catalog.md	wp-p05-recipe-keeps-use-submitted-window-coordinates	active	rust-fn	stale_slice_input_keeps_address_the_submitted_native_window	yes
+docs/properties/window-protocol/catalog.md	wp-p05-recipe-keeps-use-submitted-window-coordinates	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p05-recipe-keeps-use-submitted-window-coordinates	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p05-recipe-keeps-use-submitted-window-coordinates	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	a_publication_that_commits_first_makes_the_transform_reload_and_match_the_serial_run	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	withdraw_selection_outside_window	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	keep_fields_other_writers_own	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	install_transform_attempt_hook	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	reconcile_recut_nothing_survives_arms_pending_raw_without_truncate	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	rust-fn	an_in_flight_persist_keeps_a_withdrawal_another_writer_recorded	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	file	crates/daemon/src/config.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p06-pruning-and-publication-share-the-meta-fence	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	rust-fn	every_pass_read_is_bounded_independent_of_history_size	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	rust-fn	statement_work_counts_the_bytes_of_every_returned_value	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	rust-fn	per_pass_history_reads_do_constant_work_as_history_grows	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	rust-fn	intersection_and_page_work_is_independent_of_history_length	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	rust-fn	bounded_fold_work_is_independent_of_history_length	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	file	crates/storage/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	file	crates/daemon/src/transform_read_bound.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p07-every-pass-store-read-has-a-work-bound	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	bounded_fold_matches_the_full_read_over_the_store_shape_fixture	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	bounded_fold_matches_the_full_read_over_sixty_thousand_segments	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	bounded_fold_work_is_independent_of_history_length	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	bounded_m1_matches_the_full_read_and_withholds_an_overflowing_body	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	fold_capture_refuses_stored_ranges_out_of_order	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	a_fold_over_stored_ranges_out_of_order_fails_closed	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	additive_soft_retries_when_rows_past_the_m1_cap_land_mid_pass	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	rust-fn	writers_that_add_a_legacy_row_clear_the_persisted_legacy_list	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	file	crates/daemon/src/m1_compose.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p08-fold-rendering-reads-a-bounded-set-and-renders-identical-bytes	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	test-name	leaves exactly a shorter candidate in the original array object	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	test-name	restores the captured references and promotes nothing when a planted slot stops the shrink	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	file	transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p09-shrink-first-has-an-explicit-failure-state	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	an_unsafe_negative_sequence_is_not_listed	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	boundary_walk_is_exhaustive_newest_first_and_bounded_by_the_rendered_row	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	boundary_page_is_empty_without_a_rendered_boundary	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	malformed_boundary_bodies_are_invalid_params	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	a_long_run_of_unlisted_rows_does_not_end_the_walk	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	rust-fn	the_sql_anchor_grammar_matches_split_block_id	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	crates/daemon/src/window_coverage.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	crates/daemon/src/window_coverage/dispatch_tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p10-discovery-distinguishes-exhaustion-from-budget	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	test-name	serves raw against a mismatched basis anchor or a changed terminal message	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	test-name	serves raw when a rerun ${...} after rediscovering the basis the daemon disowned	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	test-name	appends the unacknowledged window suffix on a ${status} decline	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	file	rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p11-fail-open-retains-its-acknowledgment-basis	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p12-boundary-index-is-fixed-through-publication	active	test-name	declines ${name} during the await with no candidate write and no promotion	yes
+docs/properties/window-protocol/catalog.md	wp-p12-boundary-index-is-fixed-through-publication	active	test-name	declines when the host moves the discovered anchor before the window is copied	yes
+docs/properties/window-protocol/catalog.md	wp-p12-boundary-index-is-fixed-through-publication	active	test-name	declines cleanly when the host replaces its root array before a rerun	yes
+docs/properties/window-protocol/catalog.md	wp-p12-boundary-index-is-fixed-through-publication	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-p12-boundary-index-is-fixed-through-publication	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p13-id-scan-invokes-no-host-hooks	active	test-name	crosses planted proxies, accessors, and revoked proxies without invoking any hook	yes
+docs/properties/window-protocol/catalog.md	wp-p13-id-scan-invokes-no-host-hooks	active	test-name	declines a matched boundary that fails the hostile walk instead of picking another	yes
+docs/properties/window-protocol/catalog.md	wp-p13-id-scan-invokes-no-host-hooks	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p13-id-scan-invokes-no-host-hooks	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	test-name	keeps separate eidnara_reduce and todowrite verdicts for one session	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	test-name	takes the verdict from the earliest user row in both signal directions	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	test-name	freezes fail-open without a database and stays fail-closed for an unpersisted session	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts	NO
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	file	eidnara-reduce-availability.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p14-first-user-policy-comes-from-session-authority	active	file	packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p15-steady-state-work-is-window-bounded	active	test-name	stays equal at a fixed window for 10k and 100k host messages	yes
+docs/properties/window-protocol/catalog.md	wp-p15-steady-state-work-is-window-bounded	active	test-name	finds a cold start's anchor with one backward scan of the window's distance	yes
+docs/properties/window-protocol/catalog.md	wp-p15-steady-state-work-is-window-bounded	active	rust-fn	every_pass_read_is_bounded_independent_of_history_size	yes
+docs/properties/window-protocol/catalog.md	wp-p15-steady-state-work-is-window-bounded	active	file	crates/daemon/src/transform_read_bound.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p15-steady-state-work-is-window-bounded	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p16-prune-publish-race-is-actually-constructed	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p17-interior-omission-is-constructed	active	test-name	declines ${name} during the await with no candidate write and no promotion	yes
+docs/properties/window-protocol/catalog.md	wp-p17-interior-omission-is-constructed	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p18-a-waiting-pass-actually-waited	active	rust-fn	session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order	yes
+docs/properties/window-protocol/catalog.md	wp-p18-a-waiting-pass-actually-waited	active	file	transform_unit/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p18-a-waiting-pass-actually-waited	active	file	crates/daemon/src/transform_unit/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p19-a-nonzero-cut-is-constructed	active	rust-fn	a_stale_cut_keep_reconstructs_the_served_array_from_the_unsliced_input	yes
+docs/properties/window-protocol/catalog.md	wp-p19-a-nonzero-cut-is-constructed	active	rust-fn	stale_slice_input_keeps_address_the_submitted_native_window	yes
+docs/properties/window-protocol/catalog.md	wp-p19-a-nonzero-cut-is-constructed	active	file	window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p19-a-nonzero-cut-is-constructed	active	file	crates/daemon/src/window_coverage/tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p19-a-nonzero-cut-is-constructed	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p20-the-shrink-actually-threw	active	file	transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p20-the-shrink-actually-threw	active	file	packages/opencode-plugin/src/hooks/context/transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p20-the-shrink-actually-threw	active	file	rust-mode-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p21-discovery-passed-page-one-and-a-budget-fired	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p22-the-host-mutated-during-the-await	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p23-the-scan-traversed-a-hostile-slot	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	test-name	serves raw when the daemon refuses the pass	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	test-name	carries boundary ${JSON.stringify(boundary)} on the final page only	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	rust-fn	a_body_carrying_v_or_tail_delta_is_served_like_the_body_without_them	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	rust-fn	boundary_presence_head_sequence_and_duplicates_are_invalid_params	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	rust-fn	a_boundary_that_does_not_decode_is_bad_request	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	rust-fn	paged_boundary_is_a_final_page_scalar_checked_on_the_assembled_request	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	rust-fn	malformed_boundary_bodies_are_invalid_params	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	crates/daemon/src/window_coverage.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	crates/daemon/src/transform/window_admission.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	crates/daemon/src/window_coverage/dispatch_tests.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	module-wire.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p24-wire-admissibility-is-explicit	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	block_identity_by_mid	NO
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_legacy_row_is_read_after_a_restart_and_pruned_on_its_first_commit	NO
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_legacy_prune_that_loses_its_cas_reloads_and_prunes	NO
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_writer_that_loses_to_the_legacy_prune_reloads_the_pruned_row	NO
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_legacy_row_is_read_after_a_restart_and_keeps_its_identity_rows_on_its_first_commit	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_pass_that_loses_its_cas_reloads_and_keeps_the_identity_history	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	a_writer_that_loses_to_a_pass_reloads_the_row	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	truncate_history_segments_for_revert	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	rust-fn	transform_output_too_large	NO
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	crates/memory-store/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	crates/daemon/src/transform.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	crates/daemon/src/transform_meta_bound.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	crates/daemon/src/lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	packages/opencode-plugin/src/hooks/context/edit-recipe.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	transform-capture.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	transform-session-client.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	transform-session-client.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	pi-transform.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	pi-transform.test.ts	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	lib.rs	yes
+docs/properties/window-protocol/catalog.md	wp-p25-legacy-meta-is-pruned-on-first-commit	invalidated	file	crates/daemon/src/window_coverage.rs	yes
+docs/properties/fold-authority/catalog.md	Update for #1060 (tickets #1061 to #1065)	34	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	native_authority_skips_every_fold_step_even_with_a_live_chain	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	untouched_golden_rows_replay_by_pointer_and_edits_re_encode	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	compaction_mode_projection_cache_reclassifies_synthetic_prefix	NO
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	native_metadata_does_not_grow_with_the_message_count	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	rust-fn	the_same_pi_windows_differ_by_binding_alone	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	crates/daemon/src/codec/pi.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e01-additive-retains-ingress-identities	invalidated	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	test-name	isCompactionEnabled requires a summarizer chain and a compaction setting that is not false	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	test-name	an empty summarizer chain registers the compaction-off tool set	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	test-name	refuses /${command} without a daemon call when compaction is off	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/config/agent-disable.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/config/fold-authority.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	agent-disable.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	tool-registry.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	hook.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	compaction-accessor-guard.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/config/compaction-accessor-guard.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/plugin/tool-registry.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/hooks/context/command-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/pi-plugin/src/tools/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/pi-plugin/src/commands/eidnara-commands.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/pi-plugin/src/commands/eidnara-wrapup.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	hooks/context/command-handler.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	features/builtin-commands/commands.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/hooks/context/command-handler.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/features/builtin-commands/commands.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/pi-plugin/src/commands/daemon-session-routes.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e02-raw-mode-controls-host-surfaces	invalidated	file	packages/opencode-plugin/src/tui/index.ts	NO
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	ensure_durable_text_bound	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	a_refused_commit_writes_no_identity_row	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	apply_covered_system_message_delta	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	a_prepared_content_field_that_grows_past_the_durable_bound_on_redaction_is_refused	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	state_sync_metadata_scan_failure_rolls_back_earlier_writes	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	rust-fn	covered_system_rows_past_one_scan_document_split_and_retire_every_receipt	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	file	transform_meta_bound.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e03-whole-meta-refuses-oversize	active	file	crates/daemon/src/transform_meta_bound.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	rust-fn	a_generated_history_fires_the_longest_whole_block_prefix_within_the_identity_budget	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	rust-fn	history_summarizer_boundary_construction_matches_owned_reference	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	rust-fn	budget_stop_and_tool_only_ranges_are_recorded	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	file	crates/daemon/src/history_summarizer_chunk.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	file	history_summarizer_chunk.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e04-selected-identities-follow-the-whole-range	invalidated	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	rust-fn	no_fire_reason_is_durable_change_gated_and_cleared_by_fire	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	rust-fn	session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	rust-fn	session_wrapup_no_models_is_terminal_and_retains_command	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	file	history_summarizer_chunk.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	file	history_summarizer.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e05-empty-chain-refusal-is-late-and-change-gated	invalidated	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	a_sibling_bound_during_the_change_keeps_it_pending	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	no_fire_reason_is_durable_change_gated_and_cleared_by_fire	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	spawn_history_summarizer_firing	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change	NO
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	rust-fn	tier_cache_reloads_a_rewrite_that_keeps_its_mtime	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e06-route-snapshots-and-background-work-have-different-lifetimes	active	file	github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs	NO
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	rust-fn	durable_scalars_join_retained_parts_by_generation	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	rust-fn	refresh_tail_hygiene_baseline	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	rust-fn	defer_delta_and_boundary_advance_are_additive	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	rust-fn	non_append_mutation_invalidates_until_a_bust	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	file	crates/daemon/src/tail_hygiene.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	file	tail_hygiene.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e07-empty-baseline-and-absent-baseline-have-permissive-helper-semantics	active	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	rust-fn	a_new_hint_defers_only_when_its_target_may_have_been_served_outside_a_bust	yes
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	rust-fn	first_divergence_classifies_each_boundary_kind_and_ignores_appends	yes
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	rust-fn	user_hint_target_was_served	NO
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	file	crates/daemon/src/divergence.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e08-empty-served-history-means-unserved-and-cold	active	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	publish_rejects_a_selected_message_whose_identity_row_is_gone	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	publish_rejects_a_firing_whose_selected_message_left_the_window	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	selected_range_identity_drift_during_await_rejects_without_cooldown	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	tail_identity_extension_during_await_still_publishes	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	history_publication_fence_tx	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	lookup_block_identity_rows	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	rust-fn	identity_drift_requires_reject	NO
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e09-missing-identities-have-consumer-specific-policies	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	tier_policy_ignores_project_models_and_rejects_project_lowering	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	module_model_keys_replace_the_plugin_chain_only_when_the_module_model_is_set	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	compaction_enabled_defaults_true_and_is_user_tier_only	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	an_oversized_tier_file_is_ignored_with_a_warning	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	jsonc_only_discovery_fails_the_fixture	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	a_user_file_behind_a_link_is_read_and_memoized_by_the_file_it_names	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	a_tier_whose_entry_is_a_final_symlink_is_never_memoized	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	mtime_cache_reuses_unchanged_reads_and_invalidates_on_mtime_change	NO
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	rust-fn	unreadable_and_malformed_tiers_warn_while_missing_tiers_stay_silent	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e10-rust-model-resolution-is-user-jsonc-only	invalidated	file	config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/opencode-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/opencode-plugin/src/config/schema/eidnara.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/fold-authority.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/opencode-plugin/src/config/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	shared/jsonc-parser.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/schema/agent-overrides.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/project-security.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/config-paths.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	config/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/pi-plugin/src/config/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/opencode-plugin/src/config/config-paths.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e11-typescript-expands-user-config-and-rejects-module-keys	invalidated	file	packages/opencode-plugin/src/config/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	packages/cli/src/commands/setup-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	lib/eidnara-modes.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	packages/cli/src/lib/eidnara-modes.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	setup-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	packages/cli/src/lib/eidnara-modes.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	packages/cli/src/commands/setup-opencode.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	setup-opencode-authority.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	commands/setup-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	lib/eidnara-modes.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	commands/setup-opencode.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e12-cli-mode-resolution-does-not-use-the-plugin-loader	invalidated	file	packages/cli/src/commands/setup-opencode-authority.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	packages/opencode-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	tui/index.ts	NO
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	shared/conflict-fixer.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	packages/cli/src/commands/doctor-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	shared/conflict-detector.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	shared/conflict-detector.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	src/index.entry.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	shared/conflict-fixer.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	conflict-detector.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	conflict-fixer.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	conflict-detector.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	conflict-fixer.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e13-conflicts-disable-and-repair-toward-off	invalidated	file	packages/opencode-plugin/src/shared/conflict-detector.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	test-name	the snapshot carries the host's compaction ownership only while Eidnara compaction is off	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	test-name	names the owner from compaction.auto alone and marks an absent observation unknown	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	packages/opencode-plugin/src/config/agent-disable.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	packages/opencode-plugin/src/plugin/rpc-handlers.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	packages/opencode-plugin/src/tui/compaction-off.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	rpc-handlers.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	rpc-handlers.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	packages/opencode-plugin/src/plugin/rpc-handlers.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-e14-native-status-conflates-pruning-with-folding	invalidated	file	packages/opencode-plugin/src/tui/compaction-off.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	every_fixture_row_matches_through_the_configuration_cache	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	excluded_chain_values_warn_with_their_key	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	the_pre_parsed_merge_seam_fails_the_fixture	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	jsonc_only_discovery_fails_the_fixture	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	a_rejected_reload_keeps_the_last_admitted_configuration	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	an_unresolved_configuration_withdraws_fold_authority_from_the_retained_documents	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	rust-fn	retained_project_documents_are_bounded_and_the_user_document_survives_churn	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/opencode-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	github.com/ahrav/eidnara/blob/0ff62b29a/crates/daemon/src/config.rs	NO
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/opencode-plugin/src/config/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/pi-plugin/src/config/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	index.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/opencode-plugin/src/config/fold-authority.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	crates/daemon/src/fold_authority.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/cli/src/commands/setup-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n01-config-derived-authority	active	file	packages/cli/src/commands/doctor-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	the_first_committing_pass_adopts_over_a_state_sync_row	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	a_losing_first_adopter_converges_on_the_winner	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	a_fold_artifact_written_after_the_plan_replans_the_adoption	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	an_unresolved_configuration_adopts_nothing	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	legacy_rows_adopt_by_their_fold_artifacts	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	the_transition_table_follows_the_session_authority_rules	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	rust-fn	a_non_boolean_fold_authority_is_a_serde_error_on_every_read	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	crates/daemon/src/fold_authority.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	fold_authority.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n02-first-commit-adopts-authority	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_quiescent_bind_changes_authority_in_both_directions_through_the_reset	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_sibling_bound_during_the_change_keeps_it_pending	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_busy_summarizer_keeps_the_change_pending_across_a_restart	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	an_emergency_rerun_after_publication_keeps_the_change_pending	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	an_ordinary_recomp_reset_preserves_the_adopted_authority	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	reset_session_for_recomp	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	the_authority_reset_writes_its_replacement_and_ordinary_resets_keep_the_authority	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_busy_summarizer_refuses_the_authority_reset	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	rust-fn	a_pending_publication_refuses_the_authority_reset_of_an_idle_session	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	file	fold_authority.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n03-authority-change-requires-quiescent-bind	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	authority_changes_survive_restarts_and_serve_first_passes	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	a_descended_target_whose_binding_disagrees_resets_to_a_first_pass	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	bounded_operation_histories_follow_the_authority_model	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	apply_once_with_estimator	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	reset_session_for_authority	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	rust-fn	a_quiescent_bind_changes_authority_in_both_directions_through_the_reset	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n04-quiescent-change-completes	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	native_authority_skips_every_fold_step_even_with_a_live_chain	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	wrapup_is_refused_under_native_authority	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	the_same_pi_windows_differ_by_binding_alone	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	prepare_history_summarizer_fire	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	rust-fn	prepare_history_summarizer_with	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	crates/daemon/src/scheduler.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n05-native-authority-gates-fold-work	active	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	native_authority_skips_every_fold_step_even_with_a_live_chain	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	a_quiescent_bind_changes_authority_in_both_directions_through_the_reset	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	authority_changes_survive_restarts_and_serve_first_passes	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	a_resent_descent_after_a_change_to_native_is_acknowledged_as_a_replay	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	native_metadata_does_not_grow_with_the_message_count	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	a_native_authority_state_sync_keeps_the_session_free_of_fold_coordinates	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	newest_live_block_id	NO
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	native_pass_reads_are_bounded_independent_of_stored_rows	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	rust-fn	a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/daemon/src/transient_answer_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n06-native-state-stays-additive	active	file	crates/daemon/src/transform_read_bound.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	packages/opencode-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	packages/opencode-plugin/src/shared/conflict-detector.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	shared/conflict-fixer.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	plugin/rpc-handlers.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	tui/compaction-off.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	src/index.entry.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	shared/fold-authority-status.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	tui/index.ts	NO
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	shared/conflict-detector.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	plugin/rpc-handlers.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	config/agent-disable.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	plugin/conflict-warning-hook.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n07-conflict-disposition-is-authoritative	active	file	index.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	packages/cli/src/commands/setup-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	packages/cli/src/commands/doctor-opencode.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	packages/cli/src/commands/setup-opencode-authority.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	doctor-opencode.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	setup-opencode-authority.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n08-repair-uses-the-proposed-document	active	file	packages/cli/src/commands/doctor-opencode.test.ts	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_pass_that_loses_every_compare_and_swap_publishes_nothing	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_sibling_route_waits_for_promotion_and_a_delete_revokes_the_paused_incarnation	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_session_purged_while_its_pass_awaits_promotion_stays_absent	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_caller_cancelled_after_the_commit_still_promotes_once_the_worker_finishes	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_committed_pass_whose_boundary_read_fails_still_promotes	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_worker_lost_between_commit_and_promotion_leaves_the_commit_and_no_derived_state	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	derived_state_keeps_the_newest_acceptance_of_a_live_generation_under_the_shared_budget	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	newer_epochs_and_versions_supersede_and_keys_select_by_epoch_and_generation	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_no_write_proposal_is_accepted_only_while_its_read_version_is_current	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_pass_refused_a_lease_keeps_the_retained_baseline_parts	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	rust-fn	a_promotion_without_parts_keeps_the_retained_parts_of_its_epoch_only	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	crates/daemon/src/derived_state.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n09-only-accepted-results-publish-derived-state	active	file	crates/daemon/tests/derived_state_crash_cut.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	rust-fn	a_new_hint_defers_only_when_its_target_may_have_been_served_outside_a_bust	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	rust-fn	a_new_hint_defers_after_a_restart_forgets_what_was_served	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	rust-fn	divergence_reports_nothing_against_an_unknown_served_history	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	rust-fn	a_new_hint_is_skipped_while_every_deferral_slot_is_taken	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	file	crates/daemon/src/derived_state.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n10-unknown-served-history-defers-hints	active	file	crates/daemon/tests/eval_surface_ledger.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	durable_scalars_join_retained_parts_by_generation	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	status_reads_hygiene_validity_joined_with_the_retained_parts	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	newer_epochs_and_versions_supersede_and_keys_select_by_epoch_and_generation	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	non_append_mutation_invalidates_until_a_bust	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	refresh_tail_hygiene_baseline	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	rust-fn	committing_and_no_write_passes_promote_under_a_charged_lease_and_a_restart_forgets	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	file	crates/daemon/src/tail_hygiene.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	file	crates/daemon/src/derived_state.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n11-baseline-validity-requires-a-matching-join	active	file	crates/daemon/tests/derived_state_crash_cut.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	requested_identity_reads_do_not_grow_with_the_identity_table	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	block_identity_deltas_keep_omitted_rows_and_scan_only_the_rows_they_write	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_rejected_commit_writes_no_identity_row	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_refused_commit_writes_no_identity_row	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_failure_after_each_identity_mutation_rolls_the_whole_commit_back	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_delta_that_writes_and_deletes_one_mid_is_refused	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	identity_histories_match_a_per_session_reference_map	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	transform_snapshot_resists_commit_between_state_and_overlay_reads	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	lookup_block_identity_rows	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	apply_block_identity_delta	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	load_transform_snapshot_with_hook	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	descent_copies_block_identities_and_recomp_reset_clears_them	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	descent_copies_identity_rows_without_their_scan_owner	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	receipt_retirement_reads_at_most_one_row_beyond_the_released_ones	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	publish_rejects_a_selected_message_whose_identity_row_is_gone	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	rust-fn	mid_turn_tail_stays_provisional_and_re_adopts_completed_tail	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n12-identity-observations-survive-window-loss	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	an_over_budget_history_reserves_and_publishes_the_longest_fitting_prefix	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	an_over_budget_selection_stops_at_the_longest_prefix_of_whole_blocks	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	an_indivisible_first_block_over_the_identity_budget_no_fires	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	escaped_and_unicode_mids_are_charged_as_they_serialize	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	a_generated_history_fires_the_longest_whole_block_prefix_within_the_identity_budget	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	rust-fn	an_indivisible_block_over_the_identity_budget_no_fires_and_reserves_nothing	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	file	crates/daemon/src/config.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	file	crates/daemon/src/history_summarizer_chunk.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	file	history_summarizer_chunk.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n13-selected-identities-have-a-byte-budget	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	composition_witness_a_meta_with_every_field_near_its_bound_commits_and_reloads_within_the_total	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	worst_case_module_meta	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	pending_rewrite_last_failure	NO
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	module_meta_size_is_independent_of_message_count_and_window_size	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	every_metadata_field_has_a_recorded_bound_within_the_headroom	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	every_history_summarizer_field_has_an_enforced_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_secret_bearing_summarizer_detail_is_stored_within_its_bound_with_its_detection_recorded	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_committed_last_recut_is_stored_within_its_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_revert_keeps_last_recut_within_its_bound_when_a_surviving_id_is_long	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	state_sync_refuses_values_whose_stored_form_passes_their_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_replacement_pair_over_its_bound_after_redaction_clears_the_persisted_pair	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_replacement_pair_near_its_bound_persists_and_reloads_within_it	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_render_identity_from_five_escaped_inputs_at_their_bound_fits_its_allowance	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	covered_systems_grow_in_m0_while_the_stored_meta_stays_fixed	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	legacy_history_segment_seqs	NO
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	redacted_prefix_within_serialized_bytes	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_credential_that_crosses_the_detail_bound_is_redacted_whole	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	todo_state_within_bounds	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	injection_pending_after_capture	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	synthetic_todo_pair_within_bounds	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	abandon_history_summarizer_run_if_matching_with_publish_failure	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	request_identity_strings_over_their_bound_are_refused_before_any_read	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_hundred_thousand_message_session_commits_a_three_hundred_message_window	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	state_sync_refuses_anchors_and_watermarks_over_their_bounds	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	state_sync_refuses_values_whose_redacted_form_passes_their_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	state_sync_refuses_a_result_over_the_legacy_segment_cap	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_redacted_detail_cut_keeps_its_length_through_another_redaction	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	an_abandon_keeps_a_secret_bearing_detail_within_its_bound_after_redaction	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	set_todo_state_refuses_a_state_whose_redacted_form_passes_its_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	an_abandon_keeps_a_failure_detail_within_its_serialized_bound	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_reservation_identity_over_its_serialized_bound_is_refused_before_any_write	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	covered_system_rows_round_trip_in_ordinal_order_and_retire_their_receipts	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	covered_system_content_is_stored_as_the_meta_scan_redacts_it	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	reset_and_delete_remove_covered_system_rows_and_their_receipts	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	descent_leaves_the_target_without_covered_system_rows	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_producer_start_failure_records_a_bounded_detail	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_secret_bearing_start_failure_stays_within_its_bound_once_stored	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_run_id_over_the_producer_identity_bound_is_a_start_failure	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_harness_over_the_producer_identity_bound_writes_nothing	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_producer_session_id_keeps_a_bounded_slug	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	chunk_fingerprint_uses_id_kind_and_byte_length	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	chunk_failures_count_per_chunk_and_ignore_provider_errors	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_detail_is_cut_by_its_serialized_length	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_captured_state_whose_redacted_form_passes_its_bound_reads_as_an_empty_list	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_synthetic_pair_over_its_bound_after_redaction_is_refused	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	empty_and_reserved_message_ids_are_rejected	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	a_new_hint_is_skipped_while_every_deferral_slot_is_taken	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	rust-fn	native_metadata_does_not_grow_with_the_message_count	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/transform_meta_bound.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/memory-store/src/summarizer_timeline.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/injection.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/wire.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/memory-store/tests/production_redaction.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/tests/eval_surface_ledger.rs	yes
+docs/properties/fold-authority/catalog.md	fa-n14-module-meta-is-message-independent	active	file	crates/daemon/src/fold_authority_handler_tests.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	rust-fn	a_repeated_native_pi_window_reconstructs_identical_rows	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	rust-fn	identical_pi_passes_re_encode_identical_rows	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	file	crates/daemon/src/edit_recipe.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e01-pi-repeat-byte-identity	active	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	rust-fn	a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_rebuilds_it	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	rust-fn	a_canonical_memory_write_rerenders_native_pi_m0_as_hard	NO
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	rust-fn	project_memory_epoch_pending	NO
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	rust-fn	project_memory_revision_change_requests_a_hard_fold	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	rust-fn	a_project_memory_revision_is_a_hard_member_too	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	crates/memory-store/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	packages/e2e-tests/tests/pi-rust-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e02-native-memory-epoch-hard	invalidated	file	crates/daemon/src/transform/must_not_wait.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/pi-plugin/src/transform/pi-transform.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	transform-session-client.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	pi-transform.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/pi-plugin/src/transform/pi-transform.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e03-native-cold-import-prefix-omission	invalidated	file	packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	rust-fn	a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	pi-pass-inputs.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	tools/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	packages/pi-plugin/src/tools/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	packages/pi-plugin/src/transform/pi-pass-inputs.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e04-pi-tool-present-reflects-registration	active	file	packages/pi-plugin/src/tools/index.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	rust-fn	project_memory_revision_change_requests_a_hard_fold	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	rust-fn	a_project_memory_revision_is_a_hard_member_too	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/canonical_memory.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/named_files.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/pi_native_serving_tests.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/transform/memory_epoch.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	packages/e2e-tests/tests/memory-epoch-opencode.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	packages/e2e-tests/tests/memory-epoch-pi.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/transform/must_not_wait.rs	yes
+docs/properties/fold-authority/catalog.md	kd-e05-native-memory-epoch-hold	active	file	crates/daemon/src/named_files_tests.rs	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	packages/pi-plugin/src/transform/pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p01-every-mode-submission	active	file	packages/pi-plugin/src/index-env-guard.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/opencode-plugin/src/hooks/context/hook.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p02-daemon-only-authority	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-p03-truthful-capabilities	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p03-truthful-capabilities	active	file	packages/pi-plugin/src/transform/pi-pass-inputs.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p03-truthful-capabilities	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p04-off-mode-compaction-isolation	active	file	packages/opencode-plugin/src/config/agent-disable.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p04-off-mode-compaction-isolation	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p04-off-mode-compaction-isolation	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p04-off-mode-compaction-isolation	active	file	packages/pi-plugin/src/commands/eidnara-commands.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p04-off-mode-compaction-isolation	active	file	packages/pi-plugin/src/commands/eidnara-wrapup.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p05-on-mode-machinery-preservation	active	file	packages/pi-plugin/src/transform/pi-eviction.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p05-on-mode-machinery-preservation	active	file	pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p05-on-mode-machinery-preservation	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p05-on-mode-machinery-preservation	active	file	packages/pi-plugin/src/transform/pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	transform-session-client.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	pi-transform.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	transform-session-client.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p06-whole-array-native-submission	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p07-decline-preserves-host-input	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p07-decline-preserves-host-input	active	file	packages/pi-plugin/src/transform/pi-transform.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p07-decline-preserves-host-input	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p07-decline-preserves-host-input	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p08-folding-narrowing-preserved	active	test-name	Pi cold import	NO
+docs/properties/fold-authority/catalog.md	kd-p08-folding-narrowing-preserved	active	file	packages/opencode-plugin/src/hooks/context/transform-session-client.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p08-folding-narrowing-preserved	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p08-folding-narrowing-preserved	active	file	packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p08-folding-narrowing-preserved	active	file	packages/pi-plugin/src/transform/pi-transform.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	pi-plugin/src/config/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	packages/pi-plugin/src/config/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	packages/pi-plugin/src/transform/pi-context-handler.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p09-unresolved-configuration-requests-delivery	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p10-request-local-knowledge	active	file	packages/pi-plugin/src/index.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p10-request-local-knowledge	active	file	crates/daemon/src/codec/pi.rs	yes
+docs/properties/fold-authority/catalog.md	kd-p10-request-local-knowledge	active	file	packages/pi-plugin/src/transform/pi-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p10-request-local-knowledge	active	file	packages/e2e-tests/tests/pi-rust-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p10-request-local-knowledge	active	file	packages/pi-plugin/src/transform/pi-eviction.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	packages/e2e-tests/tests/pi-rust-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	packages/e2e-tests/tests/rust-native-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	packages/opencode-plugin/src/hooks/context/command-handler.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	packages/pi-plugin/src/commands/eidnara-aug.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p11-model-free-delivery	active	file	packages/e2e-tests/tests/pi-smoke.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p12-bounded-delivery-published-once	active	rust-fn	ensure_durable_text_bound	yes
+docs/properties/fold-authority/catalog.md	kd-p12-bounded-delivery-published-once	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/fold-authority/catalog.md	kd-p12-bounded-delivery-published-once	active	file	packages/e2e-tests/tests/pi-rust-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p12-bounded-delivery-published-once	active	file	packages/e2e-tests/tests/rust-native-delivery.test.ts	yes
+docs/properties/fold-authority/catalog.md	kd-p12-bounded-delivery-published-once	active	file	crates/daemon/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	rust-fn	validate_history_summarizer_output	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	rust-fn	a_claims_block_never_changes_what_publishes_or_the_facts_outcome	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	rust-fn	claims_attach_to_the_accepted_segment_their_cite_names	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	rust-fn	nonadmission_facts_survive_later_firings_failures_and_reopen	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	file	crates/daemon/src/history_summarizer_citations_golden.rs	yes
+docs/properties/summary-supersession/catalog.md	claims-block-failure-never-fails-publish	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	each_claim_rule_drops_only_its_own_claim	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_segment_keeps_the_last_claim_per_key_then_the_first_eight	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	claims_attach_to_the_accepted_segment_their_cite_names	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	the_value_bound_counts_unescaped_bytes	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	the_provisional_last_segment_carries_its_claims	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_text	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_part_no_mark_withholds_lifts_the_constraint	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_reattached_fold_keeps_a_lift_on_a_typed_part_alone	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_part_is_marked_user_only_when_it_renders_a_user_messages_text	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	a_pi_row_is_marked_user_only_when_it_is_a_user_message	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	rust-fn	an_opencode_part_with_a_marker_kind_is_not_user_text	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/history_summarizer_citations.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/history_summarizer_citations_golden.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/history_summarizer_validate.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/memory-store/tests/production_redaction.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/history_open_items_tests.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/codec/mod.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/codec/pi.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/history_summarizer_chunk.rs	yes
+docs/properties/summary-supersession/catalog.md	accepted-claim-satisfies-contract-grammar	active	file	crates/daemon/src/chunk_text.rs	yes
+docs/properties/summary-supersession/catalog.md	claims-constants-match-prompt-fixture	active	rust-fn	claims_constants_match_the_prompt_fixture	yes
+docs/properties/summary-supersession/catalog.md	claims-constants-match-prompt-fixture	active	file	crates/daemon/src/history_summarizer_citations.rs	yes
+docs/properties/summary-supersession/catalog.md	anchor-is-substring-of-stored-p1	active	rust-fn	history_segment_content_redacts_and_new_message_identities_reject	yes
+docs/properties/summary-supersession/catalog.md	anchor-is-substring-of-stored-p1	active	rust-fn	each_claim_rule_drops_only_its_own_claim	yes
+docs/properties/summary-supersession/catalog.md	anchor-is-substring-of-stored-p1	active	file	crates/memory-store/tests/production_redaction.rs	yes
+docs/properties/summary-supersession/catalog.md	anchor-is-substring-of-stored-p1	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	malformed-stored-claims-blob-reads-as-empty	active	rust-fn	stored_history_segment_from_row	yes
+docs/properties/summary-supersession/catalog.md	malformed-stored-claims-blob-reads-as-empty	active	rust-fn	claims_round_trip_and_a_malformed_cell_reads_as_no_claims	yes
+docs/properties/summary-supersession/catalog.md	malformed-stored-claims-blob-reads-as-empty	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	claims-column-is-set-once-at-insert	active	rust-fn	no_production_statement_updates_a_history_segment_row	yes
+docs/properties/summary-supersession/catalog.md	claims-column-is-set-once-at-insert	active	rust-fn	a_state_sync_overwrite_replaces_the_row_and_its_claims_whole	yes
+docs/properties/summary-supersession/catalog.md	claims-column-is-set-once-at-insert	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	live-claim-is-max-seq-per-key-in-rendered-set	active	rust-fn	corrections_match_the_naive_argmax	yes
+docs/properties/summary-supersession/catalog.md	live-claim-is-max-seq-per-key-in-rendered-set	active	rust-fn	corrections_for_keeps_the_latest_claim_live_per_key	yes
+docs/properties/summary-supersession/catalog.md	live-claim-is-max-seq-per-key-in-rendered-set	active	rust-fn	render_m0_with_decay_pressure_retry	yes
+docs/properties/summary-supersession/catalog.md	live-claim-is-max-seq-per-key-in-rendered-set	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/summary-supersession/catalog.md	live-claim-is-max-seq-per-key-in-rendered-set	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	superseding-claim-is-rendered-whenever-stale-claim-is	active	rust-fn	every_loaded_claim_has_its_store_wide_live_claim_in_the_loaded_set	yes
+docs/properties/summary-supersession/catalog.md	superseding-claim-is-rendered-whenever-stale-claim-is	active	rust-fn	a_legacy_row_stores_no_claims	yes
+docs/properties/summary-supersession/catalog.md	superseding-claim-is-rendered-whenever-stale-claim-is	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	superseding-claim-is-rendered-whenever-stale-claim-is	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	zero-claims-render-identical	active	rust-fn	rows_without_claims_render_the_bytes_they_rendered_before	yes
+docs/properties/summary-supersession/catalog.md	zero-claims-render-identical	active	rust-fn	rows_that_retire_no_line_keep_their_tiers_byte_for_byte	yes
+docs/properties/summary-supersession/catalog.md	zero-claims-render-identical	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	zero-claims-render-identical	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/summary-supersession/catalog.md	zero-claims-render-identical	active	file	crates/daemon/src/history_open_items.rs	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-splice-is-disjoint-and-total	active	rust-fn	render_one_history_segment	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-splice-is-disjoint-and-total	active	rust-fn	apply_corrections_splices_disjoint_first_hits_and_footers_the_rest	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-splice-is-disjoint-and-total	active	rust-fn	apply_corrections_is_disjoint_and_total	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-splice-is-disjoint-and-total	active	rust-fn	a_true_correction_stands_at_its_place_beside_and_inside_a_false_mark	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-splice-is-disjoint-and-total	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-is-a-pure-function-of-body-and-corrections	active	rust-fn	corrections_render_to_fixed_bytes	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-is-a-pure-function-of-body-and-corrections	active	file	crates/daemon/src/history_open_items.rs	yes
+docs/properties/summary-supersession/catalog.md	apply-corrections-is-a-pure-function-of-body-and-corrections	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/summary-supersession/catalog.md	marker-cannot-forge-markup-or-heading	active	rust-fn	render_one_history_segment	yes
+docs/properties/summary-supersession/catalog.md	marker-cannot-forge-markup-or-heading	active	file	crates/daemon/src/decay_render.rs	yes
+docs/properties/summary-supersession/catalog.md	marker-cannot-forge-markup-or-heading	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	marker-cannot-forge-markup-or-heading	active	file	crates/daemon/src/history_summarizer.rs	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	rust-fn	a_correction_rides_m1_until_the_next_hard_splices_it_into_m0	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	rust-fn	a_hard_under_budget_pressure_renders_one_correction_set_and_replays	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	rust-fn	render_m0_with_decay_pressure_retry	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	m0-bytes-change-only-at-hard	active	file	crates/daemon/src/transform/memory_epoch.rs	yes
+docs/properties/summary-supersession/catalog.md	correction-visible-before-next-hard	active	rust-fn	a_correction_rides_m1_until_the_next_hard_splices_it_into_m0	yes
+docs/properties/summary-supersession/catalog.md	correction-visible-before-next-hard	active	rust-fn	arm_soft_refresh_by_route	yes
+docs/properties/summary-supersession/catalog.md	correction-visible-before-next-hard	active	rust-fn	m1_names_every_claim_on_its_rows_with_the_live_value	yes
+docs/properties/summary-supersession/catalog.md	correction-visible-before-next-hard	active	file	crates/daemon/src/transform.rs	yes
+docs/properties/summary-supersession/catalog.md	correction-visible-before-next-hard	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	revert-restores-earlier-value	active	file	crates/memory-store/src/lib.rs	yes
+docs/properties/summary-supersession/catalog.md	revert-restores-earlier-value	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	marker-grammar-is-single-and-named-in-guidance	active	rust-fn	every_guidance_names_the_correction_markers_the_renderer_emits	yes
+docs/properties/summary-supersession/catalog.md	marker-grammar-is-single-and-named-in-guidance	active	file	crates/daemon/src/prompt_surface.rs	yes
+docs/properties/summary-supersession/catalog.md	marker-grammar-is-single-and-named-in-guidance	active	file	packages/opencode-plugin/src/plugin/tool-registry.test.ts	yes
+docs/properties/summary-supersession/catalog.md	marker-grammar-is-single-and-named-in-guidance	active	file	crates/daemon/tests/eval_stale_render.rs	yes
+docs/properties/summary-supersession/catalog.md	render-cost-bounded-by-rendered-set	active	rust-fn	guard_rerenders_search_each_anchor_again_at_every_demoted_tier	yes
+docs/properties/summary-supersession/catalog.md	render-cost-bounded-by-rendered-set	active	rust-fn	eight_maximal_corrections_add_at_most_the_escaped_marker_bound	yes
+docs/properties/summary-supersession/catalog.md	render-cost-bounded-by-rendered-set	active	file	crates/daemon/src/history_open_items.rs	yes
+docs/properties/summary-supersession/catalog.md	render-cost-bounded-by-rendered-set	active	file	crates/daemon/src/m0_compose.rs	yes
+docs/properties/summary-supersession/catalog.md	render-cost-bounded-by-rendered-set	active	file	crates/daemon/src/decay_render.rs	yes

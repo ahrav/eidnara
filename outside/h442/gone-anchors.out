@@ -1,0 +1,31 @@
+bare citations: 40657; of them naming a file that no tracked path ends with: 3071, in 339 documents, of 220 file names
+by cited file:
+  309	claim_mirror.rs
+  238	docs/shm-transport.md
+  202	rust-mode-transform.ts
+  172	tcp_frame_channel.rs
+  150	CONFIGURATION.md
+  96	frame_read.rs
+  70	provider_recovery.rs
+  67	context-core/src/claim_operation.rs
+  56	tests/claim_intent_ledger.rs
+  53	crates/context-core/src/claim_operation.rs
+  52	docs/migration-version-lanes.md
+  52	claim_operation.rs
+by document:
+  152	docs/properties/memory-store/_lenses/lens-b-claim-mirror-ledger.md
+  130	docs/properties/daemon/interpretation-layer/catalog.md
+  123	docs/properties/memory-store/catalog.md
+  103	docs/properties/host-runtime/catalog.md
+  83	docs/properties/opencode-plugin/transform-edit-responses/catalog.md
+  77	docs/properties/host-runtime/lifecycle/_lenses/gap-g2-frame-read.md
+  70	docs/properties/shm-transport/catalog.md
+  40	docs/properties/daemon/facade/catalog.md
+  37	docs/properties/memory-store/_lenses/lens-d1-claims.md
+  36	docs/properties/memory-store/_lenses/lens-c-core-semantics.md
+  34	docs/properties/shm-transport/evidence/custody-terminal-transition-exactly-once.md
+  34	docs/properties/shm-transport/evidence/iceoryx-completion-is-observable-to-the-host.md
+
+real	0m1.965s
+user	0m1.946s
+sys	0m0.101s

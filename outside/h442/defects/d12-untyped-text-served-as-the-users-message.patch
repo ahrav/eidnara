@@ -1,0 +1,13 @@
+diff --git a/crates/daemon/src/transform.rs b/crates/daemon/src/transform.rs
+index 57225ebd3e..c57a325e98 100644
+--- a/crates/daemon/src/transform.rs
++++ b/crates/daemon/src/transform.rs
+@@ -8654,7 +8654,7 @@ fn is_typed_message(message: &IngressMessage) -> Option<bool> {
+         wire::BlockKind::Text { text } => (!text.trim().is_empty()
+             && crate::chunk_text::is_typed_text(block, text)
+             && !text.contains(crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER))
+-        .then(|| !block.not_typed || crate::harness_sources::is_prompt_of_a_run(block)),
++        .then_some(true),
+         wire::BlockKind::Opaque(opaque) if opaque.kind == "subtask" => Some(false),
+         wire::BlockKind::Media(_) => Some(false),
+         _ => None,

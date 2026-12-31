@@ -1,0 +1,15 @@
+diff --git a/crates/daemon/src/window_coverage.rs b/crates/daemon/src/window_coverage.rs
+index d1dc38dbfd..1d439250b1 100644
+--- a/crates/daemon/src/window_coverage.rs
++++ b/crates/daemon/src/window_coverage.rs
+@@ -141,9 +141,7 @@ pub fn resolve(
+                 split_block_id(&row.end_message_id).map(|(mid, _)| mid) == Some(declared.mid)
+             });
+             match (&snapshot.rendered, row) {
+-                (Some(rendered), Some(row)) if row.sequence <= rendered.sequence => {
+-                    (rendered, Some(row))
+-                }
++                (Some(rendered), Some(row)) => (rendered, Some(row)),
+                 _ => {
+                     return Ok(Resolved {
+                         resolution: Resolution::Unknown,

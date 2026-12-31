@@ -1,0 +1,16 @@
+diff --git a/crates/daemon/src/memory_capture.rs b/crates/daemon/src/memory_capture.rs
+index 6a75643ef6..38154e4b1e 100644
+--- a/crates/daemon/src/memory_capture.rs
++++ b/crates/daemon/src/memory_capture.rs
+@@ -4343,10 +4343,7 @@ impl<'a> Prose<'a> {
+ /// `user`, so source classification also checks the job's text for the Pi
+ /// codec's bash-output format.
+ pub(super) fn is_user_source(job: &CaptureJob) -> bool {
+-    job.role == "user"
+-        && !(job.harness == "pi"
+-            && (crate::codec::pi::is_reserved_id(&job.message_id)
+-                || is_pi_bash_execution_text(&job.text)))
++    job.role == "user" && !(job.harness == "pi" && is_pi_bash_execution_text(&job.text))
+ }
+ 
+ /// The Pi codec writes a bash execution as `Ran`, the command between

@@ -1,0 +1,13 @@
+diff --git a/packages/pi-plugin/src/transform/pi-transform.ts b/packages/pi-plugin/src/transform/pi-transform.ts
+index 0e84b8c38f..62cbf4e091 100644
+--- a/packages/pi-plugin/src/transform/pi-transform.ts
++++ b/packages/pi-plugin/src/transform/pi-transform.ts
+@@ -117,7 +117,7 @@ export function entryRow(
+             const text = piMessageText(stored);
+             const { text: offer, at } = userOffer(entry.id, text);
+             const typedAt = at === undefined ? {} : { typedAt: at };
+-            if (offer !== text) {
++            if (offer !== undefined && offer !== text) {
+                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
+                 const line =
+                     offer?.trim() &&

@@ -1,0 +1,13 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+index 48ae5ecd49..aeb05cfc9e 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+@@ -3187,7 +3187,7 @@ export function createTransformSessionClient(
+                 const endId = source.idOf(messages.at(-1));
+                 // A turn that was stopped while the daemon answered sends nothing.
+                 let sentAs: SentRequest["window"];
+-                if (newestId !== undefined && !source.summarizes && !source.turn?.aborted) {
++                if (newestId !== undefined && !source.summarizes) {
+                     if (endId !== undefined) sentAs = { endId, bytes: candidateBytes() };
+                     noteRequest(state.requests, {
+                         newestId,

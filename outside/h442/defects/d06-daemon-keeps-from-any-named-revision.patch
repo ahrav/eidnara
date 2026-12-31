@@ -1,0 +1,13 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 0502ec7e19..4e811654e4 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -2986,7 +2986,7 @@ impl RetainedNativeOutput {
+         revert_epoch: u64,
+         revision: Option<&Revision>,
+     ) -> Option<PreviousNativeOutput> {
+-        (self.revert_epoch == revert_epoch && revision == Some(&self.output.revision))
++        (self.revert_epoch == revert_epoch && revision.is_some())
+             .then_some(self.output)
+     }
+ }

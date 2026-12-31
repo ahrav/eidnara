@@ -1,0 +1,13 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-publication.ts b/packages/opencode-plugin/src/hooks/context/transform-publication.ts
+index 785c726574..7eefc50593 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-publication.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-publication.ts
+@@ -73,7 +73,7 @@ export function publishInPlace(
+     } catch (error) {
+         const shrunkLength = target.length;
+         // E.g. boundaryIndex 3 and k 4 leave length 5, so first = 2 and window[2..] lands at 5.
+-        const first = Math.max(0, shrunkLength - boundaryIndex);
++        const first = Math.max(0, shrunkLength - boundaryIndex) + 1;
+         let restoreError: unknown;
+         try {
+             for (let index = first; index < window.length; index += 1)

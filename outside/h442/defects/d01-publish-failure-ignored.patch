@@ -1,0 +1,15 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+index 48ae5ecd49..494b76d18c 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+@@ -3180,9 +3180,7 @@ export function createTransformSessionClient(
+                       })
+                     : undefined;
+                 // Publication and state promotion are synchronous from here to the lease release.
+-                const failure = source.publish(candidate, messages, boundaryIndex, end);
+-                if (failure)
+-                    throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
++                source.publish(candidate, messages, boundaryIndex, end);
+                 noteServed(invocation, nextBoundary);
+                 const endId = source.idOf(messages.at(-1));
+                 // A turn that was stopped while the daemon answered sends nothing.

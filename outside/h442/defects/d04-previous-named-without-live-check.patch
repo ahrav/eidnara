@@ -1,0 +1,31 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+index 48ae5ecd49..4acdc99420 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+@@ -2749,25 +2749,7 @@ export function createTransformSessionClient(
+             // The fail-open fallback reads the same capture, so it reuses these lengths.
+             if (failOpenSource) failOpenSource.inputLengths = inputLengths;
+             // The retained output stays reusable only while the record that applied it survives.
+-            let previousApplied = previous?.applied;
+-            if (
+-                previous &&
+-                previousApplied &&
+-                !capturedMessagesUnchanged(previousApplied.values, previousApplied.capture)
+-            ) {
+-                // A kept terminal the host grew in place leaves the fail-open prefix servable.
+-                const served = failOpenSource?.prefix ?? previousApplied.values.length;
+-                if (
+-                    served === previousApplied.values.length ||
+-                    !capturedMessagesUnchanged(
+-                        previousApplied.values,
+-                        previousApplied.capture,
+-                        served,
+-                    )
+-                )
+-                    retainedOutputs.dropApplied(sessionId, previous);
+-                previousApplied = undefined;
+-            }
++            const previousApplied = previous?.applied;
+             const baseRevision = nextBaseRevision();
+             const limit = hardLimitOf(preparation.fields) ?? reportedContextLimit;
+             const prepared = flags ? { ...preparation.fields, ...flags } : preparation.fields;

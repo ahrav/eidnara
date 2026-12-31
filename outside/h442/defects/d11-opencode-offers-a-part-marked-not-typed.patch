@@ -1,0 +1,12 @@
+diff --git a/packages/opencode-plugin/src/shared/memory-capture.ts b/packages/opencode-plugin/src/shared/memory-capture.ts
+index b35af9c65f..0140e9c043 100644
+--- a/packages/opencode-plugin/src/shared/memory-capture.ts
++++ b/packages/opencode-plugin/src/shared/memory-capture.ts
+@@ -961,7 +961,6 @@ function* openCodeOwnMessages(
+             : [];
+     // One part's `false`, or line of an unknown command, offers nothing, whatever the other
+     // parts hold; only the second may offer the typed words once a listing names the command.
+-    if (marks.includes(false)) return;
+     const unlisted = marks.find((mark) => typeof mark === "object");
+     if (unlisted) {
+         options.unknown?.(id, unlisted.name);

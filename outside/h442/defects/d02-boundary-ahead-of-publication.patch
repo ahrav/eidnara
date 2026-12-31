@@ -1,0 +1,12 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+index 48ae5ecd49..d4ad294068 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+@@ -3164,6 +3164,7 @@ export function createTransformSessionClient(
+                 // Final synchronous guards, after the last read of host values: ownership, source
+                 // membership and content, and the host container contract.
+                 applyLap();
++                state.boundary = nextBoundary;
+                 recheckCapture("publish");
+                 applyLapFrom = performance.now();
+                 const publishRejection = source.publicationRejection(

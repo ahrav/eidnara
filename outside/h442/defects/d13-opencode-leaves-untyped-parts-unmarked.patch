@@ -1,0 +1,15 @@
+diff --git a/packages/opencode-plugin/src/shared/memory-capture.ts b/packages/opencode-plugin/src/shared/memory-capture.ts
+index b35af9c65f..aa9447c36e 100644
+--- a/packages/opencode-plugin/src/shared/memory-capture.ts
++++ b/packages/opencode-plugin/src/shared/memory-capture.ts
+@@ -1220,9 +1220,7 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
+  * Marks each text part of a message nobody typed with `false`, over a command's line; synthetic
+  * and ignored parts stay unmarked.
+  */
+-export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
+-    markOpenCodeParts(false, parts);
+-}
++export function markOpenCodeUntypedParts(_parts: Iterable<unknown>): void {}
+ 
+ /** Whether a part took the mark. */
+ function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {

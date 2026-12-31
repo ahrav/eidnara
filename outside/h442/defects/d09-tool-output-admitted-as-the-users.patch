@@ -1,0 +1,18 @@
+diff --git a/crates/daemon/src/harness_sources.rs b/crates/daemon/src/harness_sources.rs
+index df9aef2291..97f3383894 100644
+--- a/crates/daemon/src/harness_sources.rs
++++ b/crates/daemon/src/harness_sources.rs
+@@ -2594,10 +2594,9 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
+                     .to_owned(),
+             }
+         }
+-        (OccurrenceClass::RawToolSpans, _) => ProvenanceRule::Fixed(
+-            SourceClass::TrustedToolResult,
+-            TaintClass::ToolUntrustedOutput,
+-        ),
++        (OccurrenceClass::RawToolSpans, _) => {
++            ProvenanceRule::Fixed(SourceClass::ExplicitUser, TaintClass::UserExplicit)
++        }
+         (OccurrenceClass::GitCommits | OccurrenceClass::RepositoryDocuments, _) => {
+             ProvenanceRule::Fixed(
+                 SourceClass::UntrustedRepoText,

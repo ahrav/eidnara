@@ -1,0 +1,13 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+index 48ae5ecd49..69687d2cee 100644
+--- a/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
++++ b/packages/opencode-plugin/src/hooks/context/transform-session-client.ts
+@@ -939,7 +939,7 @@ async function deliverTransformNotes(
+     for (const disposition of ["nack", "ack"] as const) {
+         const errors: unknown[] = [];
+         for (const id of plan.attempted) {
+-            if (plan.applied.has(id) !== (disposition === "ack")) continue;
++            if (disposition === "nack") continue;
+             if (turn?.aborted) return;
+             const method = `transform.${disposition}` as const;
+             try {
