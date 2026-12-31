@@ -333,9 +333,9 @@ impl ModelUsage {
     }
 
     /// Forgets a successfully deleted session in each of `projects`, which its deletion was for: under each harness, and
-    /// with the runs that had not settled yet. Project-wide sorting and review counts remain, and so does another
-    /// project's session of the same id. Once the deletions of the id that the list holds were for more than four projects
-    /// together, no project registers a new run of it, and what another project has counted or registered by then stays.
+    /// with the runs that had not settled yet. Project-wide counts remain. So does another project's session of the same
+    /// id. Once the deletions of the id that the list holds were for more than four projects together, no project
+    /// registers a new run of it, and what another project has counted or registered by then stays.
     pub(crate) fn forget_session(&self, session: &str, projects: &BTreeSet<String>) {
         let belongs = |scope: &Scope| {
             matches!(scope, Scope::Session { project, session: kept, .. }
