@@ -10,7 +10,7 @@ Seat h458 (explore, fields; statement O2.1). This is the second step of the idea
 
 **The idea, from two fields.** A log broker keeps a position for each partition, not one for the cluster: each partition has its own offsets and its own leader epoch, and a consumer of one partition learns nothing from another's. A file server gives each file a change attribute, and a client that holds an equal one knows that its cached copy stands, without a read (HTTP's validator, the ETag, is the same thing). Here the store is the cluster and a workspace is the partition: the position of a workspace is the count of the commits that changed one of its own records and a chain over those commits alone.
 
-**What is built.** Two commands of the standalone reader on my branch (`crates/kernel/examples/store_position.rs`, read-only, no schema change; not in the product): `scoped <kernel.sqlite> <scope id>...` and `scoped-check <kernel.sqlite> <store> <count> <chain> <scope id>...`. The commits are those that hold a change event of a decision under one of the scopes:
+**What is built.** First two commands of the standalone reader on my branch (`crates/kernel/examples/store_position.rs`, read-only, no schema change), and since then the same idea in the prototype of the product (the section "Built into the prototype since" below): `scoped <kernel.sqlite> <scope id>...` and `scoped-check <kernel.sqlite> <store> <count> <chain> <scope id>...`. The commits are those that hold a change event of a decision under one of the scopes:
 
 ```sql
 SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d
@@ -88,4 +88,30 @@ The three runs' medians: 2.72, 2.56, 2.58 ms for the empty process; 9.85, 9.84, 
 
 A retirement, an erase and a delete move the position of the workspace they act on; none of the six acts moves the neighbour's, while the store's sequence went from 24 to 38. An archive and its end do not move the workspace's position: they change what a binding is served and no decision, so the reader's rule (commits that hold a change event of a decision) does not see them. A product's rule would count the archive's commits of the project as well.
 
-**Limits.** A standalone reader, not the product: the prototype in the gateway and the daemon carries the store's own position. Decisions alone, found by `decisions.object_id`: an archive is outside it, as SC3 shows, and I did not examine a retirement by the reviewer, a merge or a fold. The records kept for one principal stand under another scope, which the route knows and I did not list; a binding that reaches several workspaces has several scopes, and the reader takes a set. One store, one host, seeding statements, one run a row.
+**Built into the prototype since** (commit `83087123e5` of the branch; debug build sha256 `717d57e3…d856a5`; headings Q, Q1, Q2 of the log). `Preview::project_position` and `kept_project_position` in `crates/kernel/src/position.rs` take the project's scopes from `scope_term` (every scope with the project's exact term, as `count_project_decisions` does) and keep each project's farthest value in memory; `kernel.project.show` answers `own` and takes `kept_own`; the gateway's bound line names `own_count` and `own_chain`; `workspace show` prints them and takes `--kept-own`. The reader's new command `project` computes the same formula with one statement and no kept value, and agreed with the product at each read below.
+
+```
+Q1  ws-h before: {…"outcome":"bound",…,"position":25,"chain":"c10b57c2…","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+    behind a restart and a memory written into alpha:
+    ws-h:        {…"outcome":"bound",…,"position":28,"chain":"c6720d18…","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+    $ host workspace show --workspace ws-h --kept-own fdaac6ec…:9:42a176c0…      → …,"kept_own":"continues"}
+    alpha, kept at 3: own_count 4, "kept_own":"continues"
+Q2  copy MA put back, the lamp of alpha corrected another way, the gull again:
+    alpha: {…,"position":24,…,"own_count":4,"own_chain":"db7bffc8…"}   --kept-own fdaac6ec…:3:6da52604… → "kept_own":"diverged"
+           pairs: 1 as kept, 0 told (changed or missing), 1 answered content with another text
+    ws-h:  {…,"position":24,…,"own_count":9,"own_chain":"42a176c0…"}   --kept-own fdaac6ec…:9:42a176c0… → "kept_own":"continues"
+           pairs: 7 as kept, 0 told (changed or missing), 0 answered content with another text
+```
+
+What a Bind pays with both positions on its line (release builds, the tip's `82586aac…` and the branch's `833a6362…c9c5df`, which precedes one type alias of the final source; thirty Binds a set, three sets, the two builds turn by turn on one root):
+
+| Root | Workspace bound | Tip, set medians (ms) | Prototype, set medians (ms) | Prototype, first Bind behind a start (ms) |
+| --- | --- | --- | --- | --- |
+| 16 commits | 1 memory | 2.55, 2.47, 2.59 | 2.76, 2.71, 2.81 | 3.5 |
+| 100,016 commits | 1 memory | 2.60, 2.57, 2.52 | 2.78, 2.76, 2.75 | 35.4 |
+| 10,180 commits | 10 memories of 10,010 | 2.53, 2.56, 2.48 | 2.81, 2.75, 2.77 | 6.7 |
+| 10,184 commits | 10,000 memories of 10,010 | 2.59, 2.55, 2.56 | 2.85, 2.77, 2.74 | 18.2 |
+
+A Bind pays 0.20 to 0.25 ms (8% to 10%; the tip's set medians lie within 5% of each other on one root), whatever the store's and the workspace's size; the first Bind behind a daemon's start pays the walks, 18 ms for a workspace of 10,000 records. A seventh test of `crates/kernel/tests/kernel_store_position.rs` holds the project's position to a chain that the test computes over the commits it made for the project, with a neighbour's commit, a commit of no project, and a copy written another way.
+
+**Limits.** Decisions alone, found by `decisions.object_id`: an archive is outside it, as SC3 shows, and I did not examine a retirement by the reviewer, a merge or a fold. The prototype's position is the project's, with the records kept for each of its principals, so inside one workspace a principal's host sees that another principal's own record was written; a binding of version 2 has its own set of scopes, which the route knows and the prototype does not use. A binding that reaches several workspaces has several positions; the bound line names that of Bind's own workspace. The wire document and the contract are unchanged, and the 14 tests of `workspace_lifecycle` named in `OUTSIDE-explore-position-prototype` fail as before. One store, one host, seeding statements, one run a row.

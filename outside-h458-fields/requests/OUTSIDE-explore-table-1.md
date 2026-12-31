@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
 
-Seat h458 (explore, fields; statement O2.1; bet of 17:00 UTC on 31 December). Build: `cargo build --locked -p daemon --bin eidnara-host` (debug profile, stripped) at the default branch's `d515c65a30`, program file sha256 `3bc0a138…971c7f`; host x86_64; one data root `$S/k` with configuration home and home of its own. Every row is one run but R3 (two runs, equal lines). The lines sent and answered stand whole in `~/research/outside/runs.log` and on the branch `eid-outside/eid-1/outside-h458-fields` under `outside-h458-fields/`; the row's name is the log's heading.
+Seat h458 (explore, fields; statement O2.1; bet of 17:00 UTC on 31 December). Build: `cargo build --locked -p daemon --bin eidnara-host` (debug profile, stripped) at the default branch's `d515c65a30`, program file sha256 `3bc0a138…971c7f`; host x86_64; one data root `$S/k` with configuration home and home of its own. Every row is one run but R3, R4 and M-R3 (two runs each, equal lines). The lines sent and answered stand whole in `~/research/outside/runs.log` and on the branch `eid-outside/eid-1/outside-h458-fields` under `outside-h458-fields/`; the row's name is the log's heading.
 
 **What the host kept.** For the rows C and R, seven pairs of the unmapped workspace `ws-h` (Bind: versions `[1,2]`, principal `alice`, host session `s-1`) and the position `store fdaac6ec79c5a4ee38f7b0d15ac660da, seq 13, tx 5173094e…, chain d30c2666…`. For the rows M, two pairs of the workspace `alpha` mapped to the Git checkout `$S/p/alpha` (`existing_project: true`) and the position `seq 23, tx b5d8a72f…, chain 3fbd1a20…` of the same store.
 

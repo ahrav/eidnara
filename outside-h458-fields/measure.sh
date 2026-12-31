@@ -2,7 +2,7 @@
 # seat h458: measure.sh <root> <rounds>: the time of a bound Bind on the tip's release build and on the prototype's, turn by turn, on one data root
 ROOT=$1; export ROOT; rounds=${2:-2}
 . /data/tsw/tmp/h458.eGXHmV/envr.sh
-B='{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}'
+B='{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"'"${WS:-ws-h}"'","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}'
 settle() { # until the daemon's own consumer has read the log, or 120 s
   for i in $(seq 1 240); do
     read -r tip cp < <(sqlite3 -readonly "$(KR)" "select (select max(commit_seq) from commit_log), (select min(checkpoint_commit_seq) from outbox_consumers);" | tr '|' ' ')

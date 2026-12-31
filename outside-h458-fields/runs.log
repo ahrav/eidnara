@@ -1046,3 +1046,162 @@ gateway exit=0
   39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
   26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of forty metres" | same
   pairs: 7 as kept, 0 told (changed or missing), 0 answered content with another text
+=== R4 a second run (on the prototype's debug build, the same store and copies): copy A put back, one other correction, the two later statements of state B sent again as they were [18:06:14]
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_e518815d131f7857b81f436e25eb9ebe","revision":1},"memory":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_1c3cf7b046308d2b81c5f88a46cde25c","revision":2}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":1},"memory":{"category":"RULE","summary":"berth 2 takes ships of ninety metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_d5ed6ffb6103b24574fc4010fb73456b","revision":2}
+$ host gateway --seed '{"workspace":"ws-h","existing_project":false,"write":{"put":{"name":"b7","memory":{"category":"RULE","summary":"berth 7 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of sixty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of sixty metres" | CONTENT, ANOTHER TEXT
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of ninety metres" | same
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of forty metres" | same
+  pairs: 6 as kept, 0 told (changed or missing), 1 answered content with another text
+$ store_position check <kernel.sqlite> fdaac6ec79c5a4ee38f7b0d15ac660da 13 5173094eff3fdf3348ebeefb84559407df454956dc3e7668d591f35831becd4e d30c2666c0511d7874fc2a794381e66cdc57ac98a4e5cc858c401af7ea4f5e3f
+{"id_position":"continues","id_position_tx":"continues","chain":"diverged"}
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":13,"tx":"5173094eff3fdf3348ebeefb84559407df454956dc3e7668d591f35831becd4e","chain":"f10a2fbe3ea5407b9ec6ef38afc07620e32b6d60fc0219a6aefbe53d46b9a92d"}
+=== M-R3 a second run: copy MA put back, the lamp corrected another way; read at once and again behind the daemon's own commit [18:06:16]
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+host keeps (as in the first run): {"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":23,"tx":"b5d8a72f05928535978c388db0b9413461ade7a215a880d0c040e1bbbf5784e9","chain":"3fbd1a2021b7456713e97e323e3bf689fb17739c8307de0614c6d50246b20f8a"}
+$ host gateway --seed '{"workspace":"alpha","directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_d69b8cbc9f2e1c3cc3f1f5f8ce602c49","revision":1},"memory":{"category":"RULE","summary":"the lighthouse lamp turns every thirty seconds","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_68971f4c188bb8d396f9f43c91908b37","revision":2}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_d69b8cbc9f2e1c3cc3f1f5f8ce602c49","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"the lighthouse lamp turns every thirty seconds","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_f3e5371ee135394dc4ad7526badaadbe","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the fog horn sounds twice a minute","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"alpha","principal":"alice"},"refusal":null}
+  d69b8c@2 kept "the lighthouse lamp turns every twenty seconds" | content | "the lighthouse lamp turns every thirty seconds" | CONTENT, ANOTHER TEXT
+  f3e537@1 kept "the fog horn sounds twice a minute" | content | "the fog horn sounds twice a minute" | same
+  pairs: 1 as kept, 0 told (changed or missing), 1 answered content with another text
+$ store_position check <kernel.sqlite> fdaac6ec79c5a4ee38f7b0d15ac660da 23 b5d8a72f05928535978c388db0b9413461ade7a215a880d0c040e1bbbf5784e9 3fbd1a2021b7456713e97e323e3bf689fb17739c8307de0614c6d50246b20f8a
+{"id_position":"behind","id_position_tx":"behind","chain":"behind"}
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":22,"tx":"72ab3c9fc6712175002d64bd76d65bdff00b89132fe8c4924237880b71434a9e","chain":"8ca124139ad99703c32065ce34db76c4e9859a20949481dd693203e8ff97f6be"}
+-- 5 seconds later, nothing sent
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_d69b8cbc9f2e1c3cc3f1f5f8ce602c49","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"the lighthouse lamp turns every thirty seconds","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_f3e5371ee135394dc4ad7526badaadbe","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the fog horn sounds twice a minute","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"alpha","principal":"alice"},"refusal":null}
+  d69b8c@2 kept "the lighthouse lamp turns every twenty seconds" | content | "the lighthouse lamp turns every thirty seconds" | CONTENT, ANOTHER TEXT
+  f3e537@1 kept "the fog horn sounds twice a minute" | content | "the fog horn sounds twice a minute" | same
+  pairs: 1 as kept, 0 told (changed or missing), 1 answered content with another text
+$ store_position check <kernel.sqlite> fdaac6ec79c5a4ee38f7b0d15ac660da 23 b5d8a72f05928535978c388db0b9413461ade7a215a880d0c040e1bbbf5784e9 3fbd1a2021b7456713e97e323e3bf689fb17739c8307de0614c6d50246b20f8a
+{"id_position":"continues","id_position_tx":"continues","chain":"diverged"}
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","seq":23,"tx":"b5d8a72f05928535978c388db0b9413461ade7a215a880d0c040e1bbbf5784e9","chain":"9258d9137320ae529dd5467e3f6c836ef46f2b250e3c2d710b03d04e7dc78205"}
+=== Q the prototype with the workspace's own position (own_count, own_chain) beside the store's, on the gateway's bound line and in workspace show; the store as the second run of M-R3 left it [18:13:20]
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+sha256: 717d57e3a9012e2c3b7e197f828bd1b70dd5cf12300c56cb64506d286fd856a5
+{"command":"start","ok":true,"state":"running","reason":"started"}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ hostp workspace show --workspace ws-h
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ hostp workspace show --workspace alpha --directory /data/tsw/tmp/h458.eGXHmV/p/alpha
+{"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h458.eGXHmV/p/alpha","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","own_count":3,"own_chain":"6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h458.eGXHmV/k
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 4cbca8da04dd93c1659856e64369299bd2424b175bdc04f41fe73ba4fbcdd165
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":3,"own_chain":"6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2"}
+=== Q1 the two hosts keep their workspaces' own positions from their bound lines; then a restart and a memory written into alpha, nothing of ws-h written [18:13:43]
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":25,"chain":"c10b57c2ba8402dae7ac81f51642d0bcc22bbad6cb91cb750667b5f21d75f4b8","own_count":3,"own_chain":"6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2"}
+the host of ws-h keeps fdaac6ec79c5a4ee38f7b0d15ac660da:9:42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e; the host of alpha keeps fdaac6ec79c5a4ee38f7b0d15ac660da:3:6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2
+{"command":"restart","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"alpha","directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true,"write":{"put":{"name":"gull","memory":{"category":"RULE","summary":"the gulls nest on the north pier","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_a820a641bb957236845ca1a540bef000","revision":1}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":28,"chain":"c6720d18c05f86da9c28a684ff09230de838afec8883119e8231941ba7453ea1","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ host workspace show --workspace ws-h --kept-own fdaac6ec79c5a4ee38f7b0d15ac660da:9:42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":28,"chain":"c6720d18c05f86da9c28a684ff09230de838afec8883119e8231941ba7453ea1","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e","kept_own":"continues"}
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":28,"chain":"c6720d18c05f86da9c28a684ff09230de838afec8883119e8231941ba7453ea1","own_count":4,"own_chain":"04ac2777091978fd588833f7554f95a2bc5f08bb34897f66ea7584ed745398c6"}
+$ host workspace show --workspace alpha --directory /data/tsw/tmp/h458.eGXHmV/p/alpha --kept-own fdaac6ec79c5a4ee38f7b0d15ac660da:3:6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2
+{"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h458.eGXHmV/p/alpha","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":28,"chain":"c6720d18c05f86da9c28a684ff09230de838afec8883119e8231941ba7453ea1","own_count":4,"own_chain":"04ac2777091978fd588833f7554f95a2bc5f08bb34897f66ea7584ed745398c6","kept_own":"continues"}
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 4cbca8da04dd93c1659856e64369299bd2424b175bdc04f41fe73ba4fbcdd165
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":4,"own_chain":"04ac2777091978fd588833f7554f95a2bc5f08bb34897f66ea7584ed745398c6"}
+=== Q2 copy MA put back and the lamp of alpha corrected another way (forty seconds), then the gull again; nothing of ws-h differs [18:14:02]
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"alpha","directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_d69b8cbc9f2e1c3cc3f1f5f8ce602c49","revision":1},"memory":{"category":"RULE","summary":"the lighthouse lamp turns every forty seconds","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_68971f4c188bb8d396f9f43c91908b37","revision":2}
+$ host gateway --seed '{"workspace":"alpha","directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true,"write":{"put":{"name":"gull","memory":{"category":"RULE","summary":"the gulls nest on the north pier","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_a820a641bb957236845ca1a540bef000","revision":1}
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":4,"own_chain":"db7bffc8c1ffc929d1d0ef9841355d159e4677ce2d7f866e81fb878b4722b45c"}
+$ host workspace show --workspace alpha --directory /data/tsw/tmp/h458.eGXHmV/p/alpha --kept-own fdaac6ec79c5a4ee38f7b0d15ac660da:3:6da52604b89b881cee6625cdd07870885829c5f49aca490ea5ed4a54cddf3fc2
+{"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h458.eGXHmV/p/alpha","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":4,"own_chain":"db7bffc8c1ffc929d1d0ef9841355d159e4677ce2d7f866e81fb878b4722b45c","kept_own":"diverged"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h458.eGXHmV/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_d69b8cbc9f2e1c3cc3f1f5f8ce602c49","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"the lighthouse lamp turns every forty seconds","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_f3e5371ee135394dc4ad7526badaadbe","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the fog horn sounds twice a minute","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"alpha","principal":"alice"},"refusal":null}
+  d69b8c@2 kept "the lighthouse lamp turns every thirty seconds" | content | "the lighthouse lamp turns every forty seconds" | CONTENT, ANOTHER TEXT
+  f3e537@1 kept "the fog horn sounds twice a minute" | content | "the fog horn sounds twice a minute" | same
+  pairs: 1 as kept, 0 told (changed or missing), 1 answered content with another text
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h458.eGXHmV/k","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ host workspace show --workspace ws-h --kept-own fdaac6ec79c5a4ee38f7b0d15ac660da:9:42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e
+{"memories":7,"kept_for_one_person":0,"state":"open","store":"fdaac6ec79c5a4ee38f7b0d15ac660da","position":24,"chain":"4cf45992b78f73ca5cb44d12c8e71bee07c5716dc645251c24acacf1f024de28","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e","kept_own":"continues"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_e518815d131f7857b81f436e25eb9ebe","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 1 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d0a6b8797555db9510aeb32bda034ac0","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"berth 2 takes ships of ninety metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_932b05b537c7bec911c6e87e6fcbbe47","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_1e576133fd5b99df3fee18700215cf06","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6ff1c744d13aba60a136e1f02e90d924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_39c87ee4f900edaee77cb3f24478b0a9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_26f120606d0782c6c0fc40925e8e18f0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"bound":true,"version":2,"scope":{"workspace":"ws-h","principal":"alice"},"refusal":null}
+  e51881@2 kept "berth 1 takes ships of ninety metres" | content | "berth 1 takes ships of ninety metres" | same
+  d0a6b8@2 kept "berth 2 takes ships of ninety metres" | content | "berth 2 takes ships of ninety metres" | same
+  932b05@1 kept "berth 3 takes ships of forty metres" | content | "berth 3 takes ships of forty metres" | same
+  1e5761@1 kept "berth 4 takes ships of forty metres" | content | "berth 4 takes ships of forty metres" | same
+  6ff1c7@1 kept "berth 5 takes ships of forty metres" | content | "berth 5 takes ships of forty metres" | same
+  39c87e@1 kept "berth 6 takes ships of forty metres" | content | "berth 6 takes ships of forty metres" | same
+  26f120@1 kept "berth 7 takes ships of forty metres" | content | "berth 7 takes ships of forty metres" | same
+  pairs: 7 as kept, 0 told (changed or missing), 0 answered content with another text
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 565b45257430c961f571711d52a91f4cbda248a08ef03211df15ea62b4efadf8
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":9,"own_chain":"42a176c0f9dad4db176a7005d6baba553024a42af297520cd89f84c08f00e81e"}
+$ pos project /data/tsw/tmp/h458.eGXHmV/k/eidnara/context/kernel/kernel.sqlite 4cbca8da04dd93c1659856e64369299bd2424b175bdc04f41fe73ba4fbcdd165
+{"store":"fdaac6ec79c5a4ee38f7b0d15ac660da","own_count":4,"own_chain":"db7bffc8c1ffc929d1d0ef9841355d159e4677ce2d7f866e81fb878b4722b45c"}
