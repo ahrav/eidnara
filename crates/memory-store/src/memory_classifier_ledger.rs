@@ -139,7 +139,7 @@ pub enum MemoryClassifierTransition {
 
 /// The identities an attempt row records before dispatch. `project_root`,
 /// `harness`, and `child_session` are the run identity the model runtime keys
-/// on, so a later incarnation can ask it about this attempt exactly.
+/// on, beside a principal, which the daemon never names, so a later incarnation can ask it about this attempt exactly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryClassifierAttemptSpec<'a> {
     pub attempt_index: u32,

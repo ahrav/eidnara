@@ -14570,9 +14570,9 @@ impl MemoryClassifierRuntime {
                 marker.attempt_index
             )));
         };
-        // The runtime keys a run by `(project_root, harness, session)`, so the
-        // probe uses the identity the attempt was dispatched under, not the
-        // route the retry arrived on.
+        // The runtime keys a run by `(project_root, harness, session, principal)`, and the
+        // daemon names no principal, so the probe uses the identity the attempt was
+        // dispatched under, not the route the retry arrived on.
         let is_own = route.harness == marker.harness;
         let credential_fingerprints = shown_by(is_own, route.credential_fingerprints);
         let provider_addresses = shown_by(is_own, route.provider_addresses);

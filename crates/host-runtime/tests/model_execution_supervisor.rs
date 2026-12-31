@@ -561,14 +561,16 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
     );
 
     // Cancelling an unknown run is a no-op, so the owning run remains running.
-    supervisor
-        .cancel(&key("s-attacker"), &victim)
-        .await
-        .expect("foreign cancel is a no-op");
+    for foreign in [&key("s-attacker"), &named] {
+        supervisor
+            .cancel(foreign, &victim)
+            .await
+            .expect("foreign cancel is a no-op");
+    }
     assert_eq!(
         supervisor.status(&key("s-victim"), &victim),
         Ok("running"),
-        "another session must not interrupt this run"
+        "another session or person must not interrupt this run"
     );
 
     // The owning session can still cancel its run.
@@ -581,6 +583,25 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         Ok("cancelled")
     );
     gate.add_permits(1);
+    supervisor.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_session_is_charged_for_its_principal() {
+    let supervisor = Supervisor::new(ScriptedBackend::completing("out"));
+    let available = || supervisor.metrics().retained_bytes_available;
+    // No await stands between the readings, so no run has begun to add to its replay.
+    let charged = |principal: Option<&str>| {
+        let session = SessionKey {
+            principal: principal.map(str::to_owned),
+            ..key("s1")
+        };
+        let (request, body) = send_pair("p");
+        let before = available();
+        supervisor.send(&session, request, &body).expect("admits");
+        before - available()
+    };
+    assert_eq!(charged(Some("bob")), charged(None) + 3 * 3);
     supervisor.shutdown().await;
 }
 

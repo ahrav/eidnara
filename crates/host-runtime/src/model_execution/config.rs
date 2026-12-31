@@ -84,7 +84,7 @@ pub const BACKEND_CAPTURE_HEADROOM_BYTES: u64 = (MAX_BACKEND_PROCESSES as u64)
     * ((MAX_BACKEND_STDOUT_BYTES as u64 + MAX_BACKEND_STDERR_BYTES as u64) * CAPTURE_COPIES
         + MAX_SEND_BODY_BYTES as u64);
 
-/// `SessionKey::meta_bytes` charges each identity string this many times because the session map, `Run`, and `BackendRequest` each retain a copy.
+/// `SessionKey::meta_bytes` charges each identity string this many times: the session map and `Run` each retain a copy of all, and `BackendRequest` one of the session alone.
 pub const SESSION_IDENTITY_COPIES: usize = 3;
 
 /// `SessionKey::meta_bytes` adds this fixed overhead for map slots and key allocation.

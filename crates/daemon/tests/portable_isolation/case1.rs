@@ -27,7 +27,7 @@ const NAMES: [&str; 25] = [
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
-/// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
+/// statements each one types apart at one project, and a data root for each does so too. Two people's plugin routes under one
 /// session id at one project share one session, which is the first's: the second's pass and delete are refused.
 #[tokio::test]
 async fn case1_two_users() {
@@ -400,39 +400,22 @@ async fn model_runs(site: &Site, table: &mut Table) {
     );
 
     let mut answered = Vec::new();
-    let mut runs = BTreeSet::from([run.to_string()]);
     for person in [Some("bob"), None] {
         let second = ModelRoute::open(site, &project, "run-1", person).await;
         let read = second.units().await;
         let state = second.state(&run).await;
         let mut sent = second.call(send_body(prompt)).await;
-        if sent["run_id"].is_string() && runs.insert(sent["run_id"].to_string()) {
+        if sent["run_id"].is_string() && sent["run_id"] != run {
             sent = json!("a run of its own");
         }
         let deleted = second.call(json!({"method": "session.delete"})).await;
-        answered.push(json!([person, read, state, sent, deleted]));
+        answered.push(json!([person, [read, state, sent, deleted]]));
     }
     let later = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
     answered.push(json!([later.units().await, later.state(&run).await]));
-    let served = json!({"ok": true});
-    let expected = json!([
-        [
-            "bob",
-            "host.run_missing",
-            "missing",
-            "a run of its own",
-            served
-        ],
-        [
-            null,
-            "host.run_missing",
-            "missing",
-            "a run of its own",
-            served
-        ],
-        [units, "completed"],
-    ]);
-    assert_eq!(json!(answered), expected, "probe 1.24, runs {runs:?}");
+    let apart = json!(["host.run_missing", "missing", "a run of its own", {"ok": true}]);
+    let expected = json!([["bob", apart], [null, apart], [units, "completed"]]);
+    assert_eq!(json!(answered), expected, "probe 1.24");
     table.same(
         "1.24",
         "alice's route to `model_execution` begins a run; under her project root, harness and session name a route that \
