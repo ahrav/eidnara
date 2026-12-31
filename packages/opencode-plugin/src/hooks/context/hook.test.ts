@@ -13510,6 +13510,8 @@ describe("rust-mode guidance fetch", () => {
                     status?: (call: RecordedCall) => void;
                     home?: string;
                     processArgv?: string[];
+                    /** What the instances of one process share. */
+                    live?: ReturnType<typeof createLiveSessionState>;
                 } = {},
             ) {
                 const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
@@ -13535,7 +13537,7 @@ describe("rust-mode guidance fetch", () => {
                     const failure = failing.get(sessionId);
                     if (failure) throw failure;
                 };
-                const { store, processArgv } = client;
+                const { store, processArgv, live } = client;
                 const host = createClientMock(undefined, project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
@@ -13551,6 +13553,7 @@ describe("rust-mode guidance fetch", () => {
                             directory: project,
                             rustModeModuleClient,
                             ...(processArgv && { processArgv }),
+                            ...(live && { liveSessionState: live }),
                         }),
                     ),
                 );
@@ -13868,7 +13871,9 @@ describe("rust-mode guidance fetch", () => {
                     "Error: Session was deleted before eidnara_note could run; the note was not dismissed.",
                 );
                 for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
-                    expect(await session.commands(BACK, command)).toEndWith(`\n\n${HELD}`);
+                    expect(await session.commands(BACK, command)).toBe(
+                        `/${command}: Unavailable\n\n${HELD}`,
+                    );
                 // Each opening, prompt and command tries once, and a turn's end by itself and in its round.
                 const tries = Array(3 * (1 + 1 + 2) + 3).fill(`session.delete ${BACK}`);
                 expect([...before, ...sent()]).toEqual(tries);
@@ -13957,18 +13962,29 @@ describe("rust-mode guidance fetch", () => {
                 });
             });
 
-            // Rejects a read that goes by the directory of the tool call, which can lie in another project than the session's.
+            // Rejects a read that goes by the directory of the tool call, which can lie in another project than the session's,
+            // one by the note's project where a root is pinned, and an answer to a session that is deleted.
             it("answers a held session's search and read by the project that its note names, whatever directory calls", async () => {
-                const session = laterProcess();
+                const live = createLiveSessionState();
+                const session = laterProcess({ live });
                 const { searches, remembers } = memoryTools(session, "elsewhere");
                 await session.note(BACK);
                 session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const get = { action: "get", objectIds: [MEMORY] };
                 const found = String(await searches(BACK));
-                const read = String(await remembers(BACK, { action: "get", objectIds: [MEMORY] }));
+                const read = String(await remembers(BACK, get));
                 expect(found).toContain(`id=${MEMORY}`);
                 expect(read).toContain("Parquet is the format.");
                 expect(found + read).not.toContain("ruled out");
                 expect(found).not.toContain(ELSEWHERE);
+                // Another instance of the process can have pinned a root for the session, which answers as it did.
+                live.sessionDirectoryBySession.set(BACK, join(session.home, "elsewhere"));
+                expect(String(await searches(BACK))).toContain(`id=${ELSEWHERE}`);
+                const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
+                await session.hook.event({ event: { type: "session.deleted", properties } });
+                const gone = "Session was deleted before the Rust tool could run.";
+                await expect(searches(BACK)).rejects.toThrow(gone);
+                await expect(remembers(BACK, get)).rejects.toThrow(gone);
             });
 
             // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.
@@ -14090,6 +14106,62 @@ describe("rust-mode guidance fetch", () => {
                 );
                 expect(new Set(sent())).toEqual(new Set([`session.delete ${BACK}`]));
                 expect(noted()).toBe(0);
+            });
+
+            // Rejects a deletion under the project of an older note where this process serves the session, or where that note
+            // is for another store.
+            it("deletes a session under its own project where it serves it, and where its older note is for another store", async () => {
+                const { hook, home, failing, note, prompts, roots } = laterProcess({
+                    store: "managed-default",
+                });
+                const earlier = join(home, "earlier");
+                await prompts("ses-served");
+                await note("ses-served", "managed-default", earlier);
+                await note("ses-unmet", join(home, "other/connection.json"), earlier);
+                for (const id of ["ses-served", "ses-unmet"]) {
+                    failing.set(id, off());
+                    const properties = { info: { id, directory: join(home, "repo") } };
+                    await hook.event({ event: { type: "session.deleted", properties } });
+                }
+                const own = join(home, "repo");
+                expect(roots().sort()).toEqual([earlier, own, own]);
+            });
+
+            // Rejects a try that only waits for the request of another session's turn, and sends none where that one failed.
+            it("tries a session's deletion again behind a request of another one's turn that failed", async () => {
+                const { hook, daemon, note, prompts, sent } = laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                const properties = { sessionID: "ses-next" };
+                const turn = hook.event({ event: { type: "session.idle", properties } });
+                await Bun.sleep(0);
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                daemon.answers = Promise.resolve();
+                answer.reject(off());
+                await Promise.all([turn, prompt]);
+                const once = `session.delete ${BACK}`;
+                expect(sent().slice(0, 3)).toEqual([once, once, `memory.capture ${BACK}`]);
+            });
+
+            // Rejects a wait behind a request that names the session's id to another store.
+            it("has no session wait behind a request of its id that is out to another store", async () => {
+                const { home, note, prompts, sent } = laterProcess({ store: "managed-default" });
+                mkdirSync(join(home, "eidnara/run"), { recursive: true });
+                writeFileSync(join(home, "eidnara/run/connection.json"), "");
+                await note(BACK, "managed-default");
+                const answer = Promise.withResolvers<void>();
+                const other = join(home, "other/connection.json");
+                const elsewhere = { deleteSession: () => answer.promise, store: other };
+                const out = deleteDaemonSession(elsewhere, BACK, join(home, "repo"));
+                try {
+                    await prompts(BACK);
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                } finally {
+                    answer.resolve();
+                    await out;
+                }
             });
 
             // Rejects a held session that goes by the summary which Eidnara never makes for it, and is told nothing.

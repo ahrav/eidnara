@@ -182,7 +182,7 @@ describe("deletions the daemon has not confirmed", () => {
                 throw new HostCallError("terminal", code, code);
             });
         for (const [age, client, left] of [
-            [29 * day, answers("source_retirement_failed"), 1],
+            [30 * day - 60_000, answers("source_retirement_failed"), 1],
             [31 * day, answers("source_retirement_failed"), 0],
             [31 * day, answers("store_unavailable"), 1],
             [31 * day, off(), 1],
