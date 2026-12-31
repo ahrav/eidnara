@@ -1,0 +1,20 @@
+# root C (commons): start
+Daemon start: running (started)
+# A: ws acme / copper
+{"object_id":"mem_01c792e9b67aac685507fb8d38d0e299","revision":1}
+  (seed exit=0)
+# B: ws globex / zinc
+{"object_id":"mem_3567498f3f3cea0baa38879c6200228d","revision":1}
+  (seed exit=0)
+# A: project harbor-app (mapped) / release rule, written by acme/alice
+{"object_id":"mem_463b5ccddb70581415bc209d48385045","revision":1}
+  (seed exit=0)
+# A: ws team-x / rota by bob
+{"object_id":"mem_d6264bf921fbd3ba1bea7a8536337f3b","revision":1}
+  (seed exit=0)
+# A: ws harbor (one id, no statement) / mooring by alice from the project dir
+{"object_id":"mem_9fe37507def7f558d6dc9b87507967e0","revision":1}
+  (seed exit=0)
+# A: ws acme-app at proj/app (no statement) / vault
+{"object_id":"mem_8197d29ca5f921e56803e39468bece75","revision":1}
+  (seed exit=0)

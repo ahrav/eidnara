@@ -1,0 +1,38 @@
+# the third root: one rule of the shared project, written under it
+{"object_id":"mem_87b68e3fcce32a03a39db57b054566b9","revision":1}
+=== p48-alice: maps the project under the third root
+< {"request_id":"b-1","version":2,"handle":"05716b03afef4c32745fbb182920eb16b72de5bd94f908f275faf18319e0cda4","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"wo
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_87b68e3fcce32a03a39db57b054566b9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_87b68e3fcce32a03a39db57b054566b9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"the harbor app tags every release","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3155,"wait_us":92,"data_root":"$S/c"}
+exit status 0
+=== p48-bob: maps the project under the third root
+< {"request_id":"b-1","version":2,"handle":"d9293f46033ba1917e3b76d28e7d0c524a9f5fff2bf74bfc5aa6eccd6ef66092","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"wo
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_87b68e3fcce32a03a39db57b054566b9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_87b68e3fcce32a03a39db57b054566b9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"the harbor app tags every release","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3295,"wait_us":31,"data_root":"$S/c"}
+exit status 0
+=== p48-alice-own: alice looks under the third root for the copper note of her own root
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3207,"wait_us":110,"data_root":"$S/c"}
+# what a root costs: bytes under each root, and each daemon
+752M	$S/a
+751M	$S/b
+751M	$S/c
+8.0K	$S/a/eidnara/run
+3.2M	$S/a/eidnara/context
+77M	$S/a/eidnara/host-bootstrap
+672M	$S/a/eidnara/lifecycle
+  15106 147640   9       15:01 eidnara-host serve
+  28032 134468   9       10:05 eidnara-host serve
+  31537 132880   8       07:52 eidnara-host serve
+  32183 103796   8       02:46 eidnara-host serve
+  32304 109336  14       02:35 eidnara-host serve
+  32713 102552   8       00:24 eidnara-host serve
+  32834 100196   9       00:19 eidnara-host serve

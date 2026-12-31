@@ -1,0 +1,28 @@
+$ eidnara daemon start                      # the variable left out: the default root
+exit=0
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=12f33ea196a400fc24ea4ad285710fcfb3067cc141213c685f04ec31388a4d78 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ XDG_DATA_HOME=$S/b eidnara daemon stop     # globex, as meant
+exit=0
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ eidnara daemon stop                       # the variable left out
+exit=0
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ cmp runs/f1-stop-b.txt runs/f1-stop-none.txt
+equal, 197 bytes each
+$ XDG_DATA_HOME=$S/b eidnara daemon start
+exit=0
+start: equal to the start with the variable left out, 358 bytes each
+$ for each of start|stop|restart|status|doctor --json under $S/b: count of the root path in the output
+  status: --json 0 line(s), plain 1 line(s)
+  doctor: --json 0 line(s), plain 0 line(s)
+  restart: --json 0 line(s), plain 0 line(s)

@@ -1,0 +1,44 @@
+=== XDG_DATA_HOME=$S/a/
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme launches the falcon release in march","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3220,"wait_us":78,"data_root":"$S/a/"}
+exit status 0
+$ XDG_DATA_HOME=$S/a/ eidnara daemon status | head -2
+Daemon status: running (healthy)
+Data root: $S/a/
+=== XDG_DATA_HOME=$S/./a
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme launches the falcon release in march","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3245,"wait_us":19,"data_root":"$S/./a"}
+exit status 0
+$ XDG_DATA_HOME=$S/./a eidnara daemon status | head -2
+Daemon status: running (healthy)
+Data root: $S/./a
+=== XDG_DATA_HOME=$S/links/acme
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme launches the falcon release in march","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3178,"wait_us":202,"data_root":"$S/a"}
+exit status 0
+$ XDG_DATA_HOME=$S/links/acme eidnara daemon status | head -2
+Daemon status: running (healthy)
+Data root: $S/a
+=== XDG_DATA_HOME=$S/links/globex
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme launches the falcon release in march","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3352,"wait_us":118,"data_root":"$S/a"}
+exit status 0
+$ XDG_DATA_HOME=$S/links/globex eidnara daemon status | head -2
+Daemon status: running (healthy)
+Data root: $S/a
+=== XDG_DATA_HOME=$S/links/../a
+< {"request_id":"b-1","refusal":"daemon_unreachable"}
+log: eidnara-host gateway: refused data directory (XDG_DATA_HOME="$S/links/../a" holds a ".." component: name the directory without it), so Bind answers daemon_unreachable
+log: {"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":259,"wait_us":32}
+exit status 0
+$ XDG_DATA_HOME=$S/links/../a eidnara daemon status | head -2
+Daemon status: unavailable (data_dir_insecure)
+Eidnara refuses its data root '$S/links/../a': its name goes up with `..`.
+=== XDG_DATA_HOME=/data/tsw/tmp/../tmp/h417.vJHEAt/a
+< {"request_id":"b-1","refusal":"daemon_unreachable"}
+log: eidnara-host gateway: refused data directory (XDG_DATA_HOME="/data/tsw/tmp/../tmp/h417.vJHEAt/a" holds a ".." component: name the directory without it), so Bind answers daemon_unreachable
+log: {"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":350,"wait_us":38}
+exit status 0
+$ XDG_DATA_HOME=/data/tsw/tmp/../tmp/h417.vJHEAt/a eidnara daemon status | head -2
+Daemon status: unavailable (data_dir_insecure)
+Eidnara refuses its data root '/data/tsw/tmp/../tmp/h417.vJHEAt/a': its name goes up with `..`.

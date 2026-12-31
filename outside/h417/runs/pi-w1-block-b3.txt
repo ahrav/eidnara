@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_657dee707b3dd47c024b238166555a65: User stated: We always sign the falcon release with the red key zq417a1.
+mem_95eea2ecb0277c74c1d666d83b2bed53: User stated: We always tag the heron release on mondays zq417b1.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

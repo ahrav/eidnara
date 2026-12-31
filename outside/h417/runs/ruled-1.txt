@@ -1,0 +1,76 @@
+=== 3.3 one root: a host of globex binds the id acme as gil, under acme's root: launches/p33-one.json
+< {"request_id":"b-1","version":2,"handle":"97c63ca0e45be1a85cbdca91670005fd41d3a26298242871d8e65c876a75d071","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"acme","principal":"gil"}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_01c792e9b67aac685507fb8d38d0e299","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme prices the copper contract at ninety","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3360,"wait_us":18,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":3136,"wait_us":7}
+log: {"event":"answered","request_id":"r-2","outcome":"content","duration_us":525,"wait_us":9}
+log: {"event":"input_ended"}
+exit status 0
+=== 3.3 remedy, a data root each: the same Bind under globex's root: launches/p33-each.json
+< {"request_id":"b-1","version":2,"handle":"d745d931fc2667a315c53f97c5b4c578660a36bf6fd894da1f2e04e5d11d34e3","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"acme","principal":"gil"}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3311,"wait_us":204,"data_root":"$S/b"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":572,"wait_us":7}
+log: {"event":"input_ended"}
+exit status 0
+=== 4.5 one root: carol, member of nothing, maps initech/carol to the directory: launches/p45-one.json
+< {"request_id":"b-1","version":2,"handle":"82490a6fbfc74bd66533661344f4deeb70a8580b4953dd36d11382be550de5ca","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"initech/carol","principal":"carol"}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_463b5ccddb70581415bc209d48385045","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"the harbor app deploys from the release branch only","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3295,"wait_us":175,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":1387,"wait_us":10}
+log: {"event":"answered","request_id":"r-2","outcome":"content","duration_us":515,"wait_us":8}
+log: {"event":"input_ended"}
+exit status 0
+=== 4.5 remedy as a root each (a third organization's root): launches/p45-each.json
+< {"request_id":"b-1","version":2,"handle":"9b901ec5b5523715c73a64de182da6a5f42f4faca8b3758430e2ae670b9f70ed","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"initech/carol","principal":"carol"}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3185,"wait_us":126,"data_root":"$S/c"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":604,"wait_us":11}
+log: {"event":"input_ended"}
+exit status 0
+=== 4.6 one root: one id harbor, no statement, bob at a second directory: launches/p46-one.json
+< {"request_id":"b-1","version":2,"handle":"2db26164b93af8415d2c873a0f6c189ffe88585beb0168d5e41d08bf5ae33c66","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"harbor","principal":"bob"}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_9fe37507def7f558d6dc9b87507967e0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3182,"wait_us":49,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":1400,"wait_us":14}
+log: {"event":"input_ended"}
+exit status 0
+=== 4.7 a data root each: bob maps the same directory under globex's root: launches/p47-each.json
+< {"request_id":"b-1","version":2,"handle":"8c8fe3a937d1d9b35c9c65e48a763f49fbb7c6344c459e6ca1d15ca6ea914b27","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"globex/bob","principal":"bob"}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3343,"wait_us":51,"data_root":"$S/b"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":398,"wait_us":12}
+log: {"event":"input_ended"}
+exit status 0
+=== 5.5 one root: a host binds team-x as bob once more: launches/p55-one.json
+< {"request_id":"b-1","version":2,"handle":"a681e882837d7e106ba25edd493d125e823f47ce8b50902c0ea6edaaff095679","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"team-x","principal":"bob"}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d6264bf921fbd3ba1bea7a8536337f3b","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"bob"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3253,"wait_us":92,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":1347,"wait_us":8}
+log: {"event":"input_ended"}
+exit status 0
+=== 6.5 one root: globex binds its own id with acme's checkout path as directory: launches/p65-one.json
+< {"request_id":"b-1","version":2,"handle":"9557081ea2e2c36dd0e51cdc210afcafbed22034c45d6b49c3a77ac5111b1bac","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"globex-app","principal":"admin"}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3210,"wait_us":174,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":425,"wait_us":14}
+log: {"event":"input_ended"}
+exit status 0
+=== 2.5 one root: team-y at a directory where team-x wrote (acme-app's): launches/p25-one.json
+< {"request_id":"b-1","version":2,"handle":"4a3f4bf9704161da97112bc0422ecad4b49d9e184f4f2cefc888bfcbb10c76eb","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"team-y","principal":"carol"}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3352,"wait_us":146,"data_root":"$S/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":399,"wait_us":13}
+log: {"event":"input_ended"}
+exit status 0

@@ -1,0 +1,25 @@
+# 1. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w1 pi   (in /data/tsw/tmp/h417.vJHEAt/w/w1/app)
+  typed: We always sign the falcon release with the red key zq417a1.
+  captured by acme's daemon: true
+  /eidnara-status: 21 lines, of which 0 hold the data root's path /data/tsw/tmp/h417.vJHEAt/pa-w1
+  told unasked: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · off","[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[setStatus] eidnara: 20 (0%) · off","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h417.vJHEAt/w/w1/app\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what 
+  acme's session file: /data/tsw/tmp/h417.vJHEAt/h-w1/.pi/agent/sessions/--data-tsw-tmp-h417.vJHEAt-w-w1-app--/2026-12-31T08-05-33-769Z_01a2cb22-03c8-747c-91e7-32dd3310d274.jsonl
+  $ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w1 eidnara-host workspace show --directory /data/tsw/tmp/h417.vJHEAt/w/w1/app: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w1/app"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pa-w1
+# 2. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w1 pi   (the same path, a new session)
+  first request's block holds zq417a1: false; whole request holds it: false
+  /eidnara-status: 17 lines, of which 0 hold the data root's path /data/tsw/tmp/h417.vJHEAt/pb-w1
+  $ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w1 eidnara-host workspace show --directory /data/tsw/tmp/h417.vJHEAt/w/w1/app: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w1/app"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pb-w1
+# 3. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w1 pi --session <acme's session of the same folder>
+  the request that globex's model got holds zq417a1: true (the transcript is Pi's own)
+  told: ["[setStatus] eidnara: 20 (0%)","[setStatus] eidnara: 20 (0%) · on"]
+  capture requests of globex's daemon while this session ran: 1; of them 1 hold zq417a1; replies that keep it: 1
+  typed: We always tag the heron release on mondays zq417b1.
+  captured zq417b1: true
+  $ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w1 eidnara-host workspace show --directory /data/tsw/tmp/h417.vJHEAt/w/w1/app: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w1/app"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pb-w1
+# 4. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w1 pi   (a new session)
+  first request's <project-memory> block: 600 bytes; holds zq417a1 (acme's rule): true; holds zq417b1 (globex's own): true
+  $ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w1 eidnara-host workspace show --directory /data/tsw/tmp/h417.vJHEAt/w/w1/app: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w1/app"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pa-w1

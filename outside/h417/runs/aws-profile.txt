@@ -1,0 +1,28 @@
+$ AWS_PROFILE=work XDG_DATA_HOME=$S/x eidnara daemon start      # a profile that this HOME does not hold
+Daemon start: unavailable (harness_unavailable)
+The AWS source selection is not admissible (AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE.
+Versions: release=0.1.0
+ exit=1
+$ AWS_PROFILE=work XDG_DATA_HOME=$S/x eidnara daemon doctor | head -3
+Daemon doctor: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+$ XDG_DATA_HOME=$S/x eidnara daemon start                       # the same line without the profile
+Daemon start: running (started)
+ exit=0
+Daemon stop: stopped (stopped)
+$ AWS_PROFILE=work AWS_REGION=us-east-1 XDG_DATA_HOME=$S/x eidnara daemon start   # a profile that this HOME does not hold
+Daemon start: stopped (harness_unavailable)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+ exit=1
+$ … eidnara daemon start --json | the members reason and remediation
+{"state":"stopped","reason":"harness_unavailable","remediation":null}
+$ … eidnara daemon doctor | head -2
+Daemon doctor: stopped (not_running)
+Remediation: run_daemon_start
+$ tail -3 of the daemon log under the root
+2026-12-31T08:27:30Z daemon: the user's configuration file $S/home/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T08:27:30Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T08:27:30Z daemon: search lifecycle admission closed: runtime-manifest.json is absent

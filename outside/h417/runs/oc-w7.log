@@ -1,0 +1,16 @@
+# 1. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w7 opencode   (in /data/tsw/tmp/h417.vJHEAt/w/w7/app), types its rule
+  captured: true; acme's session: ses_d34cb8ad1ffeVZrnAGdvlk1Ty4
+  acme's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w7/app"}
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w7 opencode session list
+  Session ID                      Title                      Updated
+  ──────────────────────────────────────────────────────────────────
+  ses_d34cb8ad1ffeVZrnAGdvlk1Ty4  Name walk                  8:25 AM
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w7 opencode session list
+  
+# 2. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w7 opencode, asked to go on with acme's session ses_d34cb8ad1ffeVZrnAGdvlk1Ty4
+  the answer to the typed line: ""
+  the request to globex's model holds acme's sentence (zq417a7): false
+# 3. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w7 opencode   (a new session, the same folder)
+  <project-memory> of its first request: 0 bytes; acme's rule zq417a7: false; the whole request holds it: false
+  /eidnara-status: 1 lines; hold /data/tsw/tmp/h417.vJHEAt/pb-w7: 0; hold /data/tsw/tmp/h417.vJHEAt/pa-w7: 0
+  globex's root: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w7/app"}

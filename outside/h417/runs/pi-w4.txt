@@ -1,0 +1,22 @@
+# the login's user file: "host": {"connection_file": "/data/tsw/tmp/h417.vJHEAt/pa-w4/eidnara/run/connection.json"}
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w4 eidnara daemon start
+Daemon start: running (started)
+# 1. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w4 pi, types its rule
+  captured: true; acme's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w4/app"} | eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pa-w4
+# 2. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w4 pi   (a new session, the same folder)
+  <project-memory> of its first request: 497 bytes; acme's rule zq417a4: true
+  told by the product: ["[setStatus] eidnara: 0 (0%)","[notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again.","[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 20 (0%) · on"]
+  /eidnara-status: 25 lines; hold /data/tsw/tmp/h417.vJHEAt/pb-w4: 0; hold /data/tsw/tmp/h417.vJHEAt/pa-w4: 0
+    | ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 8:14 AM
+  typed globex's rule; captured: true
+  acme's root:   {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w4/app"} | eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pa-w4
+  globex's root: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pb-w4
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w4 eidnara daemon status
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h417.vJHEAt/pb-w4
+Remediation: run_daemon_start
+Versions: release=0.1.0
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w4 eidnara doctor --harness pi   (lines that hold a root's path, a connection file or the word daemon)
+    | ●  INFO Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them
+    | ●  INFO Last plugin log line: [2026-12-31T08:14:42.445Z] fact connection_let_go {"how":"release"}
+    | ●  INFO Daemon storage is not checked for an explicit connection (host.connection_file).

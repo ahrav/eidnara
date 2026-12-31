@@ -1,0 +1,10 @@
+launch:  eidnara-host gateway
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"main","principal":"admin","host_session":"hs-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","refusal":"daemon_unreachable"}
+> {"find":{"request_id":"f-1","handle":"none","query":"launches","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":383,"wait_us":23}
+log: {"event":"answered","request_id":"f-1","outcome":"denied","duration_us":27,"wait_us":15}
+log: {"event":"input_ended"}
+exit status 0

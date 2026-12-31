@@ -1,0 +1,13 @@
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w2 eidnara-host workspace delete-memory --workspace x --directory /data/tsw/tmp/h417.vJHEAt/w/w2/app --operator acme-op
+  {"joined":[],"state":"done"}
+  eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h417.vJHE
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w2 eidnara-host workspace show --workspace x --directory /data/tsw/tmp/h417.vJHEAt/w/w2/app
+  {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w2/app"}
+  eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pa-w2
+$ XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w2 eidnara-host workspace show --workspace x --directory /data/tsw/tmp/h417.vJHEAt/w/w2/app
+  {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w2/app"}
+  eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/pb-w2
+# globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w2 pi   (a new session, behind acme's delete)
+  <project-memory> of its first request: 600 bytes; acme's rule zq417a2: true
+# acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w2 pi   (a new session, behind its own delete)
+  <project-memory> of its first request: 0 bytes; its rule zq417a2: false

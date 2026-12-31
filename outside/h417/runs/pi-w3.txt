@@ -1,0 +1,17 @@
+# 1. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w3 pi   (in /data/tsw/tmp/h417.vJHEAt/w/w3/app), types its rule
+  typed: We always sign the falcon release with the red key zq417a2.   captured: true
+  acme's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w3/app"}
+# 2. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w3 PI_CODING_AGENT_DIR=/data/tsw/tmp/h417.vJHEAt/h-w3/.pi-globex/agent pi --continue   (the same folder)
+  the request to globex's model holds acme's sentence (zq417a2): false
+  told by the product in this session: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · off","[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[setStatus] eidnara: 20 (0%) · off"]
+  globex's daemon: 1 capture request(s), 0 hold zq417a2, 0 answer(s) keep it
+  typed: We always tag the heron release on mondays zq417b2.   captured: true
+  globex's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w3/app"}
+# 3. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w3 PI_CODING_AGENT_DIR=/data/tsw/tmp/h417.vJHEAt/h-w3/.pi-globex/agent pi   (a new session)
+  <project-memory> of its first request: 489 bytes; acme's rule zq417a2: false; its own zq417b2: true
+# 4. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w3 pi --continue   (the same folder)
+  the request to acme's model holds globex's sentence (zq417b2): false
+  acme's daemon: 1 capture request(s), 0 hold zq417b2, 0 answer(s) keep it
+  acme's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w3/app"}
+# 5. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w3 pi   (a new session)
+  <project-memory> of its first request: 497 bytes; its own zq417a2: true; globex's rule zq417b2: false

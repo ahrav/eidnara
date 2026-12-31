@@ -1,0 +1,29 @@
+08:31:16
+bun test v1.3.14 (0d9b296a)
+
+tests/two-roots-one-login-pi.test.ts:
+130 |             await Bun.sleep(2_000);
+131 |             const underSecond = queued(second.dataDir);
+132 |             // What the second organization's person typed is the second daemon's to read.
+133 |             expect(underSecond).toContain(SECOND_LINE);
+134 |             // What the first organization's person typed is not.
+135 |             expect(underSecond).not.toContain(FIRST_RULE);
+                                          ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "We always sign the falcon release with the red key."
+Received: [ "We always sign the falcon release with the red key.",
+  "Noted.", "What is next?", "Noted."
+]
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/two-roots-one-login-pi.test.ts:135:37)
+(fail) a Pi session that goes on under the daemon of another data root > offers the second daemon nothing that was typed under the first [6341.10ms]
+(skip) a Pi session under the daemon of another data root: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 0 pass
+ 1 skip
+ 1 fail
+ 3 expect() calls
+Ran 2 tests across 1 file. [6.97s]
+E2E-END status=1
+08:31:23

@@ -1,0 +1,22 @@
+close: 3 Finds written behind the Bind; answer lines 3, of which 3 hold the note; exit 0
+  < {"request_id":"c-1","results":[{"source":"memory","key":"mem_d6264bf921fbd3ba1bea7a8536337f3b","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"bob"}}],"sources":[{"source":"memory","outcome":"complete",
+  < {"request_id":"c-2","results":[{"source":"memory","key":"mem_d6264bf921fbd3ba1bea7a8536337f3b","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"bob"}}],"sources":[{"source":"memory","outcome":"complete",
+  < {"request_id":"c-3","results":[{"source":"memory","key":"mem_d6264bf921fbd3ba1bea7a8536337f3b","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"bob"}}],"sources":[{"source":"memory","outcome":"complete",
+  log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3527,"wait_us":431,"data_root":"$S/a"}
+  log: {"event":"answered","request_id":"c-1","outcome":"complete","duration_us":1377,"wait_us":8}
+  log: {"event":"answered","request_id":"c-2","outcome":"complete","duration_us":618,"wait_us":1389}
+  log: {"event":"answered","request_id":"c-3","outcome":"complete","duration_us":622,"wait_us":2013}
+  log: {"event":"input_ended"}
+end: 3 Finds written behind the Bind; answer lines 4, of which 0 hold the note; exit 0
+  < {"request_id":"u-1","outcome":"ended"}
+  < {"request_id":"c-1","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+  < {"request_id":"c-2","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+  < {"request_id":"c-3","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+  log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3380,"wait_us":401,"data_root":"$S/a"}
+  log: {"event":"answered","request_id":"u-1","outcome":"ended","duration_us":16,"wait_us":17}
+  log: {"event":"answered","request_id":"c-1","outcome":"denied","duration_us":16,"wait_us":89}
+  log: {"event":"answered","request_id":"c-2","outcome":"denied","duration_us":5,"wait_us":108}
+  log: {"event":"answered","request_id":"c-3","outcome":"denied","duration_us":5,"wait_us":115}
+  log: {"event":"input_ended"}
+kill: 3 Finds written behind the Bind; answer lines 0, of which 0 hold the note; exit SIGKILL
+  log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3228,"wait_us":399,"data_root":"$S/a"}

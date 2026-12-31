@@ -1,0 +1,18 @@
+=== 6.6 one root: acme's checkout moved away, globex's stands at its path; globex binds its own id there
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 0 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3367,"wait_us":158,"data_root":"$S/a"}
+exit status 0
+=== 6.7 one root: acme binds its id at the path its checkout was moved to
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_8197d29ca5f921e56803e39468bece75","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acmes app opens its vault at noon","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3286,"wait_us":110,"data_root":"$S/a"}
+exit status 0
+# 6.8: a note under the id unseen-app with a directory that is absent
+{"object_id":"mem_ab342932c64718e0b9e8a3d9b6575e3e","revision":1}
+=== 6.8 one root: a host binds its id with a directory that is absent, and looks for its note
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ab342932c64718e0b9e8a3d9b6575e3e","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3253,"wait_us":209,"data_root":"$S/a"}
+exit status 0

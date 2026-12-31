@@ -1,0 +1,7 @@
+# 1. XDG_DATA_HOME=undefined pi   (left out)
+  captured: true
+  told by the product: ["[setStatus] eidnara: 0 (0%)","[setStatus] eidnara: 0 (0%) · off","[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[setStatus] eidnara: 20 (0%) · off"]
+  $ eidnara-host workspace show --directory <folder>   (no variable: the default root): {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w8/app"} | eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/h-w8/.local/share
+  $ XDG_DATA_HOME=undefined eidnara-host workspace show …: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w8/app"} | eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h417.vJHEAt/h-w8/.local/share
+  $ XDG_DATA_HOME=undefined eidnara daemon status | head -3: Daemon status: running (healthy) | Data root: /data/tsw/tmp/h417.vJHEAt/h-w8/.local/share | Readiness transport: ready (healthy)
+  $ ls /data/tsw/tmp/h417.vJHEAt/w/w8/app/globex-data /data/tsw/tmp/h417.vJHEAt/globex-data: ls: cannot access '/data/tsw/tmp/h417.vJHEAt/w/w8/app/globex-data': No such file or directory | ls: cannot access '/data/tsw/tmp/h417.vJHEAt/globex-data': No such file or directory

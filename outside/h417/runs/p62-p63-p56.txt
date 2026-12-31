@@ -1,0 +1,11 @@
+# 6.2 one root: globex writes its own note under the name `launch` in the workspace `main` under acme's root
+eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+ exit=1
+# 6.3 one root: a note equal to acme's in name and text
+{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+ exit=0
+# 5.6: the key of the daemon under acme's root, as the login sees it
+total 8
+-rw-------. 1 <login> <login> 659 Dec 31 07:53 connection.json
+-rw-------. 1 <login> <login> 248 Dec 31 07:53 host-lifecycle.json
+srw-------. 1 <login> <login>   0 Dec 31 07:53 setup.sock

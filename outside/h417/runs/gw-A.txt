@@ -1,0 +1,13 @@
+launch: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/a eidnara-host gateway
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"main","principal":"admin","host_session":"hs-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"c368be52316b8bdade14ae65636b45dcf98889ddf37acdbc3090e651d1ed8f32","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"main","principal":"admin"}}
+> {"find":{"request_id":"f-1","handle":"c368be52316b8bdade14ae65636b45dcf98889ddf37acdbc3090e651d1ed8f32","query":"launches","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_1f160f0609ccea53706c81535838ca7d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  = 1 result(s)
+> {"read":{"request_id":"r-2","handle":"c368be52316b8bdade14ae65636b45dcf98889ddf37acdbc3090e651d1ed8f32","source":"memory","key":"mem_1f160f0609ccea53706c81535838ca7d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"acme launches the falcon release in march","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3226,"wait_us":140,"data_root":"/data/tsw/tmp/h417.vJHEAt/a"}
+log: {"event":"answered","request_id":"f-1","outcome":"complete","duration_us":3054,"wait_us":11}
+log: {"event":"answered","request_id":"r-2","outcome":"content","duration_us":620,"wait_us":9}
+log: {"event":"input_ended"}
+exit status 0
