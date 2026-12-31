@@ -1,0 +1,52 @@
++ date -u +%H:%M:%SZ
+01:59:31Z
++ bun run inputs:fetch
++ tail -15
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/checkout/target/host-inputs
++ date -u +%H:%M:%SZ
+01:59:34Z
+++ cat /data/tsw/tmp/h390.gnsvB1/build1.pid
++ tail --pid=818 -f /dev/null
++ date -u +%H:%M:%SZ
+01:59:34Z
++ bun run --cwd packages/shm-native build:native
++ tail -5
+   Compiling napi-derive v3.6.4
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+    Finished `release` profile [optimized] target(s) in 9.13s
++ bun run --cwd packages/shm-native build:js
++ tail -5
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
++ date -u +%H:%M:%SZ
+01:59:43Z
++ bun run payload:dev
++ tail -15
+$ bun scripts/build-host-payload.ts --dev
+built development payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest bb4e1d4eaedafe9b17ab31c024760560af618d8593456e6579c25d74ca977ecb, launcher sha256 2f9eb9cfb791d38af2bad8e3c6c2b56de3f385d6f59694fb87cb9cbea4469ba9)
++ date -u +%H:%M:%SZ
+01:59:51Z
++ bun run --cwd packages/opencode-plugin build
++ tail -5
+  index.js                              2.85 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
++ bun run --cwd packages/e2e-tests ensure:pi-dist
++ tail -5
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.21 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
++ date -u +%H:%M:%SZ
+01:59:56Z
++ echo BUILD2-DONE
+BUILD2-DONE

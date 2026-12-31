@@ -1,0 +1,19 @@
+02:37:12Z
+ef666aed09af05cbf26a73447bddafd6b29721a4
+bun test v1.3.14 (0d9b296a)
+
+../../outside/h390/rig/trace-version-2.test.ts:
+[h390-trace] versions=[1] results=8 wanted_rank=1 report=[{"source":"memory","outcome":"complete","freshness":"current"}]
+h390 trace: retrieval.query answered {"degraded":false,"entries":[{"canonical":{"causality":"unknown","decision_object_id":"mem_9ed5de37d6fefccfa16c56a6c62040ce","source_revision":1,"visibility":"labeled"},"lanes":{"dense":{"position":1,"raw":0.6349764037592062}},"occurrence_id":"54c1f73f1ac38244f09e3a0f4ea36830b2a3b4332c208aeef9361fac43a59c5b","position":1,"score":0.01639344262295082},{"canonical":{"causality":"unknown","decision_ob
+h390 trace: 8 ids asked, read gave 8 rows
+[h390-trace] versions=[2] results=0 wanted_rank=0 report=[{"source":"memory","outcome":"complete","freshness":"current"}]
+h390 trace: retrieval.query answered {"degraded":false,"entries":[{"canonical":{"causality":"unknown","decision_object_id":"mem_9ed5de37d6fefccfa16c56a6c62040ce","source_revision":1,"visibility":"labeled"},"lanes":{"dense":{"position":1,"raw":0.6349764037592062}},"occurrence_id":"54c1f73f1ac38244f09e3a0f4ea36830b2a3b4332c208aeef9361fac43a59c5b","position":1,"score":0.01639344262295082},{"canonical":{"causality":"unknown","decision_ob
+h390 trace: 8 ids asked, read gave 8 rows
+(pass) h390: the route's answer to a version 1 and a version 2 binding > prints the trace of each binding [125.08ms]
+
+ 1 pass
+ 0 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [29.92s]
+exit=0
+02:37:42Z

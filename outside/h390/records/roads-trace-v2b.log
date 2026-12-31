@@ -1,0 +1,17 @@
+02:39:57Z
+ef666aed09af05cbf26a73447bddafd6b29721a4
+bun test v1.3.14 (0d9b296a)
+
+../../outside/h390/rig/trace-version-2.test.ts:
+[h390-trace] versions=[1] results=8 wanted_rank=1 report=[{"source":"memory","outcome":"complete","freshness":"current"}]
+
+[h390-trace] versions=[2] results=8 wanted_rank=1 report=[{"source":"memory","outcome":"complete","freshness":"current"}]
+
+(pass) h390: the route's answer to a version 1 and a version 2 binding > prints the trace of each binding [122.49ms]
+
+ 1 pass
+ 0 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [30.77s]
+exit=0
+02:40:28Z

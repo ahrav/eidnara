@@ -1,0 +1,16 @@
+02:01:13Z
+bun test v1.3.14 (0d9b296a)
+
+tests/fixture-production-search.test.ts:
+(pass) direct-host fixture with the production search route > serves fused-route results and names the route at startup, while the default fixture falls back [589.69ms]
+[paraphrase-recall] {"memories":60,"questions":24,"projection":{"blocked":null,"checkpoint":68,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":68},"dense_ranked_targets":22,"legacy":{"recall_at_5":0.625,"recall_at_10":0.6666666666666666},"production":{"recall_at_5":0.75,"recall_at_10":0.9166666666666666},"ranks":{"legacy":[1,null,1,2,null,null,null,1,8,2,null,2,1,4,1,null,3,null,null,2,2,1,1,1],"production":[1,7,1,1,8,7,4,1,1,1,7,1,1,2,1,null,2,null,1,1,1,2,1,1]}}
+(pass) direct-host fixture with the production search route > reports paraphrase recall@5 and recall@10 for the legacy scan and the production route [13905.15ms]
+(skip) direct-host fixture with the production search route skip visibility > prints why it skips
+
+ 2 pass
+ 1 skip
+ 0 fail
+ 121 expect() calls
+Ran 3 tests across 1 file. [65.46s]
+exit=0
+02:02:19Z

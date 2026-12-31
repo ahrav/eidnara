@@ -1,0 +1,81 @@
+02:24:52Z
+Diff in /data/tsw/checkout/crates/portable-gateway/src/find.rs:857:
+         && let Some(ranked) = routed(daemon, source, &budget, query, snapshot, order).await
+         && !ranked.is_empty()
+     {
+[31m-        memories.retain(|(_, held)| ranked.iter().all(|memory| memory.object_id != held.object_id));
+[m[32m+        memories.retain(|(_, held)| {
+[m[32m+            ranked
+[m[32m+                .iter()
+[m[32m+                .all(|memory| memory.object_id != held.object_id)
+[m[32m+        });
+[m         memories.extend(ranked.into_iter().map(|memory| (0, memory)));
+         if let Report::Decided(_) = reports[0] {
+             reports[0] = Report::Open(None);
+fmt exit=1
+02:25:11Z
+    Checking lease v0.3.0 (/data/tsw/checkout/crates/lease)
+    Checking portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+    Checking shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+    Checking aws-smithy-async v1.3.0
+    Checking tokio-util v0.7.19
+    Checking tokio-rustls v0.26.5
+    Checking aws-smithy-runtime-api v1.18.0
+    Checking h2 v0.4.19
+    Checking aws-smithy-schema v0.2.1
+    Checking aws-smithy-http v0.64.1
+    Checking aws-credential-types v1.3.0
+    Checking aws-smithy-observability v0.3.0
+    Checking aws-sigv4 v1.6.0
+    Checking aws-types v1.6.0
+    Checking aws-smithy-json v0.63.1
+    Checking aws-smithy-xml v0.62.1
+    Checking aws-smithy-query v0.62.1
+    Checking hyper v1.11.1
+    Checking hyper-util v0.1.20
+    Checking hyper-rustls v0.27.10
+    Checking aws-smithy-http-client v1.4.2
+    Checking aws-smithy-runtime v1.15.0
+    Checking aws-runtime v1.10.0
+    Checking aws-sdk-sts v1.118.0
+    Checking aws-sdk-sso v1.113.0
+    Checking aws-sdk-ssooidc v1.115.0
+    Checking aws-config v1.12.0
+    Checking host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.78s
+clippy exit=0
+02:25:26Z
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name has been running for over 60 seconds
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer has been running for over 60 seconds
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids has been running for over 60 seconds
+test seeder::a_refused_statement_root_or_argument_ends_with_one_line_and_1 ... ok
+test process::a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text ... ok
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it ... ok
+test own::a_seeding_line_names_its_author_and_its_reader ... ok
+test tools::an_answer_without_a_label_is_as_today ... ok
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer ... ok
+test process::a_name_whose_line_escapes_a_letter_is_the_decoded_name ... ok
+test tools::a_server_keeps_the_memory_switch_its_launch_found ... ok
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids ... ok
+test seeder::a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none ... ok
+test process::seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope ... ok
+test tools::a_finds_sentence_goes_by_its_report_and_its_results ... ok
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... ok
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... ok
+test tools::a_call_that_the_launch_withheld_is_denied ... ok
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 ... ok
+test process::a_mapped_statement_is_written_under_the_mapped_scope_with_its_values ... ok
+test process::a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs ... ok
+test tools::an_empty_find_reads_the_same_for_every_cause ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it ... ok
+test process::lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving ... ok
+test process::no_working_directory_leads_a_statement_past_the_latch ... ok
+test resumed::behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record ... ok
+test resumed::the_reference_client_prints_a_stale_record_as_current ... ok
+
+test result: ok. 373 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 138.15s
+
+portable_gateway exit=0
+02:28:57Z
+CHECKS-DONE

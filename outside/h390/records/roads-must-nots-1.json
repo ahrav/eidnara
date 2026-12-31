@@ -1,0 +1,861 @@
+{
+ "projection": {
+  "blocked": null,
+  "checkpoint": 66,
+  "lag_commits": 0,
+  "rebuilds": {
+   "completed": 1,
+   "recorded": 1,
+   "renewed": 0
+  },
+  "tip": 66
+ },
+ "same_find_twice": {
+  "tip": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ]
+  },
+  "matching": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    1,
+    1,
+    null,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    null,
+    null,
+    1,
+    1,
+    2,
+    1,
+    1
+   ]
+  },
+  "append": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    11,
+    1,
+    1,
+    9,
+    13,
+    6,
+    1,
+    1,
+    1,
+    10,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    19,
+    6,
+    1,
+    1,
+    2,
+    1,
+    1
+   ]
+  },
+  "any": {
+   "same_in_one_process": true,
+   "same_in_two_processes": true,
+   "ranks": [
+    1,
+    7,
+    1,
+    1,
+    8,
+    7,
+    4,
+    1,
+    1,
+    1,
+    7,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    14,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1
+   ]
+  }
+ },
+ "version_2": {
+  "tip": {
+   "ranks_version_1": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": true
+  },
+  "matching": {
+   "ranks_version_1": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    1,
+    1,
+    null,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    null,
+    null,
+    1,
+    1,
+    2,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": false
+  },
+  "append": {
+   "ranks_version_1": [
+    1,
+    11,
+    1,
+    1,
+    9,
+    13,
+    6,
+    1,
+    1,
+    1,
+    10,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    19,
+    6,
+    1,
+    1,
+    2,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": false
+  },
+  "any": {
+   "ranks_version_1": [
+    1,
+    7,
+    1,
+    1,
+    8,
+    7,
+    4,
+    1,
+    1,
+    1,
+    7,
+    1,
+    1,
+    2,
+    1,
+    null,
+    2,
+    14,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1
+   ],
+   "ranks_version_2": [
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    1,
+    8,
+    3,
+    null,
+    3,
+    1,
+    4,
+    1,
+    null,
+    3,
+    null,
+    null,
+    2,
+    2,
+    1,
+    1,
+    1
+   ],
+   "reports_version_2": {
+    "complete/current": 24
+   },
+   "same_keys": false
+  }
+ },
+ "other_workspace": {
+  "in_the_projects_find": {
+   "tip": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "the_projects_own_memory": {
+   "tip": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 3,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 6,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Background jobs run on a Redis-backed queue; a failed job retries three times with exponential backoff."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 4,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Background jobs run on a Redis-backed queue; a failed job retries three times with exponential backoff."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "in_its_own_find": {
+   "tip": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 0,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  }
+ },
+ "archived": {
+  "tool_answer": "{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":69,\"knownAsOf\":69,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_b9717125f0c5a7bf6c19a1b98f9b50cb\"]}",
+  "before": {
+   "tip": {
+    "rank": 8,
+    "results": 10,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": 1,
+    "results": 10,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 1,
+    "results": 21,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 21,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Images uploaded by users are resized to at most 2048 pixels on the long edge before storage."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "at_once": {
+   "tip": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "caught_up": {
+   "tip": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 9,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 20,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 70,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 70
+  },
+  "plugin_rank_behind": 0
+ },
+ "revised": {
+  "tool_answer": "{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":71,\"knownAsOf\":71,\"objectId\":\"mem_78ae9975bc1ba9f3d749447106d2493d\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessi",
+  "wanted_summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login.",
+  "before": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 5,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with argon2id; bcrypt hashes from the old system are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 1,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 1,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with argon2id; bcrypt hashes from the old system are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "at_once": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": null,
+    "results": 16,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   }
+  },
+  "caught_up": {
+   "tip": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "matching": {
+    "rank": null,
+    "results": 4,
+    "report": "complete/current",
+    "revision": null,
+    "label": null,
+    "read": null,
+    "reads_not_content": 0
+   },
+   "append": {
+    "rank": 16,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 2,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   },
+   "any": {
+    "rank": 16,
+    "results": 16,
+    "report": "complete/current",
+    "revision": 2,
+    "label": "inferred",
+    "read": {
+     "outcome": "content",
+     "summary": "Passwords are hashed with scrypt since the audit of May; older hashes are upgraded at the next login."
+    },
+    "reads_not_content": 0
+   }
+  },
+  "projection": {
+   "blocked": null,
+   "checkpoint": 72,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 72
+  }
+ },
+ "memory_off": {
+  "tip": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "matching": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "append": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  },
+  "any": {
+   "rank": null,
+   "results": 0,
+   "report": "complete/current",
+   "revision": null,
+   "label": null,
+   "read": null,
+   "reads_not_content": 0
+  }
+ },
+ "memory_on_again": {
+  "tip": {
+   "rank": 1,
+   "results": 12,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "matching": {
+   "rank": 1,
+   "results": 12,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "append": {
+   "rank": 1,
+   "results": 21,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  },
+  "any": {
+   "rank": 1,
+   "results": 21,
+   "report": "complete/current",
+   "revision": 1,
+   "label": "inferred",
+   "read": {
+    "outcome": "content",
+    "summary": "Integration tests need a running Postgres; start it with `docker compose up db` before `make test`."
+   },
+   "reads_not_content": 0
+  }
+ }
+}

@@ -1,0 +1,26 @@
+1	kept=[do,need,running,before,test]	stops_only=[]	matching_memories=13
+2	kept=[]	stops_only=[it]	matching_memories=9
+3	kept=[main,branch]	stops_only=[into]	matching_memories=11
+4	kept=[request,logs,services]	stops_only=[the]	matching_memories=8
+5	kept=[]	stops_only=[and]	matching_memories=4
+6	kept=[]	stops_only=[the,and]	matching_memories=12
+7	kept=[]	stops_only=[]	matching_memories=3
+8	kept=[time,zone]	stops_only=[are,in]	matching_memories=6
+9	kept=[upload]	stops_only=[]	matching_memories=10
+10	kept=[provider]	stops_only=[the,is]	matching_memories=3
+11	kept=[]	stops_only=[]	matching_memories=8
+12	kept=[index]	stops_only=[the]	matching_memories=3
+13	kept=[error]	stops_only=[an]	matching_memories=1
+14	kept=[run,tests]	stops_only=[]	matching_memories=17
+15	kept=[project,use]	stops_only=[the]	matching_memories=15
+16	kept=[]	stops_only=[]	matching_memories=4
+17	kept=[do]	stops_only=[]	matching_memories=5
+18	kept=[]	stops_only=[the]	matching_memories=14
+19	kept=[]	stops_only=[are]	matching_memories=5
+20	kept=[dashboard,slow]	stops_only=[the,it]	matching_memories=10
+21	kept=[file,upload]	stops_only=[the]	matching_memories=7
+22	kept=[types,code]	stops_only=[are,in]	matching_memories=26
+23	kept=[product,cached]	stops_only=[are]	matching_memories=6
+24	kept=[base,image,do]	stops_only=[the]	matching_memories=19
+questions that share a kept term with their memory: 16 of 24
+questions that share any term with their memory: 21 of 24

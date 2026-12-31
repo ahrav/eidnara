@@ -1,0 +1,31 @@
++ date -u +%H:%M:%SZ
+01:56:14Z
++ bun install --frozen-lockfile
++ tail -5
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+Checked 282 installs across 297 packages (no changes) [13.00ms]
++ date -u +%H:%M:%SZ
+01:56:14Z
++ cargo build -p daemon --bin eidnara-host --locked
++ tail -5
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 49s
++ date -u +%H:%M:%SZ
+01:58:03Z
++ cargo build -p daemon --example direct_host_fixture --example search_admission_records --features direct-host-fixture --locked
++ tail -5
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 16s
++ date -u +%H:%M:%SZ
+01:59:20Z
++ echo BUILD1-DONE
+BUILD1-DONE
