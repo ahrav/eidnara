@@ -1617,10 +1617,11 @@ Pi that still has the session open, and open another session of the same project
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
 
-- What it lists: each session of this project whose file is gone from every place where Eidnara has seen it. A file that
-  you moved looks the same as one that you deleted, and so does one on a disk that is not mounted. So look at the names.
-  The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
-  before you delete it: it shows the file.
+- What it lists: each session of this project that you worked in under the name you have now, or under none, whose file
+  is gone from every place where Eidnara has seen it under such a name. A file that you moved looks the same as one that
+  you deleted, and so does one on a disk that is not mounted. So look at the names. The name of Pi's
+  file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session before you
+  delete it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that was read already, as when you opened Pi, can be a memory by
