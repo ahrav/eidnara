@@ -5402,6 +5402,37 @@ mod tests {
         }
     }
 
+    /// A value spelled like one of `search`'s own options is a value left out, as the `workspace` commands hold it: an abandonment is the kernel's audited record and a recovery's reference is stored, so neither takes an option's name for its operator, its reason or its reference. A reason that only begins with a dash stays a reason.
+    ///
+    /// Rejects `parse_search` taking the word behind an option whatever it is: `search abandon --operator --reason --reason x` records the operator `--reason`.
+    #[test]
+    fn search_takes_no_option_name_for_a_value() {
+        let args = |values: &[&str]| -> Vec<std::ffi::OsString> {
+            values.iter().map(std::ffi::OsString::from).collect()
+        };
+        for refused in [
+            &[
+                "search",
+                "abandon",
+                "--operator",
+                "--reason",
+                "--reason",
+                "x",
+            ][..],
+            &[
+                "search",
+                "abandon",
+                "--operator",
+                "op",
+                "--reason",
+                "--operator",
+            ],
+            &["search", "recover", "--authorization", "--authorization"],
+        ] {
+            assert!(parse_args(&args(refused)).is_err(), "{refused:?}");
+        }
+    }
+
     #[test]
     fn search_takes_one_operation_and_exactly_its_fields() {
         let args = |values: &[&str]| -> Vec<std::ffi::OsString> {
