@@ -37,3 +37,15 @@ runs in `scripts/`, and what the runs wrote in `records/`. Every run was made on
 `run-kinds.sh`, `run-one.sh`, `run-walk.sh`, `run-cost.sh` and `run-chain.sh` started the runs; `run-checks.sh` ran
 the local checks; `e2e-build.sh` made the builds that the walk's header names, and `e2e-build.log` is what it said.
 Each names the seat's scratch directory and the checkout by their paths on that host.
+
+## Added behind the result's first filing
+
+- `records/walk-reworded-<run>.log`: the typed walk's four cells in which the person types the correction in none of
+  the words of the task's query (`TYPED_WALK_CELLS=reworded`, started by `scripts/run-walk-reworded.sh`); two runs,
+  alike in every line.
+- `records/model-1.jsonl` and `.log`: the test that holds what a mark names to a model of its history
+  (`a_mark_names_what_a_model_of_its_history_names`); `records/mutant-1.log` and `mutant-2.log` are that test and the
+  two tests of the examples on two wrong implementations, each of which was taken out again;
+  `records/portable-build-lane-at-the-model-test.log` is the whole lane at that head.
+- `records/local-checks-at-12fe0296a5.log` and `doc-anchors-at-12fe0296a5.log`: the local checks at the head of the
+  code ahead of those two additions.
