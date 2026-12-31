@@ -1,0 +1,11 @@
+{
+ "readResults": 1,
+ "recorded": [
+  "docs/guide.md"
+ ],
+ "given": [
+  "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T02:50Z)"
+ ],
+ "changedDocs": [],
+ "blockBytes": 1242
+}

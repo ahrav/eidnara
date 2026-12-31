@@ -357,7 +357,7 @@ export class Rig {
         const mock = new MockProvider();
         const { baseURL } = await mock.start();
         // The repository's test defaults turn promotion off (`memory.auto_promote`), which a person's file does not.
-        const rig = new Rig(name, mock, baseURL, host, env, env.dataDir, env.dataDir, { memory: { enabled: true }, history_summarizer: { model: "anthropic/claude-haiku-4-5" }, ...userFile });
+        const rig = new Rig(name, mock, baseURL, host, env, env.dataDir, env.dataDir, { memory: { enabled: true }, ...(process.env.H391_NO_SUMMARIZER === "1" ? {} : { history_summarizer: { model: "anthropic/claude-haiku-4-5" } }), ...userFile });
         mock.addMatcher((body) => rig.answer(body as Record<string, unknown>));
         mock.setDefault({ text: "ok", usage: USAGE });
         mkdirSync(join(RECORDS, name), { recursive: true });

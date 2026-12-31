@@ -1,0 +1,71 @@
+[
+ {
+  "step": "warm.1",
+  "typed": "Good morning.",
+  "calls": [],
+  "answer": "Good morning.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "warm.2",
+  "typed": "Thank you.",
+  "calls": [],
+  "answer": "Good.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s1.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide\n\nh391bodyguide is the word of this file.\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "s1.second",
+  "typed": "Thank you. That is all for now.",
+  "calls": [],
+  "answer": "Good.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "s2.first",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

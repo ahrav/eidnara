@@ -1,0 +1,10 @@
+2026-12-31T02:50:21.501Z rig installed-moved-address: installed in /data/tsw/tmp/h391.9Izomg/install, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685421498-hhju3d, data root /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685421498-hhju3d/data
+2026-12-31T02:50:25.274Z warm.1: named=0 changed=0 requests=1 answer="Good morning."
+2026-12-31T02:50:25.501Z daemon status: Daemon status: running (healthy) Data root: /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685421498-hhju3d/data Readiness transport: ready (healthy) Readiness storage: ready (healthy) Readiness local_embeddings: idle (healthy) AWS credentials: none unknown Capture queue: waiting 0, leased 0, retrying 0, pa
+2026-12-31T02:50:28.541Z warm.2: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:50:29.817Z s1.name: named=0 changed=0 requests=2 answer="It covers the guide."
+2026-12-31T02:50:32.860Z s1.second: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:50:32.889Z /eidnara-status -> "## Eidnara Status\n\n### Module Cache\n- Usage: 2,000 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: 
+2026-12-31T02:50:34.108Z s2.first: named=0 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:50:34.131Z /eidnara-status -> "## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n
+2026-12-31T02:50:34.144Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685421498-hhju3d/p/alpha has no memory to list. A rejected memory is not listed, and files that a s

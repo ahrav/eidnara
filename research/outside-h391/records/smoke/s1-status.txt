@@ -1,0 +1,19 @@
+## Eidnara Status
+
+**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.
+
+### Module Cache
+- Usage: 2,000 / 191,808 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: unknown
+- Context: 2k / 191.8k usable (1.0%) — window 200k − 8.2k output reserve [shared_truncating]
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685435468-o1uine/p/alpha
+- Memories: 0 (unavailable:no_required_consumer)
+
+**Memory:** 1 message waits to be read for memory, the oldest since Dec 31, 2026, 2:50 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.

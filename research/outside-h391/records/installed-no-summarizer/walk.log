@@ -1,0 +1,10 @@
+2026-12-31T02:50:07.802Z rig installed-no-summarizer: installed in /data/tsw/tmp/h391.9Izomg/install, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685407799-lg4eht, data root /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685407799-lg4eht/data
+2026-12-31T02:50:11.750Z warm.1: named=0 changed=0 requests=1 answer="Good morning."
+2026-12-31T02:50:11.976Z daemon status: Daemon status: running (healthy) Data root: /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685407799-lg4eht/data Readiness transport: ready (healthy) Readiness storage: ready (healthy) Readiness local_embeddings: idle (healthy) AWS credentials: none unknown Capture queue: waiting 0, leased 0, retrying 0, pa
+2026-12-31T02:50:15.006Z warm.2: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:50:16.255Z s1.name: named=0 changed=0 requests=2 answer="It covers the guide."
+2026-12-31T02:50:19.284Z s1.second: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:50:19.301Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:50:20.494Z s2.first: named=0 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:50:20.513Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:50:20.522Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685407799-lg4eht/p/alpha has no memory to list. A rejected memory is not listed, and files that a s

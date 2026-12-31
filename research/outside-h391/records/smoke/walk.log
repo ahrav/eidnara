@@ -4,3 +4,10 @@
 2026-12-31T02:00:24.334Z s2.first: named=1 changed=0 requests=1 answer="Nothing more."
 2026-12-31T02:00:24.366Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
 2026-12-31T02:00:24.383Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798682418177-fec3zs/p/alpha has no memory to list yet: 1 message waits to be read for memory, the olde
+2026-12-31T02:50:35.592Z rig smoke: host root /data/tsw/tmp/h391.9Izomg/t/h391h-mYgZf1, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685435468-o1uine
+2026-12-31T02:50:36.612Z s1.name: named=0 changed=0 requests=2 answer="It covers the guide."
+2026-12-31T02:50:39.647Z s1.second: named=0 changed=0 requests=1 answer="Good."
+2026-12-31T02:50:39.679Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:50:40.610Z s2.first: named=1 changed=0 requests=1 answer="Nothing more."
+2026-12-31T02:50:40.642Z /eidnara-status -> "## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's o
+2026-12-31T02:50:40.657Z /eidnara-memory-mark list -> "## Eidnara Memory\n\n/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798685435468-o1uine/p/alpha has no memory to list yet: 1 message waits to be read for memory, the olde
