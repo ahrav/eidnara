@@ -13,13 +13,13 @@ same memory and whether a project that exists keeps its identity and its memorie
 | File | Holds |
 | --- | --- |
 | `requests/` | the seat's requests to the lead as they stood at its end: the bet, five findings, the result table in three parts, the result |
-| `walk.log` | every case of the walk: the line sent, the answer whole, the operator's commands and their output; `$S` stands for the seat's first scratch directory and `$S2` for its second, which held the cases PI1 to PI13 |
+| `walk.log` | every case of the walk: the line sent, the answer whole, the operator's commands and their output; `$S` stands for the seat's first scratch directory and `$S2` and `$S3` for its second and third, which held the cases PI1 to PI14 and SS1 to SS6 |
 | `gw.sh` | one gateway, one Bind, then Finds and Reads under its handle |
 | `c.sh` | the case wrapper that writes `walk.log`, and the two Bind builders |
 | `env.sh`, `env1.sh`, `env2.sh`, `envk.sh` | the environment of each of the four data roots (the tip's; release 1's pinned build's; the newest release tag's; the one that was replaced and put back) |
 | `roots.ts`, `roots.ts.out` | the integrations' own resolver of a project root, run by bun over 28 directory shapes, beside the gateway's answers in `walk.log` (case D) |
 | `cli.ts` | the product's command line run from the checkout's source by bun, for `eidnara projects` (cases E1, PI9, PI11, PI12) |
-| `pi-walk.ts`, `pi.sh` | one real Pi process with the built extension, joined to a running daemon by its connection file, with the scripted model of `packages/e2e-tests` calling the tools given, or typing a command of the extension (cases PI1 to PI13) |
+| `pi-walk.ts`, `pi.sh` | one real Pi process with the built extension, joined to a running daemon by its connection file, with the scripted model of `packages/e2e-tests` calling the tools given, or typing a command of the extension, with a session id of the caller's choice where one is given (cases PI1 to PI14, SS1 to SS6) |
 | `alpha.export`, `beta.export`, `ws1.export` | the files that `eidnara-host workspace export` wrote in the cases X1, W2 and PN |
 | `t1.state`, `tk.state`, `tk2.state`, `tg.state`, `tp.state` | the state files of the example `resumed_task` in the cases of its name, B3, B4, M6 and PI10 |
 | `tip-payload-manifest.json`, `release-tag-payload-manifest.json` | the payload manifests written by hand in the shape of the pinned build's, with which the source builds' daemons were started |
