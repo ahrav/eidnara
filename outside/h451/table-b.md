@@ -154,12 +154,12 @@ Answers that are not their rule's list or break the audit: 0.
 | --- | --- | --- | --- | --- | --- |
 | tip-a | 10200 | 1052 us | 1956 us | 2355 us | 1147 us |
 | tip-b | 10200 | 1122 us | 2040 us | 2425 us | 1212 us |
-| proto-tip | 10200 | 1145 us | 2040 us | 2430 us | 1231 us |
-| proto-sources | 10200 | 1061 us | 1690 us | 2339 us | 1117 us |
-| proto-rr-a | 10200 | 1128 us | 1818 us | 2116 us | 1182 us |
-| proto-rr-b | 10200 | 1149 us | 1852 us | 2145 us | 1207 us |
-| proto-ls-a | 10200 | 1155 us | 1859 us | 2115 us | 1205 us |
-| proto-ls-b | 10200 | 1157 us | 1845 us | 2099 us | 1203 us |
+| proto-tip | 10200 | 1065 us | 1908 us | 2227 us | 1145 us |
+| proto-sources | 10200 | 996 us | 1597 us | 2194 us | 1055 us |
+| proto-rr-a | 10200 | 1020 us | 1650 us | 1915 us | 1074 us |
+| proto-rr-b | 10200 | 1022 us | 1680 us | 1964 us | 1081 us |
+| proto-ls-a | 10200 | 1099 us | 1803 us | 2047 us | 1155 us |
+| proto-ls-b | 10200 | 1129 us | 1839 us | 2111 us | 1185 us |
 
 The same by the count of memories among the results, limit 32 alone (a memory in the cut has its key looked up at the daemon; a live record costs no call):
 
@@ -173,10 +173,10 @@ The same by the count of memories among the results, limit 32 alone (a memory in
 | tip-b | 1 to 4 | 750 | 991 us |
 | tip-b | 5 to 16 | 592 | 1331 us |
 | tip-b | 17 to 32 | 692 | 2259 us |
-| proto-ls-a | 0 | 6 | 581 us |
-| proto-ls-a | 1 to 4 | 750 | 1054 us |
-| proto-ls-a | 5 to 16 | 1132 | 1683 us |
-| proto-ls-a | 17 to 32 | 152 | 1990 us |
+| proto-ls-a | 0 | 6 | 584 us |
+| proto-ls-a | 1 to 4 | 750 | 998 us |
+| proto-ls-a | 5 to 16 | 1132 | 1604 us |
+| proto-ls-a | 17 to 32 | 152 | 1925 us |
 
 Three rounds on one daemon (the prototype's build), each round the tip's gateway, then the prototype's gateway with no variable, then with `least-served`:
 

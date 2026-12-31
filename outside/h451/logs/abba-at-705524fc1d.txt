@@ -1,0 +1,8 @@
+abba-1-a1-proto: 15640 Finds, median 922 us, 95th 2106 us
+abba-1-b1-tip: 15640 Finds, median 934 us, 95th 2131 us
+abba-1-b2-tip: 15640 Finds, median 953 us, 95th 2101 us
+abba-1-a2-proto: 15640 Finds, median 940 us, 95th 2109 us
+abba-2-a1-proto: 15640 Finds, median 929 us, 95th 2087 us
+abba-2-b1-tip: 15640 Finds, median 960 us, 95th 2130 us
+abba-2-b2-tip: 15640 Finds, median 933 us, 95th 2045 us
+abba-2-a2-proto: 15640 Finds, median 952 us, 95th 2102 us

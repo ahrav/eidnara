@@ -1,0 +1,35 @@
+705524fc1d6ba935910e0ab88917525695d233ee
+    Finished `release` profile [optimized] target(s) in 1m 10s
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest 715fda6ebe4d67bd1db7562dab43dd310727a45ceccdd285c11beaa217830d0d, launcher sha256 c95bd46ae90800f75de83465f167bd9d9ced5276a82af1edbdf9bd442dcb0151)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+payload-manifest digest 715fda6ebe4d67bd1db7562dab43dd310727a45ceccdd285c11beaa217830d0d
+c95bd46ae90800f75de83465f167bd9d9ced5276a82af1edbdf9bd442dcb0151  /data/tsw/tmp/h451.JoHMTH/proto-payload/payload/bin/eidnara-host
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+proto-tip: 18768 Finds in 21779 ms, gateway exit 0, bound at version 2
+proto-sources: 15640 Finds in 17618 ms, gateway exit 0, bound at version 2
+proto-rr-a: 15640 Finds in 18692 ms, gateway exit 0, bound at version 2
+proto-rr-b: 15640 Finds in 18023 ms, gateway exit 0, bound at version 2
+proto-ls-a: 15640 Finds in 18667 ms, gateway exit 0, bound at version 2
+proto-ls-b: 15640 Finds in 18950 ms, gateway exit 0, bound at version 2
+proto-tip: 12240 Finds in 14873 ms, gateway exit 0, bound at version 2
+proto-sources: 10200 Finds in 12163 ms, gateway exit 0, bound at version 2
+proto-rr-a: 10200 Finds in 12366 ms, gateway exit 0, bound at version 2
+proto-rr-b: 10200 Finds in 12478 ms, gateway exit 0, bound at version 2
+proto-ls-a: 10200 Finds in 13251 ms, gateway exit 0, bound at version 2
+proto-ls-b: 10200 Finds in 13520 ms, gateway exit 0, bound at version 2
+v1-tipgw: 15640 Finds in 18532 ms, gateway exit 0, bound at version 1
+v1-proto-ls: 15640 Finds in 19313 ms, gateway exit 0, bound at version 1
+rev-tipgw: 15640 Finds in 19144 ms, gateway exit 0, bound at version 2
+rev-v1-tipgw: 15640 Finds in 18860 ms, gateway exit 0, bound at version 1
+rev-proto-ls: 15640 Finds in 18432 ms, gateway exit 0, bound at version 2
+time-1-tipgw: 15640 Finds in 18667 ms, gateway exit 0, bound at version 2
+time-1-proto-tip: 15640 Finds in 19749 ms, gateway exit 0, bound at version 2
+time-1-proto-ls: 15640 Finds in 18343 ms, gateway exit 0, bound at version 2
+time-2-tipgw: 15640 Finds in 18882 ms, gateway exit 0, bound at version 2
+time-2-proto-tip: 15640 Finds in 19376 ms, gateway exit 0, bound at version 2
+time-2-proto-ls: 15640 Finds in 18215 ms, gateway exit 0, bound at version 2
+time-3-tipgw: 15640 Finds in 19604 ms, gateway exit 0, bound at version 2
+time-3-proto-tip: 15640 Finds in 20192 ms, gateway exit 0, bound at version 2
+time-3-proto-ls: 15640 Finds in 18384 ms, gateway exit 0, bound at version 2
+Thu Dec 31 17:11:26 UTC 2026
+exit=0

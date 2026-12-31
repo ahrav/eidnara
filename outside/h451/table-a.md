@@ -154,12 +154,12 @@ Answers that are not their rule's list or break the audit: 0.
 | --- | --- | --- | --- | --- | --- |
 | tip-a | 15640 | 970 us | 2135 us | 2357 us | 1074 us |
 | tip-b | 15640 | 997 us | 2175 us | 2397 us | 1100 us |
-| proto-tip | 15640 | 988 us | 2152 us | 2371 us | 1086 us |
-| proto-sources | 15640 | 858 us | 1749 us | 2374 us | 969 us |
-| proto-rr-a | 15640 | 964 us | 1797 us | 2141 us | 1027 us |
-| proto-rr-b | 15640 | 897 us | 1750 us | 2108 us | 978 us |
-| proto-ls-a | 15640 | 907 us | 1724 us | 2021 us | 975 us |
-| proto-ls-b | 15640 | 915 us | 1759 us | 2083 us | 992 us |
+| proto-tip | 15640 | 982 us | 2093 us | 2321 us | 1077 us |
+| proto-sources | 15640 | 885 us | 1732 us | 2354 us | 979 us |
+| proto-rr-a | 15640 | 967 us | 1855 us | 2224 us | 1047 us |
+| proto-rr-b | 15640 | 922 us | 1801 us | 2188 us | 1008 us |
+| proto-ls-a | 15640 | 966 us | 1832 us | 2174 us | 1047 us |
+| proto-ls-b | 15640 | 987 us | 1862 us | 2190 us | 1064 us |
 
 The same by the count of memories among the results, limit 32 alone (a memory in the cut has its key looked up at the daemon; a live record costs no call):
 
@@ -173,18 +173,18 @@ The same by the count of memories among the results, limit 32 alone (a memory in
 | tip-b | 1 to 4 | 1182 | 838 us |
 | tip-b | 5 to 16 | 726 | 1186 us |
 | tip-b | 17 to 32 | 1194 | 2246 us |
-| proto-ls-a | 0 | 26 | 340 us |
-| proto-ls-a | 1 to 4 | 1182 | 797 us |
-| proto-ls-a | 5 to 16 | 1648 | 1566 us |
-| proto-ls-a | 17 to 32 | 272 | 2046 us |
+| proto-ls-a | 0 | 26 | 350 us |
+| proto-ls-a | 1 to 4 | 1182 | 854 us |
+| proto-ls-a | 5 to 16 | 1648 | 1668 us |
+| proto-ls-a | 17 to 32 | 272 | 2191 us |
 
 Three rounds on one daemon (the prototype's build), each round the tip's gateway, then the prototype's gateway with no variable, then with `least-served`:
 
 | round | the tip's gateway, median (95th) | the prototype's, no variable | the prototype's, least-served |
 | --- | --- | --- | --- |
-| 1 | 1006 us (2239 us) | 1005 us (2162 us) | 963 us (1782 us) |
-| 2 | 976 us (2184 us) | 992 us (2156 us) | 946 us (1821 us) |
-| 3 | 956 us (2154 us) | 981 us (2142 us) | 960 us (1851 us) |
+| 1 | 954 us (2050 us) | 1007 us (2200 us) | 961 us (1781 us) |
+| 2 | 957 us (2097 us) | 991 us (2156 us) | 938 us (1797 us) |
+| 3 | 1007 us (2171 us) | 1031 us (2233 us) | 954 us (1803 us) |
 
 A binding of version 1 alone: the tip's gateway and the prototype's gateway under `least-served` give the same results in the same order in 15640 of 15640 Finds; 0 answers carry a `provenance`.
 
