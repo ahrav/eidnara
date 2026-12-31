@@ -500,6 +500,14 @@ The operator drives these through `eidnara-host search`, which sends the
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.
 
+Each command prints the daemon's answer as one JSON line on standard output and
+exits 0 only where that answer is the operation's own: `status`, `recorded`,
+`disabled` or `abandoned`. A terminal exits 1, and so does the Kernel's state
+while its store is starting (`store_starting`), under which nothing was taken:
+send the command again. Where no daemon answers, standard output is empty, one
+line on standard error says so, and the status is 1; status 2 is for arguments
+that the command does not take.
+
 ## Witnesses
 
 `crates/daemon/tests/search_lifecycle_owner.rs` covers registration, restart

@@ -717,7 +717,16 @@ fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Comma
     Ok(Command::Memory(order))
 }
 
-/// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
+/// The exit status of a `search` operation that the daemon answered: 0 where the answer is the operation's own (`status`, `recorded`, `disabled` or `abandoned`), and 1 for a terminal and for every other answer, such as the Kernel's state while its store is starting, under which nothing was taken.
+fn search_exit(answer: &serde_json::Value) -> i32 {
+    let taken = matches!(
+        answer["kind"].as_str(),
+        Some("status" | "recorded" | "disabled" | "abandoned")
+    );
+    i32::from(!taken)
+}
+
+/// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for the operation's own answer ([`search_exit`]).
 fn search_lifecycle(operation: &SearchOperation) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
         let runtime = Runtime::new()?;
@@ -782,7 +791,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     match answer {
         Ok(answer) => {
             println!("{answer}");
-            i32::from(answer["kind"] == "terminal")
+            search_exit(&answer)
         }
         Err(reason) => {
             errln!("eidnara-host: search {}: {reason}", operation.method());
@@ -1353,6 +1362,7 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+      (each prints the daemon's answer in one line, and exits 0 only where the daemon took the operation or gave the status)
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
@@ -5401,6 +5411,36 @@ mod tests {
             &["install-search-admission", "a", "b", "c"],
         ] {
             assert!(parse_args(&args(arity)).is_err(), "{arity:?}");
+        }
+    }
+
+    /// The status of a `search` operation says whether the daemon took it. The answers are those of Section 7.8 of the wire document; the Kernel's state while its store starts has no `kind` of the four, and nothing is recorded, disabled or abandoned under it.
+    ///
+    /// Rejects the status that is 1 for a terminal alone, under which `search rebuild` sent at once behind a start exited 0 with no rebuild recorded.
+    #[test]
+    fn a_search_operation_exits_zero_only_for_its_own_answer() {
+        use serde_json::json;
+        for (answer, status) in [
+            (json!({"kind": "status", "record": {"state": "absent"}}), 0),
+            (
+                json!({"kind": "recorded", "attempt_id": "rebuild-search-projection-1", "replayed": false}),
+                0,
+            ),
+            (
+                json!({"kind": "disabled", "record": {"state": "disabled"}}),
+                0,
+            ),
+            (
+                json!({"kind": "abandoned", "consumer_id": "search-projection-1"}),
+                0,
+            ),
+            (json!({"kind": "terminal", "terminal": "not_current"}), 1),
+            (
+                json!({"state": {"kind": "unavailable", "reason": "store_starting"}}),
+                1,
+            ),
+        ] {
+            assert_eq!(search_exit(&answer), status, "{answer}");
         }
     }
 
