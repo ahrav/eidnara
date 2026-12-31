@@ -29,8 +29,8 @@ The stage, the supplier, the door and the helpers are seat h403's (`outside/h403
   nothing typed; `S` typed rules until the sorting; `F` a fold; `A` `/eidnara-aug`; `AC` `/eidnara-aug` and the
   harness's cancel while the researcher's request stands (`ABORT=person|own` for OpenCode); `FD` (OpenCode alone) a
   fold and the session's deletion while the fold's request stands; `FOLDS=2` of `F` folds twice. States of the list's
-  first model: `ok`, `noaccess` (403), `throttle` (429), `fault` (500), `stall` (no answer), `unknown` (a name no
-  harness lists). `CONFIG` and `CONTROL` replace the list and the supplier's rule; the files `config-*.json` and
+  first model: `ok`, `noaccess` (403), `throttle` (429), `fault` (500), `stall` (no answer), `garble` (a whole answer of
+  no use), `unknown` (a name no harness lists). `CONFIG` and `CONTROL` replace the list and the supplier's rule; the files `config-*.json` and
   `control-*.json` hold those of the named cells. `WAIT`, `FOLDWAIT`, `TURNS`, `PAUSE`, `OPENWAIT`, `AFTER` are waits.
 - `tui-chain.sh <pi|oc> <state> <base-port> [suffix]`: one cell at a terminal (a tmux pane of 150 by 45, after seat
   h280's stage): one typed rule, `IDLE` seconds with nothing typed, a second rule; the pane's text at four moments as
@@ -76,6 +76,8 @@ OpenCode 1.19.6 does not list) and `void-pi-F-stall-cell-ended-at-38s` (the scri
 - `oc-FD-stall` (16:40 UTC): the same build, with `control-fold-held.json`.
 - `pi-T-noaccess` and `oc-T-noaccess` (16:46 UTC): the plugins built from the tip's source once more;
   `pi-T-noaccess-again` and `oc-T-noaccess-again` (16:51 UTC): the plugins with both prototypes.
+- Cells of the state `garble` (16:55 UTC): the plugins with both prototypes, neither of which acts where every call
+  is answered.
 
 ## The product commits on this branch
 

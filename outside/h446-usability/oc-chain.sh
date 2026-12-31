@@ -27,6 +27,7 @@ noaccess) R='{"fail":{"status":403,"type":"AccessDeniedException","message":"You
 throttle) R='{"fail":{"status":429,"type":"ThrottlingException","message":"Too many requests, please wait before trying again."}}' ;;
 fault) R='{"fail":{"status":500,"type":"InternalServerException","message":"The system encountered an unexpected error during processing. Try your request again."}}' ;;
 stall) R='{"holdMs":3600000}' ;;
+garble) R='{"garble":true}' ;;
 *) R=null ;;
 esac
 CONTROL=${CONTROL:-$(jq -cn --arg m "$MA" --argjson r "$R" 'if $r == null then {} else {byModel:{($m):$r}} end')}

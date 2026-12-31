@@ -2,7 +2,8 @@
 // there is keyed by the model id of the request's path and holds for the product's own calls (every purpose but the
 // harness's turn and title, unless the rule says `all`): `{ "<model id>": { "fail": { "status": 429, "type":
 // "ThrottlingException", "message": "..." } } }` refuses each such call, `{ "<model id>": { "holdMs": 600000 } }`
-// holds each (the supplier that does not answer). Everything else is h403's file.
+// holds each (the supplier that does not answer), `{ "<model id>": { "garble": true } }` answers each whole with a
+// sentence that no parser of the product's takes. Everything else is h403's file.
 // Seat h280's copy of seat h244's meter (outside-h244/meter.mjs on eid-outside/eid-1/outside-h244-system), with one
 // addition: `netDown` in the control file. While it is true, a request that arrives, and a held request whose answer
 // falls due, goes silent (no byte is written); when it turns false the silent streams are reset, as a connection is
@@ -250,7 +251,14 @@ function handle(door, method, path, headers, body, sink) {
     const purpose = purposeOf(parsed);
     served[purpose] = (served[purpose] ?? 0) + 1;
     // A garbled answer is whole, states its usage and is of no use to the product's parser.
-    const garbleRule = ruleFor("garble", ctl.garble?.[purpose], purpose);
+    // Seat h446: `garble` of a byModel rule gives every such call of the model a whole answer of no use to the product.
+    const garbledModel = (() => {
+        const rule = ctl.byModel?.[decodeURIComponent(route[1])];
+        if (!rule?.garble) return false;
+        if (!rule.all && (purpose === "harness_turn" || purpose === "harness_title")) return false;
+        return !Array.isArray(rule.purposes) || rule.purposes.includes(purpose);
+    })();
+    const garbleRule = garbledModel ? {} : ruleFor("garble", ctl.garble?.[purpose], purpose);
     const text = garbleRule ? (garbleRule.text ?? "I am sorry, I cannot help with that.") : scriptedAnswer(purpose, parsed);
     const usage = {
         inputTokens:

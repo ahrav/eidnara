@@ -1,0 +1,10 @@
+2	capture_extraction	A	harness	answered	200	16:55:54.302	1	-	rules:1
+3	capture_extraction	B	harness	answered	200	16:56:00.344	0	-	rules:1
+5	capture_extraction	B	harness	answered	200	16:56:00.377	1	-	rules:
+6	capture_extraction	A	harness	answered	200	16:56:00.400	0	-	rules:2
+7	capture_extraction	B	harness	answered	200	16:56:06.415	1	-	rules:2
+9	capture_extraction	B	harness	answered	200	16:56:06.442	1	-	rules:
+10	capture_extraction	A	harness	answered	200	16:56:06.464	0	-	rules:3
+11	capture_extraction	B	harness	answered	200	16:56:12.479	0	-	rules:3
+13	capture_extraction	B	harness	answered	200	16:56:12.505	1	-	rules:
+14	capture_extraction	A	harness	answered	200	16:56:12.526	0	-	rules:4
