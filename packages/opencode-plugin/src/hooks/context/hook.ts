@@ -1352,8 +1352,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const { updated } = time;
                 if (offeredEarlier.peek(id) === updated || hasDisabledAnswer(id)) continue;
                 // One that is open here is offered too, since something can have been typed in it in another process. While
-                // a checkpoint of its own runs it is left to that.
-                if (readingSessions.has(id) || openDeletionOf(moduleClient, id)) continue;
+                // a checkpoint of its own runs or is due, it is left to that, which hands in all of it.
+                const isLeft = readingSessions.has(id) || waitingSessions.has(id);
+                if (isLeft || openDeletionOf(moduleClient, id)) continue;
                 await sessionDirectoryFor(id, projectRoot);
                 const outcome = await checkpointMemory(id, true, isMarked);
                 // Its route is done with, unless the user has gone on with the session or deleted it meanwhile.

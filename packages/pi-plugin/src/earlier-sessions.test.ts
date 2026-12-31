@@ -323,6 +323,14 @@ const passedOver: [string, (good: Closed) => Promise<{ not: string; config?: Jso
         },
     ],
     [
+        "that ran while an extension sent the calls to a provider elsewhere",
+        async () => {
+            const gateway: ExtensionFactory = (pi) =>
+                pi.registerProvider("openai", { baseUrl: "https://gateway.example/v1" });
+            return { not: (await closedSession(undefined, { beside: [gateway] })).id };
+        },
+    ],
+    [
         "of somebody with another name",
         async () => ({
             not: (await closedSession(undefined, { config: { principal: "bob" } })).id,

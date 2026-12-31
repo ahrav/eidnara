@@ -45,7 +45,7 @@ describe("two directories of one process", () => {
         );
         // OpenCode's own compaction would be a conflict, and Eidnara would be off.
         const quiet = JSON.stringify({ compaction: { auto: false, prune: false } });
-        for (const name of ["folds", "leaves", "first", "later"])
+        for (const name of ["folds", "folds/sub", "leaves", "first", "later"])
             write(`${name}/opencode.json`, quiet);
         // A project file that does not parse leaves its directory without Eidnara's compaction.
         write("leaves/.eidnara/eidnara.jsonc", '{ "memory": {');
@@ -238,6 +238,38 @@ describe("two directories of one process", () => {
             if (saved !== undefined) process.env.ANTHROPIC_BASE_URL = saved;
         }
         expect(movedAddresses(join(root, "folds"))).toEqual({});
+    });
+
+    test("what is typed gets its mark by the addresses of its own instance, while one of a folder below has not said any", async () => {
+        const api = { url: "", npm: "@ai-sdk/openai" };
+        const limit = { context: 1_000, output: 100 };
+        const known = [{ id: "openai", options: {}, models: { m: { limit, api } } }];
+        const rules = {
+            agents: async () => ({ data: [] }),
+            session: (id: string) => {
+                const at = Date.now();
+                return {
+                    id,
+                    projectID: "p",
+                    title: "t",
+                    version: "1.19.6",
+                    time: { created: at, updated: at },
+                };
+            },
+        };
+        const server = await freshPluginServer();
+        const folds = await start(server, "folds", known, rules);
+        const below = await start(server, "folds/sub", new Promise(() => {}), rules);
+        try {
+            const message = { id: "msg-1", role: "user", sessionID: "ses-1" };
+            const part = { id: "prt-1", type: "text", text: "Always run clippy.", metadata: {} };
+            const output = { message, parts: [part] };
+            await (folds["chat.message"] as Hook)({ sessionID: "ses-1" }, output);
+            expect(Object.keys(part.metadata)).toEqual(["eidnara-capture"]);
+        } finally {
+            await end(below);
+            await end(folds);
+        }
     });
 
     /** An instance ends once, however often it is asked to. */

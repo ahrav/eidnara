@@ -321,11 +321,11 @@ export function managedCredentialSourceVersion(
 }
 
 /**
- * The digest of under what a session of `projectRoot` is typed in now: the credentials, the address that is
- * found first of each provider that the harness of `own` calls elsewhere, the project and the user's `principal`. So what is typed behind a
- * gateway has another digest than what is typed without one or behind another one. An address for Bedrock that a variable
- * of Pi's names counts in any case, since no daemon may be there to say that it has the same. `undefined` while the
- * harness has not said where it sends its calls, and where the credentials cannot be read.
+ * The digest of under what a session of `projectRoot` is typed in now: the credentials, the address that is found first of
+ * each provider that the harness of `own` calls elsewhere, the project and the user's `principal`. So what is typed behind
+ * a gateway has another digest than what is typed without one or behind another one. An address for Bedrock that a
+ * variable of Pi's names counts in any case, since no daemon may be there to say that it has the same. `undefined` while
+ * the harness has not said where it sends its calls, and where the credentials cannot be read.
  */
 export function credentialDigest(
     projectRoot: string,

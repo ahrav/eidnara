@@ -29,7 +29,7 @@ export async function createSessionHooksAsync(args: {
     lifetime?: AbortSignal;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
-    addresses?: AddressSource;
+    addresses: AddressSource;
     pluginUrl?: string;
 }) {
     const { ctx, pluginConfig, liveSessionState } = args;
