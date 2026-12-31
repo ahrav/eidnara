@@ -18,7 +18,7 @@ import {
 import { waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
-import { awaitStore, CROSS_ROOT } from "../src/pi-runner/rust-fixture";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -219,41 +219,23 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         expect(rootsOf(sessionId)).toEqual([folder]);
     }, 300_000);
 
-    it("holds a session that was served in its folder under one name to that folder under another, and to the checkout one whose history is there alone", async () => {
-        const root = join(realpathSync(h.env.workdir), "..", "renamed");
-        const [own = "", wrote = "", fresh = ""] = ["docs", "log", "src"].map((name) =>
-            join(root, name),
-        );
-        for (const folder of [own, wrote]) mkdirSync(join(folder, ".git"), { recursive: true });
-        const as = (principal: string, auto_capture = false) =>
-            h.restart({ eidnaraConfig: { memory: { auto_capture }, principal } });
-        const note = async (sessionId: string, action: string, content?: string) => {
-            const call = { tool: "eidnara_note", input: { action, content }, prompt: "Go on." };
+    it("goes on by the checkout in a resumed session whose history is at the root alone, and reads its note there", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "resumed-at-root");
+        const folder = join(root, "src");
+        mkdirSync(folder, { recursive: true });
+        mkdirSync(join(root, ".git"));
+        const off = { eidnaraConfig: { memory: { auto_capture: false } } };
+        await h.restart(off);
+        const sessionId = await h.createSession(folder);
+        const note = async (input: Record<string, unknown>) => {
+            const call = { tool: "eidnara_note", input, prompt: "Go on." };
             return (await runScriptedToolCall(h, sessionId, call)).resultText;
         };
-        // One session that a message of its own keeps with its folder, and one that a note does.
-        await as("alice", true);
-        const typed = await h.createSession(wrote);
-        await h.sendPrompt(typed, TYPED);
-        await as("alice");
-        const kept = await h.createSession(own);
-        await note(kept, "write", "Ask about the crane first.");
-        for (const folder of [own, wrote]) rmSync(join(folder, ".git"), { recursive: true });
-        mkdirSync(join(root, ".git"));
-        mkdirSync(fresh);
-        const shared = await h.createSession(fresh);
-        await note(shared, "write", "Ask about the quay next.");
-        await as("alice");
-        expect(await note(shared, "read")).toContain("Ask about the quay next.");
-        expect(rootsOf(shared).filter((at) => at.startsWith(fresh))).toEqual([]);
-        await as("bob");
-        expect(await note(kept, "read")).toContain(CROSS_ROOT);
-        await h.sendPrompt(typed, "Name every branch with the prefix kd42.");
-        for (const [sessionId, folder] of [
-            [kept, own],
-            [typed, wrote],
-        ] as const)
-            expect(rootsOf(sessionId).filter((at) => !at.startsWith(folder))).toEqual([]);
+        await note({ action: "write", content: "Ask about the quay next." });
+        // The folder refuses the note's read of a session whose history is at the root, and that is no use of the folder.
+        await h.restart(off);
+        expect(await note({ action: "read" })).toContain("Ask about the quay next.");
+        expect(rootsOf(sessionId)).toEqual([root]);
     }, 300_000);
 
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {

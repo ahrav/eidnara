@@ -24,10 +24,8 @@ const FOLDER_ASK_AGAIN_MS = 250;
 const FOLDER_STALE_MS = 3_000;
 export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
-/** What the daemon answers for a session that keeps its history under another root alone, or that another name served here. */
+/** What the daemon answers for a session that keeps its history under another root alone, which so has no note here. */
 const ELSEWHERE = "session_unresolved";
-/** The words of that refusal. The daemon's other refusal of this code, of a session that no resolver finds, has others. */
-const NOT_OPEN_HERE = "this session is not open on this route; start a new session.";
 /** The note tool's read of every note, a dismissed one or one whose condition waits too, and its answer where none stands. */
 const NOTE_READ = { name: "eidnara_note", arguments: { action: "read", filter: "all" } };
 const NO_NOTES = "## Notes\n\nNo session notes or conditional notes.";
@@ -161,9 +159,8 @@ async function firstRootOf(
 
 /**
  * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
- * its queue, or keeps a conditional note or a note of the session there. A session that the folder refuses for a history
- * elsewhere has no note there where the checkout's root serves it, and stays with the folder where the root refuses it
- * in the same words. A daemon that is not up, or whose store does not open in time, decides
+ * its queue, or keeps a conditional note or a note of the session there. A session that the folder refuses, as one whose
+ * history is elsewhere, has no note there. A daemon that is not up, or whose store does not open in time, decides
  * nothing, and the promise rejects with what its call would: what was typed under a guess would keep the folder apart for
  * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
  * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
@@ -176,11 +173,10 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
     const asked = questions.get(client) ?? new Map<string, Question>();
     questions.set(client, asked);
     const ask = async (sessionId: string, folder: string, open: Question): Promise<boolean> => {
-        const root = resolveProjectRootDirectory(folder);
-        const read = async (method: ModuleMethod, own?: object, projectRoot = folder) => {
+        const read = async (method: ModuleMethod, own?: object) => {
             const body = own ?? { method, session_id: sessionId, project_root: folder };
             const timeoutMs = Math.max(1, open.until - Date.now());
-            const call = { sessionId, projectRoot, method, body, timeoutMs };
+            const call = { sessionId, projectRoot: folder, method, body, timeoutMs };
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
         };
@@ -190,7 +186,7 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
             return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
         };
         try {
-            if (sessionOwnFile(folder, root) && isOff()) return true;
+            if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff()) return true;
         } catch {
             return true;
         }
@@ -200,17 +196,8 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 const [memories, queue, notes] = await Promise.all([
                     read("kernel.project.show"),
                     read("memory.capture.status"),
-                    read("eidnara_note", NOTE_READ).catch(async (error) => {
+                    read("eidnara_note", NOTE_READ).catch((error) => {
                         if (error?.code !== ELSEWHERE) throw error;
-                        // The root says whether the history is there. Where it refuses in the same words, as behind a change
-                        // of the name, no route of this name takes the session, and that counts as use: it stays refused in
-                        // its folder. One that no resolver finds, as behind a pruned record of its root, goes by the root.
-                        await read("eidnara_note", NOTE_READ, root).catch(async (refusal) => {
-                            const isLost = !String(refusal?.message).includes(NOT_OPEN_HERE);
-                            if (refusal?.code === ELSEWHERE && isLost) return;
-                            await client.forgetRoute?.(sessionId, root);
-                            throw refusal;
-                        });
                         return { content: [{ text: NO_NOTES }] };
                     }),
                 ]);

@@ -11515,22 +11515,15 @@ describe("eidnara hook", () => {
                 expect([held, await rootOf(`ses-${id}`)]).toEqual([held, root]);
                 expect([held, await rootOf(`ses-unread-${id}`, false)]).toEqual([held, root]);
             }
-            // A session that keeps its history under the checkout's root has no note here. One that the root refuses too in
-            // the daemon's words for that, as under another name, stays with its folder, and the root's route is closed. One
-            // that the root refuses in other words, as no resolver finds it, goes by the root.
-            const elsewhere = "this session is not open on this route; start a new session.";
-            for (const [root, other, words] of [
-                [tree.first, tree.below, elsewhere],
-                [tree.below, tree.first, elsewhere],
-                [tree.first, tree.first, "session unresolved"],
-            ]) {
-                fake.folders.holds = (method, at) => {
-                    if (method !== "eidnara_note" || (at !== tree.below && at !== other)) return {};
+            // A session that keeps its history under the checkout's root has no note here, and none either where the root
+            // refuses it too in the same words, as under another name: no refusal of the note's read counts as use.
+            const words = "this session is not open on this route; start a new session.";
+            for (const refuses of [[tree.below], [tree.below, tree.first]]) {
+                fake.folders.holds = (method, at = "") => {
+                    if (method !== "eidnara_note" || !refuses.includes(at)) return {};
                     throw new HostCallError("terminal", words, "session_unresolved");
                 };
-                const goesBy = await rootOf(`ses-refused-${other}-${words}`);
-                const closed = root === tree.first ? tree.below : tree.first;
-                expect([goesBy, fake.folders.left.at(-1)]).toEqual([root, closed]);
+                expect(await rootOf(`ses-refused-at-${refuses.length}`)).toBe(tree.first);
             }
             // A daemon that starts, or whose store opens, is asked until it answers.
             const coded = (code: string) => Object.assign(new Error(code), { code });
