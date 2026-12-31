@@ -642,7 +642,8 @@ or `terse_text_compression.min_chars`, and turn `memory.enabled`,
 Where the project's root, its `.eidnara` directory or its file is not the user's alone, because another
 account owns it or can write it, the file may only turn `memory.enabled`, `memory.auto_promote`,
 `memory.auto_capture`, `memory.auto_search.enabled` or `memory_reviewer.enabled` off, decides nothing
-else, and withdraws no admission.
+else, and withdraws no admission, but for a link in the place of the file below a root and a `.eidnara`
+that are the user's alone.
 Turning the review off also takes back the two consents that the review alone
 had turned on.
 Check: `always` - compare user-only and user-plus-project resolutions against

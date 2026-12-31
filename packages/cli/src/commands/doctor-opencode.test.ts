@@ -2445,8 +2445,8 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
-    // The user's file has a line on its tools and four on its switches, and the session's own file has one. Rejects a warning
-    // behind the first four, which the doctor counts and does not print.
+    // The user's file has a line on its tools and four on its switches, and the session's own file has one and a refusal.
+    // Rejects a warning behind the first four, which the doctor counts and does not print.
     it("prints_and_counts_the_line_on_a_root_that_others_can_write", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -2457,9 +2457,12 @@ describe("doctor OpenCode below a checkout's root", () => {
         });
         const repo = join(makeTempDir("eidnara-doctor-open-root-"), "repo");
         const sub = join(repo, "sub");
-        for (const dir of [repo, sub]) {
+        for (const [dir, text] of [
+            [repo, '{"temporal_awareness":false}'],
+            [sub, '{"no_such_key":1}'],
+        ] as const) {
             mkdirSync(join(dir, ".eidnara"), { recursive: true });
-            writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), '{"temporal_awareness":false}');
+            writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), text);
         }
         mkdirSync(join(repo, ".git"));
         const warnings: string[] = [];
@@ -2475,8 +2478,8 @@ describe("doctor OpenCode below a checkout's root", () => {
             return [isPrinted, warnings.find((warning) => warning.startsWith("... and"))];
         };
         try {
-            expect(await read(0o755)).toEqual([false, "... and 3 more config warning(s)"]);
-            expect(await read(0o777)).toEqual([true, "... and 4 more config warning(s)"]);
+            expect(await read(0o755)).toEqual([false, "... and 4 more config warning(s)"]);
+            expect(await read(0o777)).toEqual([true, "... and 5 more config warning(s)"]);
         } finally {
             warnSpy.mockRestore();
         }

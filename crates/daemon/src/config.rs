@@ -1683,13 +1683,14 @@ impl ConfigCache {
                 None => user.as_ref().and_then(without_authority_blocks),
             }
         };
+        // What counted of a file that others could write stands in for no refused one. It stays held for the save gap.
+        let stands_in = |held: &Admitted| project_rejections.is_empty() || !held.tier.is_noes_alone;
         let retained = self
             .admitted_projects
             .iter()
-            .position(|(root, _)| Some(root.as_path()) == project_root)
+            .position(|(root, held)| Some(root.as_path()) == project_root && stands_in(held))
             .and_then(|index| self.admitted_projects.remove(index))
-            .map(|(_, project)| project)
-            .filter(|held| project_rejections.is_empty() || !held.tier.is_noes_alone);
+            .map(|(_, project)| project);
         // What each tier's admission holds: a document, or an absence.
         let of = |held: &Admitted| Arc::clone(&held.tier);
         let user_held = self.admitted_user.as_ref().map(of);
@@ -14677,6 +14678,21 @@ mod users_own {
         assert_eq!(load_of_route(home.path(), project.path()).1, [LOOK]);
     }
 
+    /// The file is opened to others between the look at its path and its read. Rejects a look that goes by the path.
+    #[test]
+    fn the_look_judges_the_file_that_was_read() {
+        let project = tempfile::tempdir().unwrap();
+        place(project.path(), EACH_NO, OWN);
+        let read = |root: Option<&Path>, held: &Arc<TierConfig>| {
+            let base = root?.join(".eidnara/eidnara");
+            let identity = discover_tier(base.clone());
+            set_mode(&base.with_extension("jsonc"), 0o666);
+            Some(read_discovered(root, identity, held))
+        };
+        let (_, tier) = read_project(&read, project.path(), &Arc::default(), directory_status);
+        assert!(tier.is_noes_alone);
+    }
+
     /// Rejects a look at the link in place of its target.
     #[test]
     fn a_linked_directory_counts_by_its_target() {
@@ -14761,6 +14777,15 @@ mod users_own {
         let config = load();
         assert_ne!(config.admission, ConfigAdmission::Admitted);
         assert_eq!(switches(&config), [false; 5]);
+
+        // A no among it outlasts the broken file, for a save that mends the file and has it aside.
+        place(project.path(), EACH_NO, OPEN_ROOT);
+        assert!(!load().memory_enabled);
+        place(project.path(), "{", OWN);
+        assert!(!load().memory_enabled);
+        fs::remove_file(project.path().join(".eidnara/eidnara.jsonc")).unwrap();
+        let config = load();
+        assert!(!config.memory_enabled && config.opt_out_missing);
 
         // A refused object counts without the blocks that it is refused for, as behind a start of the daemon.
         let refused = r#"{ "compaction": { "no_such_key": 1 }, "temporal_awareness": false }"#;
