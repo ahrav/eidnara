@@ -629,39 +629,30 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const next = (type: string) => {
-            const event = rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
-                timeoutMs: timeoutMs + 2 * DRAIN_MS,
+        const next = (type: string, ms: number) =>
+            rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
+                timeoutMs: ms,
                 label: type,
                 signal: cancel.signal,
             });
-            event.catch(() => undefined);
-            return event;
-        };
-        const end = next("agent_end");
-        const settled = next("agent_settled");
+        const end = next("agent_end", timeoutMs + 2 * DRAIN_MS);
+        end.catch(() => undefined);
+        // This wait outlasts the turn's deadline, the bound on settling, and an abort with its drain. A Pi
+        // that exits in it leaves the turn's record whole, and `assertAlive` ends the arm.
+        const settled = next("agent_settled", 2 * timeoutMs + 3 * DRAIN_MS).catch(() => undefined);
         // The command's own deadline sits past the turn's, so a Pi that stops answering the
         // prompt command is aborted and drained by settleWithin rather than reported as a row
         // error while its run may continue.
-        const run = async () => {
-            const { disposition } = await this.command<{ disposition?: string }>(
-                "prompt",
-                { message: text },
-                timeoutMs + 2 * DRAIN_MS,
-            );
-            // An extension took the prompt: Pi starts no run for it and sends neither event.
-            if (disposition === "handled") return { messages: [], ms: performance.now() - started };
-            const { messages } = await end;
-            const ms = performance.now() - started;
-            // Pi refuses a prompt until it has settled. That wait is no part of the turn's time.
-            await settled;
-            return { messages, ms };
-        };
+        const sent = this.command<{ disposition?: string }>(
+            "prompt",
+            { message: text },
+            timeoutMs + 2 * DRAIN_MS,
+        );
+        // Pi starts no run for a prompt that an extension handled, and sends neither event.
+        const work = sent.then(({ disposition }) => (disposition === "handled" ? undefined : end));
+        const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
         try {
-            const outcome = await settleWithin(run(), timeoutMs, {
-                abort: () => this.command("abort", {}, DRAIN_MS),
-                drainMs: DRAIN_MS,
-            });
+            const outcome = await settleWithin(work, timeoutMs, stop);
             const ms = performance.now() - started;
             // A line outside the RPC protocol on Pi's stdout, during startup or this turn, means
             // the plugin or the CLI broke the channel the arm reads its results through.
@@ -673,8 +664,11 @@ export class PiArm extends Arm {
             }
             if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
             const messages =
-                (outcome.value.messages as Array<Record<string, unknown>> | undefined) ?? [];
-            return { ms: outcome.value.ms, ...piOutcome(messages) };
+                (outcome.value?.messages as Array<Record<string, unknown>> | undefined) ?? [];
+            // The turn's record stands from here. Pi refuses a prompt until it has settled, so it gets the
+            // deadline once more to settle in, and past that the abort and the drain of a timeout.
+            if (outcome.value) await settleWithin(settled, timeoutMs, stop);
+            return { ms, ...piOutcome(messages) };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
             // A rejected turn can also leave the channel corrupt; the same check applies.

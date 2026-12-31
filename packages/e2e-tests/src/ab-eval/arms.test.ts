@@ -472,9 +472,8 @@ describe("Pi prompt outcome", () => {
 });
 
 describe("Pi arm turn", () => {
-    it("ends behind Pi's agent_settled, and in its record at agent_end", async () => {
+    it("has its record at Pi's agent_end and returns behind agent_settled", async () => {
         const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
-        const SETTLE_MS = 200;
         const protocol = new PiRpcProtocol();
         const say = (event: Record<string, unknown>) =>
             protocol.dispatchLine(JSON.stringify(event));
@@ -505,7 +504,6 @@ describe("Pi arm turn", () => {
             const content = [{ type: "text", text: `Answer to ${message}` }];
             const messages = [{ role: "assistant", content, stopReason: "stop" }];
             say({ type: "agent_end", messages, willRetry: false });
-            if (message !== "stuck") setTimeout(settle, SETTLE_MS);
         };
         try {
             const arm = new PiArm(armSpec("pi-off"), { ...ctx, root });
@@ -514,18 +512,42 @@ describe("Pi arm turn", () => {
                 waitForEvent: protocol.waitForEvent.bind(protocol),
                 getMalformedLines: () => [],
             };
-            for (const said of ["first", "second"]) {
-                const { ms, ...result } = await arm.prompt(said, 5_000);
-                expect(result).toEqual({ answer: `Answer to ${said}` });
-                expect(ms).toBeLessThan(SETTLE_MS);
+            // The second prompt goes out as soon as the first returns. The fake settles on the test's word alone.
+            const started: number[] = [];
+            const ask = (said: string) => {
+                started.push(performance.now());
+                return arm.prompt(said, 60_000);
+            };
+            const turns = ask("first").then(async (first) => [first, await ask("second")]);
+            const letGo: number[] = [];
+            for (const turn of [0, 1]) {
+                await Bun.sleep(1);
+                letGo.push(performance.now() - (started[turn] as number));
+                await Bun.sleep(20);
+                settle();
             }
-            expect(await arm.prompt("/handled", 1_000)).toMatchObject({ answer: "" });
-            // A run that does not settle inside the deadline is aborted, as one that does not end.
-            expect(await arm.prompt("stuck", 100)).toMatchObject({
-                answer: "",
-                error: "timeout",
-                timedOut: true,
-            });
+            const lived = await turns;
+            expect(lived.map(({ ms, ...result }) => result)).toEqual([
+                { answer: "Answer to first" },
+                { answer: "Answer to second" },
+            ]);
+            for (const [turn, { ms }] of lived.entries())
+                expect(ms).toBeLessThan(letGo[turn] as number);
+
+            expect(await arm.prompt("/handled", 60_000)).toMatchObject({ answer: "" });
+
+            // A run that ends and never settles keeps its answer, and its abort frees Pi for the next prompt.
+            for (const said of ["stuck", "stuck again"]) {
+                const { ms, ...result } = await arm.prompt(said, 50);
+                expect(result).toEqual({ answer: `Answer to ${said}` });
+            }
+
+            // A Pi that exits before it settles takes nothing from the turn's record.
+            const last = arm.prompt("last", 60_000);
+            await Bun.sleep(1);
+            protocol.rejectPending(new Error("Pi RPC process exited"));
+            const { ms, ...result } = await last;
+            expect(result).toEqual({ answer: "Answer to last" });
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
