@@ -20,13 +20,14 @@ RESULT: seat h457 (use, usability; statement O3.5), bet "the rebuild I am sent t
 - `OUTSIDE-use-deleted-session-text-stays-until-a-rebuild.md`: finding 6.
 - `OUTSIDE-use-ranked-search-keeps-uncited-messages-past-30-days.md`: finding 7. Sentences touched: "the store of sources, which keeps it that long", "leave it off for 30 days", "at the earliest, with the message's 30 days". Nearest earlier work: seat h328's prototype `4390d847e3`, which the tip does not hold.
 - `OUTSIDE-use-first-session-stores-no-source-message.md`: finding 8, a narrow case.
+- `OUTSIDE-use-web-name.md`: the name huggingface.co and its purpose, as the owner's rule of 31 December asks (filed 18:47 UTC, behind the eleven answers; no answer yet).
 
 **The statement O3.5, part by part.** Expiry during citation: met for the citation (cited messages outlive the sweep with and without ranked search); the expiry of an uncited message is held off for as long as ranked search stands. Deletion followed by a rebuild: met on the plain road for the text, with a digest left until a second rebuild; not met in the four cases in which the store was copied or its search files removed apart from each other, where no rebuild can be made; a deleted session's text waits for a rebuild that nobody is told to make. Identical bytes under independent grants: met in every look (two unmapped workspaces, two projects with a citation on each side, two principals of one workspace).
 
 **Decisions of mine that changed what the bet delivers.**
 
 - Ranked search was set up with the repository's test-only admission records (`crates/daemon/examples/search_admission_records.rs`), since no document and no release file gives another way. Every result on ranked search is of that state.
-- The payload's locked inputs were taken from the release's host tarball on GitHub and checked by the lock's sums, in place of the README's `bun run inputs:fetch`, which asks huggingface.co: the owner's rule of 31 December leaves that name out. I filed no `web-name` request, since the work went on without the name; whoever builds by the README's block on a campaign host meets the same step.
+- The payload's locked inputs were taken from the release's host tarball on GitHub and checked by the lock's sums, in place of the README's `bun run inputs:fetch`, which asks huggingface.co: the owner's rule of 31 December leaves that name out. The name and its purpose are filed as `OUTSIDE-use-web-name.md`; whoever builds by the README's block on a campaign host meets the same step.
 - Memories for the operator's road were written with the README's seeding statement (test support), into unmapped workspaces; the sessions' part used Pi over seat h303's scripted model, whose files I took from its branch with the paths changed.
 - The host's clock was not moved. The daemon's clock was moved by a preload on a `serve` started by hand, as seat h303 did; the launcher's part behind `serve` was not run under it.
 - I added the sessions' part (findings 6 to 8) behind the bet's words, since the bet names the README's section on a Pi session and the statement's first part had no run without it.
