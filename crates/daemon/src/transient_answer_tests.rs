@@ -2108,16 +2108,7 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
-    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
-    std::fs::remove_dir_all(&project).unwrap();
-    let spelled = dir.path().join("home").join(project.file_name().unwrap());
-    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
-    assert_ne!(capture_key(&spelled), capture_key(&project));
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
+    let (handler, dir) = a_links_route_holds_a_fragment().await;
 
     // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
     let hold = handler.route_hold(test_route(8)).unwrap();
@@ -2134,6 +2125,37 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
     );
     pass(&handler, shown).await;
     assert_eq!(queued(&dir), [""; 0]);
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Route 7 on a directory's own name, and route 8 bound through a link behind that directory's removal, which holds a
+/// fragment of the same session under the link's spelling.
+#[cfg(unix)]
+async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+    std::fs::remove_dir_all(&project).unwrap();
+    let spelled = dir.path().join("home").join(project.file_name().unwrap());
+    bind(&handler, 8, &spelled, "opencode", &[VAULT]);
+    assert_ne!(capture_key(&spelled), capture_key(&project));
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    assert_eq!(held(&handler, 8), ["m0"]);
+    (handler, dir)
+}
+
+/// The delete's own end of the holds reaches the link's route as well: behind a deletion sent on the directory's own
+/// name that route holds nothing of the session. Fails for an end of the holds that asks for the queue of the link's
+/// spelling alone, which leaves the fragment held.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() {
+    let (handler, _dir) = a_links_route_holds_a_fragment().await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 

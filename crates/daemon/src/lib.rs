@@ -5797,14 +5797,17 @@ impl HandlerCore {
         // memo; a closed session's admitted text still awaits a later harness.
         // The deletion has committed by then, so it goes on past the memo's poison.
         if trigger == "session_delete" {
+            use memory_store::memory_capture::queue_project;
             self.capture_memo
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session, deleted_for);
             let bindings = self.bindings.lock().expect("bindings mutex");
+            // By each queue of the route, as the gate is asked: one bound through a link behind its directory's removal is of the directory's own name too.
             for route in bindings.by_route.values() {
-                let project = route.binding.kernel_project.digest();
-                if route.binding.session == session && deleted_for.contains(project) {
+                let queues = || memory_capture::capture_queues(&route.binding);
+                let is_for = |key: &String| deleted_for.contains(queue_project(key));
+                if route.binding.session == session && queues().iter().any(is_for) {
                     *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
                 }
             }
