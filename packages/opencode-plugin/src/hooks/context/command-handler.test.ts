@@ -685,6 +685,31 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says who compacts in the place of the line on compaction where the agent has its drops alone", async () => {
+            const native = { kind: "native", reason: "a cause" } as const;
+            const said =
+                "\n\nEidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.\n\n";
+            for (const [applied, editsAlone, isSaid] of [
+                ["eidnara", true, true],
+                ["eidnara", false, false],
+                ["native", true, false],
+            ] as const) {
+                const summary = `fold authority ${applied}; user config none; ${STATUS_RESPONSE.summary}`;
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, summary }), {
+                    compactionOff: "a cause",
+                    foldAuthority: {
+                        startup: native,
+                        editsAlone,
+                        readDisk: () => native,
+                        publish: () => {},
+                    },
+                });
+                const text = await answerOf(run("eidnara-status", "ses-status"));
+                expect(text.includes(said)).toBe(isSaid);
+                expect(text.includes("**Compaction:** disabled")).toBe(!isSaid);
+            }
+        });
+
         it("renders the fold authorities by source, with a pending one, and publishes none of it", async () => {
             const published: unknown[] = [];
             const { run } = setup(
@@ -890,7 +915,7 @@ describe("createEidnaraCommandHandler", () => {
         // Rejects the sentence where no summary can come, and its loss where a model is asked.
         it("says that a session is still summarized while capture is off only where a summary can come", async () => {
             const still =
-                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
             const summary = "fold authority eidnara; user config none; session ses: idle";
             for (const [extra, isSummarized, history_summarizer] of [
                 [{}, true],

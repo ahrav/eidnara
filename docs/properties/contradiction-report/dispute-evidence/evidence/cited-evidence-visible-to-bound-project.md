@@ -17,30 +17,30 @@ definition.
   live decisions, observations, and asserted edges whose `evidence_id` is
   the row, and of the live decisions whose events cite it, each distinct
   scope at most once, and stops at the first scope the predicate accepts
-  (`crates/kernel/src/envelope.rs:520-598`).
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`).
 - The SQL is a `UNION ALL` of four selects, each filtering
   `invalidated_commit_seq IS NULL` on the citer (the decision for the
-  event branch) and `scope_id IS NOT NULL`, read in storage order
-  (`envelope.rs:548-565`). After the first refused scope the walk reruns
+  event branch) and `scope_id IS NOT NULL`, read in storage order. After the first refused scope the walk reruns
   the query with that scope excluded (`scope_id IS NOT ?2`), so its rows
   stay inside SQLite; later refused scopes are skipped as their rows
-  arrive (`envelope.rs:566-597`).
+  arrive.
 - `require_visible_evidence` passes `ScopeFilter::matches` for the bound
   project as the predicate and answers `NotFound` when no offered scope
   passes (`crates/daemon/src/kernel_routes/commit.rs:749-764`).
   `ScopeFilter` is the same algebra `kernel.read` serves rows with
   (`commit.rs:677-681`).
 - Every refusal case (unknown, retired, uncited, unscoped-only,
-  foreign-only) answers the one name `not_found` (doc comment at
-  `commit.rs:745-748`; header at `:48-49`). Since `511cd6d73` the doc
-  comment states that the check answers the same for another project's
-  evidence as for an unknown id.
+  cited by other projects' rows alone) answers the one name `not_found`, as
+  an unknown id does
+  (`crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). The
+  check reads the citers and not the holder, so a live citation of another
+  project's evidence that an earlier build took lets a dispute name it.
 - The walk offers every citing scope until one passes, so neither the
   order scope ids sort in nor the order citers were written in decides the
   answer; the seeded model test checks this over interleaved citers
   (`crates/kernel/tests/kernel_slice.rs:2428`).
 - `apply` runs an envelope's operations in order in one transaction
-  (`commit.rs:917-1060`), so a citer inserted earlier in the envelope is
+  (`crates/daemon/src/kernel_routes/commit.rs#apply`), so a citer inserted earlier in the envelope is
   visible to the dispute's read.
 - Decision events reach the citing set through the review acceptance
   path: `append_decision_citations`
@@ -102,10 +102,9 @@ versus `not_found`) would reveal that E exists.
   (`kernel_routes.rs:6293`).
 - An `insert_decision` citing uncited evidence earlier in the dispute's
   envelope: lands; the same dispute alone: `not_found`. Constructed by
-  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-  (`kernel_routes.rs:6524`).
+  `crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`.
 - Not constructed: an asserted-edge citer. The `asserted_edges` branch of
-  the SQL (`crates/kernel/src/envelope.rs:561-563`) is read, not
+  the SQL (`crates/kernel/src/envelope.rs#evidence_cited_in`) is read, not
   exercised, and no Rust code under `crates/` writes `asserted_edges`, so
   the arm has no production writer either.
 
@@ -114,7 +113,7 @@ versus `not_found`) would reveal that E exists.
 ### Q: Is evidence cited only by unscoped rows ever citable?
 
 - Sources examined: the SQL filter `scope_id IS NOT NULL`
-  (`envelope.rs:551-563`); the route test's unscoped case.
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`); the route test's unscoped case.
 - Findings: no; it answers `not_found`.
 - Missing evidence: an owner decision on whether that is intended.
 - Conclusion: needs human input.
@@ -131,28 +130,32 @@ versus `not_found`) would reveal that E exists.
 
 ### Q: Can a client make evidence citable through the route's own inserts (portfolio G1)?
 
-- Sources examined: `insert_decision` and `insert_observation` wire
-  fields (`commit.rs:276`, `:316`); `require_parents`
-  (`crates/kernel/src/slice/write.rs:1114-1126`); `apply`
-  (`commit.rs:926-1069`); `kernel_routes.rs:6524`.
-- Findings: yes. The inserts accept any live evidence id; the Kernel
-  checks liveness only. The test refuses a dispute citing uncited live
+- Sources examined: the `evidence_id` fields of `insert_decision` and
+  `insert_observation` (`crates/daemon/src/kernel_routes/commit.rs`);
+  `crates/kernel/src/slice/write.rs#require_parents`; the two tests named
+  below.
+- Findings: yes, for evidence that its project holds and for evidence whose
+  row names no readable holder. An insert that cites evidence
+  another project holds answers as one that cites an id never written, and
+  so does one that cites evidence which live scoped rows cite, none of
+  which the route reads
+  (`crates/daemon/src/kernel_routes/commit.rs#hide_citations_outside`;
+  `crates/daemon/tests/kernel_routes/asking_project.rs#a_record_cites_a_reference_of_its_own_holder_alone`). Any other live id
+  the inserts accept. The test
+  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
+  refuses a dispute citing uncited live
   evidence with `not_found`, then lands one envelope holding an
   `insert_decision` citing that evidence and the dispute, with the id on
   the row. Under the resolved OQ4-3 definition, evidence is citable once
-  this project cites it, in the same envelope included. The insert path
-  answers `available` for a live id and `not_found` for an unknown one;
-  that existence answer is pre-existing behavior outside #1160. Whether
-  evidence ids are guessable was not determined.
+  this project cites it, in the same envelope included.
 - Missing evidence: an owner decision on whether visibility means
-  "already cited by this project" or "citable by this project", and
-  whether inserts get the same check.
+  "already cited by this project" or "citable by this project".
 - Conclusion: needs human input.
 
 ### Q: Is the citing-row read bounded?
 
 - Sources examined: `Envelope::evidence_cited_in`
-  (`envelope.rs:520-598`); the citing tables' indexes in
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`); the citing tables' indexes in
   `crates/kernel/src/schema.rs`; [`../open-questions.md`](../open-questions.md)
   Q1, which recommends a bounded scan.
 - Findings: at `511cd6d73` a sorted `UNION` read every live scoped row

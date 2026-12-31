@@ -1,6 +1,6 @@
 import { dirname, normalize } from "node:path";
 import { inspectPluginConfig, loadSessionAdmission, sessionConfigRoot } from "../config";
-import { COMPACTION_ENABLED_PATH } from "../config/agent-disable";
+import { COMPACTION_ENABLED_PATH, isEditsAlone } from "../config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
@@ -37,6 +37,8 @@ export interface DaemonFoldAuthority {
 
 export interface PluginFoldAuthority {
     startup: FoldAuthority;
+    /** `isEditsAlone` of the configuration at the startup. */
+    editsAlone?: boolean;
     userConfigPath?: string;
     readDisk: () => FoldAuthority;
     /** Receives the session's current warning, or `undefined` when the session has none. */
@@ -50,13 +52,15 @@ export type FoldAuthorityDelivery = (
 ) => Promise<boolean>;
 
 export interface FoldAuthorityStatus {
-    /** The authority the configuration on disk derives; only the surfaces that print it read the files. */
+    /** The authority the configuration on disk derives; only the surfaces that print it read the files, and {@link editsAloneText}. */
     disk?: string;
     startup: string;
     applied: DaemonFoldAuthority["applied"];
     pending?: { target: AuthorityName; reason: string; step: string };
     stalled: boolean;
     stalled_by?: string;
+    /** {@link editsAloneText}, in the place of the applied authority. */
+    edits_alone?: string;
     daemon_user_config?: string;
     plugin_user_config?: string;
     warnings: string[];
@@ -65,11 +69,14 @@ export interface FoldAuthorityStatus {
 
 export function pluginFoldAuthority(
     directory: string,
-    startup: Parameters<typeof foldAuthorityOf>[0],
+    startup: Parameters<typeof foldAuthorityOf>[0] & {
+        config: Parameters<typeof isEditsAlone>[0];
+    },
     publish: PluginFoldAuthority["publish"],
 ): PluginFoldAuthority {
     return {
         startup: foldAuthorityOf(startup),
+        editsAlone: isEditsAlone(startup.config),
         userConfigPath: resolveEidnaraUserConfigPath(),
         readDisk: () => {
             try {
@@ -197,11 +204,30 @@ function pendingStep(reason: string): string {
     return "keep other OpenCode instances on this session closed, then restart this one so it binds the session again";
 }
 
+/**
+ * What a status says where the daemon serves the agent's drops and nobody but the harness summarizes. A daemon that names
+ * a stalled summarizer goes by a configuration that has one, and it reads the file at each bind, so a summarizer that was
+ * named since the startup can fold by now.
+ */
+export function editsAloneText(
+    plugin: PluginFoldAuthority | undefined,
+    harness: "OpenCode" | "Pi",
+    summary: unknown,
+): string | undefined {
+    const isServed = /^fold authority (eidnara|unadopted \(intent eidnara\));/.test(
+        String(summary),
+    );
+    if (!plugin?.editsAlone || !isServed || plugin.readDisk().kind === "eidnara") return undefined;
+    return `Eidnara makes no summary here; the agent can drop tool output, and ${harness} compacts.`;
+}
+
 export function foldAuthorityStatus(
     plugin: PluginFoldAuthority,
     summary: unknown,
 ): FoldAuthorityStatus {
     const daemon = parseDaemonFoldAuthority(summary);
+    const editsAlone = editsAloneText(plugin, "OpenCode", summary);
+    daemon.stalled &&= editsAlone === undefined;
     const pending =
         daemon.pending && daemon.pending.target !== daemon.applied
             ? { ...daemon.pending, step: pendingStep(daemon.pending.reason) }
@@ -226,6 +252,7 @@ export function foldAuthorityStatus(
         );
         labels.push(`${ROOT_MISMATCH_WARNING}: ${DAEMON_RESTART_STEP}`);
     }
+    if (editsAlone !== undefined) labels.push(editsAlone);
     if (daemon.stalled)
         labels.push(
             `summarizer stalled at the last pass: ${daemon.stalledBy ?? "no summarizer model"}`,
@@ -236,6 +263,7 @@ export function foldAuthorityStatus(
         pending,
         stalled: daemon.stalled,
         stalled_by: daemon.stalledBy,
+        edits_alone: editsAlone,
         daemon_user_config: daemon.userConfigPath,
         plugin_user_config: plugin.userConfigPath,
         warnings,
@@ -276,8 +304,9 @@ export function formatFoldAuthorityLines(
         "### Fold Authority",
         ...(disk === undefined ? [] : [`- On disk: ${disk}`]),
         `- Plugin startup: ${status.startup}`,
-        `- Daemon applied (session.status): ${APPLIED_TEXT[status.applied]}`,
     ];
+    const applied = `- Daemon applied (session.status): ${APPLIED_TEXT[status.applied]}`;
+    lines.push(status.edits_alone === undefined ? applied : `- ${status.edits_alone}`);
     if (status.pending) {
         lines.push(
             `- Pending: ${status.pending.target} (${status.pending.reason}); ${status.pending.step}`,
