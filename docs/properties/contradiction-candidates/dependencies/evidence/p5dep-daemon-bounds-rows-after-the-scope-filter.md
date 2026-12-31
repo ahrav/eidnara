@@ -9,7 +9,7 @@ ranks a matching page's rows. Surface S2.
 
 ## Discovery trigger
 
-Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs:1204-1205`
+Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs#selected_rows`
 for the scope-filtered decision read." (the plan cited line 185).
 In the daemon read, `read_visible_page` is the only consumer
 of the unbounded Kernel API that bounds its rows; `newest_page` reads
@@ -63,7 +63,8 @@ arguments. Lens: resource boundaries; C6.
     `read.rs:167-173`; set by `kernel.read` alone), and
     `ScopeFilter::matches`, in that order.
 
-  In `read_visible_page`:
+  In `capped_page`, which `read_visible_page` calls again behind each erased row
+  that it meets:
   - `:1251-1256` `NewestRows::new(max_rows)` takes each of those rows; the
     comment explains the bound cannot be a SQL `LIMIT`.
   - `:1257-1272` payload sizes read via `decision_payload_sizes_as_of` for the
@@ -90,8 +91,8 @@ arguments. Lens: resource boundaries; C6.
     `MIN_CHUNK_ROWS` (1,024, `:419`) rows and `MIN_CHUNK_TEXT_BYTES`
     (1 MiB, `:424`) of row text.
   - `:500-505` each chunk row passes `ScopeFilter::matches` before it counts
-    toward the cap; the page stops with `truncated` when a row passes the
-    filter after `MAX_READ_ROWS` rows are kept. The comment at `:448`
+    toward the cap; the page stops with `truncated` when a row that no
+    erase took passes the filter after `MAX_READ_ROWS` rows are kept. The comment at `:448`
     explains the bound cannot be a SQL `LIMIT`.
   - `:506-527` a decision object whose chunk row carries no decision is
     `CorruptCanonicalRow`; the page stops with `truncated` where the rows'
@@ -103,13 +104,13 @@ arguments. Lens: resource boundaries; C6.
     a chunk reports `exhausted`.
   - `:541-559` `decisions_for_objects_as_of` for the queued ids; a missing
     row is `CorruptCanonicalRow`.
-- `admission.rs:3340-3390` `visible_chunk_as_of_in_scope` and `:4410-4522`
-  `served_chunk`: a chunk walks commits newest first from the cursor's
+- `crates/kernel/src/admission.rs#visible_chunk_as_of_in_scope` and
+  `crates/kernel/src/admission.rs#served_chunk`: a chunk walks commits newest first from the cursor's
   commit and ends at the first commit boundary that holds `min_rows` rows or
-  passes `text_budget` bytes of row text (`:4482-4492`). Each decision object carries
+  passes `text_budget` bytes of row text. Each decision object carries
   its payload size and, within the budget and up to 64 KiB
-  (`PAGE_PAYLOAD_INLINE_BYTES`, `:3065`), its kind and stored payload
-  (`chunk_decision`, `:4529-4565`).
+  (`PAGE_PAYLOAD_INLINE_BYTES`), its kind and stored payload
+  (`chunk_decision`), and says whether an erase took it.
 - `read.rs:184-194` `ReadResponse.truncated` doc: byte-budget truncation also
   happens at serialization (`encode_page`, `:1479-1481`, whose `encode` cuts the
   rows it writes in `write_rows`, `:1500-1589`), so the wire flag can
@@ -129,8 +130,7 @@ arguments. Lens: resource boundaries; C6.
   The route tests' over-cap and over-budget reads carry no `object_ids` and
   no `matching`, and so run `newest_page`;
   `:2297` checks the `NewestRows` heap that `read_visible_page` uses, and
-  `crates/daemon/src/kernel_routes/read.rs:2479`
-  `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row
+  `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row
   more than the cap through `read_visible`.
 
 ## Failure scenario
@@ -151,12 +151,18 @@ holds every payload it reads instead of the payloads within its budget.
 `known_as_of` (`visible.known_as_of`, `read.rs:1266`, `:1327`), so the size map
 and the decision rows describe the same snapshot. The decision rows are read
 after the cut, so a decision retired between the two reads at a later commit
-is still read at the earlier snapshot. `newest_page` reads one chunk or more
+is still read at the earlier snapshot. One that was erased by then is read
+as erased (`DecisionRow::erased`) and is on no page: `read_visible_page` reads
+the page again without it, so the rows behind it take its room, and its
+`decisions_for_objects_as_of` call has then named an id that the page does not
+hold. `newest_page` reads one chunk or more
 at one `requested` snapshot (`read.rs:440-443`, `:463`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
 (`read.rs:549`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
-read at `requested`.
+read at `requested`. An erased one is passed over in its chunk ahead of the
+cap, and where the read by id is the first to tell it, the page is read again
+from its cursor.
 
 ## What a test must construct
 
@@ -164,10 +170,10 @@ read at `requested`.
   the kept set equals sort-then-truncate (existing for `newest_page` through
   the route tests, for `NewestRows` alone, and for `read_visible_page`
   through `read_visible` at
-  `crates/daemon/src/kernel_routes/read.rs:2479`).
+  `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`).
 - Decisions whose sizes sum past `MAX_READ_ROW_BYTES`; assert the cut index
   and that `decisions_for_objects_as_of` was called with exactly the retained
-  ids on `read_visible_page`, and with only the retained decisions the page
+  ids and those of erased rows on `read_visible_page`, and with only the retained decisions the page
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing

@@ -40,7 +40,7 @@ Verified at HEAD.
   so only memory-domain decisions reach the row and byte caps and another
   domain's rows cannot crowd them out. The tip is read first and passed to
   `read_visible` as `as_of`, so the rows a served read pins are the canonical
-  rows at that commit. The withheld arm is reached only through store phase
+  rows at that commit, less those that an erase took by the time of the read. The withheld arm is reached only through store phase
   or read errors.
 - `crates/daemon/src/kernel_routes/state.rs` (`KernelOutcome::state_key`):
   the recorded reason is the serialized `kind` tag joined with the serialized

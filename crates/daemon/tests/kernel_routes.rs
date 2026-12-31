@@ -8353,7 +8353,8 @@ async fn a_page_serves_the_decisions_its_chunk_carried_by_size_alone() {
 }
 
 /// A surface of exactly the row cap is served whole with no truncation, and one row more is served as the newest
-/// rows of the cap with truncation, when the row past the cap is alone in the oldest commit.
+/// rows of the cap with truncation, when the row past the cap is alone in the oldest commit. A snapshot that holds the row
+/// past the cap says with no truncation that nothing follows once that row was erased.
 #[tokio::test]
 async fn the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -8396,6 +8397,15 @@ async fn the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more()
     assert_eq!(exact["rows"].as_array().unwrap().len(), MAX_READ_ROWS);
     assert_eq!(exact["truncated"], false);
     assert_eq!(served_order(&exact), served_order(&over));
+
+    let then = daemon.read("explicit_search", Some(snapshot)).await;
+    assert_eq!(then["truncated"], true);
+    let erase = json!({"op": "erase_decision", "object_id": "decision-object-0", "operator_id": "operator"});
+    let erased = daemon.commit("erase-oldest", vec![erase], vec![]).await;
+    assert_state(&erased, "available", None);
+    let since = daemon.read("explicit_search", Some(snapshot)).await;
+    assert_eq!(since["truncated"], false);
+    assert_eq!(served_order(&since), served_order(&over));
     daemon.handler.shutdown().await.unwrap();
 }
 

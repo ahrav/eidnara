@@ -103,7 +103,8 @@ This supplement does not edit that catalog or import its reachability labels.
 
 K1 and H1 use commit `913234433ae36a80a6e22c6aac14c7f9aab74386` as the
 semantic reference, not the candidate implementation. K1 freezes
-[read_visible][read-visible], [admission selection/folding][admission-reference],
+[read_visible][read-visible], [admission selection][admission-reference] and its fold
+(`crates/kernel/src/admission.rs#fold_history_row`),
 and [canonical conversion][memory-read], including their ordering and caps.
 H1 freezes [history rendering][history-render], [wrapped retry][outer-retry],
 [tokenization][tokenizer-reference], and [cache behavior][cache-reference].
@@ -207,7 +208,9 @@ thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
 [fixed baseline pipeline](#fixed-reference-identity) on a store that holds
-no record of the `named-files` or the `block-order` domain; every evaluated
+no record of the `named-files` or the `block-order` domain, and none that an
+erase took between the snapshot and the read, which the
+current reader leaves out; every evaluated
 result must agree. The oracle must not reuse candidate selection helpers.
 Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
@@ -906,8 +909,8 @@ them without creating implementation tickets.
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L702
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L4669-L5287
+[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#read_visible
+[admission-reference]: ../../../crates/kernel/src/admission.rs#served_classes_sql
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#render_m0_with_decay_pressure_retry
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180

@@ -702,7 +702,8 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 #[cfg(test)]
 thread_local! {
     /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
-    /// or `marks`, after the block-order marks, the read's last component read.
+    /// `marks`, after the block-order marks, the read's last component read, or `texts`, in a page of
+    /// `kernel.read` ahead of the statement that reads its decisions by id.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -772,7 +773,7 @@ pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'stati
 
 /// Runs the cut a test set at `point`, outside the slot's borrow.
 #[cfg(test)]
-fn run_read_cut(point: &'static str) {
+pub(crate) fn run_read_cut(point: &'static str) {
     let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
     if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
         cut();

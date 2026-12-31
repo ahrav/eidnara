@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "c52dbedf73f5d46d69045b113b7ffbdb3916988e80057db4a11d79714c237a83";
+    "843f87567f4b51afdba9888ad4197f7411f91cdbb0fa97e2ecf2b4cd9a177d84";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3846,6 +3846,7 @@ impl KernelStore {
                         )
                         .optional()
                         .map_err(map_sqlite)?;
+                    // This transaction listed the row, so it is there: no answer says that it is erased.
                     let Some((text_bytes, unserved_bytes, registry_commit_seq)) = texts else {
                         continue;
                     };
