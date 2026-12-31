@@ -120,17 +120,30 @@ impl ProjectBinding {
         scope_id_of(&self.reader_key())
     }
 
-    /// Whether a row under `scope_id` stands under one of the two scopes that the route reads, by the id alone: the
-    /// workspace's, or the one of the rows that its principal alone reads. It reads no scope term and asks no function
-    /// that [`ScopeFilter`] asks, so one fault there leaves this test standing: the second barrier of a page and of a
-    /// session's block, which no client stands behind.
-    pub(crate) fn reads_scope_id(&self, scope_id: Option<&str>) -> bool {
-        // Outside seat h445's switch, which no change lands: `no_second` gives the daemon of `0c8b9e4804`.
-        if kernel::h445_fault("no_second") {
-            return true;
-        }
-        scope_id.is_some_and(|id| {
-            id == self.scope_id() || (self.principal.is_some() && id == self.reader_id())
+    /// Whether the stored `terms` of a served row's scope are those of a scope that the route reads, read one by one:
+    /// each term is exact and is the project's digest or, on a route that names a principal, that principal's term,
+    /// and the project's is among them. It asks neither [`ScopeFilter::matches`] nor the Kernel's `names_project`, so
+    /// one fault there leaves this test standing: the second barrier of a page and of a session's block, which no
+    /// client stands behind. A scope under another id whose terms are these is the project's here as it is there.
+    pub(crate) fn reads_scope_terms(&self, terms: Option<&[ScopeTermSpec]>) -> bool {
+        // Whether the term is the project's, where it is one of the two that the route reads.
+        let own = |term: &ScopeTermSpec| {
+            let value = term
+                .exact_value
+                .as_deref()
+                .filter(|_| term.operator == "exact")?;
+            if term.dimension == Dimension::Project.as_str() {
+                (value == self.digest).then_some(true)
+            } else if term.dimension == Dimension::Entity.as_str() {
+                let principal = self.principal.as_ref()?;
+                (value == principal.term).then_some(false)
+            } else {
+                None
+            }
+        };
+        terms.is_some_and(|terms| {
+            let read: Option<Vec<bool>> = terms.iter().map(own).collect();
+            read.is_some_and(|read| read.contains(&true))
         })
     }
 
@@ -333,6 +346,8 @@ pub(crate) fn stored_terms(
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
     verdicts: HashMap<String, bool>,
+    /// What [`Self::holds`] answered of each scope, apart from `verdicts`.
+    held: HashMap<String, bool>,
 }
 
 impl ScopeFilter {
@@ -340,6 +355,7 @@ impl ScopeFilter {
         Self {
             project: project.scope.clone(),
             verdicts: HashMap::new(),
+            held: HashMap::new(),
         }
     }
 
@@ -363,7 +379,32 @@ impl ScopeFilter {
         Some(Self {
             project: ProjectScope::new(project_digest).ok()?,
             verdicts: HashMap::new(),
+            held: HashMap::new(),
         })
+    }
+
+    /// The second test of a served row's scope: [`ProjectBinding::reads_scope_terms`] of the scope `scope_id` for
+    /// `project`, the route that the filter was made for, remembered for the request as [`Self::matches`] remembers its
+    /// verdicts and apart from them. A row is served where both say yes.
+    pub(crate) fn holds(
+        &mut self,
+        project: &ProjectBinding,
+        scope_id: Option<&str>,
+        terms: &mut ScopeTerms<'_>,
+    ) -> Result<bool, KernelError> {
+        // Outside seat h445's switch, which no change lands: `no_second` gives the daemon of `0c8b9e4804`.
+        if kernel::h445_fault("no_second") {
+            return Ok(true);
+        }
+        let Some(scope_id) = scope_id else {
+            return Ok(false);
+        };
+        if let Some(verdict) = self.held.get(scope_id) {
+            return Ok(*verdict);
+        }
+        let verdict = project.reads_scope_terms(terms(scope_id)?.as_deref());
+        self.held.insert(scope_id.to_owned(), verdict);
+        Ok(verdict)
     }
 
     pub(crate) fn matches(
@@ -521,38 +562,50 @@ pub(crate) mod tests {
         assert_eq!(project.reader_id(), project.scope_id());
     }
 
-    /// The second test of a served row's scope reads the id alone and holds it to the route's two: the workspace's, and
-    /// on a route that names a person that person's own. The expected ids are worked apart from the code: the scope of
-    /// the root by `printf '%s' "$ROOT" | sha256sum`, as the gateway's tests hold it for `ws-alpha`, alice's term from
-    /// the worked example of Section 7.2 of `docs/host-wire-protocol.md`, and bob's by `sha256sum`. It fails a test
-    /// that takes every scope of the form `:principal:` under the project's, and one that takes a person's own rows on
-    /// a route that names nobody.
+    /// The second test of a served row's scope reads the scope's stored terms one by one and holds them to the route's:
+    /// the project's digest, and on a route that names a person that person's term. The expected values are worked apart
+    /// from the code: the digest of the root by `printf '%s' "$ROOT" | sha256sum`, as the gateway's tests hold it for
+    /// `ws-alpha`, alice's term from the worked example of Section 7.2 of `docs/host-wire-protocol.md`, and bob's by
+    /// `sha256sum`. It fails a test that takes every scope with the project's term, whatever person's term stands
+    /// beside it, and one that takes a person's own rows on a route that names nobody.
     #[test]
-    fn a_served_row_is_held_to_the_routes_two_scope_ids() {
+    fn a_served_row_is_held_to_the_terms_of_the_routes_two_scopes() {
         const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
-        const SHARED: &str =
-            "project:d55540f8e1256d64246d7583dda11799ada71cf7fab2f2f221532646d1468a0e";
-        const OTHER: &str =
-            "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
-        const ALICE: &str = "87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
-        const BOB: &str = "7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+        const DIGEST: &str = "d55540f8e1256d64246d7583dda11799ada71cf7fab2f2f221532646d1468a0e";
+        const OTHER: &str = "a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
+        const ALICE: &str =
+            "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+        const BOB: &str =
+            "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+        let term = |dimension: &str, operator: &str, value: &str| kernel::ScopeTermSpec {
+            dimension: dimension.to_owned(),
+            operator: operator.to_owned(),
+            exact_value: Some(value.to_owned()),
+            ..kernel::ScopeTermSpec::default()
+        };
+        let exact = |dimension: &str, value: &str| term(dimension, "exact", value);
         let project = ProjectBinding::new(Path::new(ROOT));
         let alice = project.clone().read_by(Some("alice"));
-        let (hers, his) = (
-            format!("{SHARED}:principal:{ALICE}"),
-            format!("{SHARED}:principal:{BOB}"),
-        );
-        let elsewhere = format!("{OTHER}:principal:{ALICE}");
-        let asked = [
-            Some(SHARED),
-            Some(&*hers),
-            Some(&*his),
-            Some(OTHER),
-            Some(&*elsewhere),
-            None,
+        let scopes = [
+            vec![exact("project", DIGEST)],
+            vec![exact("project", DIGEST), exact("entity", ALICE)],
+            vec![exact("project", DIGEST), exact("entity", BOB)],
+            vec![exact("project", OTHER)],
+            vec![exact("project", OTHER), exact("entity", ALICE)],
+            vec![exact("entity", ALICE)],
+            vec![exact("project", DIGEST), exact("branch", "main")],
+            vec![term("project", "prefix", DIGEST)],
+            vec![],
         ];
-        let read = |reader: &ProjectBinding| asked.map(|scope| reader.reads_scope_id(scope));
-        assert_eq!(read(&alice), [true, true, false, false, false, false]);
-        assert_eq!(read(&project), [true, false, false, false, false, false]);
+        let read = |reader: &ProjectBinding| {
+            let mut read: Vec<bool> = (scopes.iter())
+                .map(|terms| reader.reads_scope_terms(Some(terms)))
+                .collect();
+            read.push(reader.reads_scope_terms(None));
+            read
+        };
+        let no = [false; 8];
+        assert_eq!(read(&alice), [&[true, true][..], &no[..]].concat());
+        assert_eq!(read(&project), [&[true, false][..], &no[..]].concat());
     }
 }

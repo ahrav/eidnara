@@ -637,7 +637,7 @@ fn newest_page(
             if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
-            if !project.reads_scope_id(row.scope_id.as_deref()) {
+            if !filter.holds(project, row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
             if rows.len() == MAX_READ_ROWS {
@@ -1300,7 +1300,7 @@ pub(crate) fn domain_decisions_in_serving_order(
     for row in visible.rows {
         if selection.keeps(&row)
             && filter.matches(row.scope_id.as_deref(), &mut terms)?
-            && project.reads_scope_id(row.scope_id.as_deref())
+            && filter.holds(project, row.scope_id.as_deref(), &mut terms)?
         {
             rows.push(ServingOrderLast(row));
         }
@@ -1385,7 +1385,12 @@ fn selected_rows(
                 failed = Some(error);
                 false
             })
-            && project.reads_scope_id(row.scope_id.as_deref())
+            && (filter.holds(project, row.scope_id.as_deref(), &mut terms)).unwrap_or_else(
+                |error| {
+                    failed = Some(error);
+                    false
+                },
+            )
     });
     match failed {
         Some(error) => Err(error),
