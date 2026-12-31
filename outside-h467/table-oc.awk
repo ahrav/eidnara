@@ -12,12 +12,15 @@ function block(s) {
     return n " lines"
 }
 function doctor(s) {
+    name = ""
+    if (s ~ /Name: none\./) name = "; `Name: none.`"
+    else if (match(s, /Name: "[^"]*"/)) name = "; `" substr(s, RSTART, RLENGTH) "`"
     if (s ~ /is written as a token/) return "FAIL: \"is written as a token that Eidnara does not replace\""
     if (s ~ /Could not load Eidnara config: Unknown/) return "FAIL: unknown key"
     if (s ~ /Could not load Eidnara config: The "principal"/) return "FAIL: the one sentence"
-    if (s ~ /WARN \[project config\] Ignoring principal/) return "WARN: the project's key is ignored"
-    if (s ~ /that file is not read/) return "WARN: the unread file"
-    return "no line on a name"
+    if (s ~ /WARN \[project config\] Ignoring principal/) return "WARN: the project's key is ignored" name
+    if (s ~ /that file is not read/) return "WARN: the unread file" name
+    return (name == "" ? "no line on a name" : substr(name, 3))
 }
 $1 != "form" && NF >= 8 {
     printf "| `%s` | %s | %s | %s | %s | %s |\n", $1, ($2 ~ /^\(none\)/ ? "0 toasts" : substr($2, 1, 80)), status($3), $7, block($8), doctor($6)

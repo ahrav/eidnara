@@ -21,11 +21,14 @@ function block(s) {
     return n " lines"
 }
 function doctor(s) {
-    if (s ~ /WARN \[project config\] Ignoring principal/) return "WARN: the project's key is ignored"
-    if (s ~ /stands more than once/) return "WARN: the key stands more than once"
-    if (s ~ /that file is not read/) return "WARN: the unread file"
+    name = ""
+    if (s ~ /Name: none\./) name = "; `Name: none.`"
+    else if (match(s, /Name: "[^"]*"/)) name = "; `" substr(s, RSTART, RLENGTH) "`"
+    if (s ~ /WARN \[project config\] Ignoring principal/) return "WARN: the project's key is ignored" name
+    if (s ~ /stands more than once/) return "WARN: the key stands more than once" name
+    if (s ~ /that file is not read/) return "WARN: the unread file" name
     if (FORM_OFF) return "FAIL with the refusal's sentence"
-    return FORM_OFF ? "FAIL with the refusal's sentence" : "no line on a name"
+    return FORM_OFF ? "FAIL with the refusal's sentence" : (name == "" ? "no line on a name" : substr(name, 3))
 }
 $1 != "form" && NF >= 9 {
     FORM_OFF = ($2 ~ /Eidnara is off/)

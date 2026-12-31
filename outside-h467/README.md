@@ -20,6 +20,8 @@ session with no name are given.
   met, and two controls), on a build of the tip's plugins; 14 of 14 rows equal those of the first run.
 - `runs/prototype-pi/` and `runs/prototype-opencode/`: 22 and 7 of the forms on this branch's prototype, behind its
   first three commits. `runs/prototype-doctor/`: 6 forms behind the fourth, for doctor's line on the name.
+- `runs/prototype-head-pi/` and `runs/prototype-head-opencode/`: all 45 forms in Pi and 10 in OpenCode at the
+  prototype's head of code `9a3d51568e`; `table-pi-proto-head.md` and `table-oc-proto-head.md` are their tables.
 - `runs/way-back/`: the README's means to undo a slip for one sentence, for two forms (`H467_REPAIR=1`).
 - `table-pi-tip.md`, `table-pi-proto.md`, `table-oc-tip.md`, `table-oc-proto.md`: the tables that `table.awk` and
   `table-oc.awk` make of the `.tsv` files.
@@ -51,6 +53,7 @@ side. A table: `awk -F'\t' -f table.awk <file>.md.tsv | sort`.
   directory), the load carries a warning that names the file. Pi shows it at a session's start; the plugin's log and
   `eidnara doctor` hold it for both harnesses.
 - Both doctors print the name that a session started now goes by, in quotes, or `Name: none`.
+- An address in angle brackets, such as `<alice@example.com>`, stays a name.
 
 ## Limits
 
