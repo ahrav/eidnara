@@ -1,0 +1,24 @@
+bun test v1.3.14 (0d9b296a)
+
+outside-h406/serve-count.test.ts:
+108 |     // Fails as the daemon stands: it writes the serve with its answer, so three serves stand for the two sessions that
+109 |     // were given the memory ("expected 2, received 3").
+110 |     it("counts no serve for a session whose requests went out without the memory, as the daemon stands", async () => {
+111 |         const { given, served } = await sessions({});
+112 |         expect(given).toBe(2);
+113 |         expect(served).toBe(given);
+                             ^
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 3
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/outside-h406/serve-count.test.ts:113:24)
+(fail) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, as the daemon stands [2767.90ms]
+(pass) a serve is of a session whose requests held the memory > counts no serve for a session whose requests went out without the memory, where a serve waits for the acknowledgement [2038.74ms]
+
+ 1 pass
+ 1 fail
+ 4 expect() calls
+Ran 2 tests across 1 file. [5.43s]
+exit=1

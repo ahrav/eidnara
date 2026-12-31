@@ -103,5 +103,6 @@ Acknowledgements sent with `ack`: 6 in the 16 Pi requests, 6 in the 11 OpenCode 
 | `bun test src/hooks/context/rust-mode-transform.test.ts src/hooks/context/rust-mode-window.test.ts src/hooks/context/edit-recipe.test.ts` (opencode-plugin) | 287 pass, 0 fail |
 | `bun test src/transform` (pi-plugin) | 390 pass, 0 fail |
 | `bun run typecheck`, `cargo fmt -p daemon -- --check`, `biome check` on the client's file | clean |
+| `bun test outside-h406/serve-count.test.ts` (the seat's own test of the serve count) | 1 pass (the daemon under the switch `ack`), 1 fail (the daemon as it stands: "Expected: 2, Received: 3") |
 
 The second part holds the cases in which the statement was not met, the sentences, what the bet expected against what was found, the decisions, what did not hold, the limits and the avenues.

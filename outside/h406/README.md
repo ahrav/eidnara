@@ -53,6 +53,8 @@ daemon advances with its answer and that a person reads later: the count of serv
 - `serves.ts`, `serves-oc.ts`: one seeded memory, fresh sessions of the project, and `review.use_outcome` behind
   each.
 - `ledger.ts`: readers of the daemon's lines and of the plugins' pass lines.
+- `serve-count.test.ts`: the serve count as a test, outside the lanes. It fails as the daemon stands ("Expected: 2,
+  Received: 3") and passes where a serve waits for the acknowledgement.
 
 ## To run
 
