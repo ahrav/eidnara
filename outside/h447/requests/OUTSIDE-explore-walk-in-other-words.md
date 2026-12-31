@@ -2,7 +2,7 @@ OUTSIDE explore: in the typed story, a correction in other words is read by the 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead, added behind `OUTSIDE-explore-road-by-time.md` and `OUTSIDE-explore-table-1.md`.
+Nothing. This is an outside seat's finding for the lead. It is added behind `OUTSIDE-explore-road-by-time.md` and `OUTSIDE-explore-table-1.md`.
 
 ## What I have
 

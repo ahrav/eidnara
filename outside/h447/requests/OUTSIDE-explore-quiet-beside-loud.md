@@ -2,7 +2,7 @@ OUTSIDE explore: a Find of a mark in a quiet project costs the same beside a lou
 
 ## What I need
 
-Nothing. This is an outside seat's addition for the lead, behind `OUTSIDE-explore-table-2.md`.
+Nothing. This is an outside seat's finding for the lead. It stands behind `OUTSIDE-explore-table-2.md`.
 
 ## What I have
 

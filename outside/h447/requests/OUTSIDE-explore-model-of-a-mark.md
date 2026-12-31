@@ -2,7 +2,7 @@ OUTSIDE explore: what a mark names, held to a model in forty generated histories
 
 ## What I need
 
-Nothing. This is an outside seat's addition for the lead, behind the finding `OUTSIDE-explore-road-by-time.md`.
+Nothing. This is an outside seat's finding for the lead. It stands behind the finding `OUTSIDE-explore-road-by-time.md`.
 
 ## What I have
 

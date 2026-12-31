@@ -2,7 +2,7 @@ OUTSIDE explore: table 2, what the road by time costs by project size and by rec
 
 ## What I need
 
-Nothing. This is an outside seat's table for the lead, behind the finding `OUTSIDE-explore-road-by-time.md`.
+Nothing. This is an outside seat's finding for the lead. It is a table behind the finding `OUTSIDE-explore-road-by-time.md`.
 
 ## What I have
 
