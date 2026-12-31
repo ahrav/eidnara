@@ -1,0 +1,470 @@
+# said-again, arm proto, root /data/tsw/tmp/h463.uiyQLE/r/proto, 2026-12-31T17:57:04.727Z
+
+## same-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_143cf576be1229b71336824cd12ad30a","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_143cf576be1229b71336824cd12ad30a"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"already applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_143cf576be1229b71336824cd12ad30a","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_143cf576be1229b71336824cd12ad30a"]}
+[search zqsamecallprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqsamecallprotox":
+
+[1] [memory] score=1.00 id=mem_143cf576be1229b71336824cd12ad30a category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqsamecallprotox runner for installs.
+  the lockfile names it
+=> {"cell":"same-call","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already applied"],"distinctIds":1}
+
+## new-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_26488c61c444c1437f7b1f6ba54dfdad","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_26488c61c444c1437f7b1f6ba54dfdad"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"already stored","commitSeq":3,"knownAsOf":3,"objectId":"mem_26488c61c444c1437f7b1f6ba54dfdad","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_26488c61c444c1437f7b1f6ba54dfdad"]}
+[search zqnewcallprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqnewcallprotox":
+
+[1] [memory] score=1.00 id=mem_26488c61c444c1437f7b1f6ba54dfdad category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewcallprotox runner for installs.
+  the lockfile names it
+=> {"cell":"new-call","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## new-session (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_495443c5b42d4decfffe9d82dd85b4d4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_495443c5b42d4decfffe9d82dd85b4d4"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1"}
+    -> {"action":"create","outcome":"already stored","commitSeq":4,"knownAsOf":4,"objectId":"mem_495443c5b42d4decfffe9d82dd85b4d4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_495443c5b42d4decfffe9d82dd85b4d4"]}
+[search zqnewsessionprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqnewsessionprotox":
+
+[1] [memory] score=1.00 id=mem_495443c5b42d4decfffe9d82dd85b4d4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewsessionprotox runner for installs.
+  the lockfile names it
+=> {"cell":"new-session","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## other-harness (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_d140792f037f0662df97c372a1193b4b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d140792f037f0662df97c372a1193b4b"]}
+[1] {"do":"create","by":"pi","session":"ses-p","call":"c1"}
+    -> {"action":"create","outcome":"already stored","commitSeq":5,"knownAsOf":5,"objectId":"mem_d140792f037f0662df97c372a1193b4b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_d140792f037f0662df97c372a1193b4b"]}
+[search zqotherharnessprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqotherharnessprotox":
+
+[1] [memory] score=1.00 id=mem_d140792f037f0662df97c372a1193b4b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherharnessprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-harness","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## pi-new-call (said-again; 1 meant)
+[0] {"do":"create","by":"pi","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":6,"knownAsOf":6,"objectId":"mem_886bc6590fd5c2b923e5a98c7191a613","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_886bc6590fd5c2b923e5a98c7191a613"]}
+[1] {"do":"create","by":"pi","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"already stored","commitSeq":6,"knownAsOf":6,"objectId":"mem_886bc6590fd5c2b923e5a98c7191a613","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_886bc6590fd5c2b923e5a98c7191a613"]}
+[search zqpinewcallprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqpinewcallprotox":
+
+[1] [memory] score=1.00 id=mem_886bc6590fd5c2b923e5a98c7191a613 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpinewcallprotox runner for installs.
+  the lockfile names it
+=> {"cell":"pi-new-call","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## behind-a-restart (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":7,"knownAsOf":7,"objectId":"mem_0bf81688b4fa9c96554a9e079d433b60","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_0bf81688b4fa9c96554a9e079d433b60"]}
+[1] {"do":"restart"}
+    -> restarted
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"already stored","commitSeq":7,"knownAsOf":7,"objectId":"mem_0bf81688b4fa9c96554a9e079d433b60","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_0bf81688b4fa9c96554a9e079d433b60"]}
+[search zqbehindarestartprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindarestartprotox":
+
+[1] [memory] score=1.00 id=mem_0bf81688b4fa9c96554a9e079d433b60 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarestartprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-a-restart","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","restart:restarted","already stored"],"distinctIds":1}
+
+## five-times (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":8,"knownAsOf":8,"objectId":"mem_bd54e592126d6c0d9e748740332a9b39","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_bd54e592126d6c0d9e748740332a9b39"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"already stored","commitSeq":8,"knownAsOf":8,"objectId":"mem_bd54e592126d6c0d9e748740332a9b39","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_bd54e592126d6c0d9e748740332a9b39"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"already stored","commitSeq":8,"knownAsOf":8,"objectId":"mem_bd54e592126d6c0d9e748740332a9b39","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_bd54e592126d6c0d9e748740332a9b39"]}
+[3] {"do":"create","by":"opencode","session":"ses-a","call":"c4"}
+    -> {"action":"create","outcome":"already stored","commitSeq":8,"knownAsOf":8,"objectId":"mem_bd54e592126d6c0d9e748740332a9b39","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_bd54e592126d6c0d9e748740332a9b39"]}
+[4] {"do":"create","by":"opencode","session":"ses-a","call":"c5"}
+    -> {"action":"create","outcome":"already stored","commitSeq":8,"knownAsOf":8,"objectId":"mem_bd54e592126d6c0d9e748740332a9b39","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_bd54e592126d6c0d9e748740332a9b39"]}
+[search zqfivetimesprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqfivetimesprotox":
+
+[1] [memory] score=1.00 id=mem_bd54e592126d6c0d9e748740332a9b39 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimesprotox runner for installs.
+  the lockfile names it
+=> {"cell":"five-times","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored","already stored","already stored","already stored"],"distinctIds":1}
+
+## white-space (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_8acb3bdee0017fbba1467d08b7528fe4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_8acb3bdee0017fbba1467d08b7528fe4"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"PAD"}
+    -> {"action":"create","outcome":"already stored","commitSeq":9,"knownAsOf":9,"objectId":"mem_8acb3bdee0017fbba1467d08b7528fe4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_8acb3bdee0017fbba1467d08b7528fe4"]}
+[search zqwhitespaceprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqwhitespaceprotox":
+
+[1] [memory] score=1.00 id=mem_8acb3bdee0017fbba1467d08b7528fe4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqwhitespaceprotox runner for installs.
+  the lockfile names it
+=> {"cell":"white-space","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## named-new-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":10,"knownAsOf":10,"objectId":"mem_18611a5442ecbd97d1142f8a85ab807a","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_18611a5442ecbd97d1142f8a85ab807a"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","person":"ana"}
+    -> {"action":"create","outcome":"already stored","commitSeq":10,"knownAsOf":10,"objectId":"mem_18611a5442ecbd97d1142f8a85ab807a","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_18611a5442ecbd97d1142f8a85ab807a"]}
+[search zqnamednewcallprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqnamednewcallprotox":
+
+[1] [memory] score=1.00 id=mem_18611a5442ecbd97d1142f8a85ab807a category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamednewcallprotox runner for installs.
+  the lockfile names it
+=> {"cell":"named-new-call","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## named-other-harness (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":11,"knownAsOf":11,"objectId":"mem_02ab02af1d764c468ef705d2a3833737","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_02ab02af1d764c468ef705d2a3833737"]}
+[1] {"do":"create","by":"pi","session":"ses-p","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"already stored","commitSeq":11,"knownAsOf":11,"objectId":"mem_02ab02af1d764c468ef705d2a3833737","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_02ab02af1d764c468ef705d2a3833737"]}
+[search zqnamedotherharnessprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqnamedotherharnessprotox":
+
+[1] [memory] score=1.00 id=mem_02ab02af1d764c468ef705d2a3833737 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamedotherharnessprotox runner for installs.
+  the lockfile names it
+=> {"cell":"named-other-harness","group":"said-again","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already stored"],"distinctIds":1}
+
+## seed-new-name (said-again; 1 meant)
+[0] {"do":"seed","name":"n1"}
+    -> {"object_id":"mem_50d0016eea451928573dc3ff527fd37e","revision":1}
+[1] {"do":"seed","name":"n2"}
+    -> {"object_id":"mem_1f1de9f2a5e38fa625b3ad92eca2d3c8","revision":1}
+[search zqseednewnameprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqseednewnameprotox":
+
+[1] [memory] score=1.00 id=mem_1f1de9f2a5e38fa625b3ad92eca2d3c8 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqseednewnameprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_50d0016eea451928573dc3ff527fd37e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqseednewnameprotox runner for installs.
+  the lockfile names it
+=> {"cell":"seed-new-name","group":"said-again","arm":"proto","meant":1,"rows":"2|2","met":false,"found":2,"answers":["seed:{\"object_id\":\"mem_50d0016eea451928573dc3","seed:{\"object_id\":\"mem_1f1de9f2a5e38fa625b3ad"],"distinctIds":2}
+
+## tool-then-seed (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":14,"knownAsOf":14,"objectId":"mem_8eae491e8dcfd315ddcd463dfb9fed52","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_8eae491e8dcfd315ddcd463dfb9fed52"]}
+[1] {"do":"seed","name":"n1"}
+    -> {"object_id":"mem_4f932e3ce6c8cab4cf636cb2287873bd","revision":1}
+[search zqtoolthenseedprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqtoolthenseedprotox":
+
+[1] [memory] score=1.00 id=mem_4f932e3ce6c8cab4cf636cb2287873bd category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqtoolthenseedprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_8eae491e8dcfd315ddcd463dfb9fed52 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqtoolthenseedprotox runner for installs.
+  the lockfile names it
+=> {"cell":"tool-then-seed","group":"said-again","arm":"proto","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","seed:{\"object_id\":\"mem_4f932e3ce6c8cab4cf636c"],"distinctIds":2}
+
+## other-text (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":16,"knownAsOf":16,"objectId":"mem_c071b9362c852f4b72c51c88dd5567a2","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c071b9362c852f4b72c51c88dd5567a2"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"OTHER"}
+    -> {"action":"create","outcome":"applied","commitSeq":17,"knownAsOf":17,"objectId":"mem_5ce9651b2b45bbeab46f1558a2a7ff8e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5ce9651b2b45bbeab46f1558a2a7ff8e"]}
+[search zqothertextprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqothertextprotox":
+
+[1] [memory] score=1.00 id=mem_5ce9651b2b45bbeab46f1558a2a7ff8e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Never use the zqothertextprotox runner for releases.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_c071b9362c852f4b72c51c88dd5567a2 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothertextprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-text","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-category (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":18,"knownAsOf":18,"objectId":"mem_b9b9b08dd95aa6f92569aff994828a52","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b9b9b08dd95aa6f92569aff994828a52"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","category":"CONSTRAINTS"}
+    -> {"action":"create","outcome":"applied","commitSeq":19,"knownAsOf":19,"objectId":"mem_91076e25fefe0130bdc73ec86b0d8cf4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_91076e25fefe0130bdc73ec86b0d8cf4"]}
+[search zqothercategoryprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqothercategoryprotox":
+
+[1] [memory] score=1.00 id=mem_91076e25fefe0130bdc73ec86b0d8cf4 category=CONSTRAINTS source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothercategoryprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_b9b9b08dd95aa6f92569aff994828a52 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothercategoryprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-category","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-reason (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":20,"knownAsOf":20,"objectId":"mem_61b7115c767b4efe1a205414e7aef644","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_61b7115c767b4efe1a205414e7aef644"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","reason":"another reason"}
+    -> {"action":"create","outcome":"applied","commitSeq":21,"knownAsOf":21,"objectId":"mem_4d88e453fc34b26560121f0f3bfbae5b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_4d88e453fc34b26560121f0f3bfbae5b"]}
+[search zqotherreasonprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqotherreasonprotox":
+
+[1] [memory] score=1.00 id=mem_4d88e453fc34b26560121f0f3bfbae5b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherreasonprotox runner for installs.
+  another reason
+
+[2] [memory] score=1.00 id=mem_61b7115c767b4efe1a205414e7aef644 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherreasonprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-reason","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-project (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":22,"knownAsOf":22,"objectId":"mem_9f8ad12588653946148a3be6be584999","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9f8ad12588653946148a3be6be584999"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","project":"2"}
+    -> {"action":"create","outcome":"applied","commitSeq":23,"knownAsOf":23,"objectId":"mem_fe974ee2b61a61cb283d437c0d6e79fe","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_fe974ee2b61a61cb283d437c0d6e79fe"]}
+[search zqotherprojectprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqotherprojectprotox":
+
+[1] [memory] score=1.00 id=mem_9f8ad12588653946148a3be6be584999 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherprojectprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-project","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## other-person (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":24,"knownAsOf":24,"objectId":"mem_6f1370f1c140d886f27e31930d3e929d","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_6f1370f1c140d886f27e31930d3e929d"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1","person":"ben"}
+    -> {"action":"create","outcome":"applied","commitSeq":25,"knownAsOf":25,"objectId":"mem_e4a523bdde953d96b02dabe33d3a93dc","served":"search_only","note":"Kept for ben alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e4a523bdde953d96b02dabe33d3a93dc"]}
+[search zqotherpersonprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqotherpersonprotox":
+
+[1] [memory] score=1.00 id=mem_6f1370f1c140d886f27e31930d3e929d category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherpersonprotox runner for installs.
+  the lockfile names it
+=> {"cell":"other-person","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## person-and-project (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":26,"knownAsOf":26,"objectId":"mem_d6163ab453775b08f6095ff61ffef390","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d6163ab453775b08f6095ff61ffef390"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","person":"ana","forProject":true}
+    -> {"action":"create","outcome":"applied","commitSeq":27,"knownAsOf":27,"objectId":"mem_068f159f28fd190d1593d12b53aa8cf7","served":"search_only","note":"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_068f159f28fd190d1593d12b53aa8cf7"]}
+[search zqpersonandprojectprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqpersonandprojectprotox":
+
+[1] [memory] score=1.00 id=mem_068f159f28fd190d1593d12b53aa8cf7 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpersonandprojectprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_d6163ab453775b08f6095ff61ffef390 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpersonandprojectprotox runner for installs.
+  the lockfile names it
+=> {"cell":"person-and-project","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## unnamed-and-named (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":28,"knownAsOf":28,"objectId":"mem_701907bd7b45d67c76a7b0c44368e1ea","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_701907bd7b45d67c76a7b0c44368e1ea"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":29,"knownAsOf":29,"objectId":"mem_3579388b810d5f321bcfe84ad176d326","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_3579388b810d5f321bcfe84ad176d326"]}
+[search zqunnamedandnamedprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqunnamedandnamedprotox":
+
+[1] [memory] score=1.00 id=mem_701907bd7b45d67c76a7b0c44368e1ea category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqunnamedandnamedprotox runner for installs.
+  the lockfile names it
+=> {"cell":"unnamed-and-named","group":"another-write","arm":"proto","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## behind-archive (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":30,"knownAsOf":30,"objectId":"mem_61b08ea6e15b317029e1ff179a30ea5b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_61b08ea6e15b317029e1ff179a30ea5b"]}
+[1] {"do":"archive","by":"opencode","session":"ses-a","call":"c2","of":0}
+    -> {"action":"archive","outcome":"applied","commitSeq":31,"knownAsOf":31,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_61b08ea6e15b317029e1ff179a30ea5b"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":32,"knownAsOf":32,"objectId":"mem_6f4fde617ab22b57b9f204f54bfd4a4e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_6f4fde617ab22b57b9f204f54bfd4a4e"]}
+[search zqbehindarchiveprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindarchiveprotox":
+
+[1] [memory] score=1.00 id=mem_6f4fde617ab22b57b9f204f54bfd4a4e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarchiveprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-archive","group":"behind-a-correction","arm":"proto","meant":1,"rows":"2|1","met":true,"found":1,"answers":["applied","archive:applied","applied"],"distinctIds":2}
+
+## behind-archive-twice (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":33,"knownAsOf":33,"objectId":"mem_36eb431a6329aa7c60034bc43f2f381d","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_36eb431a6329aa7c60034bc43f2f381d"]}
+[1] {"do":"archive","by":"opencode","session":"ses-a","call":"c2","of":0}
+    -> {"action":"archive","outcome":"applied","commitSeq":34,"knownAsOf":34,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_36eb431a6329aa7c60034bc43f2f381d"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":35,"knownAsOf":35,"objectId":"mem_dcb416988c2dfbc5f5f77b7d86d01a8d","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_dcb416988c2dfbc5f5f77b7d86d01a8d"]}
+[3] {"do":"archive","by":"pi","session":"ses-p","call":"c4","of":2}
+    -> {"action":"archive","outcome":"applied","commitSeq":36,"knownAsOf":36,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_dcb416988c2dfbc5f5f77b7d86d01a8d"]}
+[4] {"do":"create","by":"opencode","session":"ses-a","call":"c5"}
+    -> {"action":"create","outcome":"applied","commitSeq":37,"knownAsOf":37,"objectId":"mem_296d622b2e54667340a28423973d8ef6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_296d622b2e54667340a28423973d8ef6"]}
+[5] {"do":"create","by":"pi","session":"ses-p","call":"c6"}
+    -> {"action":"create","outcome":"already stored","commitSeq":37,"knownAsOf":37,"objectId":"mem_296d622b2e54667340a28423973d8ef6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_296d622b2e54667340a28423973d8ef6"]}
+[search zqbehindarchivetwiceprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindarchivetwiceprotox":
+
+[1] [memory] score=1.00 id=mem_296d622b2e54667340a28423973d8ef6 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarchivetwiceprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-archive-twice","group":"behind-a-correction","arm":"proto","meant":1,"rows":"3|1","met":true,"found":1,"answers":["applied","archive:applied","applied","archive:applied","applied","already stored"],"distinctIds":3}
+
+## behind-revise (behind-a-correction; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":38,"knownAsOf":38,"objectId":"mem_32b05149216b842b2fa8aad2d649b3ba","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_32b05149216b842b2fa8aad2d649b3ba"]}
+[1] {"do":"revise","by":"pi","session":"ses-p","call":"c2","of":0,"text":"OTHER"}
+    -> {"action":"revise","outcome":"applied","commitSeq":39,"knownAsOf":39,"objectId":"mem_fd37ec7d74920c977423e43ca1198588","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_32b05149216b842b2fa8aad2d649b3ba","mem_fd37ec7d74920c977423e43ca1198588"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":40,"knownAsOf":40,"objectId":"mem_de766141b54658bfc4c1f20ac599fca4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_de766141b54658bfc4c1f20ac599fca4"]}
+[search zqbehindreviseprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindreviseprotox":
+
+[1] [memory] score=1.00 id=mem_de766141b54658bfc4c1f20ac599fca4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindreviseprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_fd37ec7d74920c977423e43ca1198588 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Never use the zqbehindreviseprotox runner for releases.
+  the lockfile names it
+=> {"cell":"behind-revise","group":"behind-a-correction","arm":"proto","meant":2,"rows":"3|2","met":true,"found":2,"answers":["applied","revise:applied","applied"],"distinctIds":3}
+
+## behind-stale (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":41,"knownAsOf":41,"objectId":"mem_7eced24ab12e9eba2f71ddf759c2a692","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_7eced24ab12e9eba2f71ddf759c2a692"]}
+[1] {"do":"mark","line":"mark_stale","of":0}
+    -> applied: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_7eced24ab12e9eba2f71ddf759c2a692
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #42.
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":43,"knownAsOf":43,"objectId":"mem_56ca580301578d87731335106a64a9fd","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_56ca580301578d87731335106a64a9fd"]}
+[search zqbehindstaleprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindstaleprotox":
+
+[1] [memory] score=1.00 id=mem_56ca580301578d87731335106a64a9fd category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindstaleprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_7eced24ab12e9eba2f71ddf759c2a692 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)
+  Use the zqbehindstaleprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-stale","group":"behind-a-correction","arm":"proto","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nmar","applied"],"distinctIds":2}
+
+## behind-reject (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":44,"knownAsOf":44,"objectId":"mem_ce203ef6dce60f92d64e568f37792826","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ce203ef6dce60f92d64e568f37792826"]}
+[1] {"do":"mark","line":"explicit_reject","of":0}
+    -> applied: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_ce203ef6dce60f92d64e568f37792826
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #45.
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":46,"knownAsOf":46,"objectId":"mem_9701a040ca12774475421db1654015f5","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9701a040ca12774475421db1654015f5"]}
+[search zqbehindrejectprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindrejectprotox":
+
+[1] [memory] score=1.00 id=mem_9701a040ca12774475421db1654015f5 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindrejectprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-reject","group":"behind-a-correction","arm":"proto","meant":1,"rows":"2|2","met":false,"found":1,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nexp","applied"],"distinctIds":2}
+
+## behind-erase (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":47,"knownAsOf":47,"objectId":"mem_e68b91721bd5ecf771052d6e3c20eb36","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e68b91721bd5ecf771052d6e3c20eb36"]}
+[1] {"do":"erase","of":0}
+    -> {"joined":[],"state":"done"}eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h463.uiyQLE/r/proto
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":49,"knownAsOf":49,"objectId":"mem_85acd54c1baa3a5fc0fe5a4a8dccb746","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_85acd54c1baa3a5fc0fe5a4a8dccb746"]}
+[search zqbehinderaseprotox] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehinderaseprotox":
+
+[1] [memory] score=1.00 id=mem_85acd54c1baa3a5fc0fe5a4a8dccb746 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehinderaseprotox runner for installs.
+  the lockfile names it
+=> {"cell":"behind-erase","group":"behind-a-correction","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","erase:{\"joined\":[],\"state\":\"done\"}eidnara-host","applied"],"distinctIds":2}

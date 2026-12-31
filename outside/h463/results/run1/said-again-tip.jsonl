@@ -1,0 +1,25 @@
+{"cell":"same-call","group":"said-again","arm":"tip","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already applied"],"distinctIds":1}
+{"cell":"new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"new-session","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"other-harness","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"pi-new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"behind-a-restart","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","restart:restarted","applied"],"distinctIds":2}
+{"cell":"five-times","group":"said-again","arm":"tip","meant":1,"rows":"5|5","met":false,"found":5,"answers":["applied","applied","applied","applied","applied"],"distinctIds":5}
+{"cell":"white-space","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"named-new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"named-other-harness","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"seed-new-name","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["seed:{\"object_id\":\"mem_763ce7c2eacd583793003b","seed:{\"object_id\":\"mem_022cf282dc64e5567d1f3c"],"distinctIds":2}
+{"cell":"tool-then-seed","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","seed:{\"object_id\":\"mem_9a7037cf01a7466fb18dbb"],"distinctIds":2}
+{"cell":"other-text","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"other-category","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"other-reason","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"other-project","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"other-person","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"person-and-project","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"unnamed-and-named","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+{"cell":"behind-archive","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|1","met":true,"found":1,"answers":["applied","archive:applied","applied"],"distinctIds":2}
+{"cell":"behind-archive-twice","group":"behind-a-correction","arm":"tip","meant":1,"rows":"4|2","met":false,"found":2,"answers":["applied","archive:applied","applied","archive:applied","applied","applied"],"distinctIds":4}
+{"cell":"behind-revise","group":"behind-a-correction","arm":"tip","meant":2,"rows":"3|2","met":true,"found":2,"answers":["applied","revise:applied","applied"],"distinctIds":3}
+{"cell":"behind-stale","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nmar","applied"],"distinctIds":2}
+{"cell":"behind-reject","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|2","met":false,"found":1,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nexp","applied"],"distinctIds":2}
+{"cell":"behind-erase","group":"behind-a-correction","arm":"tip","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","erase:{\"joined\":[],\"state\":\"done\"}eidnara-host","applied"],"distinctIds":2}

@@ -1,0 +1,105 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-memory/execute.h463.test.ts:
+225 | 
+226 |     // Rejects the ids of the call, under which each of these stores a memory of its own.
+227 |     test("the same words under a new call id, from another session, from Pi's actor and with blanks around them write nothing and name the first memory", async () => {
+228 |         const { client, kernel } = harness();
+229 |         const first = await create(client, RULE, "call-1");
+230 |         expect(first).toMatchObject({ outcome: "applied", objectId: FIRST });
+                            ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "objectId": "mem_13c614c9c99ef8c6dbc2e5d7e299b969",
++   "action": "create",
++   "commitSeq": 1,
++   "knownAsOf": 1,
++   "note": "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
++   "objectId": "mem_e609cdb2b2ea179231f1b66430647244",
++   "objects": [
++     "mem_e609cdb2b2ea179231f1b66430647244",
++   ],
+    "outcome": "applied",
++   "served": "search_only",
+  }
+
+- Expected  - 1
++ Received  + 9
+
+      at <anonymous> (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.h463.test.ts:230:23)
+(fail) a create of words that a memory holds already > the same words under a new call id, from another session, from Pi's actor and with blanks around them write nothing and name the first memory [5.23ms]
+263 |         expect((await create(elsewhere.client, RULE, "call-0")).outcome).toBe("applied");
+264 |         // On a route that names a person the words are hers, and with the word they are the project's, which holds them.
+265 |         transport.person = ALICE;
+266 |         expect((await create(client, RULE, "call-own")).outcome).toBe("applied");
+267 |         const shared = await create(client, { ...RULE, forProject: true }, "call-shared");
+268 |         expect(shared).toMatchObject({ outcome: "already stored", objectId: FIRST });
+                             ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "objectId": "mem_13c614c9c99ef8c6dbc2e5d7e299b969",
+-   "outcome": "already stored",
++   "action": "create",
++   "commitSeq": 8,
++   "knownAsOf": 8,
++   "note": "Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
++   "objectId": "mem_0e1924e03ef95915ff6f9ed556e02213",
++   "objects": [
++     "mem_0e1924e03ef95915ff6f9ed556e02213",
++   ],
++   "outcome": "applied",
++   "served": "search_only",
+  }
+
+- Expected  - 2
++ Received  + 10
+
+      at <anonymous> (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.h463.test.ts:268:24)
+(fail) a create of words that a memory holds already > another text, category, reason, project or reader is a memory of its own [1.83ms]
+1074 |             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
+1075 |             if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
+1076 |                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
+1077 |                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
+1078 |             }
+1079 |             throw new MemoryInputError(await unserved([target], [target], connection));
+                         ^
+MemoryInputError: memory not found or not visible from this project: mem_13c614c9c99ef8c6dbc2e5d7e299b969
+      at executeEidnaraMemory (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts:1079:19)
+      at async <anonymous> (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.h463.test.ts:276:15)
+(fail) a create of words that a memory holds already > behind an archive the same words are stored anew under the next id of the words, and said again they name that memory [2.33ms]
+293 |             actor: "user:opencode",
+294 |             operationId: "mark-1",
+295 |             cause: "mark",
+296 |             operations: [{ op: "disposition", object_id: FIRST, event: "mark_stale" }],
+297 |         });
+298 |         expect(marked.state.kind).toBe("available");
+                                        ^
+error: expect(received).toBe(expected)
+
+Expected: "available"
+Received: "invalid"
+
+      at <anonymous> (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.h463.test.ts:298:35)
+(fail) a create of words that a memory holds already > behind a stale mark the same words are stored anew [0.51ms]
+311 |         transport.call = async (call) => {
+312 |             if (call.method === "kernel.read") return { state: { kind: "unavailable", reason: "store_busy" } };
+313 |             return send(call);
+314 |         };
+315 |         const said = await run(client, "create", RULE, "call-2");
+316 |         expect(said).toStartWith("Error: ");
+                           ^
+error: expect(received).toStartWith(expected)
+
+Expected to start with: "Error: "
+Received: "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_9569d0b60c2a5abf4dbc3e018004dfe0\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9569d0b60c2a5abf4dbc3e018004dfe0\"]}"
+
+      at <anonymous> (/data/tsw/tmp/h463.uiyQLE/tip/packages/opencode-plugin/src/tools/eidnara-memory/execute.h463.test.ts:316:22)
+(fail) a create of words that a memory holds already > where the look at the first memory gets no answer, nothing is written [0.52ms]
+
+ 0 pass
+ 213 filtered out
+ 5 fail
+ 11 expect() calls
+Ran 5 tests across 1 file. [472.00ms]

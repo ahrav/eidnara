@@ -1,0 +1,24 @@
+{"size":"10000","round":0,"arm":"tip-a","n":20,"first_p50":0.602,"first_p90":2.096,"again_p50":0.5,"again_p90":0.983}
+{"size":"10000","round":0,"arm":"proto","n":20,"first_p50":0.661,"first_p90":2.062,"again_p50":4.38,"again_p90":5.501}
+{"size":"10000","round":0,"arm":"check","n":20,"first_p50":59.072,"first_p90":62.126,"again_p50":66.515,"again_p90":73.013,"rowsRead":8192,"truncated":true}
+{"size":"10000","round":0,"arm":"tip-b","n":20,"first_p50":0.634,"first_p90":2.197,"again_p50":0.554,"again_p90":1.001}
+{"size":"10000","round":1,"arm":"tip-a","n":20,"first_p50":0.626,"first_p90":2.173,"again_p50":0.538,"again_p90":1.047}
+{"size":"10000","round":1,"arm":"proto","n":20,"first_p50":0.652,"first_p90":2.195,"again_p50":4.36,"again_p90":6.408}
+{"size":"10000","round":1,"arm":"check","n":20,"first_p50":61.48,"first_p90":66.594,"again_p50":68.117,"again_p90":73.577,"rowsRead":8192,"truncated":true}
+{"size":"10000","round":1,"arm":"tip-b","n":20,"first_p50":0.634,"first_p90":1.973,"again_p50":0.566,"again_p90":1.046}
+{"size":"10000","round":2,"arm":"tip-a","n":20,"first_p50":0.641,"first_p90":2.143,"again_p50":0.534,"again_p90":1.001}
+{"size":"10000","round":2,"arm":"proto","n":20,"first_p50":0.641,"first_p90":2.145,"again_p50":4.34,"again_p90":6.438}
+{"size":"10000","round":2,"arm":"check","n":20,"first_p50":61.306,"first_p90":65.187,"again_p50":67.109,"again_p90":71.907,"rowsRead":8192,"truncated":true}
+{"size":"10000","round":2,"arm":"tip-b","n":20,"first_p50":0.624,"first_p90":0.873,"again_p50":0.548,"again_p90":0.993}
+{"size":"10000","round":3,"arm":"tip-a","n":20,"first_p50":0.64,"first_p90":2.116,"again_p50":0.548,"again_p90":1.012}
+{"size":"10000","round":3,"arm":"proto","n":20,"first_p50":0.634,"first_p90":2.088,"again_p50":4.365,"again_p90":6.765}
+{"size":"10000","round":3,"arm":"check","n":20,"first_p50":61,"first_p90":64.081,"again_p50":67.544,"again_p90":70.963,"rowsRead":8192,"truncated":true}
+{"size":"10000","round":3,"arm":"tip-b","n":20,"first_p50":0.639,"first_p90":2.155,"again_p50":0.556,"again_p90":1.02}
+{"size":"10000","round":4,"arm":"tip-a","n":20,"first_p50":0.659,"first_p90":2.073,"again_p50":0.524,"again_p90":1.036}
+{"size":"10000","round":4,"arm":"proto","n":20,"first_p50":0.639,"first_p90":2.15,"again_p50":4.526,"again_p90":6.368}
+{"size":"10000","round":4,"arm":"check","n":20,"first_p50":60.12,"first_p90":62.832,"again_p50":66.567,"again_p90":67.688,"rowsRead":8192,"truncated":true}
+{"size":"10000","round":4,"arm":"tip-b","n":20,"first_p50":0.611,"first_p90":2.017,"again_p50":0.562,"again_p90":1.024}
+{"size":"10000","arm":"tip-a","samples":100,"first_p50":0.626,"first_p90":2.073,"again_p50":0.532,"again_p90":0.983,"answers":["again:Error: The operation key was already used.","first:Error: The operation key was already used."]}
+{"size":"10000","arm":"proto","samples":100,"first_p50":0.639,"first_p90":2.062,"again_p50":4.37,"again_p90":6.368,"answers":["again:applied","first:Error: The operation key was already used."]}
+{"size":"10000","arm":"check","samples":100,"first_p50":60.689,"first_p90":63.694,"again_p50":66.989,"again_p90":71.907,"rowsRead":8192,"truncated":true,"answers":["again:applied","first:Error: The operation key was already used."]}
+{"size":"10000","arm":"tip-b","samples":100,"first_p50":0.625,"first_p90":0.873,"again_p50":0.554,"again_p90":0.993,"answers":["again:Error: The operation key was already used.","first:Error: The operation key was already used."]}

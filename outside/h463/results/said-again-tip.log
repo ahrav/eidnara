@@ -1,0 +1,540 @@
+# said-again, arm tip, root /data/tsw/tmp/h463.uiyQLE/r/tip, 2026-12-31T18:22:52.202Z
+
+## same-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_19f31dbe9f63b9a99d59baf25eb302c6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_19f31dbe9f63b9a99d59baf25eb302c6"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"already applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_19f31dbe9f63b9a99d59baf25eb302c6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_19f31dbe9f63b9a99d59baf25eb302c6"]}
+[search zqsamecalltipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqsamecalltipx":
+
+[1] [memory] score=1.00 id=mem_19f31dbe9f63b9a99d59baf25eb302c6 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqsamecalltipx runner for installs.
+  the lockfile names it
+=> {"cell":"same-call","group":"said-again","arm":"tip","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","already applied"],"distinctIds":1}
+
+## new-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_f6c8c7d00d07bbc279f2709954a8a34e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_f6c8c7d00d07bbc279f2709954a8a34e"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_1fcfdfe5660bbd53720c09c6a4bd5e8e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_1fcfdfe5660bbd53720c09c6a4bd5e8e"]}
+[search zqnewcalltipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqnewcalltipx":
+
+[1] [memory] score=1.00 id=mem_1fcfdfe5660bbd53720c09c6a4bd5e8e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewcalltipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_f6c8c7d00d07bbc279f2709954a8a34e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewcalltipx runner for installs.
+  the lockfile names it
+=> {"cell":"new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## new-session (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_fe923069935c735d336f61c7813bc0f4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_fe923069935c735d336f61c7813bc0f4"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":6,"knownAsOf":6,"objectId":"mem_9145e49d5d960a1b85e200cf7c4f2cd9","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9145e49d5d960a1b85e200cf7c4f2cd9"]}
+[search zqnewsessiontipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqnewsessiontipx":
+
+[1] [memory] score=1.00 id=mem_9145e49d5d960a1b85e200cf7c4f2cd9 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewsessiontipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_fe923069935c735d336f61c7813bc0f4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnewsessiontipx runner for installs.
+  the lockfile names it
+=> {"cell":"new-session","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-harness (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":7,"knownAsOf":7,"objectId":"mem_dd4e19d562619f285910f818160cc628","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_dd4e19d562619f285910f818160cc628"]}
+[1] {"do":"create","by":"pi","session":"ses-p","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":8,"knownAsOf":8,"objectId":"mem_409c87d273f1a32f1f93269edb1169f9","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_409c87d273f1a32f1f93269edb1169f9"]}
+[search zqotherharnesstipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqotherharnesstipx":
+
+[1] [memory] score=1.00 id=mem_409c87d273f1a32f1f93269edb1169f9 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherharnesstipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_dd4e19d562619f285910f818160cc628 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherharnesstipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-harness","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## pi-new-call (said-again; 1 meant)
+[0] {"do":"create","by":"pi","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_c88ae324f575df6d4324a64ece50116d","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c88ae324f575df6d4324a64ece50116d"]}
+[1] {"do":"create","by":"pi","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":10,"knownAsOf":10,"objectId":"mem_9417e445031195a98a9cdaf534470c91","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9417e445031195a98a9cdaf534470c91"]}
+[search zqpinewcalltipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqpinewcalltipx":
+
+[1] [memory] score=1.00 id=mem_9417e445031195a98a9cdaf534470c91 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpinewcalltipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_c88ae324f575df6d4324a64ece50116d category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpinewcalltipx runner for installs.
+  the lockfile names it
+=> {"cell":"pi-new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## behind-a-restart (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":11,"knownAsOf":11,"objectId":"mem_47681e8ea9e8b504e9918f2375b46872","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_47681e8ea9e8b504e9918f2375b46872"]}
+[1] {"do":"restart"}
+    -> restarted
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":12,"knownAsOf":12,"objectId":"mem_ed917e8e2953a1de71667602c6ca762b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ed917e8e2953a1de71667602c6ca762b"]}
+[search zqbehindarestarttipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindarestarttipx":
+
+[1] [memory] score=1.00 id=mem_ed917e8e2953a1de71667602c6ca762b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarestarttipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_47681e8ea9e8b504e9918f2375b46872 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarestarttipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-a-restart","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","restart:restarted","applied"],"distinctIds":2}
+
+## five-times (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":13,"knownAsOf":13,"objectId":"mem_d9273a2b2d1e36ff630b7f4cbc92d0b6","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d9273a2b2d1e36ff630b7f4cbc92d0b6"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":14,"knownAsOf":14,"objectId":"mem_5498f936b51fb04dba8594bbf384ee2f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5498f936b51fb04dba8594bbf384ee2f"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":15,"knownAsOf":15,"objectId":"mem_27f2bcd622893afdc37bbe02445c21a3","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_27f2bcd622893afdc37bbe02445c21a3"]}
+[3] {"do":"create","by":"opencode","session":"ses-a","call":"c4"}
+    -> {"action":"create","outcome":"applied","commitSeq":16,"knownAsOf":16,"objectId":"mem_6cfc7040e9b8f88777e4adf837ca3d08","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_6cfc7040e9b8f88777e4adf837ca3d08"]}
+[4] {"do":"create","by":"opencode","session":"ses-a","call":"c5"}
+    -> {"action":"create","outcome":"applied","commitSeq":17,"knownAsOf":17,"objectId":"mem_2ae4651e796006e7e5e36a33af4175e0","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_2ae4651e796006e7e5e36a33af4175e0"]}
+[search zqfivetimestipx] delivered 5
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 5 results for "zqfivetimestipx":
+
+[1] [memory] score=1.00 id=mem_2ae4651e796006e7e5e36a33af4175e0 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimestipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_6cfc7040e9b8f88777e4adf837ca3d08 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimestipx runner for installs.
+  the lockfile names it
+
+[3] [memory] score=1.00 id=mem_27f2bcd622893afdc37bbe02445c21a3 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimestipx runner for installs.
+  the lockfile names it
+
+[4] [memory] score=1.00 id=mem_5498f936b51fb04dba8594bbf384ee2f category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimestipx runner for installs.
+  the lockfile names it
+
+[5] [memory] score=1.00 id=mem_d9273a2b2d1e36ff630b7f4cbc92d0b6 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqfivetimestipx runner for installs.
+  the lockfile names it
+=> {"cell":"five-times","group":"said-again","arm":"tip","meant":1,"rows":"5|5","met":false,"found":5,"answers":["applied","applied","applied","applied","applied"],"distinctIds":5}
+
+## white-space (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":18,"knownAsOf":18,"objectId":"mem_4f327550824f7745ad2984ee11fee98e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_4f327550824f7745ad2984ee11fee98e"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"PAD"}
+    -> {"action":"create","outcome":"applied","commitSeq":19,"knownAsOf":19,"objectId":"mem_9cce413cd11812bcde19e09ddd9724ce","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9cce413cd11812bcde19e09ddd9724ce"]}
+[search zqwhitespacetipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqwhitespacetipx":
+
+[1] [memory] score=1.00 id=mem_9cce413cd11812bcde19e09ddd9724ce category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqwhitespacetipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_4f327550824f7745ad2984ee11fee98e category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqwhitespacetipx runner for installs.
+  the lockfile names it
+=> {"cell":"white-space","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## named-new-call (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":20,"knownAsOf":20,"objectId":"mem_218ec364ca7f5f7e609238a63c1b12fb","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_218ec364ca7f5f7e609238a63c1b12fb"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":21,"knownAsOf":21,"objectId":"mem_a106b67569e8350002446e7ca9ce6cf1","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a106b67569e8350002446e7ca9ce6cf1"]}
+[search zqnamednewcalltipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqnamednewcalltipx":
+
+[1] [memory] score=1.00 id=mem_a106b67569e8350002446e7ca9ce6cf1 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamednewcalltipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_218ec364ca7f5f7e609238a63c1b12fb category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamednewcalltipx runner for installs.
+  the lockfile names it
+=> {"cell":"named-new-call","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## named-other-harness (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":22,"knownAsOf":22,"objectId":"mem_62ca3d50ac2f3aa487bdc1f35b6d37c4","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_62ca3d50ac2f3aa487bdc1f35b6d37c4"]}
+[1] {"do":"create","by":"pi","session":"ses-p","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":23,"knownAsOf":23,"objectId":"mem_cb97cdca75c223d1b607d77ff526980c","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_cb97cdca75c223d1b607d77ff526980c"]}
+[search zqnamedotherharnesstipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqnamedotherharnesstipx":
+
+[1] [memory] score=1.00 id=mem_cb97cdca75c223d1b607d77ff526980c category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamedotherharnesstipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_62ca3d50ac2f3aa487bdc1f35b6d37c4 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqnamedotherharnesstipx runner for installs.
+  the lockfile names it
+=> {"cell":"named-other-harness","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## rejected-approach (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","anti":true}
+    -> {"action":"create","outcome":"applied","commitSeq":24,"knownAsOf":24,"objectId":"mem_373e1e14c69f1339a0e420f46a0b6c86","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_373e1e14c69f1339a0e420f46a0b6c86"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","anti":true}
+    -> {"action":"create","outcome":"applied","commitSeq":25,"knownAsOf":25,"objectId":"mem_21f3873a5193725422b4eabb8251b3e5","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_21f3873a5193725422b4eabb8251b3e5"]}
+[search zqrejectedapproachtipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqrejectedapproachtipx":
+
+[1] [anti-memory warning] score=1.00 id=mem_21f3873a5193725422b4eabb8251b3e5 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)
+⚠ Previously rejected: Use the zqrejectedapproachtipx runner for installs.. Reason: the lockfile names it. Verify before proceeding: confirm the rejection no longer applies to an install with the zqrejectedapproachtipx runner. (see mem_21f3873a5193725422b4eabb8251b3e5)
+
+[2] [anti-memory warning] score=1.00 id=mem_373e1e14c69f1339a0e420f46a0b6c86 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)
+⚠ Previously rejected: Use the zqrejectedapproachtipx runner for installs.. Reason: the lockfile names it. Verify before proceeding: confirm the rejection no longer applies to an install with the zqrejectedapproachtipx runner. (see mem_373e1e14c69f1339a0e420f46a0b6c86)
+=> {"cell":"rejected-approach","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## seed-new-name (said-again; 1 meant)
+[0] {"do":"seed","name":"n1"}
+    -> {"object_id":"mem_763ce7c2eacd583793003b1122332906","revision":1}
+[1] {"do":"seed","name":"n2"}
+    -> {"object_id":"mem_022cf282dc64e5567d1f3c516b53b6f7","revision":1}
+[search zqseednewnametipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqseednewnametipx":
+
+[1] [memory] score=1.00 id=mem_022cf282dc64e5567d1f3c516b53b6f7 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqseednewnametipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_763ce7c2eacd583793003b1122332906 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqseednewnametipx runner for installs.
+  the lockfile names it
+=> {"cell":"seed-new-name","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["seed:{\"object_id\":\"mem_763ce7c2eacd583793003b","seed:{\"object_id\":\"mem_022cf282dc64e5567d1f3c"],"distinctIds":2}
+
+## tool-then-seed (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":28,"knownAsOf":28,"objectId":"mem_69e5c3d65a6feeaa16e835dfb81d6772","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_69e5c3d65a6feeaa16e835dfb81d6772"]}
+[1] {"do":"seed","name":"n1"}
+    -> {"object_id":"mem_9a7037cf01a7466fb18dbb6f4ae92a1f","revision":1}
+[search zqtoolthenseedtipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqtoolthenseedtipx":
+
+[1] [memory] score=1.00 id=mem_9a7037cf01a7466fb18dbb6f4ae92a1f category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqtoolthenseedtipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_69e5c3d65a6feeaa16e835dfb81d6772 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqtoolthenseedtipx runner for installs.
+  the lockfile names it
+=> {"cell":"tool-then-seed","group":"said-again","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","seed:{\"object_id\":\"mem_9a7037cf01a7466fb18dbb"],"distinctIds":2}
+
+## other-text (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":30,"knownAsOf":30,"objectId":"mem_f1be11f29fb016f387296a167c02a102","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_f1be11f29fb016f387296a167c02a102"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"OTHER"}
+    -> {"action":"create","outcome":"applied","commitSeq":31,"knownAsOf":31,"objectId":"mem_6588e74f5f6780d9553c99f4580ca7b1","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_6588e74f5f6780d9553c99f4580ca7b1"]}
+[search zqothertexttipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqothertexttipx":
+
+[1] [memory] score=1.00 id=mem_6588e74f5f6780d9553c99f4580ca7b1 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Never use the zqothertexttipx runner for releases.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_f1be11f29fb016f387296a167c02a102 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothertexttipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-text","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-category (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":32,"knownAsOf":32,"objectId":"mem_92408bf5db5e40db3fb6d29b85a5e61b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_92408bf5db5e40db3fb6d29b85a5e61b"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","category":"CONSTRAINTS"}
+    -> {"action":"create","outcome":"applied","commitSeq":33,"knownAsOf":33,"objectId":"mem_575f576a170da01d0bac1f72d6b4c777","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_575f576a170da01d0bac1f72d6b4c777"]}
+[search zqothercategorytipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqothercategorytipx":
+
+[1] [memory] score=1.00 id=mem_575f576a170da01d0bac1f72d6b4c777 category=CONSTRAINTS source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothercategorytipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_92408bf5db5e40db3fb6d29b85a5e61b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqothercategorytipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-category","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-reason (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":34,"knownAsOf":34,"objectId":"mem_1d3712ebaea3fdb72b1efefa9832e457","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_1d3712ebaea3fdb72b1efefa9832e457"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","reason":"another reason"}
+    -> {"action":"create","outcome":"applied","commitSeq":35,"knownAsOf":35,"objectId":"mem_09a7213cb6a3ab90b0fed0f82cbb02b2","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_09a7213cb6a3ab90b0fed0f82cbb02b2"]}
+[search zqotherreasontipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqotherreasontipx":
+
+[1] [memory] score=1.00 id=mem_09a7213cb6a3ab90b0fed0f82cbb02b2 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherreasontipx runner for installs.
+  another reason
+
+[2] [memory] score=1.00 id=mem_1d3712ebaea3fdb72b1efefa9832e457 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherreasontipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-reason","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## other-project (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":36,"knownAsOf":36,"objectId":"mem_ea9d5722297d0d0d4f0f079812a614ce","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ea9d5722297d0d0d4f0f079812a614ce"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","project":"2"}
+    -> {"action":"create","outcome":"applied","commitSeq":37,"knownAsOf":37,"objectId":"mem_fb1c0572782ad1bbe972f377e6bc4633","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_fb1c0572782ad1bbe972f377e6bc4633"]}
+[search zqotherprojecttipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqotherprojecttipx":
+
+[1] [memory] score=1.00 id=mem_ea9d5722297d0d0d4f0f079812a614ce category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherprojecttipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-project","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## other-person (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":38,"knownAsOf":38,"objectId":"mem_502cc2ffa0ae340eeef1d792163f4fb0","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_502cc2ffa0ae340eeef1d792163f4fb0"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1","person":"ben"}
+    -> {"action":"create","outcome":"applied","commitSeq":39,"knownAsOf":39,"objectId":"mem_96ef9038e3de58c6658785c1e6b31f6f","served":"search_only","note":"Kept for ben alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_96ef9038e3de58c6658785c1e6b31f6f"]}
+[search zqotherpersontipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqotherpersontipx":
+
+[1] [memory] score=1.00 id=mem_502cc2ffa0ae340eeef1d792163f4fb0 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqotherpersontipx runner for installs.
+  the lockfile names it
+=> {"cell":"other-person","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## person-and-project (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":40,"knownAsOf":40,"objectId":"mem_89984a860ff42c6161bdcee53989f3b2","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_89984a860ff42c6161bdcee53989f3b2"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","person":"ana","forProject":true}
+    -> {"action":"create","outcome":"applied","commitSeq":41,"knownAsOf":41,"objectId":"mem_1ba13b4eeba3b9b4abae33d8e05c2013","served":"search_only","note":"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_1ba13b4eeba3b9b4abae33d8e05c2013"]}
+[search zqpersonandprojecttipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqpersonandprojecttipx":
+
+[1] [memory] score=1.00 id=mem_1ba13b4eeba3b9b4abae33d8e05c2013 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpersonandprojecttipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_89984a860ff42c6161bdcee53989f3b2 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqpersonandprojecttipx runner for installs.
+  the lockfile names it
+=> {"cell":"person-and-project","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":2,"answers":["applied","applied"],"distinctIds":2}
+
+## unnamed-and-named (another-write; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":42,"knownAsOf":42,"objectId":"mem_d838cd9950d2b35900a78e39d68b8655","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d838cd9950d2b35900a78e39d68b8655"]}
+[1] {"do":"create","by":"opencode","session":"ses-b","call":"c1","person":"ana"}
+    -> {"action":"create","outcome":"applied","commitSeq":43,"knownAsOf":43,"objectId":"mem_9beb66ffd7425a94d277ea3ca42e5c8b","served":"search_only","note":"Kept for ana alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9beb66ffd7425a94d277ea3ca42e5c8b"]}
+[search zqunnamedandnamedtipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqunnamedandnamedtipx":
+
+[1] [memory] score=1.00 id=mem_d838cd9950d2b35900a78e39d68b8655 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqunnamedandnamedtipx runner for installs.
+  the lockfile names it
+=> {"cell":"unnamed-and-named","group":"another-write","arm":"tip","meant":2,"rows":"2|2","met":true,"found":1,"answers":["applied","applied"],"distinctIds":2}
+
+## behind-archive (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":44,"knownAsOf":44,"objectId":"mem_426a03309d32bd201a88c91cacba76cf","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_426a03309d32bd201a88c91cacba76cf"]}
+[1] {"do":"archive","by":"opencode","session":"ses-a","call":"c2","of":0}
+    -> {"action":"archive","outcome":"applied","commitSeq":45,"knownAsOf":45,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_426a03309d32bd201a88c91cacba76cf"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":46,"knownAsOf":46,"objectId":"mem_2679dabef892f161790a80b66e3f996b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_2679dabef892f161790a80b66e3f996b"]}
+[search zqbehindarchivetipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindarchivetipx":
+
+[1] [memory] score=1.00 id=mem_2679dabef892f161790a80b66e3f996b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarchivetipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-archive","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|1","met":true,"found":1,"answers":["applied","archive:applied","applied"],"distinctIds":2}
+
+## behind-archive-twice (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":47,"knownAsOf":47,"objectId":"mem_8c25d5eaf66a7c2c3db2211301595aee","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_8c25d5eaf66a7c2c3db2211301595aee"]}
+[1] {"do":"archive","by":"opencode","session":"ses-a","call":"c2","of":0}
+    -> {"action":"archive","outcome":"applied","commitSeq":48,"knownAsOf":48,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_8c25d5eaf66a7c2c3db2211301595aee"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":49,"knownAsOf":49,"objectId":"mem_d9be1cca92570516c46b7afc8f5c99c7","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d9be1cca92570516c46b7afc8f5c99c7"]}
+[3] {"do":"archive","by":"pi","session":"ses-p","call":"c4","of":2}
+    -> {"action":"archive","outcome":"applied","commitSeq":50,"knownAsOf":50,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_d9be1cca92570516c46b7afc8f5c99c7"]}
+[4] {"do":"create","by":"opencode","session":"ses-a","call":"c5"}
+    -> {"action":"create","outcome":"applied","commitSeq":51,"knownAsOf":51,"objectId":"mem_97d9546edd314156a9f367f879a1d2f8","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_97d9546edd314156a9f367f879a1d2f8"]}
+[5] {"do":"create","by":"pi","session":"ses-p","call":"c6"}
+    -> {"action":"create","outcome":"applied","commitSeq":52,"knownAsOf":52,"objectId":"mem_325f4d305a106163e9d4a8c608784913","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_325f4d305a106163e9d4a8c608784913"]}
+[search zqbehindarchivetwicetipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindarchivetwicetipx":
+
+[1] [memory] score=1.00 id=mem_325f4d305a106163e9d4a8c608784913 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarchivetwicetipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_97d9546edd314156a9f367f879a1d2f8 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindarchivetwicetipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-archive-twice","group":"behind-a-correction","arm":"tip","meant":1,"rows":"4|2","met":false,"found":2,"answers":["applied","archive:applied","applied","archive:applied","applied","applied"],"distinctIds":4}
+
+## behind-revise (behind-a-correction; 2 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":53,"knownAsOf":53,"objectId":"mem_a35f94649daa81e137ab331ebde2e8ac","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a35f94649daa81e137ab331ebde2e8ac"]}
+[1] {"do":"revise","by":"pi","session":"ses-p","call":"c2","of":0,"text":"OTHER"}
+    -> {"action":"revise","outcome":"applied","commitSeq":54,"knownAsOf":54,"objectId":"mem_9beeaaebad92ec29eafc9d3fa3e62210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_9beeaaebad92ec29eafc9d3fa3e62210","mem_a35f94649daa81e137ab331ebde2e8ac"]}
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c3"}
+    -> {"action":"create","outcome":"applied","commitSeq":55,"knownAsOf":55,"objectId":"mem_ae4f78abe19e5e940e45f8bfdc39c0f2","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ae4f78abe19e5e940e45f8bfdc39c0f2"]}
+[search zqbehindrevisetipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindrevisetipx":
+
+[1] [memory] score=1.00 id=mem_ae4f78abe19e5e940e45f8bfdc39c0f2 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindrevisetipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_9beeaaebad92ec29eafc9d3fa3e62210 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Never use the zqbehindrevisetipx runner for releases.
+  the lockfile names it
+=> {"cell":"behind-revise","group":"behind-a-correction","arm":"tip","meant":2,"rows":"3|2","met":true,"found":2,"answers":["applied","revise:applied","applied"],"distinctIds":3}
+
+## behind-stale (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":56,"knownAsOf":56,"objectId":"mem_5b701c49513736947a66d69b721ad47b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5b701c49513736947a66d69b721ad47b"]}
+[1] {"do":"mark","line":"mark_stale","of":0}
+    -> applied: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_5b701c49513736947a66d69b721ad47b
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #57.
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":58,"knownAsOf":58,"objectId":"mem_5d02afc4a633fcd146800b3ec47d9b57","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5d02afc4a633fcd146800b3ec47d9b57"]}
+[search zqbehindstaletipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqbehindstaletipx":
+
+[1] [memory] score=1.00 id=mem_5d02afc4a633fcd146800b3ec47d9b57 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindstaletipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_5b701c49513736947a66d69b721ad47b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)
+  Use the zqbehindstaletipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-stale","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|2","met":false,"found":2,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nmar","applied"],"distinctIds":2}
+
+## behind-reject (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":59,"knownAsOf":59,"objectId":"mem_4341dfcb4c5f3a7a786fd57c8a5322ff","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_4341dfcb4c5f3a7a786fd57c8a5322ff"]}
+[1] {"do":"mark","line":"explicit_reject","of":0}
+    -> applied: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_4341dfcb4c5f3a7a786fd57c8a5322ff
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #60.
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":61,"knownAsOf":61,"objectId":"mem_c44ea246ec90bf2594f8922eb15df656","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c44ea246ec90bf2594f8922eb15df656"]}
+[search zqbehindrejecttipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehindrejecttipx":
+
+[1] [memory] score=1.00 id=mem_c44ea246ec90bf2594f8922eb15df656 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehindrejecttipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-reject","group":"behind-a-correction","arm":"tip","meant":1,"rows":"2|2","met":false,"found":1,"answers":["applied","mark:applied: ## Eidnara Memory: Applied\n\nexp","applied"],"distinctIds":2}
+
+## behind-erase (behind-a-correction; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":62,"knownAsOf":62,"objectId":"mem_c5a8e5c5104b180ba17be5ab17a0274c","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_c5a8e5c5104b180ba17be5ab17a0274c"]}
+[1] {"do":"erase","of":0}
+    -> {"joined":[],"state":"done"}eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h463.uiyQLE/r/tip
+[2] {"do":"create","by":"opencode","session":"ses-a","call":"c2"}
+    -> {"action":"create","outcome":"applied","commitSeq":64,"knownAsOf":64,"objectId":"mem_8a036365e8a74fb11839a0ab34cb65ae","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_8a036365e8a74fb11839a0ab34cb65ae"]}
+[search zqbehinderasetipx] delivered 1
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "zqbehinderasetipx":
+
+[1] [memory] score=1.00 id=mem_8a036365e8a74fb11839a0ab34cb65ae category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqbehinderasetipx runner for installs.
+  the lockfile names it
+=> {"cell":"behind-erase","group":"behind-a-correction","arm":"tip","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","erase:{\"joined\":[],\"state\":\"done\"}eidnara-host","applied"],"distinctIds":2}
