@@ -28,7 +28,8 @@
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
 //! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
-//! stored as a record of its own beside that record is not found: the Read answers `content`.
+//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved
+//! query names such a correction only where it holds a word of the query.
 //!
 //! Where the state file keeps another directory or another `XDG_DATA_HOME` than this start's, the task ends with 1 ahead
 //! of its gateway. It compares their real paths and not the memory behind them. So a start that names another folder of
