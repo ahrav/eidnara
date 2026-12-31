@@ -28,6 +28,11 @@ export interface Fact {
 export type ScriptedStep =
     | { kind: "tool"; tool: "read"; path: string }
     | { kind: "tool"; tool: "bash"; command: string; description: string }
+    /**
+     * A prototype of the outside seat h419: a call of the tool `name` with its arguments as written, by which a turn of
+     * history can write a memory. An arm that does not offer the tool passes the step over.
+     */
+    | { kind: "tool"; tool: "call"; name: string; input: Record<string, unknown> }
     | { kind: "text"; text: string };
 
 export interface Turn {

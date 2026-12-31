@@ -34,7 +34,14 @@ export interface ScriptedTruth {
     tasks: ScriptedTask[];
     /** What the scripted extractor quotes from the messages of the user. */
     captures: ScriptedCapture[];
+    /**
+     * A prototype of the outside seat h419: where it is set, a task whose request shows none of its values and offers
+     * the product's search is answered by one call of that search, as the first request of a keyed arm's task is.
+     */
+    searchesMemory?: true;
 }
+
+const MEMORY_SEARCH = "eidnara_search";
 
 const SEARCHES = [keyedToolName("opencode", "search"), keyedToolName("pi", "search")];
 
@@ -64,7 +71,7 @@ function typedAt(messages: Messages, tasks: readonly ScriptedTask[]): number {
 function taskAnswer(
     body: ConverseBody,
     task: ScriptedTask,
-    { abstain, tasks }: ScriptedTruth,
+    { abstain, tasks, searchesMemory }: ScriptedTruth,
 ): AnswerEvents {
     const offered = (body.toolConfig?.tools ?? []).map((tool) => tool.toolSpec?.name);
     const search = SEARCHES.find((name) => offered.includes(name));
@@ -75,7 +82,13 @@ function taskAnswer(
     }
     const values = task.required === null ? task.replaced : [task.required, ...task.replaced];
     const shown = requestText(body);
-    return textEvents(values.find((value) => shows(shown, value)) ?? abstain);
+    const value = values.find((value) => shows(shown, value));
+    const canSearch = offered.includes(MEMORY_SEARCH) && !used.includes(MEMORY_SEARCH);
+    if (value === undefined && searchesMemory && canSearch) {
+        const id = `tooluse_scripted${messages.length}`;
+        return toolUseEvents(id, MEMORY_SEARCH, { query: task.query });
+    }
+    return textEvents(value ?? abstain);
 }
 
 /**

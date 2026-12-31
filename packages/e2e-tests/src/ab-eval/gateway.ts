@@ -754,15 +754,25 @@ export class BedrockGateway {
             .at(-1);
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
-        const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
+        const tools = body.toolConfig?.tools ?? [];
+        // The prototype of the outside seat h419: a call of a named tool that the arm does not offer is passed over,
+        // since an arm without the tool cannot make it.
+        const steps = turn.steps.filter(
+            (step) =>
+                step.kind !== "tool" ||
+                step.tool !== "call" ||
+                tools.some((tool) => tool.toolSpec?.name === step.name),
+        );
+        const step = steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
-        const spec = (body.toolConfig?.tools ?? []).find(
-            (tool) => tool.toolSpec?.name === step.tool,
-        )?.toolSpec;
+        const name = step.tool === "call" ? step.name : step.tool;
+        const spec = tools.find((tool) => tool.toolSpec?.name === name)?.toolSpec;
         if (!spec) return null;
         const props = spec.inputSchema?.json?.properties ?? {};
         const input: Record<string, unknown> = {};
-        if (step.tool === "read") {
+        if (step.tool === "call") {
+            Object.assign(input, step.input);
+        } else if (step.tool === "read") {
             if ("filePath" in props) input.filePath = join(this.options.workdir, step.path);
             else input.path = step.path;
         } else {
@@ -770,7 +780,7 @@ export class BedrockGateway {
             if ("description" in props) input.description = step.description;
         }
         const toolUseId = `tooluse_ab${(++this.toolSeq).toString(36)}${Date.now().toString(36)}`;
-        return toolUseEvents(toolUseId, step.tool, input);
+        return toolUseEvents(toolUseId, name, input);
     }
 
     private async forward(
