@@ -1526,3 +1526,125 @@ fn twin_stores_that_differ_in_hidden_records_answer_a_mark_alike() {
     let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     assert_eq!(report, complete);
 }
+
+/// A record of a generated history as the model holds it: its key, each of its revisions beside the place of the act
+/// that made it, and whether it was retired.
+struct Modelled {
+    key: String,
+    revisions: Vec<(u64, usize)>,
+    retired: bool,
+}
+
+/// What a Find of a mark names, held against a model of the history in forty generated histories, each in a project
+/// of its own in one store. A history is 6 to 11 acts that a fixed sequence draws: a record of the project, a record
+/// kept for another person, a correction of a record that stands, or a retirement of one. Then every pair that the
+/// history ever gave, the superseded ones among them, is asked as a mark. The model says: the pair of a retired
+/// record names nothing and its source answers `unavailable`; any other pair names each record that stands whose
+/// newest revision an act behind the pair's made, by its key and that revision, the newest first, and its source
+/// answers `complete`. A page that ended at the wrong commit for a superseded revision, that named a retired record,
+/// a record kept for another person or a record of another project, that missed a correction or that gave another
+/// order fails here.
+#[test]
+fn a_mark_names_what_a_model_of_its_history_names() {
+    let mut world = World::open();
+    let data_root = world.build.data_root();
+    // A linear congruential sequence with the constants of Knuth's MMIX, so that every run draws the same histories.
+    let mut state = 447_u64;
+    let mut draw = |below: usize| {
+        state =
+            (state.wrapping_mul(6_364_136_223_846_793_005)).wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(state >> 33).expect("31 bits") % below
+    };
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    let (mut marks, mut named_in_all, mut retired_marks, mut superseded_marks) = (0, 0, 0, 0);
+    for history in 0..40 {
+        let name = format!("m{history}");
+        let directory = format!("{}/{name}", world.root);
+        let stated = Statement::Workspace {
+            workspace: name.clone(),
+            directory: Some(directory.clone()),
+            existing_project: true,
+            resolves: true,
+            has_repository: history % 2 == 0,
+        };
+        world.provider.seed(&stated).expect("the project is stated");
+        let mut records: Vec<Modelled> = Vec::new();
+        for act in 0..6 + draw(6) {
+            let standing: Vec<usize> = (0..records.len())
+                .filter(|at| !records[*at].retired)
+                .collect();
+            let chosen = standing.get(draw(standing.len().max(1))).copied();
+            match (draw(7), chosen) {
+                (0..=2, _) | (_, None) => {
+                    let summary = format!("history {history} states note {act}");
+                    let stored = put(&mut world.provider, &name, &summary);
+                    records.push(Modelled {
+                        key: stored.key,
+                        revisions: vec![(stored.revision, act)],
+                        retired: false,
+                    });
+                }
+                (3, _) => {
+                    let summary = format!("history {history} keeps note {act} for bob");
+                    put_own(&mut world.provider, &name, "bob", &summary);
+                }
+                (4 | 5, Some(at)) => {
+                    let record = &mut records[at];
+                    let (revision, _) = *record.revisions.last().expect("a revision");
+                    let correct = Statement::Correct {
+                        key: record.key.clone(),
+                        revision,
+                        summary: format!("history {history} corrects a note at {act}"),
+                        rationale: RATIONALE.to_owned(),
+                    };
+                    let corrected = world.provider.seed(&correct).expect("a correction");
+                    let corrected = corrected.expect("a pair");
+                    assert_eq!(corrected.key, record.key, "a correction keeps its key");
+                    record.revisions.push((corrected.revision, act));
+                }
+                (_, Some(at)) => {
+                    let record = &mut records[at];
+                    let (revision, _) = *record.revisions.last().expect("a revision");
+                    let key = record.key.clone();
+                    let retire = Statement::Retire { key, revision };
+                    world.provider.seed(&retire).expect("a retirement");
+                    record.retired = true;
+                }
+            }
+        }
+        let newest = |record: &Modelled| *record.revisions.last().expect("a revision");
+        let mut bound = Bound::to(&data_root, &directory);
+        for record in &records {
+            for (revision, made) in &record.revisions {
+                let mut behind: Vec<&Modelled> = (records.iter())
+                    .filter(|other| !record.retired && !other.retired && newest(other).1 > *made)
+                    .collect();
+                behind.sort_by_key(|other| std::cmp::Reverse(newest(other).1));
+                let expected: Vec<(String, u64)> = (behind.iter())
+                    .map(|other| (other.key.clone(), newest(other).0))
+                    .collect();
+                let word = if record.retired {
+                    &unavailable
+                } else {
+                    &complete
+                };
+                let (named, report, _) = bound.find(&mark_query(&record.key, *revision), LIMIT.1);
+                let place = format!("history {history}, a mark at revision {revision}");
+                assert_eq!((&named, &report), (&expected, word), "{place}");
+                marks += 1;
+                named_in_all += named.len();
+                retired_marks += usize::from(record.retired);
+                superseded_marks += usize::from(!record.retired && *revision != newest(record).0);
+            }
+        }
+        bound.close();
+    }
+    // The histories are no empty ones: marks of each kind were asked, and records were named.
+    assert!(named_in_all > 0 && retired_marks > 0 && superseded_marks > 0);
+    let line = json!({"marks": marks, "named": named_in_all, "retired_marks": retired_marks,
+        "superseded_marks": superseded_marks});
+    println!("H447 {line}");
+    world.lines.push(line.to_string());
+    world.close();
+}
