@@ -756,6 +756,39 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
             const found = await world.tool("eidnara_search", { query: id });
             note({ step: at, reader, door: "eidnara_search", handed: name, id, answer: found });
         }
+        if (reader !== cell.first) return;
+        // The memory tool's writes under an earlier id, which the README says are refused or change nothing. They are
+        // asked once a cell, in the first harness, so that a write that got through would show in the steps behind.
+        const standing = `User stated: ${(RULES[2] as Rule).stated}`;
+        const writes: [string, string, object][] = [
+            [
+                "revise, to what the newest version reads",
+                "first",
+                { content: standing, category: "PROJECT_RULES" },
+            ],
+            [
+                "revise, to another text",
+                "first",
+                { content: "Name no temporary file at all.", category: "PROJECT_RULES" },
+            ],
+            ["archive", "middle", {}],
+        ];
+        for (const [door, name, more] of writes) {
+            const action = door.split(",", 1)[0];
+            const args = { action, objectId: ids[name], ...more };
+            const answer = await world.tool("eidnara_memory", {
+                ...args,
+                reason: "asked under an earlier id",
+            });
+            note({
+                step: at,
+                reader,
+                door: `eidnara_memory ${door}`,
+                handed: name,
+                id: ids[name],
+                answer,
+            });
+        }
     };
     await agent("6 the agent's doors", second);
     if (process.env.H429_UNTIL === "agent") {
