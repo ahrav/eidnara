@@ -93,6 +93,9 @@ pub struct ScriptedProvider {
     /// retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
     store: Store,
+    /// An outside seat's prototype, off unless [`with_fence`](Self::with_fence) turned it: whether the gateway bound
+    /// last is the one writer of a principal's references, and whether its hand-ins begin a key's order anew.
+    fence: Option<bool>,
 }
 
 /// The memory a workspace reaches: its own, or the memory of the existing project at a directory.
@@ -131,6 +134,8 @@ struct Binding {
     request: BindRequest,
     /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
     lost: bool,
+    /// The place of the Bind among the store's Binds, from 1.
+    bound: u64,
 }
 
 /// A reference that a host handed in to a record of its own. The store holds nothing else of that record.
@@ -157,6 +162,13 @@ struct Store {
     /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
     /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.
     references: HashMap<(Owner, String, String), Reference>,
+    /// How many Binds the store has bound.
+    binds: u64,
+    /// Behind [`ScriptedProvider::with_fence`]: the place of the gateway that sent the last `write` of a reference for a
+    /// memory and a principal, and for each key the place of the one whose `write` last took effect on it, with whether
+    /// that gateway has handed the key in.
+    newest: HashMap<(Owner, String), u64>,
+    writers: HashMap<(Owner, String, String), (u64, bool)>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
@@ -279,6 +291,20 @@ impl ScriptedProvider {
             versions: &[CONTRACT_VERSION],
             capabilities,
             store: Store::opened(DEFAULT_SCAN_BOUND),
+            fence: None,
+        }
+    }
+
+    /// An outside seat's prototype, which no case of this crate holds. The same provider, on which the gateway bound
+    /// last, among those that sent a `write` of [`HOST_REFERENCES_SOURCE`] for a memory and a principal, is the one
+    /// writer of their references: a `write` of the source on a gateway bound ahead of it is `denied` and changes
+    /// nothing. With `anew`, a `refer` on a gateway bound behind the one whose `write` last took effect on its key is
+    /// taken whatever its `order`, so a host begins its count anew with each gateway.
+    #[must_use]
+    pub fn with_fence(self, anew: bool) -> Self {
+        Self {
+            fence: Some(anew),
+            ..self
         }
     }
 
@@ -775,7 +801,14 @@ impl Store {
 
     /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
     /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
-    fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
+    /// With `anew`, the prototype's, a `refer` is taken whatever its order.
+    fn refer(
+        &mut self,
+        owner: Owner,
+        principal: String,
+        form: &WriteForm,
+        anew: bool,
+    ) -> WriteOutcome {
         let (WriteForm::Refer(ReferForm { key, revision, .. })
         | WriteForm::Retire(RetireForm { key, revision })) = form
         else {
@@ -796,7 +829,7 @@ impl Store {
                         fields: fields.clone(),
                     }),
                 };
-                held.is_none_or(|held| next.order > held.order || next == *held)
+                held.is_none_or(|held| anew || next.order > held.order || next == *held)
                     .then_some(next)
             }
             (WriteForm::Retire(_), Some(&Reference { order, .. }))
@@ -815,6 +848,40 @@ impl Store {
         };
         self.references.insert(of, next);
         WriteOutcome::Written { key, revision }
+    }
+
+    /// The prototype's [`refer`](Self::refer) on the gateway of the place `bound`: `denied` where a gateway bound behind
+    /// it has sent a `write` of a reference for the memory and the principal, and else the one writer from here on.
+    fn fenced(
+        &mut self,
+        (owner, principal): (Owner, String),
+        form: &WriteForm,
+        bound: u64,
+        anew: bool,
+    ) -> WriteOutcome {
+        let (WriteForm::Refer(ReferForm { key, .. }) | WriteForm::Retire(RetireForm { key, .. })) =
+            form
+        else {
+            return WriteOutcome::Denied;
+        };
+        let newest = (self.newest)
+            .entry((owner.clone(), principal.clone()))
+            .or_insert(bound);
+        if *newest > bound {
+            return WriteOutcome::Denied;
+        }
+        *newest = bound;
+        let of = (owner.clone(), principal.clone(), key.clone());
+        // A gateway's first hand-in of a key begins the key's order anew: one bound behind the key's last writer, or one
+        // whose only `write` of the key so far was a `retire`, which carries no order.
+        let last = self.writers.get(&of).copied();
+        let anew = anew && last.is_some_and(|(last, counted)| last < bound || !counted);
+        let outcome = self.refer(owner, principal, form, anew);
+        if matches!(outcome, WriteOutcome::Written { .. }) {
+            let counted = matches!(form, WriteForm::Refer(_)) || last == Some((bound, true));
+            self.writers.insert(of, (bound, counted));
+        }
+        outcome
     }
 }
 
@@ -1007,6 +1074,7 @@ impl Provider for ScriptedProvider {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
         };
+        self.store.binds += 1;
         let binding = Binding {
             handle: handle.clone(),
             version,
@@ -1014,6 +1082,7 @@ impl Provider for ScriptedProvider {
             aliases: HashMap::new(),
             request,
             lost: false,
+            bound: self.store.binds,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         // A binding of version 1 names no retention class.
@@ -1106,7 +1175,13 @@ impl Provider for ScriptedProvider {
             Some(binding) if request.source == HOST_REFERENCES_SOURCE => {
                 let owner = binding.owner.clone();
                 let principal = binding.request.principal.clone();
-                self.store.refer(owner, principal, &request.form)
+                match self.fence {
+                    Some(anew) => {
+                        let bound = binding.bound;
+                        (self.store).fenced((owner, principal), &request.form, bound, anew)
+                    }
+                    None => self.store.refer(owner, principal, &request.form, false),
+                }
             }
             Some(binding) => {
                 let owner = binding.owner.clone();
