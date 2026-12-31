@@ -1251,8 +1251,8 @@ jobs:
         # bounds, and detachment through N-API. The plugin's real-host witness
         # dials the echo host example as a separate process and fails if it
         # cannot. `test:native` runs the plugins' test files that ask for the
-        # addon; `gates` runs every file, and fails for one that asks and is
-        # missing in `native-tests.txt`.
+        # addon, by `native-tests.txt`; `gates` runs every file, and its preload
+        # fails for one that calls the addon and is missing in the list.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"

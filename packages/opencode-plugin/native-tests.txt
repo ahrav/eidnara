@@ -12,6 +12,7 @@
 ./src/plugin/tool-registry.test.ts
 ./src/shared/host-client/real-host.test.ts
 ./src/shared/host-client/shm-frame-channel.test.ts
+./src/shared/token-estimator.test.ts
 ./src/testing/failed-setup-cleanup.test.ts
 ./src/tools/eidnara-memory/tools.test.ts
 ./src/tools/eidnara-search/bounds.test.ts
