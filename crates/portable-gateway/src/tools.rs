@@ -123,7 +123,7 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            Ok(result(worked.insert(answered), call.tool, call.limit())?)
                         }
                         Err(error) => Err(error),
                     },
@@ -400,12 +400,24 @@ impl<'a> Call<'a> {
             && serde_json::from_str::<Candidates>(self.arguments)
                 .is_ok_and(|held| held.candidates.is_some())
     }
+
+    /// The `limit` of a Find's arguments, where they hold one that reads as a count (prototype of the outside seat
+    /// h469). The contract's decoder judges the member; this reads it for the sentence of a full answer alone.
+    fn limit(&self) -> Option<usize> {
+        #[derive(Deserialize)]
+        struct Limit {
+            limit: Option<usize>,
+        }
+        let held = serde_json::from_str::<Limit>(self.arguments).ok()?;
+        held.limit
+            .filter(|_| self.tool.operation == Operation::Find)
+    }
 }
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// [`label_step`], with what the label asks. `limit` is the `limit` of a Find's call, where it held one.
+fn result(answered: &Answered, tool: &Tool, limit: Option<usize>) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -416,10 +428,18 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
+    // Prototype of the outside seat h469: a complete answer that holds as many results as the call's `limit`, each
+    // of them marked stale. The label's line sends the caller to look for the current fact, and a Find of the same
+    // words answers these records again, since a record marked stale keeps the place its words and its age earn.
+    let is_full_of_stale = of_memory == Some("complete")
+        && limit.is_some_and(|limit| limit > 0 && of_results.len() == limit)
+        && of_results.iter().all(|found| found["label"] == "outdated");
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
+    } else if is_full_of_stale {
+        FULL_OF_STALE.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
         next_step(word, !of_results.is_empty()).to_owned()
@@ -455,6 +475,13 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// The sentence of a complete Find whose results are as many as its `limit` and are each marked stale, in the place of
+/// the row of a complete answer with results (prototype of the outside seat h469).
+const FULL_OF_STALE: &str = "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. \
+     Every result is marked stale and the answer holds as many results as `limit`, so a record that still holds may \
+     stand behind them: this search returns the same records again. Search with words that the current fact would \
+     hold and these records do not.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -673,8 +700,53 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, None).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
+    }
+
+    /// A complete Find that holds as many results as its `limit`, each marked stale, is told that a record that still
+    /// holds may stand behind them. One result fewer than the limit, one result with another label, or a call with no
+    /// limit that reads as a count keeps the sentence of a complete answer with results: an implementation that went by
+    /// the labels alone would tell a short answer, behind which nothing stands, to search again.
+    #[test]
+    fn a_full_answer_of_stale_records_alone_says_that_a_live_one_may_stand_behind() {
+        let found = |labels: &[&str]| {
+            let results: Vec<_> = labels
+                .iter()
+                .enumerate()
+                .map(|(at, label)| {
+                    json!({"source": "memory", "key": format!("k-{at}"), "revision": 1, "label": label})
+                })
+                .collect();
+            let line = json!({"request_id": "call-1", "results": results,
+                "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]});
+            let mut answered =
+                refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
+            answered.line = line.to_string().into_bytes();
+            answered.outcome = "complete".to_owned();
+            answered.fault = None;
+            answered
+        };
+        let said = |labels: &[&str], limit: Option<usize>| {
+            let told = result(&found(labels), &FIND, limit).expect("a result");
+            told["content"][1]["text"]
+                .as_str()
+                .expect("a sentence")
+                .to_owned()
+        };
+        let full = said(&["outdated", "outdated"], Some(2));
+        assert!(full.contains("Every result is marked stale"), "{full}");
+        assert!(
+            full.starts_with("Read each result you use with `memory_read`"),
+            "{full}"
+        );
+        let usual = said(&["outdated", "inferred"], Some(2));
+        assert!(
+            usual.contains("Fewer results than `limit` means"),
+            "{usual}"
+        );
+        assert_eq!(said(&["outdated", "outdated"], Some(3)), usual);
+        assert_eq!(said(&["outdated", "outdated"], None), usual);
     }
 }

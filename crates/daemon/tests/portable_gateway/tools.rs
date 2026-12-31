@@ -1159,6 +1159,58 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
     assert_eq!(server.finish().0, 0);
 }
 
+/// Prototype of the outside seat h469. A record marked stale keeps the place its words and its age earn, and its
+/// label's line sends the caller to look for the current fact. Where a complete answer holds as many results as the
+/// call's `limit` and each is marked stale, the same search answers the same records again, so the call is told that
+/// a record that still holds may stand behind them. With one place more the live record is among the results, and the
+/// sentence is the one of every complete answer with results.
+#[tokio::test]
+async fn a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    // The live record is the oldest of the word, and the three behind it in time are marked stale.
+    let live = label::put(&daemon, "ws-alpha", "live", "the quarry rule that holds").await;
+    for name in ["old-1", "old-2", "old-3"] {
+        let text = format!("a quarry rule of {name}");
+        let stale = label::put(&daemon, "ws-alpha", name, &text).await;
+        daemon
+            .dispose(alpha, &stale.object_id, "mark_stale", "stale")
+            .await;
+    }
+    let mut server = server(&daemon, "ws-alpha").await;
+    let find = |id: u64, limit: u64| {
+        let arguments = json!({"query": "quarry", "sources": ["memory"], "limit": limit});
+        call(id, "memory_find", &arguments.to_string())
+    };
+    let labels = |answer: &Value| -> Vec<String> {
+        let results = answer["structuredContent"]["results"].as_array();
+        let results = results.expect("results").iter();
+        results
+            .map(|found| found["label"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let full = result(&mut server, &find(1, 3));
+    assert_eq!(labels(&full), ["outdated"; 3]);
+    let said = full["content"][1]["text"].as_str().expect("a sentence");
+    assert!(
+        said.starts_with("Read each result you use with `memory_read`"),
+        "{said}"
+    );
+    assert!(said.contains("Every result is marked stale"), "{said}");
+    assert!(said.ends_with("hold and these records do not."), "{said}");
+    let wider = result(&mut server, &find(2, 4));
+    assert_eq!(
+        labels(&wider),
+        ["outdated", "outdated", "outdated", "inferred"]
+    );
+    assert_eq!(
+        wider["structuredContent"]["results"][3]["key"],
+        live.object_id
+    );
+    assert_eq!(wider["content"][1]["text"], WITH_RESULTS);
+    assert_eq!(server.finish().0, 0);
+}
+
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
