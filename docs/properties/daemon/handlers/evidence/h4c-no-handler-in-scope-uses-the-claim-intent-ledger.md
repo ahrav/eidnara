@@ -1,5 +1,10 @@
 # h4c-no-handler-in-scope-uses-the-claim-intent-ledger
 
+Superseding note, #2562: `handle_authority_drain_value` and
+`handle_authority_seed_value`, which the trail below names, are removed with
+their methods. The authority handler that is left, `authority.prepare`, takes its
+channel and refuses a project that is not its route's.
+
 ## Discovery trigger
 
 The lens task asked directly: Part 3 cataloged a claim intent ledger keyed by

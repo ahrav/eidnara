@@ -6533,15 +6533,107 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    /** A daemon whose answer to `method` never comes. As the transport's own, a call ends with its signal. */
-    function silentDaemon(method: string) {
+    /** Leaves a finished copy of the daemon's files under the test's data root, as where a daemon has served. */
+    function finishFirstStart(): void {
+        const generations = join(process.env.XDG_DATA_HOME ?? "", "eidnara/lifecycle/generations");
+        mkdirSync(join(generations, "9f".repeat(32)), { recursive: true });
+    }
+
+    // Rejects three seconds at the end of a session whose daemon still copies its files, six at every end or at a quit
+    // alone, and a second look at the root once the end has begun: the daemon can answer only behind its copy. The session
+    // is the first under a new root and ends three seconds behind its turn. A turn that asked the model has offered what
+    // was typed ahead of that, and the end waits for this offer. One that did not has the turn's own offer waiting, which
+    // the end takes back and makes anew.
+    it.each([
+        [
+            "hands in what it leaves, where the daemon's first start still copies",
+            false,
+            6_000,
+            true,
+        ],
+        [
+            "gives a silent daemon six seconds, where its first start still copies",
+            false,
+            6_000,
+            false,
+        ],
+        ["gives a silent daemon three seconds under a root that has served", true, 3_000, false],
+    ])("the end of a session %s", async (_case, hasServed, waitsMs, answers) => {
+        serves.mockReturnValue(false);
+        const answer = Promise.withResolvers<{ state: string }>();
+        const { asked, call } = silentDaemon("memory.capture", answer.promise);
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
+        const branch: unknown[] = [];
+        const { registrations } = await typingExtension(branch);
+        if (hasServed) finishFirstStart();
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+            mode: answers ? "tui" : "print",
+        };
+        const reason = answers ? "reload" : "quit";
+        const text = "We ship on Tuesdays from now on.";
+        const decision = [{ id: "m1", role: "user", text }];
+        const untilAsked = async (times: number) => {
+            for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
+            expect(asked).toEqual(Array.from({ length: times }, () => decision));
+            return call.mock.calls.findLast(([{ method }]) => method === "memory.capture")?.[0]
+                .signal;
+        };
+        jest.useFakeTimers();
+        try {
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("m1", text));
+            if (answers)
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            const turnEnded = mock();
+            void handlerOf(registrations, "agent_end")({}, ctx).then(turnEnded);
+            const first = await untilAsked(1);
+            expect(turnEnded).toHaveBeenCalled();
+            jest.advanceTimersByTime(3_000);
+            expect(first?.aborted).toBe(false);
+            const ended = handlerOf(registrations, "session_shutdown")({ reason }, ctx);
+            const signal = await untilAsked(answers ? 1 : 2);
+            expect(first?.aborted).toBe(!answers);
+            if (answers) finishFirstStart();
+            jest.advanceTimersByTime(waitsMs - 1);
+            for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
+            expect(signal?.aborted).toBe(false);
+            expect(end).not.toHaveBeenCalled();
+            expect(sweep).not.toHaveBeenCalled();
+            if (answers) answer.resolve({ state: "accepted" });
+            else jest.advanceTimersByTime(1);
+            expect(signal?.aborted).toBe(!answers);
+            const last = call.mock.calls.findLastIndex(
+                ([{ method }]) => method === "memory.capture",
+            );
+            const offer = call.mock.results[last]?.value as Promise<unknown>;
+            expect(await offer.catch(() => "nothing handed in")).toEqual(
+                answers ? { state: "accepted" } : "nothing handed in",
+            );
+            await ended;
+            expect(end).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    /** A daemon whose answer to `method` never comes, or is `answer`. As the transport's own, a call ends with its signal. */
+    function silentDaemon(method: string, answer?: Promise<unknown>) {
         const asked: { id: string }[][] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation((input) => {
             if (input.method === "memory.capture") asked.push(offeredIn(input.body));
             const state = input.method === "memory.capture" ? "accepted" : "ready";
             if (input.method !== method) return Promise.resolve({ state });
             const { signal } = input;
-            return new Promise((_resolve, reject) => {
+            return new Promise((resolve, reject) => {
+                void answer?.then(resolve);
                 if (signal?.aborted) reject(signal.reason);
                 signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
             });
@@ -6576,6 +6668,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 userEntry(`m${n}`, `Statement ${n}.`),
             );
             const { registrations } = await typingExtension(branch);
+            finishFirstStart();
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             if (silent === "the offer of a typed message") {
                 await handlerOf(registrations, "input")(
@@ -6618,6 +6711,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             const branch: unknown[] = [userEntry("m1", "Use tabs.")];
             const { registrations } = await typingExtension(branch);
+            finishFirstStart();
             const run = new AbortController();
             const ctx = {
                 ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
@@ -6648,11 +6742,21 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // A first start does not lengthen the last wait of a stopped run.
     it.each([
-        ["what a stopped run has left of it, right behind that run", true, 650, 350],
-        ["all of it, a moment later", true, 651, 1000],
-        ["all of it, behind a run that nobody stopped", false, 400, 1000],
-    ])("gives the end of a session %s", async (_case, isStopped, endsAt, expected) => {
+        ["what a stopped run has left of it, right behind that run", true, true, 650, 350, "tui"],
+        ["all of it, a moment later", true, true, 651, 1000, "tui"],
+        ["all of it, behind a run that nobody stopped", true, false, 400, 1000, "tui"],
+        [
+            "what a stopped run has left and three seconds, in a first start",
+            false,
+            true,
+            650,
+            3350,
+            "print",
+        ],
+        ["one second more in a first start at the terminal", false, false, 400, 2000, "tui"],
+    ])("gives the end of a session %s", async (_case, hasServed, isStopped, endsAt, expected, mode) => {
         let at = 0;
         const clock = spyOn(performance, "now").mockImplementation(() => at);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
@@ -6660,6 +6764,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: "accepted" };
         });
         const { forMs } = __test.endWait;
+        let timers: ReturnType<typeof spyOn<typeof globalThis, "setTimeout">> | undefined;
         try {
             const branch: unknown[] = [userEntry("m1", "Use tabs.")];
             const { registrations } = await typingExtension(branch);
@@ -6667,18 +6772,23 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = {
                 ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
                 signal: run.signal,
+                mode,
             };
+            if (hasServed) finishFirstStart();
             __test.endWait.forMs = 1000;
             if (isStopped) run.abort();
+            timers = spyOn(globalThis, "setTimeout");
             await handlerOf(registrations, "agent_end")({}, ctx);
+            const runWaits = timers.mock.calls.map(([, ms]) => ms);
+            expect(runWaits.includes(1000)).toBe(isStopped);
+            expect(runWaits).not.toContain(4000);
             expect(at).toBe(400);
             at = endsAt;
-            const timers = spyOn(globalThis, "setTimeout");
+            timers.mockClear();
             await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
-            const waits = timers.mock.calls.map(([, ms]) => ms);
-            timers.mockRestore();
-            expect(waits).toContain(expected);
+            expect(timers.mock.calls.map(([, ms]) => ms)).toContain(expected);
         } finally {
+            timers?.mockRestore();
             __test.endWait.forMs = forMs;
             call.mockRestore();
             clock.mockRestore();
@@ -7849,6 +7959,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             const branch: unknown[] = [userEntry("typed", "Use tabs.")];
             const { registrations } = await typingExtension(branch);
+            finishFirstStart();
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             await handlerOf(registrations, "agent_end")({}, ctx);
             expect(asked).toHaveLength(1);
