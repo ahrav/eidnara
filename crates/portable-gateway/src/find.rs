@@ -540,21 +540,23 @@ enum Ranked {
     Candidate(usize, FindResult),
 }
 
-/// How [`ranking`] orders the records of a version 2 Find that hold equally many terms. A prototype of the outside
-/// seat h451, for measurement alone: the variable `EIDNARA_PROTOTYPE_MERGE` of the gateway's process chooses the rule,
-/// and with no such variable, with another value or on a version 1 binding the order is the one the contract document
-/// states of this build.
+/// How [`ranking`] orders a memory and a candidate of a version 2 Find that hold equally many terms. A prototype of the
+/// outside seat h451, for measurement alone: the variable `EIDNARA_PROTOTYPE_MERGE` of the gateway's process chooses the
+/// rule, and with no such variable, with another value or on a version 1 binding the order is the one the contract
+/// document states of this build. Under each rule the list is two streams: the memories of every source of memory, which
+/// stand among themselves as at the tip, and the candidates. The place of the memories is that of the source of memory
+/// that stands first in the Find's `sources`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Merge {
     /// Every memory ahead of every candidate, and the candidates by their keys.
     Tip,
-    /// The records of the source that stands earlier in the Find's `sources` first, the candidates in the order they
+    /// The records of the stream that stands earlier in the Find's `sources` first, the candidates in the order they
     /// were sent in.
     Sources,
-    /// One record of each source in turn, the sources in the order of the Find's `sources`, the candidates in the order
-    /// they were sent in.
+    /// One record of each stream in turn, the earlier stream first in each turn, the candidates in the order they were
+    /// sent in.
     RoundRobin,
-    /// The next record of the source that has the fewest records in the list so far, of two such sources the one that
+    /// The next record of the stream that has the fewest records in the list so far, of two such streams the one that
     /// stands earlier in the Find's `sources`, the candidates in the order they were sent in.
     LeastServed,
 }
@@ -575,12 +577,12 @@ impl Merge {
 }
 
 /// The order of one list under another rule than [`Merge::Tip`], as positions of `records`. Each entry of
-/// `records` is a record's count of terms and the place of its source in the Find's `sources`; the records are laid
-/// source by source, each source's in that source's own order. More terms stand first under each rule. Of records
-/// that hold equally many, [`Merge::Sources`] puts those of the earlier source first, and [`Merge::RoundRobin`] takes
-/// the first of each source, then the second of each, and so on, the earlier source first in each turn.
-/// [`Merge::LeastServed`] takes, record by record, the next one of the source that has the fewest records in the list
-/// so far, those of more terms among them, and of two such sources the earlier one. A source's own records keep their
+/// `records` is a record's count of terms and the place of its stream in the Find's `sources`; the records of one
+/// stream that hold equally many stand in that stream's own order. More terms stand first under each rule. Of records
+/// that hold equally many, [`Merge::Sources`] puts those of the earlier stream first, and [`Merge::RoundRobin`] takes
+/// the first of each stream, then the second of each, and so on, the earlier stream first in each turn.
+/// [`Merge::LeastServed`] takes, record by record, the next one of the stream that has the fewest records in the list
+/// so far, those of more terms among them, and of two such streams the earlier one. A stream's own records keep their
 /// order under each.
 fn merged(merge: Merge, records: &[(usize, usize)]) -> Vec<usize> {
     if merge == Merge::LeastServed {
@@ -608,8 +610,8 @@ fn merged(merge: Merge, records: &[(usize, usize)]) -> Vec<usize> {
     order
 }
 
-/// The order of [`Merge::LeastServed`], as [`merged`] states it. So where two sources each hold a record with as many
-/// terms as the last record of a cut of two or more, the cut holds a record of each: the source with none so far takes
+/// The order of [`Merge::LeastServed`], as [`merged`] states it. So where two streams each hold a record with as many
+/// terms as the last record of a cut of two or more, the cut holds a record of each: the stream with none so far takes
 /// the first place of that count, or where neither has one, the two first places are one of each.
 fn least_served(records: &[(usize, usize)]) -> Vec<usize> {
     // The positions of the records of each count, more terms first, by the place of their source and in the list's order.
@@ -947,12 +949,12 @@ pub(crate) async fn search<D: Daemon>(
         let named = query.request.sources.iter().position(|it| it == name);
         named.unwrap_or(usize::MAX)
     };
-    let places: Vec<usize> = sources.iter().map(|it| place_of(it.name)).collect();
+    let of_memory = sources.iter().map(|it| place_of(it.name)).min();
     let list = ranking(
         memories,
         candidates.unwrap_or_default(),
         merge,
-        &places,
+        of_memory.unwrap_or(usize::MAX),
         place_of,
     );
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
@@ -1060,38 +1062,40 @@ pub(crate) async fn search<D: Daemon>(
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
 ///
-/// Under another `merge` than [`Merge::Tip`] the order is [`merged`]'s: `places` holds the place of each source of
-/// memory in the Find's `sources` and `place_of` gives that of a candidate's source. Two equal memories of one source
-/// then stand apart wherever another source's record takes the turn between them, and [`search`] looks up the equal
-/// memories that the cut parts only where they stand next to each other: the prototype leaves that case as it is.
+/// Under another `merge` than [`Merge::Tip`] that list is two streams for [`merged`]: the memories of every source, in
+/// the order above, and the candidates. `of_memory` is the place in the Find's `sources` of the source of memory that
+/// stands first there, and `place_of` gives that of a candidate's source. So the rule decides between a memory and a
+/// candidate alone, and two memories stand as they do at the tip. Two equal memories of one source stand apart wherever
+/// a candidate takes the place between them, and [`search`] looks up the equal memories that the cut parts only where
+/// they stand next to each other: the prototype leaves that case as it is.
 fn ranking(
     memories: Vec<(usize, Memory)>,
     candidates: Vec<Ranked>,
     merge: Merge,
-    places: &[usize],
+    of_memory: usize,
     place_of: impl Fn(&str) -> usize,
 ) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
-    if merge != Merge::Tip {
-        let records: Vec<(usize, usize)> = list
-            .iter()
-            .map(|record| match record {
-                Ranked::Memory(position, memory) => (memory.matched, places[*position]),
-                Ranked::Candidate(matched, result) => (*matched, place_of(&result.source)),
-            })
-            .collect();
-        let mut slots: Vec<Option<Ranked>> = list.into_iter().map(Some).collect();
-        let order = merged(merge, &records).into_iter();
-        return order
-            .filter_map(|position| slots[position].take())
-            .collect();
-    }
     list.sort_by_key(|record| match record {
         Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
         Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
     });
-    list
+    if merge == Merge::Tip {
+        return list;
+    }
+    let records: Vec<(usize, usize)> = list
+        .iter()
+        .map(|record| match record {
+            Ranked::Memory(_, memory) => (memory.matched, of_memory),
+            Ranked::Candidate(matched, result) => (*matched, place_of(&result.source)),
+        })
+        .collect();
+    let mut slots: Vec<Option<Ranked>> = list.into_iter().map(Some).collect();
+    let order = merged(merge, &records).into_iter();
+    order
+        .filter_map(|position| slots[position].take())
+        .collect()
 }
 
 /// The best rows of each of `sources`, each beside its source's position, laid in the order of `sources` and in one
@@ -1759,23 +1763,23 @@ mod tests {
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
     }
 
-    /// Three memories that hold one term, a candidate that holds two and two candidates that hold one, laid as
-    /// [`ranking`] lays them: the memories of the source in place 0, then the candidates of the source in place 1, each
-    /// source's in its own order. The expected orders are worked by hand from the three rules' sentences. A rule that
-    /// let the count of terms fall behind the source or the turn would not put position 3 first, one that took the
-    /// turns by position in the whole list would not alternate, and one that forgot the places a source took among the
+    /// A candidate that holds two terms, three memories that hold one and two candidates that hold one, laid as
+    /// [`ranking`] lays them: more terms first, and of records that hold equally many the memories, in place 0, ahead
+    /// of the candidates, in place 1. The expected orders are worked by hand from the three rules' sentences. A rule
+    /// that let the count of terms fall behind the stream or the turn would not put position 0 first, one that took the
+    /// turns by position in the whole list would not alternate, and one that forgot the places a stream took among the
     /// records of more terms would give `LeastServed` the order of `RoundRobin`.
     #[test]
-    fn equal_counts_stand_by_source_in_turn_or_by_fewest_places_and_more_terms_stand_first() {
-        let records = [(1, 0), (1, 0), (1, 0), (2, 1), (1, 1), (1, 1)];
-        assert_eq!(merged(Merge::Sources, &records), [3, 0, 1, 2, 4, 5]);
-        assert_eq!(merged(Merge::RoundRobin, &records), [3, 0, 4, 1, 5, 2]);
-        // The candidate of two terms is the first record of its source, so the memories take the two places behind it.
-        assert_eq!(merged(Merge::LeastServed, &records), [3, 0, 1, 4, 2, 5]);
+    fn equal_counts_stand_by_stream_in_turn_or_by_fewest_places_and_more_terms_stand_first() {
+        let records = [(2, 1), (1, 0), (1, 0), (1, 0), (1, 1), (1, 1)];
+        assert_eq!(merged(Merge::Sources, &records), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(merged(Merge::RoundRobin, &records), [0, 1, 4, 2, 5, 3]);
+        // The candidate of two terms is the first record of its stream, so the memories take the two places behind it.
+        assert_eq!(merged(Merge::LeastServed, &records), [0, 1, 2, 4, 3, 5]);
         // The same records with the candidates' source named first in the Find.
-        let swapped = [(1, 1), (1, 1), (1, 1), (2, 0), (1, 0), (1, 0)];
-        assert_eq!(merged(Merge::Sources, &swapped), [3, 4, 5, 0, 1, 2]);
-        assert_eq!(merged(Merge::RoundRobin, &swapped), [3, 4, 0, 5, 1, 2]);
-        assert_eq!(merged(Merge::LeastServed, &swapped), [3, 0, 4, 1, 5, 2]);
+        let swapped = [(2, 0), (1, 1), (1, 1), (1, 1), (1, 0), (1, 0)];
+        assert_eq!(merged(Merge::Sources, &swapped), [0, 4, 5, 1, 2, 3]);
+        assert_eq!(merged(Merge::RoundRobin, &swapped), [0, 4, 1, 5, 2, 3]);
+        assert_eq!(merged(Merge::LeastServed, &swapped), [0, 1, 4, 2, 5, 3]);
     }
 }
