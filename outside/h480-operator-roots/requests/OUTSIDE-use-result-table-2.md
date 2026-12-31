@@ -16,7 +16,7 @@ The CLI prints `Data root:` for every `eidnara daemon` action; `eidnara-host sto
 |---|---|---|
 | commands whose output names the data root | 10 of 26 | 20 of 26 |
 | of the slipped runs that acted on the other organization's daemon (`stop`, `start`, `restart`, by the CLI and by `eidnara-host`): runs that named globex's root | 0 of the 5 that I ran at the tip (the CLI's `start` under the slip was not run there) | 6 of 6 |
-| left without a root | 16 | 6: `probe` (its reader refuses a member it does not list), `gateway --seed` (test support), a refused Bind's line (a tested rule, case 5), `eidnara projects`, `eidnara review …`, `eidnara doctor` with no harness |
+| left without a root | 16 | 6: `probe` (its reader refuses a member it does not list), `gateway --seed` (test support), `eidnara projects`, `eidnara review status`, `eidnara review list`, `eidnara doctor` with no harness; and, as at the tip, the line of a Bind that is refused (a tested rule, case 5) |
 
 Word for word under the slip on the prototype: `Daemon restart: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/globex/data`; `eidnara-host stop: data root: /data/tsw/tmp/h480.vCUihk/globex/data`; with the variable left out: `Daemon start: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share`. This part names the root behind the act, as the `workspace` line does: it lets the operator see the slip, and does not prevent it. The CLI's `--json` forms name no root on either build (`eidnara daemon stop --json` and `start --json` under the slip are byte-equal to the right ones, 463 and 638 bytes, `runs/11-walk9-json-forms.txt`).
 
