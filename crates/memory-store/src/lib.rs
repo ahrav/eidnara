@@ -3032,6 +3032,10 @@ pub struct TransformOverlayBatch<'a> {
     pub tag_mints: &'a [TagMintInput],
     pub temporal_marks: &'a [TemporalMarkInput],
     pub user_hint: Option<&'a UserHintDecisionInput>,
+    /// Texts that take the place of stored hints, each beside the id of its text block. One that names no row writes none.
+    /// The texts that take the place of stored hints, each behind the id of its text block. It passes the scan that
+    /// `user_hint` passes, and its receipt joins that of the text it replaces, which names no text.
+    pub replaced_hints: &'a [(String, String)],
     pub channel1_append: Option<&'a Channel1AppendRow>,
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
@@ -3048,6 +3052,7 @@ impl TransformOverlayBatch<'_> {
             && self.tag_mints.is_empty()
             && self.temporal_marks.is_empty()
             && self.user_hint.is_none()
+            && self.replaced_hints.is_empty()
             && self.channel1_append.is_none()
             && self.identities.is_none_or(BlockIdentityDelta::is_empty)
             && !self.clear_identities
@@ -12853,6 +12858,7 @@ impl MemoryStore {
             tag_mints,
             temporal_marks,
             user_hint,
+            replaced_hints,
             channel1_append,
             identities,
             clear_identities,
@@ -12927,6 +12933,10 @@ impl MemoryStore {
                 })
             })
             .transpose()?;
+        let replaced_hints = replaced_hints
+            .iter()
+            .map(|(block_id, text)| Ok((block_id, write.content("hint_text", text)?)))
+            .collect::<Result<Vec<_>, MemoryStoreError>>()?;
         let channel1_append = channel1_append
             .map(|append| -> Result<_, MemoryStoreError> {
                 write.identity("channel1_block_id", &append.block_id)?;
@@ -13317,6 +13327,12 @@ impl MemoryStore {
                         ],
                     )?;
                 }
+            }
+            for (block_id, hint_text) in &replaced_hints {
+                tx.execute(
+                    "UPDATE user_hints SET hint_text = ?3 WHERE session_id = ?1 AND block_id = ?2",
+                    params![session_id, block_id, hint_text],
+                )?;
             }
             if let Some(append) = channel1_append.as_ref() {
                 tx.execute(
@@ -26423,6 +26439,52 @@ mod tests {
         assert_eq!(current.overlay_frontier, Some(1));
     }
 
+    /// Rejects a replacement that goes past the scan of an inserted hint, one that writes a row where none stood, one that
+    /// reaches another session, and one that a refused commit leaves behind.
+    #[test]
+    fn a_replaced_hint_is_scanned_and_changes_its_own_row_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
+        for (session, block_id) in [("ses", "m1#0"), ("ses", "m2#0"), ("other", "m1#0")] {
+            let stored = store.append_user_hint(session, block_id, "told text", 5);
+            assert!(stored.unwrap());
+        }
+        let secret = ["password=", "hunter-two"].concat();
+        let replaced = [
+            ("m1#0".to_string(), secret),
+            ("m9#0".to_string(), "new".to_string()),
+        ];
+        let commit = |expected| {
+            let overlays = TransformOverlayBatch {
+                replaced_hints: &replaced,
+                ..Default::default()
+            };
+            let request = TransformCommit {
+                overlays,
+                ..base_commit(expected, &core, &meta)
+            };
+            store.commit_transform("ses", request)
+        };
+        let hints = |session| {
+            let rows = store.load_user_hints(session).unwrap().into_iter();
+            rows.map(|row| (row.block_id, row.hint_text))
+                .collect::<Vec<_>>()
+        };
+        let row = |id: &str, text: &str| (id.to_string(), text.to_string());
+        let told = [row("m1#0", "told text"), row("m2#0", "told text")];
+        assert!(matches!(
+            commit(Some(9)),
+            Err(MemoryStoreError::CasConflict { .. })
+        ));
+        assert_eq!(hints("ses"), told);
+        commit(Some(1)).unwrap();
+        let masked = row("m1#0", "password=<REDACTED:password>");
+        assert_eq!(hints("ses"), [masked, told[1].clone()]);
+        assert_eq!(hints("other"), told[..1]);
+    }
+
     #[test]
     fn transform_snapshot_keeps_row_version_and_overlays_from_one_commit() {
         let dir = tempfile::tempdir().unwrap();
@@ -26463,6 +26525,7 @@ mod tests {
                         tag_mints: &tag_mints,
                         temporal_marks: &temporal_marks,
                         user_hint: Some(&hint),
+                        replaced_hints: &[],
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
@@ -26540,6 +26603,7 @@ mod tests {
                         tag_mints: &tags,
                         temporal_marks: &marks,
                         user_hint: Some(&hint),
+                        replaced_hints: &[],
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
