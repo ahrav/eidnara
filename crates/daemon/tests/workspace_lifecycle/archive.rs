@@ -858,6 +858,37 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(shown().await, "archived");
 }
 
+/// A staged write that its route admitted while the archive stood is refused inside its own commit once the restore
+/// stands. The restore is written past the daemon here, so each route still reads as one of an archived project, which
+/// takes the staged write ahead of it. Rejects a build that asks the route alone, which would leave a line of a
+/// hand-over in a workspace whose readers are served.
+#[tokio::test]
+async fn a_staged_write_admitted_ahead_of_the_restore_is_refused_inside_its_commit() {
+    let daemon = KernelDaemon::start().await;
+    let operator = daemon.bind_another(9, "cli").await;
+    let archived = daemon
+        .commit("archive", vec![set("operator-1", true)])
+        .await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let staged = |key: &str| {
+        let mut request = commit_request(daemon.project(), key, key, vec![insert(key, key)]);
+        request["under_archive"] = json!("operator-1");
+        request
+    };
+    let taken = daemon.call_on(operator, staged("early")).await;
+    assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    let digest = daemon.project_digest();
+    log(&daemon, OWN, format!("{digest}:archive_state:open:0"));
+    let tip = daemon.tip();
+    let refused = daemon.call_on(operator, staged("late")).await;
+    assert_eq!(
+        state_reason(&refused),
+        Some("admission_policy"),
+        "{refused}"
+    );
+    assert_eq!(daemon.tip(), tip);
+}
+
 /// A message's plan that was frozen ahead of the archive is published by the work that began then, whose binding still
 /// reads as open: the publication is refused inside its commit, and the plan waits. The same plan of an open project is
 /// published. Rejects a build that holds back `kernel.commit` alone.
