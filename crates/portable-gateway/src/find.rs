@@ -1606,7 +1606,20 @@ async fn keys<D: Daemon>(
     if query.orders_by_key {
         // Equal memories stand on neighboring places, so the places in their order fit the rows in the keys' order.
         let ranks: Vec<usize> = keyed.iter().map(|keyed| keyed.rank).collect();
-        keyed = best(usize::MAX, keyed, |keyed| (&keyed.memory, &keyed.first_id));
+        // PROTOTYPE (outside seat h390): the reference ranking knows no row that holds no term and no route's position, so
+        // where the search route ranked a row of this lookup the rows keep the order of the Find's list (the route's class
+        // and position, then the standing), and equal rows alone stand in the order of their keys.
+        if keyed.iter().any(|keyed| keyed.memory.routed.is_some()) {
+            keyed.sort_by(|one, other| {
+                let place = |keyed: &Keyed| {
+                    let memory = &keyed.memory;
+                    (memory.routed.unwrap_or((1, 0)), Reverse(memory.standing()))
+                };
+                (place(one).cmp(&place(other))).then_with(|| one.first_id.cmp(&other.first_id))
+            });
+        } else {
+            keyed = best(usize::MAX, keyed, |keyed| (&keyed.memory, &keyed.first_id));
+        }
         for (keyed, rank) in keyed.iter_mut().zip(ranks) {
             keyed.rank = rank;
         }
