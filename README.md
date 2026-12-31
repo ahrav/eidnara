@@ -1184,8 +1184,14 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
-reaches it. Where your configuration names a `principal`, the rules kept under it are read only with that name and with
-version 2 among the Bind's `versions`. For
+reaches it. Where a unit file or a crontab line starts the example again, write into that line what the shell gave its
+first start: the state file, the directory and `eidnara-host` by their absolute paths, and `XDG_DATA_HOME` where the
+daemon was started with one. A start that finds no state file says `no state at` with the file's absolute path and
+begins the task anew. Started again under another directory or another `XDG_DATA_HOME`, where its record then reads
+`missing`, the example takes no record, ends with 1 and says which of the two differs. The gateway starts no daemon:
+beside a daemon's start the example sends its Bind again for two seconds, and where none runs behind that it ends with 1
+on `daemon_unreachable`, whose line in the log names the data root. Where your configuration names a `principal`, the
+rules kept under it are read only with that name and with version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
