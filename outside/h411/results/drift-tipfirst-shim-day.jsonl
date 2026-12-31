@@ -1,0 +1,4 @@
+{"build":"tipfirst-shim-day","cell":"create-anti/day","first":"applied","rowsFirst":"1|1","retry":"already applied","rowsRetry":"1|1","repeat":"applied","rowsRepeat":"2|2","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst-shim-day","cell":"revise-anti/day","first":"applied","rowsFirst":"1|1","retry":"already applied","rowsRetry":"1|1","repeat":"stands","rowsRepeat":"1|1","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst-shim-day","cell":"create-anti/day+pi-revise","first":"applied","rowsFirst":"1|1","retry":"refused:key-reused","rowsRetry":"1|0","repeat":"applied","rowsRepeat":"2|1","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst-shim-day","cell":"revise-anti/day+pi-revise","first":"applied","rowsFirst":"1|1","retry":"refused:revise-the-newer","rowsRetry":"1|0","repeat":"refused:revise-the-newer","rowsRepeat":"1|0","follow":"applied","rowsFollow":"2|1","moverRows":"1|0"}

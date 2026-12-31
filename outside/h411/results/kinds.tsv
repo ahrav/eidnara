@@ -1,0 +1,24 @@
+tip	revise/assistant	first: applied	again: already applied	rows 1|1
+tip	merge/assistant	first: applied	again: already applied	rows 1|1
+tip	revise/model	first: applied	again: refused: could not be matched	rows 1|1
+tip	merge/model	first: applied	again: refused: could not be matched	rows 1|1
+tip	revise/user	first: applied	again: refused: could not be matched	rows 1|1
+tip	merge/user	first: applied	again: refused: could not be matched	rows 1|1
+tip	revise/memory_classifier	first: applied	again: refused: could not be matched	rows 1|1
+tip	merge/memory_classifier	first: applied	again: refused: could not be matched	rows 1|1
+tipfix	revise/assistant	first: applied	again: already applied	rows 1|1
+tipfix	merge/assistant	first: applied	again: already applied	rows 1|1
+tipfix	revise/model	first: applied	again: already applied	rows 1|1
+tipfix	merge/model	first: applied	again: already applied	rows 1|1
+tipfix	revise/user	first: applied	again: already applied	rows 1|1
+tipfix	merge/user	first: applied	again: already applied	rows 1|1
+tipfix	revise/memory_classifier	first: applied	again: already applied	rows 1|1
+tipfix	merge/memory_classifier	first: applied	again: already applied	rows 1|1
+proto	revise/assistant	first: applied	again: already applied	rows 1|1
+proto	merge/assistant	first: applied	again: already applied	rows 1|1
+proto	revise/model	first: applied	again: already applied	rows 1|1
+proto	merge/model	first: applied	again: already applied	rows 1|1
+proto	revise/user	first: applied	again: already applied	rows 1|1
+proto	merge/user	first: applied	again: already applied	rows 1|1
+proto	revise/memory_classifier	first: applied	again: already applied	rows 1|1
+proto	merge/memory_classifier	first: applied	again: already applied	rows 1|1

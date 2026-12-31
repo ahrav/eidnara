@@ -1,0 +1,5 @@
+## a revise that the tip's source delivers, then a revise of other words under the same tool-call id by the branch's source
+first (tip): {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":370,\"knownAsOf\":370,\"objectId\":\"mem_66b059f6c9798cdea0cdbe08e995f974\",\"served\":\"search_only\",\"note\":\"Stored for sea
+other words, same id (branch): {"threw":"MemoryInputError: memory not found or not visible from this project: mem_a209f9b091da77c37a23d97e34726ec8. A call with this tool-call id has already written mem_66b059f6c9798cdea0cdbe08e995f974. That write could not be matched with this request: it was sent with other arguments, under another name of the user's configuration, or by an earlier build. Read mem_66b059f6c9798cdea0cdbe08e995f974 with eidnara_memory get before you write again."}
+the same words, same id (branch): {"answer":"{\"action\":\"revise\",\"outcome\":\"already applied\",\"commitSeq\":370,\"knownAsOf\":370,\"objectId\":\"mem_66b059f6c9798cdea0cdbe08e995f974\",\"se
+rows: first words 1|1, other words 0|0
