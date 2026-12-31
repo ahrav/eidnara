@@ -27,6 +27,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use daemon::kernel_route_fixtures::sha256_hex;
 use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, Written, unmapped_root};
 use serde_json::{Value, json};
 
@@ -340,7 +341,8 @@ async fn gateway_turn(
 }
 
 /// One reader's turn as a plugin's route reads: the rows of the explicit-search surface at `root`, with the route
-/// named for `person` or for nobody.
+/// named for `person` or for nobody, as the daemon answers them, and in a second line what [`person_rule`] leaves of
+/// them.
 async fn plugin_turn(
     record: &mut Record,
     site: &Site,
@@ -363,6 +365,12 @@ async fn plugin_turn(
                 &foreign,
                 &note,
             );
+            let passes = |(_, scope): &&(String, String)| person_rule(scope, person);
+            let kept = rows.iter().filter(known).filter(passes);
+            let labels = kept.map(|(key, _)| notes.label(key));
+            let (own, foreign) = Notes::split(labels.collect(), allowed);
+            let road = "plugin-route+rule";
+            record.line("-", road, reader, "kernel.read", own, &foreign, &note);
         }
         Err(answer) => record.line(
             "-",
@@ -374,6 +382,30 @@ async fn plugin_turn(
             &answer.to_string(),
         ),
     }
+}
+
+/// The rule of the plugin's prototype (`servedTo` in `packages/opencode-plugin/src/shared/kernel-client/person-scope.ts`),
+/// worked here apart from it: a row whose scope is of the form that the daemon gives one person's own passes only on a
+/// route that names that person, by the term of Section 7.2 of `docs/host-wire-protocol.md`; every other row passes.
+fn person_rule(scope_id: &str, person: Option<&str>) -> bool {
+    let is_digest = |text: &str| {
+        text.len() == 64
+            && text
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    let Some((project, term)) = scope_id.split_once(":principal:") else {
+        return true;
+    };
+    if !(project.strip_prefix("project:").is_some_and(is_digest) && is_digest(term)) {
+        return true;
+    }
+    person.is_some_and(|name| {
+        let mut bytes = b"eidnara.principal.v1".to_vec();
+        bytes.extend((name.len() as u64).to_be_bytes());
+        bytes.extend(name.as_bytes());
+        sha256_hex(&bytes) == term
+    })
 }
 
 /// The mean and the median, in microseconds, of `count` Finds of the word on a fresh gateway with `check`, behind
