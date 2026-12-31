@@ -5383,8 +5383,9 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
-/// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
+/// But for ended work, the label is the word the chain lookup gave the head, whatever mark the scanned row carries: a
+/// row scanned with the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark,
+/// has no label,
 /// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
 /// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
@@ -5501,6 +5502,93 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
+}
+
+/// Ended work is labeled `outdated` by its head's own row, found and read, with no call beyond the lookup and the read
+/// of the head. The first record is that of the ended row in the plugins' standing tests of their scan, member for
+/// member (`route-search.test.ts`, the object 2), and the second is the same with JSON escapes in its strings.
+/// Every row behind the two keeps the word of its lookup: a record without a whole `ended_by` or of no
+/// `current_work`, the form with an end and no lifetime that `captured.rs` plants among them, a record of another
+/// source, a rationale that is no JSON, a head whose caution is another word and a head served with
+/// no labeled mark. It rejects a gateway that labels every inferred head `outdated`, one that goes by `ended_by` alone
+/// or by the word `current_work` anywhere in the record, one that reads no string that holds a JSON escape,
+/// one that takes a list for the end's object, and one that fails on a rationale it cannot read.
+#[tokio::test]
+async fn ended_work_is_labeled_outdated_by_its_heads_own_record() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let end = json!({"memory": format!("mem_{:032}", 1), "session": "s2"});
+    let ended = json!({"source": "memory_capture", "lifetime": "current_work", "ended_by": end});
+    let with = |member: &str, value: Value| {
+        let mut record = ended.clone();
+        record[member] = value;
+        record.to_string()
+    };
+    let without = |member: &str| {
+        let mut record = ended.clone();
+        record.as_object_mut().unwrap().remove(member);
+        record.to_string()
+    };
+    let whole = ended.to_string();
+    let escaped = whole
+        .replace("current_work", r"current\u005fwork")
+        .replace("s2", r#"s\"2"#);
+    let mut request = ended.clone();
+    request["lifetime"] = json!("request");
+    request["quote"] = json!("Print the retry budget of this current_work run.");
+    let inferred = Some("inferred");
+    let kept = [
+        without("ended_by"),
+        without("lifetime"),
+        without("source"),
+        request.to_string(),
+        with("source", json!("agent")),
+        with("ended_by", json!({"memory": "mem_1"})),
+        with("ended_by", json!({"session": "s2"})),
+        with("ended_by", json!({"memory": 1, "session": "s2"})),
+        with("ended_by", json!({"memory": "mem_1", "session": 2})),
+        with("ended_by", json!(["mem_1", "s2"])),
+        with("ended_by", json!("mem_1")),
+        with("ended_by", Value::Null),
+        "current_work, ended_by a remark".to_owned(),
+        format!("{whole} and a note behind it"),
+    ];
+    let mut rows = vec![
+        (whole.clone(), inferred, true, Some("outdated")),
+        (escaped, inferred, true, Some("outdated")),
+        (whole.clone(), Some("disputed"), true, Some("disputed")),
+        (whole.clone(), inferred, false, inferred),
+        (whole, None, false, None),
+    ];
+    rows.extend(kept.map(|rationale| (rationale, inferred, true, inferred)));
+    for (rationale, caution, labeled, label) in rows {
+        let marked = |row: Value| if labeled { row } else { unlabeled(row) };
+        let mut served = heads(0, &["m-1"]);
+        let row = marked(memory(SCANNED, "m-1", "the head"));
+        served.body.as_mut().unwrap()["rows"][0] = with_rationale(row, &rationale);
+        fixture.script(vec![
+            read(0, page(vec![memory(1, "m-1", "alpha")], false)),
+            with_caution(lookup(0, &["m-1"]), 0, caution),
+            served,
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+        let mut expected = json!({"source": "memory", "key": "first-m-1", "revision": 1});
+        if let Some(label) = label {
+            expected["label"] = json!(label);
+        }
+        assert_eq!(found, answer(vec![expected], complete()), "{rationale}");
+        assert_eq!(fixture.calls().len(), 3, "{rationale}");
+
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
+            head_rows(vec![with_rationale(marked(head("h-1", 7)), &rationale)]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["outcome"], "content", "{read}");
+        let of_read = read["provenance"].get("label").and_then(Value::as_str);
+        assert_eq!(of_read, label, "{rationale}");
+        assert_eq!(fixture.calls().len(), 2, "{rationale}");
+    }
 }
 
 /// Only scanned rows the contract serves count toward the result limit: a row within the byte bounds for its source
