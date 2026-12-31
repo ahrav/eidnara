@@ -85,7 +85,7 @@ At the end globex's root holds none of globex's word and two files with acme's; 
 - README, the update steps: "`eidnara daemon restart`, run with the `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API keys, AWS variables and proxy and certificate variables that the harness has, ends the old daemon and starts the daemon of the build that is installed now." Held, and it is the road of case 1: the restart gives the root's daemon whatever `HOME` it is run with, and says nothing of a `HOME` that differs from the old daemon's.
 - No sentence that a run of mine contradicts outright.
 
-### Table 2: the prototype (branch head, commits "Prototype (outside h480): …")
+### Table 2: the prototype's names (branch head; the two commits "Prototype (outside h480): every `eidnara daemon` action prints the data root" and "… `eidnara-host stop`, `start`, `restart` and `search` name the data root on standard error")
 
 The CLI prints `Data root:` for every `eidnara daemon` action; `eidnara-host stop`, `start`, `restart` (behind a result that says `ok`) and each `search` command write one line on standard error, `eidnara-host <command>: data root: <path>`. No JSON shape, no exit status and no line on standard output changes. Record: `runs/10-walk8-prototype.txt`, on a build installed the same way (launcher sha256 `e0202ae7…c231`).
 
@@ -95,7 +95,19 @@ The CLI prints `Data root:` for every `eidnara daemon` action; `eidnara-host sto
 | of the slipped runs that acted on the other organization's daemon (`stop`, `start`, `restart`, by the CLI and by `eidnara-host`): runs that named globex's root | 0 of the 5 that I ran at the tip (the CLI's `start` under the slip was not run there) | 6 of 6 |
 | left without a root | 16 | 6: `probe` (its reader refuses a member it does not list), `gateway --seed` (test support), a refused Bind's line (a tested rule, case 5), `eidnara projects`, `eidnara review …`, `eidnara doctor` with no harness |
 
-Word for word under the slip on the prototype: `Daemon restart: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/globex/data`; `eidnara-host stop: data root: /data/tsw/tmp/h480.vCUihk/globex/data`; with the variable left out: `Daemon start: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share`. The prototype names the root behind the act, as the `workspace` line does: it lets the operator see the slip, and does not prevent it.
+Word for word under the slip on the prototype: `Daemon restart: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/globex/data`; `eidnara-host stop: data root: /data/tsw/tmp/h480.vCUihk/globex/data`; with the variable left out: `Daemon start: running (started)` / `Data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share`. This part names the root behind the act, as the `workspace` line does: it lets the operator see the slip, and does not prevent it. The CLI's `--json` forms name no root on either build (`eidnara daemon stop --json` and `start --json` under the slip are byte-equal to the right ones, 463 and 638 bytes, `runs/11-walk9-json-forms.txt`).
+
+### Table 3: the prototype's stated root (`--data-root` on the `workspace` commands; the commit "Prototype (outside h480): a `workspace` command can state the data root that is meant")
+
+Acme's lines, each ending in `--data-root /data/tsw/tmp/h480.vCUihk/acme/data`; record `runs/12-walk10-stated-root.txt`, build launcher sha256 `668f4a40…f079`.
+
+| run | lines | refused ahead of the act | `workspace show` of acme / globex / login, before and behind |
+|---|---|---|---|
+| globex's root in the variable | `show`, `archive`, `export`, `restore`, `erase-record`, `delete-memory` | 6 of 6, status 1, nothing on standard output | 2 / 3 / 1 and 2 / 3 / 1 |
+| the variable left out (the login's root) | the same six | 6 of 6 | 2 / 3 / 1 and 2 / 3 / 1 |
+| acme's own variable | `show`, `erase-record` | 0 of 2: both ran (the erase answered `pending` with the cause `claim_artifacts`, "run the same command again in a few seconds", right behind the daemon's start; the text was replaced) | 2 / 3 / 1 and 1 / 3 / 1 |
+
+The refusal, word for word: `eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data`. At the tip the same six slipped lines (without the option, which the tip does not have) all ran: Table 1, rows 9 to 14.
 
 ### Limits
 

@@ -1,0 +1,76 @@
+### [acme] eidnara daemon status --json 
+--- stdout (1668 bytes)
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"readiness":{"transport":{"state":"ready","reason":"healthy"},"storage":{"state":"ready","reason":"healthy"},"local_embeddings":{"state":"idle","reason":"healthy"},"kernel":{"state":"ready","reason":"healthy"}},"checks":[{"id":"compatibility.daemon","status":"pass","reason":"healthy","remediation":null},{"id":"compatibility.epochs","status":"pass","reason":"healthy","remediation":null},{"id":"compatibility.modules","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.kernel","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.local_embeddings","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.storage","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"network":{"taken":[],"left_out":{}},"bedrock_endpoint":null,"aws_credentials":{"kind":"none","state":"unknown","consecutive_failures":0},"memory_capture":{"waiting":0,"leased":0,"retrying":0,"paused":0,"prepared":0,"oldest_pending_age_ms":0,"next_pause_end_in_ms":0,"stored":0,"given_up":0,"ended":0,"refused":0,"sampled_at_ms":1798751592673}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara daemon stop --json 
+--- stdout (463 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"readiness":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara daemon start --json 
+--- stdout (638 bytes)
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"readiness":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara projects --json 
+--- stdout (146 bytes)
+{"kind":"projects","projects":[{"digest":"78f961951eb03f1f089c955d7f401621f12a988c88b08908b48d19e3fba23770","memories":1,"waiting":{}}],"more":0}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara-host search abandon --operator op-1 --reason drill 
+--- stdout (52 bytes)
+{"kind":"terminal","terminal":"nothing_to_abandon"}
+--- stderr (68 bytes)
+eidnara-host search: data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 1
+### [acme] eidnara-host search recover --authorization operator:ticket-1 
+--- stdout (46 bytes)
+{"kind":"terminal","terminal":"not_disabled"}
+--- stderr (68 bytes)
+eidnara-host search: data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 1
+### [acme-as-globex] eidnara daemon status --json 
+--- stdout (1668 bytes)
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"readiness":{"transport":{"state":"ready","reason":"healthy"},"storage":{"state":"ready","reason":"healthy"},"local_embeddings":{"state":"idle","reason":"healthy"},"kernel":{"state":"ready","reason":"healthy"}},"checks":[{"id":"compatibility.daemon","status":"pass","reason":"healthy","remediation":null},{"id":"compatibility.epochs","status":"pass","reason":"healthy","remediation":null},{"id":"compatibility.modules","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.kernel","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.local_embeddings","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.storage","status":"pass","reason":"healthy","remediation":null},{"id":"readiness.transport","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"},"network":{"taken":[],"left_out":{}},"bedrock_endpoint":null,"aws_credentials":{"kind":"none","state":"unknown","consecutive_failures":0},"memory_capture":{"waiting":0,"leased":0,"retrying":0,"paused":0,"prepared":0,"oldest_pending_age_ms":0,"next_pause_end_in_ms":0,"stored":0,"given_up":0,"ended":0,"refused":0,"sampled_at_ms":1798751568688}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara daemon stop --json 
+--- stdout (463 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"readiness":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara daemon start --json 
+--- stdout (638 bytes)
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"readiness":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara projects --json 
+--- stdout (146 bytes)
+{"kind":"projects","projects":[{"digest":"78f961951eb03f1f089c955d7f401621f12a988c88b08908b48d19e3fba23770","memories":2,"waiting":{}}],"more":0}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara-host search abandon --operator op-1 --reason drill 
+--- stdout (52 bytes)
+{"kind":"terminal","terminal":"nothing_to_abandon"}
+--- stderr (70 bytes)
+eidnara-host search: data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host search recover --authorization operator:ticket-1 
+--- stdout (46 bytes)
+{"kind":"terminal","terminal":"not_disabled"}
+--- stderr (70 bytes)
+eidnara-host search: data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+@@ the second organization takes its daemon back
+### [globex] eidnara daemon restart 
+--- stdout (459 bytes)
+Daemon restart: running (started)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0

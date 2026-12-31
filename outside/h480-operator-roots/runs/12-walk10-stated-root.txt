@@ -1,0 +1,136 @@
+@@ build: eidnara-host 0.1.0 (eidnara-host/0.1.0) sha256: 668f4a4089e418cd5d1d2be02e7a9a50ee381ad1d9dd9c2a2a612ed832cdf079 
+@@ a memory of its own in each organization under an equal name, so an equal key
+acme: {"object_id":"mem_367f1e3249b48fc88a80b7b6c7085778","revision":1}
+globex: {"object_id":"mem_367f1e3249b48fc88a80b7b6c7085778","revision":1}
+@@ before: acme {"memories":2,"kept_for_one_person":0,"state":"open"}; globex {"memories":3,"kept_for_one_person":0,"state":"open"}; login {"memories":1,"kept_for_one_person":0,"state":"open"}
+@@ the first organization's lines, each stating --data-root /data/tsw/tmp/h480.vCUihk/acme/data, run as: acme-as-globex
+### [acme-as-globex] eidnara-host workspace show --workspace ws-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host workspace archive --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-guard.jsonl --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host workspace restore --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host workspace erase-record --workspace ws-1 --key mem_367f1e3249b48fc88a80b7b6c7085778 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+### [acme-as-globex] eidnara-host workspace delete-memory --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (156 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 1
+@@ behind the refused lines as acme-as-globex: acme {"memories":2,"kept_for_one_person":0,"state":"open"}; globex {"memories":3,"kept_for_one_person":0,"state":"open"}; login {"memories":1,"kept_for_one_person":0,"state":"open"}
+@@ the first organization's lines, each stating --data-root /data/tsw/tmp/h480.vCUihk/acme/data, run as: login
+### [login] eidnara-host workspace show --workspace ws-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+### [login] eidnara-host workspace archive --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+### [login] eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-guard.jsonl --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+### [login] eidnara-host workspace restore --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+### [login] eidnara-host workspace erase-record --workspace ws-1 --key mem_367f1e3249b48fc88a80b7b6c7085778 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+### [login] eidnara-host workspace delete-memory --workspace ws-1 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (0 bytes)
+--- stderr (163 bytes)
+eidnara-host workspace: refused: the data root is not the one that --data-root names; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 1
+@@ behind the refused lines as login: acme {"memories":2,"kept_for_one_person":0,"state":"open"}; globex {"memories":3,"kept_for_one_person":0,"state":"open"}; login {"memories":1,"kept_for_one_person":0,"state":"open"}
+@@ the file of the refused export: ls: cannot access '/data/tsw/tmp/h480.vCUihk/acme/export-guard.jsonl': No such file or directory
+@@ the same lines as written, with the first organization's own variable
+### [acme] eidnara-host workspace show --workspace ws-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (54 bytes)
+{"memories":2,"kept_for_one_person":0,"state":"open"}
+--- stderr (98 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+### [acme] eidnara-host workspace erase-record --workspace ws-1 --key mem_367f1e3249b48fc88a80b7b6c7085778 --operator op-1 --data-root /data/tsw/tmp/h480.vCUihk/acme/data 
+--- stdout (58 bytes)
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+--- stderr (437 bytes)
+eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 1
+@@ behind the first organization's own erase: acme {"memories":1,"kept_for_one_person":0,"state":"open"}; globex {"memories":3,"kept_for_one_person":0,"state":"open"}; login {"memories":1,"kept_for_one_person":0,"state":"open"}
+@@ usage: a stated root that is no absolute path
+### [acme] eidnara-host workspace show --workspace ws-1 --data-root data 
+--- stdout (0 bytes)
+--- stderr (2826 bytes)
+eidnara-host: --data-root requires an absolute path
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+      (each workspace command also takes --data-root <dir>, the data root that is meant: where the
+       command resolves another one it is refused, and nothing is written)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+--- exit 2

@@ -1,0 +1,7 @@
+        FAIL [   0.866s] (1/1) daemon::workspace_lifecycle roots::a_stated_data_root_holds_each_command_to_it
+    test roots::a_stated_data_root_holds_each_command_to_it ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 229 filtered out; finished in 0.86s
+    assertion `left == right` failed: a stated root of its own changes an answer
+     Summary [   0.868s] 1 test run: 0 passed, 1 failed, 229 skipped
+        FAIL [   0.866s] (1/1) daemon::workspace_lifecycle roots::a_stated_data_root_holds_each_command_to_it
+mutant2 (a statement compared by its spelling) nextest exit=100
