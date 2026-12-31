@@ -2,9 +2,11 @@ OUTSIDE use: the README's one isolation command needs a tool that no document na
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead. It is a small one, and a seat that looked at the isolation target's own errors (h350) may hold it already; I cannot read that seat's requests.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+It is a small finding, and a seat that looked at the isolation target's own errors (h350) may hold it already; I cannot read that seat's requests.
 
 Seat h430 (use, usability; for the source's statement O2.7), host x86_64, default branch at `d52946016b`, 31 December. The README gives one command for the isolation set, and on a machine that holds what the README says to install, the command does not start.
 

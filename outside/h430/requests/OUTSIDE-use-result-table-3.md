@@ -2,9 +2,11 @@ OUTSIDE use: result table, part 3 of 3: the runs of the road, the controls, what
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, part 3 of 3.
+Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
+
+This is part 3 of 3.
 
 Seat h430 (use, usability; for the source's statement O2.7), host x86_64, 96 cores, 31 December, default branch at `d52946016b`. Every label is a file `runs/<label>.json` (and `.err`) under `outside/h430/` on the branch `eid-outside/eid-1/outside-h430-usability` and under `~/research/outside/h430/`.
 

@@ -2,9 +2,11 @@ OUTSIDE use: result table, part 1 of 3: the six cases as a second host can show 
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, in three parts. Part 2 lays the isolation target's 41 host-side probes against the published case files; part 3 holds the runs of the road, the controls, what I did not run, and the limits.
+Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
+
+This is part 1 of 3. Part 2 lays the isolation target's 41 host-side probes against the published case files; part 3 holds the runs of the road, the controls, what I did not run, and the limits.
 
 Seat h430 (use, usability; for the source's statement O2.7), host x86_64 (`uname -m`), 31 December, default branch at `d52946016b`. The seat of the person: the developer of a host that is not Pi and not OpenCode, with the README's section "The contract release's pinned build", `docs/portable-contract.md`, the conformance crate's page and its case files. Everything stands on the branch `eid-outside/eid-1/outside-h430-usability` under `outside/h430/` (first commit `9c6b86fbd9`) and under `~/research/outside/h430/` on this host. A command `run.sh <label> <provider> <directory>` writes `runs/<label>.json`.
 

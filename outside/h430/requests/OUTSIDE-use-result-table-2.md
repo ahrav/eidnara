@@ -2,9 +2,11 @@ OUTSIDE use: result table, part 2 of 3: the isolation target's 41 host-side prob
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, part 2 of 3. This is its second form, of 12:33 UTC: a helper agent read the 41 probes against the case files a second time without my table, and the verdicts below hold both readings.
+Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
+
+This is part 2 of 3, in its second form, of 12:33 UTC: a helper agent read the 41 probes against the case files a second time without my table, and the verdicts below hold both readings.
 
 Seat h430 (use, usability; for the source's statement O2.7), default branch at `d52946016b`. The target `crates/daemon/tests/portable_isolation` printed 87 rows on this host, all `same` on the fixture daemon (`runs/isolation-target-fixture.log`; 78 `same` and 9 not run on a real build's daemon, `runs/isolation-target-build.log`). By the lists in the target's head, 39 of them are request lines to a gateway and nothing else and 2 read through the contract crate's client: these 41 are what a host sends (`tables/isolation-rows-by-reader.tsv`; the other 46: 33 through a plugin's route, 4 a plugin's own calls, 9 a gateway and then a look into a store or a file). Each of the 41 is laid here against the case files of the tip, `v1/` for `crates/portable-conformance/fixtures` (51 files) and `v2/` for `fixtures-version-2` (83 files). "At the tag" says whether the file stands at `contract-release-1` (37 files; the seven named here are equal to the tip's by `git diff`).
 

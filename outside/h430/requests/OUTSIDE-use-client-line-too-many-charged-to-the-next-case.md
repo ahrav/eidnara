@@ -2,9 +2,11 @@ OUTSIDE use: a client program's one line too many is charged to the case that ru
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead. It is a small one: it cost me one run and about five minutes, and the crate's page states the rule behind it.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+It is a small finding: it cost me one run and about five minutes, and the crate's page states the rule behind it.
 
 Seat h430 (use, usability; for the source's statement O2.7), host x86_64, default branch at `d52946016b`, 31 December. On the road that the README gives a second host's client (`ThroughProgram`), my first client passed the cases whose programs were at fault and failed the ones that never ran.
 
