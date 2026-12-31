@@ -13,6 +13,7 @@
  * Run it as the typed walk is run, from `packages/e2e-tests`, with `TMPDIR` as its header asks:
  *
  *     H412_OUT=<directory of records> [H412_PINNED=<eidnara-host of the pinned build>] \
+ *         [H412_OLDER=<eidnara-host of an earlier release of this source>] \
  *         bun scripts/h412-second-start.ts [<part of a telling's name>] [<part of a start's name>]
  *
  * It writes one JSON file a telling, with each start's arguments, environment, status and both streams whole, and
@@ -141,7 +142,7 @@ function readOf(
 }
 
 /** The starts behind the story, in the order in which they run. `pinned` is the gateway of release 1's pinned build. */
-function starts(world: World, pinned: string | undefined): Start[] {
+function starts(world: World, pinned: string | undefined, older: string | undefined): Start[] {
     const { home, dataDir, place, workdir } = world.paths;
     const state = join(home, "task.json");
     const store = { XDG_DATA_HOME: dataDir };
@@ -356,6 +357,16 @@ function starts(world: World, pinned: string | undefined): Start[] {
                   },
               ]
             : []),
+        ...(older
+            ? [
+                  {
+                      name: "e4 gateway of an earlier release of this source",
+                      what: "the program of the release before the daemon's, which knows a daemon of another build",
+                      args: [state, place, SEARCH, older, "gateway"],
+                      env: store,
+                  },
+              ]
+            : []),
         // The question.
         {
             name: "g1 another query than the first start's",
@@ -438,6 +449,7 @@ async function tell(
     cell: Cell,
     world: World,
     pinned: string | undefined,
+    older: string | undefined,
     only: string,
     print: (line: string) => void,
 ): Promise<Told> {
@@ -470,7 +482,7 @@ async function tell(
     await world.end();
 
     const ran: Ran[] = [];
-    for (const start of starts(world, pinned)) {
+    for (const start of starts(world, pinned, older)) {
         // The starts that end or start the daemon run whatever is asked for, so that the ones behind them find one.
         if (!start.name.includes(only) && !start.before && !start.after) continue;
         const { again, after, ...plain } = start;
@@ -515,6 +527,7 @@ async function main(): Promise<number> {
     if (!out) throw new Error("H412_OUT must name the directory of the records");
     mkdirSync(out, { recursive: true });
     const pinned = process.env.H412_PINNED || undefined;
+    const older = process.env.H412_OLDER || undefined;
     const [, , telling = "", only = ""] = process.argv;
     const cells = TELLINGS.filter((cell) => nameOf(cell).includes(telling));
     return inRun(async (open) => {
@@ -526,7 +539,8 @@ async function main(): Promise<number> {
                 errors.push(error);
             };
             const world = await open(cell).catch(note);
-            const told = world && (await tell(cell, world, pinned, only, console.log).catch(note));
+            const told =
+                world && (await tell(cell, world, pinned, older, only, console.log).catch(note));
             await world?.close().catch(note);
             const slug = nameOf(cell).replace(/[^A-Za-z]+/g, "-");
             const record = told ?? { telling: nameOf(cell), error: String(errors[0]) };
