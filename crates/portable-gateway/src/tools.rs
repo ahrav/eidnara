@@ -123,7 +123,8 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            let lost = gateway.lost();
+                            Ok(result(worked.insert(answered), call.tool, lost)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -404,8 +405,9 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// [`label_step`], with what the label asks. Where the call found the daemon `lost`, the server ends behind this answer,
+/// and an `unavailable` says [`LOST_DAEMON`] in the place of its row: the row's resend would reach nothing.
+fn result(answered: &Answered, tool: &Tool, lost: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -422,7 +424,11 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
-        next_step(word, !of_results.is_empty()).to_owned()
+        if lost && word == "unavailable" {
+            LOST_DAEMON.to_owned()
+        } else {
+            next_step(word, !of_results.is_empty()).to_owned()
+        }
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -478,6 +484,11 @@ fn label_step(label: &str) -> (u8, &'static str) {
         ),
     }
 }
+
+/// What the caller does at the `unavailable` of a call that found the daemon lost: the mode's own sentence, since the
+/// server ends behind that answer and no call reaches it again.
+const LOST_DAEMON: &str = "This server lost its daemon while it worked the call and ends behind this answer: do not \
+    send the call to it again, and report the gap. A new launch of the server serves again once a daemon runs.";
 
 /// What the caller does at an answer word: for `complete`, the word of a Find alone, the mode's own sentence, which goes
 /// by whether the answer has results and is one for every cause of an empty one; for every other the word's row of "The
@@ -673,8 +684,53 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
+    }
+
+    /// No process shows the first of these without a lost daemon: an `unavailable` that the server outlives says its
+    /// row of the contract's table, which opens with the resend, and the one behind which the server ends says that it
+    /// ends. A mode that goes by the word alone tells a caller to send again to a server that is gone.
+    #[test]
+    fn an_unavailable_behind_a_lost_daemon_says_that_the_server_ends() {
+        let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}"#;
+        let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
+        answered.fault = None;
+        answered.outcome = "unavailable".to_owned();
+        answered.line = line.as_bytes().to_vec();
+        let sentence = |lost| {
+            let result = result(&answered, &FIND, lost).expect("a result");
+            assert_eq!(result.get("isError"), None);
+            result["content"][1]["text"]
+                .as_str()
+                .expect("a sentence")
+                .to_owned()
+        };
+        // The row of the contract's table, less what a host does and what a Find without `candidates` asks of it.
+        let document = include_str!("../../../docs/portable-contract.md");
+        let opening = "| `unavailable` | Find, Read, `write`, `capture` | ";
+        let row = document.lines().find_map(|line| line.strip_prefix(opening));
+        let row = row.expect("the word's row");
+        let (kept, host) = row
+            .split_once(" After the gateway's output ends, ")
+            .expect("the host's act");
+        assert!(
+            host.starts_with("start a new gateway and bind again"),
+            "{row}"
+        );
+        let without = kept.replace(" or on a new gateway,", ",");
+        assert_ne!(kept, without);
+        let of_candidates =
+            without.find(" Under version 2, where the Find named a source that takes candidates");
+        let kept = &without[..of_candidates.unwrap_or(without.len())];
+        assert!(
+            kept.starts_with("Resend a bounded number of times,"),
+            "{kept}"
+        );
+        assert_eq!(sentence(false), kept);
+        let ends = "This server lost its daemon while it worked the call and ends behind this answer: do not send the \
+            call to it again, and report the gap. A new launch of the server serves again once a daemon runs.";
+        assert_eq!(sentence(true), ends);
     }
 }

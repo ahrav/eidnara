@@ -1201,6 +1201,11 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// The sentence of an `unavailable` whose call found the daemon lost, which is the mode's own and not the contract's
+/// row: the server ends behind that answer, so the row's resend would reach nothing.
+const LOST_DAEMON: &str = "This server lost its daemon while it worked the call and ends behind this answer: do not \
+    send the call to it again, and report the gap. A new launch of the server serves again once a daemon runs.";
+
 /// The sentence of a refused call: what was wrong, and the act.
 fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
@@ -1223,9 +1228,11 @@ fn expired_put(workspace: &str, name: &str, word: &str) -> String {
 }
 
 /// The sentence of `word`: of `complete`, for a Find with a result, [`WITH_RESULTS`], and of every other word its row
-/// whole, but of `changed` the row with the client rule's bound in the place of the rule's name, of `denied` and
-/// `unavailable` the row less what a host does, and of `changed` and `missing` the row less what it says of a `write`,
-/// held to the row's words. [`NOTHING_MATCHED`] is of `complete` too, and [`refused_for`] has `malformed_request`.
+/// whole, but of `changed` the row with the client rule's bound in the place of the rule's name, of `denied` the row
+/// less what a host does, and of `changed` and `missing` the row less what it says of a `write`, held to the row's
+/// words. [`NOTHING_MATCHED`] is of `complete` too, [`refused_for`] has `malformed_request`, and [`LOST_DAEMON`] the
+/// `unavailable` of a call that found the daemon lost, the one `unavailable` that these tests make; the gateway crate's
+/// own test holds the sentence of every other one to its row.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -1250,24 +1257,6 @@ fn sentence(word: &str) -> String {
             );
             kept.to_owned()
         }
-        "unavailable" => {
-            let (kept, host) = row
-                .split_once(" After the gateway's output ends, ")
-                .expect("the host's act");
-            assert!(
-                host.starts_with("start a new gateway and bind again"),
-                "{row}"
-            );
-            let without = kept.replace(" or on a new gateway,", ",");
-            assert_ne!(kept, without);
-            // Nor, where the row holds it, what a Find without `candidates` asks of the host: no call can carry the
-            // member. Whatever else the row holds ahead of the host's act stays in the sentence.
-            let of_candidates = " Under version 2, where the Find named a source that takes candidates and carried no \
-                `candidates` member, resending it without the member cannot search that source: send the candidates, \
-                or send `\"candidates\":[]` if the host has no record to rank.";
-            let kept = without.strip_suffix(of_candidates).unwrap_or(&without);
-            kept.to_owned()
-        }
         "missing" => {
             let (kept, of_write) = row
                 .split_once(" For a `write` of `memory`: ")
@@ -1284,8 +1273,8 @@ fn sentence(word: &str) -> String {
 /// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
 /// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
-/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
-/// 1.
+/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable`, says that the server
+/// ends in the place of the row's resend, and ends it with status 1.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -1327,7 +1316,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         ("missing", sentence("missing"), read("r", &handle, "k", 1)),
         ("denied", sentence("denied"), other),
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, "k", 1)),
+        ("unavailable", LOST_DAEMON.to_owned(), read("r", &handle, "k", 1)),
     ];
     let mut killed = false;
     for (id, (word, next, mut asked)) in (1..).zip(asks) {
@@ -1527,7 +1516,7 @@ async fn an_answer_without_a_label_is_as_today() {
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "harbor")),
         ("content", sentence("content"), read("r", &handle, &verified, 1)),
         ("complete", WITH_RESULTS.to_owned(), find("r", &handle, "rowan")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, &verified, 1)),
+        ("unavailable", LOST_DAEMON.to_owned(), read("r", &handle, &verified, 1)),
     ];
     let mut lines = Vec::new();
     for (id, (word, next, asked)) in (1..).zip(asks) {
@@ -1578,7 +1567,7 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
         ("partial", 0, find("r", &handle, "ferry"), sentence("partial")),
         ("denied", 0, elsewhere, sentence("denied")),
         ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
-        ("unavailable", 0, find("r", &handle, "harbor"), sentence("unavailable")),
+        ("unavailable", 0, find("r", &handle, "harbor"), LOST_DAEMON.to_owned()),
     ];
     for (id, (outcome, results, asked, next)) in (1..).zip(asks) {
         if outcome == "unavailable" {
