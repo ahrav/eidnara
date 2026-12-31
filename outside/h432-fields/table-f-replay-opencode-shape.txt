@@ -1,2 +1,5 @@
-H432|F|shape|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|equivalents
-H432|F|a mark behind the whole prompt|60|1363299|651537|711762|0|954856
+H432|F|shape|order|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|equivalents
+H432|F|a mark behind the whole prompt|Ranked|60|1363299|651537|711762|0|954856
+H432|F|all rows as an earlier message|Ranked|60|1363359|671593|691766|0|931867
+H432|F|all rows as an earlier message|Held|60|1362976|651537|711439|0|954452
+H432|F|the rows up to the work's first mark as an earlier message|Held|60|1362976|937535|425441|0|625555

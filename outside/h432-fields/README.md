@@ -83,9 +83,12 @@ behind a marker, as the listener counts them (bytes over four).
 arrived at the test's Bedrock peer on this host, one line a request: the model, how the system text opens, the
 system's blocks (a text's characters, `P` for a cache point), the messages, the blocks of each message (`t` a text,
 `P` a cache point), the tools, and the body's bytes. For that one run the peer wrote each request down as it
-arrived; the line that did so is not in the tree. Table F (`table-f-replay-opencode-shape.txt`): the 60 works of
-the tip's order sent to the listener in the shape of the 13 extractions of that record, a mark behind the system
-text and a mark behind the whole prompt.
+arrived; the line that did so is not in the tree. `opencode-extractions-rows-earlier.txt`: the extractions of a
+second run of that scenario with `opencode-rows-as-an-earlier-message.patch` applied to OpenCode's executor for
+the run alone (the stored rows handed in as an earlier message of the extraction's session): OpenCode's own rule
+then sets a cache point behind the rows. Table F (`table-f-replay-opencode-shape.txt`): the 60 works of a session
+sent to the listener in the shapes of those two records: a mark behind the whole prompt, and a mark behind the
+earlier message and one behind the rest, for the tip's order and for `Held`.
 
 `derive.sh` prints the shares that the findings quote. `displaced.sh` reads the replay's file and prints, for each
 work, how many rows `Held` offers in the place of rows that the tip's order offers for the same batch, and the

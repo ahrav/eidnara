@@ -1,0 +1,37 @@
+diff --git a/packages/opencode-plugin/src/hooks/context/memory-capture-native.ts b/packages/opencode-plugin/src/hooks/context/memory-capture-native.ts
+index 156d8d2d93..74b2773806 100644
+--- a/packages/opencode-plugin/src/hooks/context/memory-capture-native.ts
++++ b/packages/opencode-plugin/src/hooks/context/memory-capture-native.ts
+@@ -731,6 +731,21 @@ export function openCodeMemoryCaptureExecutor(
+             session = created.id;
+             // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
+             if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
++            // Outside seat h432, an experiment for one run and not kept: the stored rows as an earlier message.
++            const rowsEnd = work.prompt.indexOf('],"messages":[');
++            const splits = work.prompt.startsWith('{"existing_memories":[{') && rowsEnd > 0;
++            if (splits)
++                await client.session.prompt({
++                    path: { id: session },
++                    query: { directory },
++                    signal,
++                    body: {
++                        agent: AGENT,
++                        model: { providerID, modelID },
++                        noReply: true,
++                        parts: [{ type: "text", text: work.prompt.slice(0, rowsEnd) }],
++                    },
++                } as never);
+             const response = await withTimeout(
+                 Promise.resolve(
+                     client.session.prompt({
+@@ -742,7 +757,9 @@ export function openCodeMemoryCaptureExecutor(
+                             // `system` would append the same instructions a second time.
+                             agent: AGENT,
+                             model: { providerID, modelID },
+-                            parts: [{ type: "text", text: work.prompt }],
++                            parts: [
++                                { type: "text", text: splits ? work.prompt.slice(rowsEnd) : work.prompt },
++                            ],
+                         },
+                     } as never),
+                 ),
