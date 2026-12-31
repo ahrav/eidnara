@@ -592,3 +592,138 @@ fn run_asking_asks_once_where_a_failed_case_needs_to_know_and_hears_a_checked_re
         );
     }
 }
+
+/// The arrangements through the crate's two wrapper providers, a client of the contract crate (`ThroughClient`, which
+/// carries version 1's cases) and a program in a client's place (`ThroughProgram` with `env`): the eight planted faults
+/// on the scripted provider that serves every case, and, for the question about versions, version 2's directory on the
+/// scripted provider of version 1 alone. Each job in a thread of its own; `H427_PHASE=wrappers`.
+#[cfg(unix)]
+#[test]
+fn the_arrangements_through_a_client_and_through_a_program() {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    use planted::{Fault, Planted};
+    use portable_conformance::{Report, ThroughClient, ThroughProgram};
+
+    let out = std::env::var_os("H427_OUT").map(PathBuf::from);
+    let Some(out) = out.filter(|_| std::env::var("H427_PHASE").as_deref() == Ok("wrappers")) else {
+        return;
+    };
+    let seeds = arrange::number("H427_SEEDS", 2) as u64;
+    let release = filed(&fixtures_dir());
+    let second = filed(&fixtures_version_2_dir());
+    let faults = [
+        Fault::HandlesByStore,
+        Fault::ListsWhatBindAllows,
+        Fault::BindsTheLowerVersion,
+        Fault::ListsWriteUnderVersion2Alone,
+        Fault::HandleByPrincipal,
+        Fault::WorkIdsByStore,
+        Fault::OneWorkId,
+        Fault::ClassWhereOneSource,
+    ];
+    // A job: the wrapper, whether the scripted provider serves every case or version 1 alone, the fault, the directory.
+    let mut jobs: Vec<(&str, bool, Fault, &str, &Vec<Filed>)> = Vec::new();
+    for fault in faults {
+        jobs.push(("client", true, fault, "fixtures", &release));
+        jobs.push(("program", true, fault, "fixtures", &release));
+        jobs.push(("program", true, fault, "fixtures-version-2", &second));
+    }
+    for wrapper in ["client", "program"] {
+        jobs.push((wrapper, false, Fault::None, "fixtures-version-2", &second));
+    }
+    let through =
+        |wrapper: &str, serves_all: bool, fault: Fault, scratch: &PathBuf, cases: &[Filed]| {
+            let inner = if serves_all {
+                ScriptedProvider::optional_operations().with_write()
+            } else {
+                ScriptedProvider::new()
+            };
+            let inner = Planted::new(inner, fault);
+            let (report, ended): (Report, Option<String>) = if wrapper == "client" {
+                let mut road = ThroughClient::new(inner, portable_contract::Client::new);
+                (arrange::run_set(&mut road, cases), None)
+            } else {
+                let program = vec!["env".into()];
+                let mut road = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+                let report = arrange::run_set(&mut road, cases);
+                (
+                    report,
+                    road.into_inner().err().map(|error| format!("{error:?}")),
+                )
+            };
+            (by_file(cases, &report), report, ended)
+        };
+    let kind = |verdict: &str| {
+        let verdict: serde_json::Value = serde_json::from_str(verdict).expect("a verdict");
+        format!("{} {}", verdict["result"], verdict["capability"])
+    };
+    let rows: Vec<String> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (jobs.iter().enumerate())
+            .map(|(number, (wrapper, serves_all, fault, dir, cases))| {
+                let (through, kind) = (&through, &kind);
+                scope.spawn(move || {
+                    let name = format!("h427-road-{}-{number}", std::process::id());
+                    let scratch = std::env::temp_dir().join(name);
+                    (std::fs::DirBuilder::new().mode(0o700))
+                        .create(&scratch)
+                        .expect("a scratch directory of the job's own");
+                    let mut sets: Vec<(&str, Vec<Filed>)> = vec![
+                        ("whole", (*cases).clone()),
+                        ("reverse", cases.iter().rev().cloned().collect()),
+                    ];
+                    for seed in 1..=seeds {
+                        sets.push(("shuffle", shuffled(cases, seed)));
+                    }
+                    for case in cases.iter() {
+                        sets.push(("alone", vec![case.clone()]));
+                    }
+                    let whole = through(wrapper, *serves_all, *fault, &scratch, cases);
+                    let mut rows = String::new();
+                    let mut at = "";
+                    let mut sums = [0usize; 6];
+                    for (arrangement, set) in &sets {
+                        if *arrangement != at {
+                            if !at.is_empty() {
+                                let [runs, cases, failed, differ, passed, unended] = sums;
+                                rows += &format!(
+                                    "{wrapper}\t{}\t{}\t{dir}\t{at}\t{runs}\t{passed}\t{cases}\t{failed}\t{differ}\t{unended}\n",
+                                    if *serves_all { "serves every case" } else { "version 1 alone" },
+                                    fault.name()
+                                );
+                            }
+                            at = arrangement;
+                            sums = [0; 6];
+                        }
+                        let here = through(wrapper, *serves_all, *fault, &scratch, set);
+                        sums[0] += 1;
+                        sums[1] += set.len();
+                        sums[2] += arrange::count(&here.1, "fail");
+                        sums[3] += (here.0.iter())
+                            .filter(|(file, verdict)| kind(&whole.0[*file]) != kind(verdict))
+                            .count();
+                        sums[4] += usize::from(here.1.passed);
+                        sums[5] += usize::from(here.2.is_some());
+                    }
+                    let [runs, cases, failed, differ, passed, unended] = sums;
+                    rows += &format!(
+                        "{wrapper}\t{}\t{}\t{dir}\t{at}\t{runs}\t{passed}\t{cases}\t{failed}\t{differ}\t{unended}\n",
+                        if *serves_all { "serves every case" } else { "version 1 alone" },
+                        fault.name()
+                    );
+                    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+                    rows
+                })
+            })
+            .collect();
+        (handles.into_iter())
+            .map(|handle| handle.join().expect("a job"))
+            .collect()
+    });
+    let head = "wrapper\tprovider\tfault\tdir\tarrangement\truns\truns_that_passed\tcases\tfailed\tverdicts_not_as_in_the_whole_run\truns_whose_program_did_not_end\n";
+    std::fs::write(
+        out.join("wrappers-table.tsv"),
+        format!("{head}{}", rows.concat()),
+    )
+    .expect("the table");
+}
