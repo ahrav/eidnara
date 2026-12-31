@@ -1579,6 +1579,32 @@ pub(super) async fn a_pass_behind_a_failed_read() -> (
     (handler, store, dir, binding, request)
 }
 
+/// A pass that began ahead of a deletion comes to its checkpoint behind it, where the mark cannot be read. The deletion
+/// has ended that pass, so its checkpoint stores nothing and asks for no mark: it reports no failed read, which
+/// [`super::transient_answer_tests`] holds by the lines of the daemon's log. Fails there for a checkpoint that reads the
+/// mark ahead of its look at the deletion's number: it says of an ended pass that it waits for the next one.
+pub(super) async fn a_pass_from_ahead_of_a_deletion_asks_for_no_mark() {
+    let (handler, store, _dir, project) = capturing().await;
+    let binding = capture_binding(&project, "pi");
+    let reply = [capture_ingress(
+        "earlier",
+        "assistant",
+        "Deploy on Mondays.",
+        1,
+    )];
+    let request = capture_transform_request(&reply);
+    let reserve = crate::metered_decode::unbounded_reserve();
+    let handed_off =
+        handler.capture_checkpoint(Arc::clone(&store), &binding, &request, 1, &reserve);
+    let handed_off = handed_off.expect("the pass holds a reply");
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    damage_the_mark(&store, "'damaged'");
+    assert_eq!(handed_off.run().await, 0);
+    assert_eq!(queued_messages(&store), [""; 0]);
+}
+
 /// Capture came on behind a no, and nobody has told the user. A request of which a deletion passes over every message is
 /// answered with that time all the same, until the harness says that it told it. Fails for an answer that leaves the
 /// time out where no message is taken.
