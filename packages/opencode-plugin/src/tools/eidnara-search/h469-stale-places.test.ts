@@ -63,3 +63,44 @@ test("h469: the places of a search by words as stale marks grow", async () => {
     console.log(lines.at(-1));
     expect(lines.length).toBe(28);
 });
+
+// The ranked route's answer as `crates/daemon/tests/h469_route_lag.rs` printed it where the retired rows numbered the
+// lexical lane's scan bound: no entry, degraded, the lexical lane incomplete at `scan_bound`. The store holds two live
+// memories of the query's word, which a read of the stored rows would find. Prints what the tool answers.
+test("h469: the tool's words where the ranking is empty and its lexical lane stopped at its scan bound", async () => {
+    const kernel = new FakeKernel();
+    for (const index of [0, 1])
+        kernel.seedDecision({
+            object_id: id(index),
+            decision_kind: "PROJECT_RULES",
+            summary: `The zeta rule holds for module ${index}.`,
+        });
+    kernel.routeReply = () => ({
+        kind: "fused",
+        degraded: true,
+        truncated: false,
+        lanes: {
+            exact: { status: "undeclared" },
+            lexical: { status: "incomplete", reason: "scan_bound" },
+            dense: { status: "undeclared" },
+        },
+        entries: [],
+    });
+    const transport = new FakeKernelTransport(kernel);
+    const client = new KernelClient({
+        transport,
+        enabled: true,
+        sessionId: "ses-h469",
+        projectRoot: "/tmp/h469",
+    });
+    const execution = await executeEidnaraSearch(
+        { kernelClient: () => client, resolveProjectPath: () => "git:h469" },
+        { query: "zeta" },
+        { sessionID: "ses-h469", directory: "/tmp/h469" },
+    );
+    const methods = transport.calls.map(({ method }) => method);
+    console.log(
+        `h469-route-tool status=${execution.status} memories=${execution.status === "complete" ? execution.prePack.length : "none"} calls=${JSON.stringify(methods)}\n${execution.text}`,
+    );
+    expect(execution.status).toBe("complete");
+});
