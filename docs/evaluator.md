@@ -5034,7 +5034,9 @@ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. It takes no answer, no stage text, no label and no
+verdicts and the three counts. Ahead of the registry's rows it says that they are a
+copy of the checkout's registry and no result of this run, what the words of `runs`
+mean, and for each case its rows by that word and the closers of its open gaps. It takes no answer, no stage text, no label and no
 value of a bound from its inputs; the names, keys, reasons and open values that it
 prints are unscreened.
 

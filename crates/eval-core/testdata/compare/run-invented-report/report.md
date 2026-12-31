@@ -192,6 +192,11 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 
 ### Fault cases
 
+These rows are a copy of the fault registry of the run's checkout. This page prints them as they stand and holds no result of the tests that they name, but for the isolation cases below. `runs` says where the repository's jobs run a row, and not what this run ran: `gates` is a job that gates a pull request, `budget` the budgeted step of the campaign job, `scripted+build` the conformance suite on its scripted provider and on a real build, `scripted` that provider alone, and `none` no job.
+
+- invented-crash: 2 rows (1 gates, 1 budget); no open gap
+- invented-replay: 1 row (1 none); 1 open gap, closed by #0 T0
+
 | case | evidence | runs | exercises | gap | closes |
 | --- | --- | --- | --- | --- | --- |
 | invented-crash | invented/tests/crash.rs::a_killed_child_recovers | gates | Kills an invented child \| and opens its store again. | - | - |

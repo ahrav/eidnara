@@ -653,7 +653,34 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let killed = "| invented-crash | invented/tests/crash.rs::a_killed_child_recovers | gates \
                   | Kills an invented child \\| and opens its store again. | - | - |";
     let gap = "| invented-replay | - | none | - | No invented test replays a turn. | #0 T0 |";
-    assert_eq!([faults[2], faults[4]], [killed, gap]);
+    assert_eq!([faults[5], faults[7]], [killed, gap]);
+    // Ahead of the rows the page says that they are a copy and no run of this run's, and counts each
+    // case's rows by where the jobs run them, with the closer of a gap behind the case that has one.
+    assert!(
+        faults[0].starts_with("These rows are a copy of the fault registry"),
+        "{}",
+        faults[0]
+    );
+    assert!(
+        faults[0].contains("and not what this run ran"),
+        "{}",
+        faults[0]
+    );
+    let cases = [
+        "- invented-crash: 2 rows (1 gates, 1 budget); no open gap",
+        "- invented-replay: 1 row (1 none); 1 open gap, closed by #0 T0",
+    ];
+    assert_eq!(faults[1..3], cases);
+    // Two gaps that one change closes are two gaps, and a row with no gap adds none to its case.
+    let twice = text_of(|run| {
+        let rows = run.faults.as_mut().unwrap();
+        let [mut second, mut whole] = [rows[2].clone(), rows[2].clone()];
+        second[2] = "scripted".to_string();
+        (whole[4], whole[5]) = ("-".to_string(), "-".to_string());
+        rows.extend([second, whole]);
+    });
+    let replay = "- invented-replay: 3 rows (2 none, 1 scripted); 2 open gaps, closed by #0 T0";
+    assert_eq!(under(&twice, "### Fault cases")[2], replay);
 
     let bare = text_of(|run| {
         (run.faults, run.scores.verdicts) = (None, None);

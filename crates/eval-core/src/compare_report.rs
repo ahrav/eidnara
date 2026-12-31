@@ -652,17 +652,64 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     text += "\n### Fault cases\n\n";
     match &run.faults {
         None => text += "- not stated\n",
-        Some(rows) => {
-            text += "| case | evidence | runs | exercises | gap | closes |\n";
-            text += "| --- | --- | --- | --- | --- | --- |\n";
-            for row in rows {
-                text += &table_row(row.each_ref().map(|field| plain(field)));
-            }
-        }
+        Some(rows) => text += &the_fault_cases(rows),
     }
     let verdicts = run.scores.verdicts.as_ref();
     let verdicts = verdicts.map_or_else(|| NO_BOUND.to_string(), flat);
     text + &format!("\n### Verdicts\n\n- {verdicts}\n")
+}
+
+/// What the page says of a registry's rows ahead of them. The rows come without the registry's head, so the page says
+/// what they are and what `runs` means: a reader would else take the column for what this run ran.
+const FAULT_CASES_READING: &str = "These rows are a copy of the fault registry of the run's checkout. This page \
+    prints them as they stand and holds no result of the tests that they name, but for the isolation cases below. \
+    `runs` says where the repository's jobs run a row, and not what this run ran: `gates` is a job that gates a pull \
+    request, `budget` the budgeted step of the campaign job, `scripted+build` the conformance suite on its scripted \
+    provider and on a real build, `scripted` that provider alone, and `none` no job.\n\n";
+
+/// The registry's rows: the reading above, one line a case in the order of the rows, with its rows by their word of
+/// `runs` and the closers of its open gaps, and then each row.
+fn the_fault_cases(rows: &[FaultRow]) -> String {
+    fn firsts<'a>(texts: impl Iterator<Item = &'a String>) -> Vec<&'a str> {
+        let mut seen: Vec<&str> = Vec::new();
+        for text in texts.map(String::as_str) {
+            if !seen.contains(&text) {
+                seen.push(text);
+            }
+        }
+        seen
+    }
+    let mut text = String::from(FAULT_CASES_READING);
+    for case in firsts(rows.iter().map(|row| &row[0])) {
+        let own: Vec<&FaultRow> = rows.iter().filter(|row| row[0] == case).collect();
+        let count = |word: &str| own.iter().filter(|row| row[2] == word).count();
+        let words = firsts(own.iter().map(|row| &row[2]));
+        let by_word = list(
+            words
+                .iter()
+                .map(|word| format!("{} {}", count(word), plain(word))),
+        );
+        let open: Vec<&&FaultRow> = own.iter().filter(|row| row[4] != "-").collect();
+        let closers = firsts(open.iter().map(|row| &row[5]));
+        let closers = list(closers.iter().map(|closer| plain(closer)));
+        let gaps = match open.len() {
+            0 => "no open gap".to_string(),
+            1 => format!("1 open gap, closed by {closers}"),
+            count => format!("{count} open gaps, closed by {closers}"),
+        };
+        let rows = if own.len() == 1 { "row" } else { "rows" };
+        text += &format!(
+            "- {}: {} {rows} ({by_word}); {gaps}\n",
+            plain(case),
+            own.len()
+        );
+    }
+    text += "\n| case | evidence | runs | exercises | gap | closes |\n";
+    text += "| --- | --- | --- | --- | --- | --- |\n";
+    for row in rows {
+        text += &table_row(row.each_ref().map(|field| plain(field)));
+    }
+    text
 }
 
 /// The scores of an arm for its column: each share and the latency in words, the others as they were
