@@ -83,8 +83,15 @@ interface Said {
 
 type DeleteSession = (id: string, root: string, mayGo?: () => boolean) => Promise<void>;
 
-/** `answer` is the daemon's. The request goes out where the command lets it, as the transport asks it. */
-function forgetting(answer: () => Promise<void> = async () => undefined, isNamedDaemon = false) {
+/**
+ * `answer` is the daemon's. The request goes out where the command lets it, as the transport asks it. `reader` is the
+ * name that the asking session's route reads as, and none where it names nobody.
+ */
+function forgetting(
+    answer: () => Promise<void> = async () => undefined,
+    isNamedDaemon = false,
+    reader?: string,
+) {
     const sent: [string, string][] = [];
     /** What happens elsewhere behind the yes, while the call waits for its lane and its route. */
     const wait = mock(() => undefined as unknown);
@@ -103,7 +110,12 @@ function forgetting(answer: () => Promise<void> = async () => undefined, isNamed
     } as unknown as ExtensionAPI;
     const lifetimes = createCommandLifetimes();
     registerEidnaraForgetCommand(pi, {
-        client: { deleteSession, closeSession },
+        client: {
+            deleteSession,
+            closeSession,
+            personOf: () =>
+                reader === undefined ? undefined : { name: reader, file: "", readAtMs: 0 },
+        },
         isNamedDaemon,
         lifetimes,
         projectRoot: ({ cwd }) => (cwd === root ? undefined : cwd),
@@ -276,6 +288,38 @@ describe("/eidnara-forget", () => {
         expect(named(asked)?.split(" and ").sort()).toEqual(files);
         expect(sent).toEqual([["twice", project]]);
         expect(notes()).toHaveLength(1);
+    });
+
+    // Two people of one data root, each with a `principal` and a Pi directory of their own. Rejects a list by the
+    // project alone, which shows one person the file paths and ids of the other's deleted sessions.
+    it("shows a named person the sessions that were noted under that name, and no other's", async () => {
+        const [hers, his] = [folder("pi-mira"), folder("pi-otto")];
+        gone("hers", { principal: "mira", sessionFile: fileIn(hers, "hers") });
+        gone("his", { principal: "otto", sessionFile: fileIn(his, "his") });
+        gone("nobodys");
+        const asOtto = await forgetting(undefined, false, "otto").run({ typed: "no" });
+        expect(named(asOtto.asked)).toBe(fileIn(his, "his"));
+        const asMira = await forgetting(undefined, false, "mira").run({ typed: "no" });
+        expect(named(asMira.asked)).toBe(fileIn(hers, "hers"));
+        const asNobody = await forgetting().run({ typed: "no" });
+        expect(named(asNobody.asked)).toBe(fileIn(sessions, "nobodys"));
+    });
+
+    // Pi takes any id by `--session-id`, so a second person can have a file of the first one's id, which the daemon
+    // refuses to serve under the second name. Rejects "gone from every noted place" across names: the second
+    // person's file would keep the first from deleting what the daemon stored of her own session.
+    it("offers a person her session though another name's file of the same id still stands", async () => {
+        const [hers, his] = [folder("pi-mira"), folder("pi-otto")];
+        const own = gone("standup", { principal: "mira", sessionFile: fileIn(hers, "standup") });
+        opened("standup", { principal: "otto", sessionFile: fileIn(his, "standup") });
+        const { run, sent } = forgetting(undefined, false, "mira");
+        const { asked, told } = await run();
+        expect(named(asked)).toBe(own.sessionFile);
+        expect(told).toBe(`${HEAD}Deleted: 1. ${own.sessionFile}`);
+        expect(sent).toEqual([["standup", project]]);
+        // His note stays: it is his reader's, and his file is there.
+        expect(notes()).toHaveLength(2);
+        expect((await forgetting(undefined, false, "otto").run()).asked).toBeUndefined();
     });
 
     // Rejects a deletion by the root of this project, or by both: the daemon deletes most rows by the id alone.

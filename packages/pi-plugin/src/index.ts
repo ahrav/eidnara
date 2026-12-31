@@ -2476,7 +2476,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ctx.sessionManager.getSessionFile?.(),
             ];
             if (ended && projectRoot && sessionFile)
-                noteOpened({ sessionId: ended, projectRoot, sessionFile });
+                noteOpened({
+                    sessionId: ended,
+                    projectRoot,
+                    sessionFile,
+                    principal: moduleClient.personOf?.(ended, projectRoot)?.name,
+                });
         } catch (error) {
             warnFailed(ended, "session file not noted:", error);
         }

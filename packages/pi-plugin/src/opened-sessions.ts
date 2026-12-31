@@ -18,14 +18,34 @@ export interface Place {
     readonly sessionFile: string;
     /** Where the file lay behind the links on its path as it was noted. A link can lead elsewhere since. */
     readonly resolvedFile: string;
+    /**
+     * The name that the route of the Pi that noted the place read as, and none where it named nobody. Two people of
+     * one data root can each have a file of one id, since Pi takes any id by `--session-id`: a note belongs to the
+     * reader that wrote it, as the daemon keeps the session for that reader.
+     */
+    readonly principal?: string;
 }
 
 const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
 const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-/** The notes of one session begin alike, so one that cannot be read still says whose it is. */
-export const noteFile = ({ sessionId, projectRoot, sessionFile, resolvedFile }: Place): string =>
-    join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile, resolvedFile)}.json`);
+/**
+ * The notes of one session begin alike, so one that cannot be read still says whose it is. A note that names nobody
+ * keeps the name it had before notes held a name.
+ */
+export const noteFile = ({
+    sessionId,
+    projectRoot,
+    sessionFile,
+    resolvedFile,
+    principal,
+}: Place): string => {
+    const where = [projectRoot, sessionFile, resolvedFile];
+    return join(
+        directory(),
+        `${hash(sessionId)}-${hash(...where, ...(principal === undefined ? [] : [principal]))}.json`,
+    );
+};
 
 /**
  * The daemon deletes most rows by the session's id alone, and Pi takes any id by `--session-id`. Each id of OpenCode's
@@ -72,18 +92,23 @@ function isGone({ sessionFile, resolvedFile }: Place): boolean {
 }
 
 /**
- * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
- * name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
+ * The sessions of the project, but `current`, that Pi has no file of at any place that `principal` noted, each by its
+ * places, the newest name first. A place that another name noted, or that was noted under a name where `principal` is
+ * none, is another reader's: it is not shown, and its file does not keep a session of this reader back. One with a
+ * note that gives no place is left out. `elsewhere` counts those that were in another project too.
  */
 export function goneSessions(
     projectRoot: string,
     current: string,
+    principal?: string,
 ): { gone: Place[][]; elsewhere: number } {
     const bySession = new Map<string, (Place | undefined)[]>();
     for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
         if (!name.endsWith(".json")) continue;
         const [owner = ""] = name.split("-", 1);
-        bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
+        const place = read(join(directory(), name));
+        if (place && place.principal !== principal) continue;
+        bySession.set(owner, [...(bySession.get(owner) ?? []), place]);
     }
     const isHere = (place?: Place) => place?.projectRoot === projectRoot;
     const all = [...bySession.values()].filter(
