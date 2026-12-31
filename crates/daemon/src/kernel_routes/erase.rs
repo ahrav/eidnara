@@ -578,7 +578,7 @@ fn clear_claims(
         if index > 0 {
             std::thread::sleep(WRITER_TURN);
         }
-        match store.reclaim_artifacts(digests, crate::now_ms(), deadline) {
+        match store.reclaim_artifacts(digests, crate::now_ms(), deadline, stopped) {
             Ok(gone) => {
                 let stays = digests.iter().zip(gone).filter(|(_, gone)| !gone);
                 held.extend(stays.map(|(digest, _)| digest.clone()));

@@ -334,8 +334,10 @@ impl KernelStore {
 
     /// Reclaims each of `digests` as [`Self::reclaim_artifact`] does one, and answers for each in their order. All of
     /// them go under one hold of the writer and two commits: the first marks each one that nothing holds as reclaiming,
-    /// the second removes those files and their rows. A prototype of an outside seat (h420): the call for one digest
-    /// syncs the store's log twice for each artifact, and a project's delete asks for two artifacts a memory.
+    /// the second removes those files and their rows. Where `stopped` says so, no further file is removed: the digests
+    /// that are left lose their mark again, as a held one does, and answer `false`. A prototype of an outside seat
+    /// (h420): the call for one digest syncs the store's log twice for each artifact, and a project's delete asks for
+    /// two artifacts a memory.
     ///
     /// # Errors
     ///
@@ -345,6 +347,7 @@ impl KernelStore {
         digests: &[String],
         now: i64,
         deadline: Instant,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<Vec<bool>, KernelError> {
         if digests.iter().any(|digest| !is_artifact_digest(digest)) {
             return Err(KernelError::InvalidInput);
@@ -365,7 +368,7 @@ impl KernelStore {
                 asked_until: Some(deadline),
             })
             .collect();
-        let late = match self.reclaim_candidates(&asked, now, deadline) {
+        let late = match self.reclaim_candidates(&asked, now, deadline, stopped) {
             Ok(()) => false,
             Err(KernelError::Deadline) => true,
             Err(error) => return Err(error),
@@ -387,6 +390,7 @@ impl KernelStore {
         candidates: &[Candidate],
         now: i64,
         deadline: Instant,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<(), KernelError> {
         if candidates.is_empty() {
             return Ok(());
@@ -428,7 +432,14 @@ impl KernelStore {
             .map_err(|_| KernelError::Io)?;
         check_fence(&tx, self.lease_epoch())?;
         self.record_acknowledged_tip(&tx)?;
+        let mut ended = false;
         for (candidate, resuming_purge) in going {
+            // A stop ends the removals between two files. What is left is no longer marked, as a held digest is not.
+            ended = ended || stopped();
+            if ended {
+                delete_reclaiming_reservations(&tx, &candidate.digest)?;
+                continue;
+            }
             self.unlink_artifact(&candidate.digest)?;
             if resuming_purge {
                 self.sweep_digest_temps(&candidate.digest)
