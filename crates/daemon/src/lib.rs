@@ -14497,9 +14497,12 @@ impl HandlerCore {
                 message: error.to_string(),
             })?;
         let mut wrote = false;
-        // A root that has a live authority, in either domain, stays with it. Any other claims its own path, and a project of
-        // another form that no other root is bound to. Where the project is not the route's to claim, the scope is resolved
-        // from the bindings as they stand. A draining project refuses here only a root that could claim it or has it.
+        // A root that has a live authority, in either domain, stays with it, as far as the reads above tell: the project's
+        // roots and this root's live owner are read ahead of the bind and outside its transaction, so two calls at one time
+        // can bind a root that has a live authority to a second project, or two roots to one project (#2619 moves both
+        // questions into the bind's transaction). Any other root claims its own path, and a project of another form that no
+        // other root is bound to. Where the project is not the route's to claim, the scope is resolved from the bindings as
+        // they stand. A draining project refuses here only a root that could claim it or has it.
         if let Some((context_store_uuid, project, state)) = authority
             && match owner {
                 Some((uuid, held)) => uuid == context_store_uuid && held == project,
