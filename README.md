@@ -1528,10 +1528,11 @@ Turning Eidnara off deletes nothing. One memory is erased while the daemon runs,
 `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the
 daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
 `stopped (not_running)`: a daemon that still runs writes on. With that answer the command exits with 1 and prints
-`Remediation: run_daemon_start`, which does not apply here. Where the install directory is gone, take the two commands
-that stand behind step 4 of [Taking Eidnara out](#taking-eidnara-out). A daemon that `host.connection_file` names is
-stopped where it was started, and what it stored is there. Then delete what follows. There is no way back. For one
-project alone, its memories are erased while the daemon runs, as
+`Remediation: run_daemon_start`, which does not apply here; where a symbolic link stands in the place of a directory
+that Eidnara opens as its own, the status names the link in the place of that line. Where the install directory is gone,
+take the two commands that stand behind step 4 of [Taking Eidnara out](#taking-eidnara-out). A daemon that
+`host.connection_file` names is stopped where it was started, and what it stored is there. Then delete what follows.
+There is no way back. For one project alone, its memories are erased while the daemon runs, as
 [Deleting one project's memory](#deleting-one-projects-memory) says; a delete leaves its sessions' history and its
 notes.
 
