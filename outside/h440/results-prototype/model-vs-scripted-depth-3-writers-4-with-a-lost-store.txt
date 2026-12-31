@@ -1,0 +1,40 @@
+## the scripted provider against the model: depth 3, 4 writers, 117 steps to choose from
+histories 1572780 | last steps that are a write 1519616 | answers as the section says 1519616 | answers that part 0 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+
+### rules that a last step exercised: count | rule
+96 | again.other+erased-since
+6004 | again.other.content
+69872 | again.other.form
+24112 | again.other.pair
+3312 | again.same.correct
+96 | again.same.correct+corrected-since
+16 | again.same.correct+restart
+48 | again.same.correct+retired-since
+2692 | again.same.put
+96 | again.same.put+corrected-since
+12 | again.same.put+restart
+48 | again.same.put+retired-since
+3376 | again.same.retire
+16 | again.same.retire+erased-since
+16 | again.same.retire+restart
+2016 | anew.after-changed
+78792 | anew.after-denied
+143136 | anew.after-missing
+331072 | denied.binding-does-not-allow
+48832 | denied.binding-does-not-allow+spent-write-id
+416 | erased.correct.other-members
+32 | erased.correct.same-members
+208 | erased.put.other-members
+16 | erased.put.same-members
+159104 | first.correct
+144360 | first.put
+79552 | first.retire
+91392 | id.written-under-by-another-principal
+59640 | id.written-under-in-another-workspace
+28224 | noeffect.changed
+599280 | noeffect.missing
+19152 | unavailable.store-lost

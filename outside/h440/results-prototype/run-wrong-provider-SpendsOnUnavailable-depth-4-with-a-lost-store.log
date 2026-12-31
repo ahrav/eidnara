@@ -1,0 +1,131 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 3 tests
+## the seat's 11 case files
+
+on the scripted provider (writes whose answer parts from the model: 0):
+    Pass | a write that was answered unavailable at a store that was lost spends 
+    Pass | a correct sent again behind another principal's retire of its record a
+    Pass | a write sent again is still subject to the checks: under a write_id th
+    Pass | under a write_id that has written, a text that differs from the first 
+    Pass | a write that a binding denied spends no write_id: the same write on a 
+    Pass | a write under a write_id that has written is denied as one under a new
+    Pass | a write_id that handed in a reference is free for a write of memory, w
+    Pass | write_ids that read alike are each a write of its own: two that differ
+    Pass | behind an operator's delete of a workspace's memory a retire sent agai
+    Pass | a correct sent again behind an operator's erase of the record it corre
+    Pass | a put sent again behind an operator's erase of its record is refused w
+
+ErasePutsBack: fails 2 of the 11 new cases
+    fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
+    fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
+
+DeletePutsBack: fails 1 of the 11 new cases
+    fails "behind an operator's delete of a workspace's memory a retire" at step Some(9): expected the `write` to answer Refused(WriteIdReused), it answers written
+
+RefusesARetireBehindAnErase: fails 1 of the 11 new cases
+    fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers the refusal WriteIdReused
+
+FoldsTheCase: fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(3): expected the `write` to answer Written { memory: "capital" }, it answers the refusal WriteIdReused
+
+TrimsTheEnd: fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
+
+ComposesTheLetters: fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(8): expected the `write` to answer Written { memory: "decomposed" }, it answers the refusal WriteIdReused
+
+CutsAt(64): fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(32): fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(16): fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+CutsAt(8): fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
+
+FoldsTheText: fails 1 of the 11 new cases
+    fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
+
+AnswersAheadOfTheShape: fails 1 of the 11 new cases
+    fails "a write sent again is still subject to the checks: under a w" at step Some(3): expected the `write` to answer Refused(MalformedRequest), it answers written
+
+AnswersUnderAnyHandle: fails 1 of the 11 new cases
+    fails "a write under a write_id that has written is denied as one u" at step Some(4): expected the `write` to answer Denied, it answers written
+
+SpendsOnDenied: fails 1 of the 11 new cases
+    fails "a write that a binding denied spends no write_id: the same w" at step Some(5): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+SpendsOnUnavailable: fails 1 of the 11 new cases
+    fails "a write that was answered unavailable at a store that was lo" at step Some(7): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+SpendsOnMissing: fails 0 of the 11 new cases
+
+MissesACorrectBehindARetire: fails 1 of the 11 new cases
+    fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
+
+RefersSpend: fails 1 of the 11 new cases
+    fails "a write_id that handed in a reference is free for a write of" at step Some(3): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
+
+TellsNoResend: fails 11 of the 11 new cases
+    fails "a write that was answered unavailable at a store that was lo" at step Some(8): the `write` sent again answers another pair than it did the first time
+    fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
+    fails "a write sent again is still subject to the checks: under a w" at step Some(5): the `write` sent again answers another pair than it did the first time
+    fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
+    fails "a write that a binding denied spends no write_id: the same w" at step Some(7): the `write` sent again answers another pair than it did the first time
+    fails "a write under a write_id that has written is denied as one u" at step Some(6): the `write` sent again answers another pair than it did the first time
+    fails "a write_id that handed in a reference is free for a write of" at step Some(4): the `write` sent again answers another pair than it did the first time
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(9): the `write` sent again answers another pair than it did the first time
+    fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers missing
+    fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
+    fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
+
+ForgetsAtARestart: fails 1 of the 11 new cases
+    fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
+
+test the_new_cases_against_the_wrong_providers ... ok
+## each wrong provider against the histories of 2 steps over 4 writers as case files
+
+### wrong provider | cases | cases that the suite fails on it | the first of them, and what the suite says
+ErasePutsBack | 13223 | 0 | none
+DeletePutsBack | 13223 | 0 | none
+RefusesARetireBehindAnErase | 13223 | 0 | none
+FoldsTheCase | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+TrimsTheEnd | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+ComposesTheLetters | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(64) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(32) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(16) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(8) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+FoldsTheText | 13223 | 28 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers written
+AnswersAheadOfTheShape | 13223 | 0 | none
+AnswersUnderAnyHandle | 13223 | 0 | none
+SpendsOnDenied | 13223 | 392 | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+SpendsOnUnavailable | 13223 | 0 | none
+SpendsOnMissing | 13223 | 576 | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,y) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+MissesACorrectBehindARetire | 13223 | 0 | none
+RefersSpend | 13223 | 0 | none
+TellsNoResend | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers missing
+ForgetsAtARestart | 13223 | 0 | none
+
+test the_histories_as_cases_against_the_wrong_providers ... ok
+test the_wrong_providers_against_the_published_cases has been running for over 60 seconds
+## each wrong provider: published cases that fail | last steps of the histories (depth 4) whose answer or effect parts from the section
+
+SpendsOnUnavailable: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 60444526: answers that part 1176, effects that part 504
+    effect: 112 | first.correct anew.after-unavailable | due ~1 "delta x-ray" | moved nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,x)
+    effect: 112 | first.correct anew.after-unavailable | due ~1 "delta yankee" | moved nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,y)
+    effect: 84 | first.put anew.after-unavailable | due +1 "delta x-ray" | moved nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:put(x)
+    answer: 224 | first.correct anew.after-unavailable | section written:its-pair | provider write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,x)
+    answer: 168 | first.put anew.after-unavailable | section written:new-pair | provider write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:put(x)
+    answer: 112 | first.retire anew.after-unavailable | section written:its-pair | provider write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:retire(S@First)
+
+test the_wrong_providers_against_the_published_cases ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 173.69s
+
+exit 0

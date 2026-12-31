@@ -56,6 +56,10 @@ one sentence broken in each, run against the published cases (a specification's 
   files that the default branch's loader takes.
 - `results-prototype/`: the records with the prototype, by the rig of this branch's head.
 
+With `H440_LOSE=1` the histories hold one step more, a store that is lost until a restart, and the records of such a
+run carry `-with-a-lost-store` in their names; with `H440_MUTANT=<name>` the run of the wrong providers takes those
+whose name holds it alone.
+
 Each test prints its table and, with `H440_OUT=<dir>`, writes it there:
 
 ```

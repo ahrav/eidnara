@@ -970,6 +970,8 @@ enum Op {
     Erase(Target),
     Delete,
     Restart,
+    /// The store is lost until a restart: each `write` that would reach it answers `unavailable`.
+    Lose,
 }
 
 fn alphabet(writers: usize) -> Vec<Op> {
@@ -999,6 +1001,10 @@ fn alphabet(writers: usize) -> Vec<Op> {
         Op::Delete,
         Op::Restart,
     ]);
+    // The lost store is a step of its own choice, so that the tables without it stand as they were written.
+    if setting("H440_LOSE", 0) == 1 {
+        ops.push(Op::Lose);
+    }
     ops
 }
 
@@ -1022,6 +1028,7 @@ fn show(op: &Op) -> String {
         Op::Erase(of) => format!("erase({})", target(of)),
         Op::Delete => "delete(a)".into(),
         Op::Restart => "restart".into(),
+        Op::Lose => "lose".into(),
     }
 }
 
@@ -1039,6 +1046,8 @@ struct World<P> {
     put: Option<(String, u64)>,
     heads: HashMap<String, u64>,
     binds: u64,
+    /// Whether the store is lost, from a step that loses it to a restart.
+    lost: bool,
 }
 
 impl<P: Provider> World<P> {
@@ -1087,6 +1096,7 @@ impl<P: Provider> World<P> {
             put: None,
             heads: HashMap::new(),
             binds: 0,
+            lost: false,
         };
         world.bind_all();
         world
@@ -1204,7 +1214,19 @@ impl<P: Provider> World<P> {
                 let delete = Statement::Delete { workspace };
                 self.shadow.seed(&delete).ok().map(|_| None)
             }
+            Op::Lose => {
+                // Once: a store that is lost is not lost again.
+                if self.lost {
+                    return None;
+                }
+                self.shadow
+                    .set_store(&StoreState::Unavailable)
+                    .expect("the loss of the store");
+                self.lost = true;
+                Some(None)
+            }
             Op::Restart => {
+                self.lost = false;
                 self.shadow
                     .set_store(&StoreState::Restarted)
                     .expect("a restart");
@@ -1219,6 +1241,10 @@ impl<P: Provider> World<P> {
 
     fn look(&mut self) -> Look {
         let mut look = Look::new();
+        // A lost store shows nothing; the step that weighs it leaves the look out.
+        if self.lost {
+            return look;
+        }
         for gateway in ["gb", "gd", "gp"] {
             let handle = self.handles[gateway].clone();
             let find = FindRequest {
@@ -1389,10 +1415,12 @@ impl<P: Provider> Explorer<'_, P> {
                 .expect("a step that was taken before is taken again");
         }
         let before = world.look();
+        let was_lost = world.lost;
         let Some(seen) = world.apply(last) else {
             return false;
         };
         let after = world.look();
+        let is_seen = !was_lost && !world.lost;
         tally.histories += 1;
         let rules = seen
             .as_ref()
@@ -1419,7 +1447,8 @@ impl<P: Provider> Explorer<'_, P> {
             }
         }
         let was = moved(&before, &after);
-        if let Some(due) = due(last, seen.as_ref(), &before, self.mutant)
+        if is_seen
+            && let Some(due) = due(last, seen.as_ref(), &before, self.mutant)
             && due != was
         {
             Tally::note(&mut tally.effects, (rules, due, was), history);
@@ -1527,6 +1556,14 @@ fn published(mutant: Option<Mutant>) -> (Vec<(String, CaseResult)>, Vec<Seen>) {
     (results.collect(), shadow.log)
 }
 
+/// The mark, in a record's name, of a run whose histories can lose the store.
+fn lost() -> &'static str {
+    match setting("H440_LOSE", 0) {
+        1 => "-with-a-lost-store",
+        _ => "",
+    }
+}
+
 fn setting(name: &str, default: usize) -> usize {
     (std::env::var(name).ok())
         .and_then(|value| value.parse().ok())
@@ -1555,7 +1592,10 @@ fn the_scripted_provider_against_the_model() {
         writeln!(text, "{count} | {rule}").unwrap();
     }
     keep(
-        &format!("model-vs-scripted-depth-{depth}-writers-{writers}.txt"),
+        &format!(
+            "model-vs-scripted-depth-{depth}-writers-{writers}{}.txt",
+            lost()
+        ),
         &text,
     );
 }
@@ -1655,7 +1695,11 @@ fn the_wrong_providers_against_the_published_cases() {
     let mut text = format!(
         "## each wrong provider: published cases that fail | last steps of the histories (depth {depth}) whose answer or effect parts from the section\n"
     );
+    let only = std::env::var("H440_MUTANT").ok();
     for mutant in MUTANTS {
+        if (only.as_ref()).is_some_and(|only| !format!("{mutant:?}").contains(only.as_str())) {
+            continue;
+        }
         let (results, _) = published(Some(mutant));
         let failed: Vec<String> = (results.iter())
             .filter_map(|(name, result)| match result {
@@ -1696,7 +1740,7 @@ fn the_wrong_providers_against_the_published_cases() {
                 &format!("{mutant:?} against the model: depth {depth}"),
                 &tally,
             );
-            let path = format!("{dir}/wrong-provider-{name}-depth-{depth}.txt");
+            let path = format!("{dir}/wrong-provider-{name}-depth-{depth}{}.txt", lost());
             std::fs::write(path, whole).expect("the record is written");
         }
         for ((rules, due, was), (count, history)) in tally.effects.iter().take(3) {
@@ -1714,7 +1758,11 @@ fn the_wrong_providers_against_the_published_cases() {
             .unwrap();
         }
     }
-    keep(&format!("wrong-providers-depth-{depth}.txt"), &text);
+    let only = only.map_or_else(String::new, |only| format!("-{only}-alone"));
+    keep(
+        &format!("wrong-providers-depth-{depth}{}{only}.txt", lost()),
+        &text,
+    );
 }
 
 /// Three cases that would hold the section's sentences on an erase, as the suite's own loader judges them: a `put` sent
@@ -2022,6 +2070,8 @@ fn as_case(history: &[Op], writers: usize, of: Option<Mutant>) -> Option<serde_j
                 world.apply(op)?;
                 steps.push(json!({"delete": {"workspace": "a"}}));
             }
+            // The generator writes no lost store.
+            Op::Lose => return None,
             Op::Restart => {
                 world.apply(op)?;
                 let closes =

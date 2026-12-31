@@ -1,0 +1,15 @@
+## SpendsOnUnavailable against the model: depth 4
+histories 60444526 | last steps that are a write 57795108 | answers as the section says 57793932 | answers that part 1176 | effects that part 504
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+224 | first.correct anew.after-unavailable | written:its-pair | write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,x)
+168 | first.put anew.after-unavailable | written:new-pair | write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:put(x)
+112 | first.retire anew.after-unavailable | written:its-pair | write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:retire(S@First)
+672 | noeffect.missing anew.after-unavailable | missing | write_id_reused | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(P@First,x)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+112 | first.correct anew.after-unavailable | ~1 "delta x-ray" | nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,x)
+112 | first.correct anew.after-unavailable | ~1 "delta yankee" | nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(S@First,y)
+84 | first.put anew.after-unavailable | +1 "delta x-ray" | nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:put(x)
+84 | first.put anew.after-unavailable | +1 "delta yankee" | nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:put(y)
+112 | first.retire anew.after-unavailable | -1 in gb | nothing | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:retire(S@First)

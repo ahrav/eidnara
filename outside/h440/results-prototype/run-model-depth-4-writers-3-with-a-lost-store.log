@@ -1,0 +1,48 @@
+    Finished `release` profile [optimized] target(s) in 0.09s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 1 test
+test the_scripted_provider_against_the_model has been running for over 60 seconds
+## the scripted provider against the model: depth 4, 3 writers, 89 steps to choose from
+histories 60444526 | last steps that are a write 57795108 | answers as the section says 57795108 | answers that part 0 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+
+### rules that a last step exercised: count | rule
+23376 | again.other+erased-since
+529240 | again.other.content
+6333200 | again.other.form
+2132176 | again.other.pair
+274720 | again.same.correct
+21216 | again.same.correct+corrected-since
+3776 | again.same.correct+restart
+10800 | again.same.correct+retired-since
+254520 | again.same.put
+20544 | again.same.put+corrected-since
+3056 | again.same.put+restart
+10464 | again.same.put+retired-since
+289360 | again.same.retire
+3840 | again.same.retire+erased-since
+3856 | again.same.retire+restart
+441504 | anew.after-changed
+12440064 | anew.after-missing
+1176 | anew.after-unavailable
+100656 | erased.correct.other-members
+7536 | erased.correct.same-members
+51272 | erased.put.other-members
+3944 | erased.put.same-members
+5994320 | first.correct
+6565964 | first.put
+2997160 | first.retire
+7355936 | id.written-under-by-another-principal
+5187840 | id.written-under-in-another-workspace
+2105424 | noeffect.changed
+28298880 | noeffect.missing
+1856736 | unavailable.store-lost
+
+test the_scripted_provider_against_the_model ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 171.20s
+
