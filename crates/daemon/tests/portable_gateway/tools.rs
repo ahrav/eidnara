@@ -1197,6 +1197,10 @@ fn sentence_of_an_outdated_record() -> &'static str {
     kept
 }
 
+/// The sentence of `content` for a rejected approach whose time has run out, where the row would call it current.
+const HAS_RUN_OUT: &str = "Use the content as history: this rejected approach's time has run out, and a Find no longer \
+    names it; it is the record at the revision asked for.";
+
 /// The sentence of a `complete` Find that has a result, which is the mode's own and not the contract's row.
 const WITH_RESULTS: &str = "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. \
     Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read \
@@ -1220,10 +1224,22 @@ fn refusal(line: &str, broken: &str) -> Value {
 
 /// The statement that puts into `workspace` a rejected approach that has expired and whose trigger is `word`.
 fn expired_put(workspace: &str, name: &str, word: &str) -> String {
+    expiring_put(workspace, name, word, "REJECTED_APPROACH", 1)
+}
+
+/// The statement that puts into `workspace` a record of `category` whose text is a rejected approach's with the trigger
+/// `word` and `expires_at` as its `Expires at`.
+fn expiring_put(
+    workspace: &str,
+    name: &str,
+    word: &str,
+    category: &str,
+    expires_at: u64,
+) -> String {
     let mut memory = text(&format!(
-        "Trigger: {word}\nRejected strategy: none\nRejection reason: none\nExpires at: 1"
+        "Trigger: {word}\nRejected strategy: none\nRejection reason: none\nExpires at: {expires_at}"
     ));
-    memory["category"] = json!("REJECTED_APPROACH");
+    memory["category"] = json!(category);
     json!({"workspace": workspace, "write": {"put": {"name": name, "memory": memory}}}).to_string()
 }
 
@@ -1594,6 +1610,45 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
         let found = answer["results"].as_array().expect("results");
         assert_eq!(found.len(), results, "{line}");
     }
+}
+
+/// O1.5: a Read of a rejected approach whose `Expires at` has passed says that its time has run out, where the word's
+/// row calls the content current, also beside the label `outdated`, whose own sentence gives way. The label's line stays
+/// in the last block, and no label is added. A rejected approach in force and a record of another category with the same
+/// line in the past keep the row's sentence. All else is the plain gateway's answer, as [`compared`] has it. A sentence
+/// that goes by the category alone or by the line alone fails, and so does a label's line that is dropped or added.
+#[tokio::test]
+async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let current = sentence("content");
+    let current = current.as_str();
+    let (rejected, ahead) = ("REJECTED_APPROACH", 9_007_199_254_740_991);
+    let mut kept = Vec::new();
+    for (name, category, expires_at, label, next) in [
+        ("meadow", rejected, 1, "inferred", HAS_RUN_OUT),
+        ("orchard", rejected, 1, "outdated", HAS_RUN_OUT),
+        ("thicket", rejected, ahead, "inferred", current),
+        ("heath", "FACT", 1, "inferred", current),
+    ] {
+        let statement = expiring_put("ws-alpha", name, name, category, expires_at);
+        let written = seeded(&daemon, &statement).await["object_id"].take();
+        let key = written.as_str().expect("a key").to_owned();
+        if label == "outdated" {
+            let root = Path::new(ALPHA_ROOT);
+            daemon.dispose(root, &key, "mark_stale", "stale").await;
+        }
+        kept.push((key, [next.to_owned(), label_block(label)]));
+    }
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
+    for (id, (key, behind)) in (1..).zip(&kept) {
+        let asked = read("r", &handle, key, 1);
+        let line = compared(&mut plain, &mut server, id, asked, behind);
+        assert!(line.contains(r#""outcome":"content""#), "{line}");
+    }
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
 /// The result of a server's first call where that is a `complete` Find of `memory` with no result.

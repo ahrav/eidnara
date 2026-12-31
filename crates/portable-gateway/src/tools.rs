@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use portable_contract::{
     DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, Operation, Refusal, WORD_BYTES,
+    MAX_REVISION, Operation, Refusal, WORD_BYTES, expired,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -123,7 +123,8 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            let answered = worked.insert(answered);
+                            Ok(result(answered, call.tool, received.unix_ms)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -411,11 +412,11 @@ impl<'a> Call<'a> {
     }
 }
 
-/// The result of a call of `tool`, text blocks alone, since a client can hand on one form of a
-/// result and drop the other: the contract's answer as it is, what its word, its results or its
+/// The result of a call of `tool` received at `unix_ms`, text blocks alone, since a client can hand on one form of a
+/// result and drop the other: the contract's answer as it is, what its word, its results, its content's expiry or its
 /// fault ask of the caller and, in a last block where the answer carries a label, a line for each of its labels, in the
 /// order of [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -426,8 +427,11 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
+    let of_content = |member| answer["content"][member].as_str().unwrap_or_default();
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
+    } else if expired(of_content("category"), of_content("summary"), unix_ms) {
+        EXPIRED_CONTENT.to_owned()
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else {
@@ -459,6 +463,11 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     }
     Ok(result)
 }
+
+/// The sentence of a Read's `content` whose rejected approach had expired when the call was received, in the place of
+/// the word's row, which calls the content current, and of [`OUTDATED_CONTENT`].
+const EXPIRED_CONTENT: &str = "Use the content as history: this rejected approach's time has run out, and a Find no \
+    longer names it; it is the record at the revision asked for.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.
@@ -659,10 +668,10 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
 
 #[cfg(test)]
 mod tests {
-    use portable_contract::Fault;
+    use portable_contract::{Fault, REJECTED_APPROACH};
     use serde_json::json;
 
-    use super::{FIND, label_step, refused_step, result};
+    use super::{FIND, READ, label_step, refused_step, result};
     use crate::serve::refused;
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.
@@ -682,8 +691,29 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, 0).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
+    }
+
+    /// No process shows the instant itself, since the wall time of a call is the system's: a rejected approach is
+    /// current a millisecond ahead of its `Expires at` and has run out at it, as a Find received then has it.
+    #[test]
+    fn a_rejected_approach_has_run_out_at_its_instant_and_not_a_millisecond_ahead() {
+        let summary = "Trigger: a\nRejected strategy: b\nRejection reason: c\nExpires at: 5000";
+        let mut answered = refused(None, Fault::UNREAD).expect("an answer");
+        let content = json!({"category": REJECTED_APPROACH, "summary": summary, "rationale": ""});
+        answered.line = json!({"outcome": "content", "content": content})
+            .to_string()
+            .into();
+        (answered.outcome, answered.fault) = ("content".to_owned(), None);
+        for (unix_ms, opening) in [
+            (4_999, "Use the content; it is current"),
+            (5_000, "Use the content as history: "),
+        ] {
+            let read = result(&answered, &READ, unix_ms).expect("a result");
+            let said = read["content"][1]["text"].as_str().expect("a sentence");
+            assert!(said.starts_with(opening), "at {unix_ms}: {said}");
+        }
     }
 }
