@@ -1,4 +1,10 @@
 run	harness	workflow	wait	pace	held	age	turns	capture_calls	request_bytes	cut_by_close
+g11d2p0	opencode	invented-generated-xs-11	paced	0	2000	fresh	58	5	89136	3
+g11d2p0	opencode	invented-generated-xs-11	paced	0	2000	aged	88	11	200349	8
+g11p0	opencode	invented-generated-xs-11	paced	0	0	fresh	58	56	744649	0
+g11p0	opencode	invented-generated-xs-11	paced	0	0	aged	88	76	1112068	0
+g11w	opencode	invented-generated-xs-11	settled	0	0	fresh	58	58	770968	0
+g11w	opencode	invented-generated-xs-11	settled	0	0	aged	88	88	1279362	0
 gd05p0	opencode	invented-generated-xs-7	paced	0	500	fresh	62	12	177025	3
 gd05p0	opencode	invented-generated-xs-7	paced	0	500	aged	92	18	291751	4
 gd2p0	opencode	invented-generated-xs-7	paced	0	2000	fresh	62	5	88597	3
@@ -125,6 +131,12 @@ pid05w	pi	invented-lag-workflow	settled	0	500	fresh	23	23	295127	0
 pid05w	pi	invented-lag-workflow	settled	0	500	aged	25	25	322420	0
 pig5000	pi	invented-lag-workflow	paced	0	0	fresh	23	31	401230	0
 pig5000	pi	invented-lag-workflow	paced	0	0	aged	25	39	502964	0
+pigd2p0	pi	invented-generated-xs-7	paced	0	2000	fresh	62	3	48390	3
+pigd2p0	pi	invented-generated-xs-7	paced	0	2000	aged	92	9	143383	7
+pigp0	pi	invented-generated-xs-7	paced	0	0	fresh	62	115	1450494	0
+pigp0	pi	invented-generated-xs-7	paced	0	0	aged	92	158	2183556	0
+pigw	pi	invented-generated-xs-7	settled	0	0	fresh	62	62	792657	0
+pigw	pi	invented-generated-xs-7	settled	0	0	aged	92	92	1281079	0
 pim03	pi	invented-lag-workflow	settled	0	0	fresh	23	23	295127	0
 pim03	pi	invented-lag-workflow	settled	0	0	aged	25	25	322420	0
 pim15	pi	invented-lag-workflow	settled	0	0	fresh	23	23	295127	0

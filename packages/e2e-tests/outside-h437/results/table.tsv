@@ -1,4 +1,10 @@
 run	harness	workflow	wait	pace_ms	gap_ms	delay_ms	age	means	correct	missed	stale	lost_capture	stale_entered_capture	lat_p50	lat_p95	wait_p50	wait_max	processor_ms	product_calls_rows
+g11d2p0	opencode	invented-generated-xs-11	paced	0	0	2000	fresh	eidnara	9/16	7/13	1/1	4	1	84	1566	3	5	1920	0
+g11d2p0	opencode	invented-generated-xs-11	paced	0	0	2000	aged	eidnara	9/16	7/13	1/5	4	1	78	1508	3	15	2450	0
+g11p0	opencode	invented-generated-xs-11	paced	0	0	0	fresh	eidnara	13/16	3/13	0/1	0	0	100	1545	3	5	2360	14
+g11p0	opencode	invented-generated-xs-11	paced	0	0	0	aged	eidnara	13/16	3/13	0/5	0	0	102	1200	3	4	3140	12
+g11w	opencode	invented-generated-xs-11	settled	0	0	0	fresh	eidnara	13/16	3/13	0/1	0	0	84	1206	762	1269	2640	16
+g11w	opencode	invented-generated-xs-11	settled	0	0	0	aged	eidnara	13/16	3/13	0/5	0	0	91	1237	762	1288	3960	16
 gd05p0	opencode	invented-generated-xs-7	paced	0	0	500	fresh	eidnara	10/16	6/13	0/1	3	0	79	1549	4	5	2170	0
 gd05p0	opencode	invented-generated-xs-7	paced	0	0	500	aged	eidnara	10/16	6/13	0/4	3	0	85	1569	4	7	2810	0
 gd2p0	opencode	invented-generated-xs-7	paced	0	0	2000	fresh	eidnara	7/16	9/13	1/1	6	1	73	1518	4	5	2040	0
@@ -141,6 +147,12 @@ pid05w	pi	invented-lag-workflow	settled	0	0	500	fresh	eidnara	10/10	0/9	0/3	0	0	
 pid05w	pi	invented-lag-workflow	settled	0	0	500	aged	eidnara	10/10	0/9	0/3	0	0	45	157	1014	1266	1870	10
 pig5000	pi	invented-lag-workflow	paced	0	5000	0	fresh	eidnara	10/10	0/9	0/3	0	0	40	153	3	3	1510	17
 pig5000	pi	invented-lag-workflow	paced	0	5000	0	aged	eidnara	10/10	0/9	0/3	0	0	42	149	3	3	1610	18
+pigd2p0	pi	invented-generated-xs-7	paced	0	0	2000	fresh	eidnara	5/16	11/13	0/1	8	0	33	146	3	13	1910	0
+pigd2p0	pi	invented-generated-xs-7	paced	0	0	2000	aged	eidnara	5/16	11/13	0/4	8	0	34	143	3	4	2420	0
+pigp0	pi	invented-generated-xs-7	paced	0	0	0	fresh	eidnara	10/16	6/13	0/1	3	0	34	148	3	4	2570	30
+pigp0	pi	invented-generated-xs-7	paced	0	0	0	aged	eidnara	10/16	6/13	0/4	3	0	34	165	3	4	3710	31
+pigw	pi	invented-generated-xs-7	settled	0	0	0	fresh	eidnara	10/16	6/13	0/1	3	0	35	154	762	764	2990	16
+pigw	pi	invented-generated-xs-7	settled	0	0	0	aged	eidnara	10/16	6/13	0/4	3	0	36	157	762	768	4380	16
 pim03	pi	invented-lag-workflow	settled	0	0	0	fresh	eidnara	10/10	0/9	0/3	0	0	347	453	763	766	1730	10
 pim03	pi	invented-lag-workflow	settled	0	0	0	aged	eidnara	10/10	0/9	0/3	0	0	345	459	762	764	1770	10
 pim15	pi	invented-lag-workflow	settled	0	0	0	fresh	eidnara	10/10	0/9	0/3	0	0	1548	1657	763	765	1740	10

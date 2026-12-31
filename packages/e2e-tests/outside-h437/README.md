@@ -54,3 +54,11 @@ What the prototype does not do: a paced run reads a task's stages and upkeep at 
 and `retrieval` are what stood then; a call of the product that ends behind the turn that caused it stands in no row,
 so `product_calls` and `upkeep_tokens` of a paced record are a lower bound; and the wait is read with the driver's
 poll of 250 ms, which is three polls where the product needed 42 ms.
+
+## The results
+
+`results/table.tsv` holds one line an arm of the seat's 90 runs (`table.sh`), `results/curve.tsv` one line a task of
+the 48 paced runs of the seat's workflow that have an Eidnara arm (`curve.sh`), `results/calls.tsv` and
+`results/reads.tsv` the extractor's calls by arm, and `results/runs.tar.xz` each run's records, scores, report,
+labels, workflow, `lag.json` and logs with the runner's print of each run. `requests/` holds the seat's requests to
+the campaign's lead as they stood at its end, which say what the lines mean and what they do not establish.
