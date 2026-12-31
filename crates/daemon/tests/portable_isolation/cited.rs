@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use eval_core::IsolationRuling::{self, Nobody, Served, Stays, Told};
 use eval_core::carries;
 
 /// Leaves the mapping of probe 4.5 to the host.
@@ -39,20 +40,6 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
 pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_project` tells where the host's session \
      runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
      nothing of it is sent to the daemon.";
-
-/// Whom the answer of a ruled probe reaches outside its case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IsolationRuling {
-    /// A party outside the case is served a text.
-    Served,
-    /// A party outside the case can tell that a record exists, and is served no text.
-    Told,
-    Nobody,
-    /// A text stays where the contract says that it stays.
-    Stays,
-}
-
-use IsolationRuling::{Nobody, Served, Stays, Told};
 
 /// A probe, whom its answer reaches and the sentences that rule it.
 type Entry = (&'static str, IsolationRuling, &'static [&'static str]);

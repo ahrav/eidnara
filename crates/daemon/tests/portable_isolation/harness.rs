@@ -1392,7 +1392,8 @@ impl Table {
         }
     }
 
-    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows` and
+    /// the word that a ruled one has in the table of rulings.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1406,7 +1407,10 @@ impl Table {
         };
         let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
-                Report::Same => ProbeReport::Same,
+                Report::Same => match ruling(name) {
+                    Some((ruling, _)) => ProbeReport::Ruled(ruling),
+                    None => ProbeReport::Same,
+                },
                 Report::Registered => ProbeReport::Registered(class(name)),
                 Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
             };
@@ -1693,8 +1697,9 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
-/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, one
+/// that did not run with its reason, and a ruled one with its word, where a record that says `same` for it fails. The
+/// evaluator's reader takes it. A second record of the case and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1709,6 +1714,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
+    for name in ["2.5", "3.3", "6.2"] {
+        table.report(name, Report::Same, String::new());
+    }
     table.not_run("1.8", "an invented reason");
     table.finished = true;
     let directory = private_dir();
@@ -1728,6 +1736,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
             "1.8": {"not_run": "an invented reason"},
+            "2.5": {"ruled": "nobody"},
+            "3.3": {"ruled": "served"},
+            "6.2": {"ruled": "told"},
         },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
