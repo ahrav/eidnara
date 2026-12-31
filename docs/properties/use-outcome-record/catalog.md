@@ -616,7 +616,7 @@ hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
 first, with one exception: where the route names a person and the proof carried
-into the deletion did not establish an accepted transform of theirs on the
+into the deletion did not establish a mark of theirs on the
 route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
 deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
@@ -644,8 +644,7 @@ a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own
 messages wait as before. A delete whose lineage check did not prove the root, or
-proved it with neither a cache row nor a lineage row of the session in the store,
-or whose proof another
+proved it with no cache row of the session in the store, or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
 project's first pass for the session id, or ahead of the gate its first typed
 message, has committed meanwhile and the session

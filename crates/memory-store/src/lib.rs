@@ -2052,6 +2052,9 @@ pub struct LineageDescentRequest<'a> {
     /// The root that a copy is made for. Its lineage row commits with the copy, so a pass that fails behind the copy
     /// leaves none that another root is served.
     pub project_root: Option<&'a str>,
+    /// The `entity` term of the principal that the route names. The copy marks no one, and is not made in a session that
+    /// another person's typed message has given its owner meanwhile.
+    pub person: Option<&'a str>,
     pub expected_target_row_version: Option<u64>,
     pub edge_id: u64,
     pub prior_key: &'a str,
@@ -9955,20 +9958,25 @@ impl MemoryStore {
         })
     }
 
-    /// Whether the store holds a session: its committed module cache state, or a lineage row, which the first message that
-    /// capture's queue took of it can have made alone. Facade identity shortcuts use this as a provenance check; a
-    /// client-supplied harness label cannot create either row.
-    pub fn knows_session(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+    /// Whether a session has committed module cache state. Facade identity shortcuts use
+    /// this as a provenance check; a client-supplied harness label cannot create this row.
+    pub fn has_cache_state(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
                 conn.prepare_cached(
-                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)
-                         OR EXISTS(SELECT 1 FROM transform_session_roots WHERE session_id = ?1)",
+                    "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
                 )?
                 .query_row(params![session_id], |row| row.get::<_, i64>(0))
             })
             .map(|exists| exists != 0)
             .map_err(Into::into)
+    }
+
+    /// Whether the store holds stored state or a lineage row of a session, which the first message that capture's queue took
+    /// of it can have made alone. The lineage rule asks its rows where this is so.
+    pub fn knows_session(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        Ok(self.has_cache_state(session_id)?
+            || self.any_committed_transform_session_root(session_id, |_| true)?)
     }
 
     /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
@@ -12971,7 +12979,7 @@ impl MemoryStore {
         let own = canonical_project_root
             .as_deref()
             .filter(|_| expected.is_none());
-        let own = own.map(|root| [root.into(), lineage_root(root)]);
+        let own = own.map(|root| self.names_of(session_id, [Path::new(root), &lineage_root(root)]));
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
             // Read the current row_version inside the fenced txn; NO_ROW when absent.
@@ -13339,6 +13347,8 @@ impl MemoryStore {
             last_todo_state,
         } = prepare_state_sync(&mut write, &request)?;
         let session_id_flagged = write.recorded_detections(&["session_id"]);
+        let own = made_by.map(|route| [route.bound, Path::new(route.root)]);
+        let own = own.map(|roots| self.names_of(request.session_id, roots));
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             let row = tx
@@ -13398,7 +13408,6 @@ impl MemoryStore {
                     found: meta.shadow_generation,
                 }));
             }
-            let own = made_by.map(|route| [route.root.into(), route.bound.into()]);
             let person = made_by.and_then(|route| route.person);
             let is_first = current == NO_ROW;
             if meta.shadow_seq != request.expected_shadow_seq
@@ -14533,7 +14542,8 @@ impl MemoryStore {
             write.identity("project_root", root)?;
         }
         let own = project_root.as_deref();
-        let own = own.map(|root| [root.into(), lineage_root(root)]);
+        let own = own
+            .map(|root| self.names_of(request.target_key, [Path::new(root), &lineage_root(root)]));
         let note_caller_project = Arc::clone(&self.note_caller_project);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
@@ -14562,7 +14572,7 @@ impl MemoryStore {
                 }
                 None => {
                     current_target_version == NO_ROW
-                        && !refuses_first_state(tx, request.target_key, own, None)?
+                        && !refuses_first_state(tx, request.target_key, own, request.person)?
                 }
             };
             if !cas_ok {
@@ -24185,8 +24195,8 @@ mod tests {
                 "{table}: ses_keep must be untouched"
             );
         }
-        assert!(!store.knows_session("ses_delete").unwrap());
-        assert!(store.knows_session("ses_keep").unwrap());
+        assert!(!store.has_cache_state("ses_delete").unwrap());
+        assert!(store.has_cache_state("ses_keep").unwrap());
     }
 
     #[test]
@@ -24905,9 +24915,9 @@ mod tests {
             "open prunes the deleted session's root and not the idle session's"
         );
         assert!(says(&reopened, "idle-live", "/root-a").0 == Some(true));
-        assert!(reopened.knows_session("idle-live").unwrap());
+        assert!(reopened.has_cache_state("idle-live").unwrap());
         assert!(says(&reopened, "deleted", "/root-a").0 != Some(true));
-        assert!(!reopened.knows_session("deleted").unwrap());
+        assert!(!reopened.has_cache_state("deleted").unwrap());
         assert!(reopened.load("idle-stored").unwrap().row_version.is_some());
         for session in ["refreshed", "idle-stored"] {
             for (root, own) in [("/root-a", true), ("/root-b", false)] {
@@ -25398,10 +25408,55 @@ mod tests {
                     person,
                 };
                 let made = write(&store, route);
-                assert_eq!(made.is_ok(), is_made, "{case}: {made:?}");
+                let lost = match method {
+                    "state_sync" => "authority seq mismatch: expected 0, found 0",
+                    _ => "cas conflict: expected None, found 0",
+                };
+                let expected = if is_made {
+                    Ok(())
+                } else {
+                    Err(lost.to_owned())
+                };
+                assert_eq!(made, expected, "{case}");
                 let stored = store.load("ses").unwrap().row_version;
                 assert_eq!(stored.is_some(), is_made, "{case}");
                 assert_eq!(roots(), ["/root-a", MARKED], "{case}");
+            }
+        }
+    }
+
+    /// A session's first stored state goes by what the roots name, as the question ahead of it does: of a session that was
+    /// typed in at a directory which has moved since and left a link, and of one whose directory is gone and is spelled
+    /// through a link above it. Fails for a comparison of the spellings, by which the owner's every pass is lost.
+    #[cfg(unix)]
+    #[test]
+    fn the_first_stored_state_goes_by_what_the_typed_messages_root_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = canonical_root(dir.path());
+        let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
+        std::fs::create_dir(at("new")).unwrap();
+        std::os::unix::fs::symlink(at("new"), at("old")).unwrap();
+        std::os::unix::fs::symlink(&above, at("up")).unwrap();
+        for (typed, root, bound) in [("old", "new", "new"), ("gone", "gone", "up/gone")] {
+            let [typed, root, bound] = [typed, root, bound].map(at);
+            let route = RouteLineage {
+                bound: Path::new(&bound),
+                root: &root,
+                person: None,
+            };
+            for is_a_pass in [true, false] {
+                let data = tempfile::tempdir().unwrap();
+                let store = MemoryStore::open(&descriptor(data.path())).unwrap();
+                insert_stored_roots(&store, &[&typed]);
+                if is_a_pass {
+                    pass_at(&store, "ses", &bound, None, 7).unwrap();
+                } else {
+                    let request = history_segment_sync(0, &[]);
+                    store
+                        .apply_state_sync_by_route(request, Some(route))
+                        .unwrap();
+                }
+                assert!(store.has_cache_state("ses").unwrap(), "{typed}, {bound}");
             }
         }
     }
@@ -25916,7 +25971,7 @@ mod tests {
             .unwrap();
     }
 
-    /// `knows_session` fails when the calling thread holds the connection. The distinct spellings `.` and `./.` test whether the closure receives each root exactly as stored.
+    /// `has_cache_state` fails when the calling thread holds the connection. The distinct spellings `.` and `./.` test whether the closure receives each root exactly as stored.
     #[test]
     fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -25926,7 +25981,7 @@ mod tests {
         let ask = |accepts: bool| {
             let (mut answers, mut given) = (Vec::new(), Vec::new());
             let known = store.any_committed_transform_session_root("ses", |root| {
-                answers.push(store.knows_session("ses").is_ok());
+                answers.push(store.has_cache_state("ses").is_ok());
                 given.push(std::ffi::OsString::from(root));
                 accepts
             });
@@ -25940,7 +25995,7 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// Each lookup resolves the names it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `knows_session`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about a stored root by its own name, and resolves neither.
+    /// Each lookup resolves the names it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `knows_session`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the last stored root by its own name, and resolves neither.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -25951,11 +26006,11 @@ mod tests {
         let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let (asked, seen) = (store.clone(), resolved.clone());
         BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
-            let free = asked.knows_session("ses").is_ok();
+            let free = asked.has_cache_state("ses").is_ok();
             seen.borrow_mut().push((root.to_owned(), free));
         })));
         let other = store.session_lineage_on("ses", [Path::new(&beneath_a); 2]);
-        let proven = store.session_lineage_on("ses", [Path::new(&a), Path::new(&b)]);
+        let proven = store.session_lineage_on("ses", [Path::new(&b); 2]);
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
         assert_eq!(
@@ -25963,7 +26018,7 @@ mod tests {
             (Some(true), Some(false))
         );
         assert!(held.is_ok());
-        let released = [&beneath_a, &beneath_a, &a, &b, &a, &b];
+        let released = [&beneath_a, &beneath_a, &a, &b, &b, &b];
         let released = released.map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
         assert_eq!(*resolved.borrow(), expected);
@@ -30312,6 +30367,7 @@ mod tests {
                 };
                 let outcome = store
                     .descend_lineage(LineageDescentRequest {
+                        person: None,
                         project_root: None,
                         target_key: "ses",
                         expected_target_row_version: store.load("ses").unwrap().row_version,
@@ -38466,6 +38522,7 @@ mod lineage_descent_tests {
         };
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -38515,6 +38572,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -38863,6 +38921,7 @@ mod lineage_descent_tests {
             let started = Instant::now();
             store
                 .descend_lineage(LineageDescentRequest {
+                    person: None,
                     project_root: None,
                     target_key: "B",
                     expected_target_row_version: None,
@@ -39072,6 +39131,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -39219,6 +39279,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let descend = |root: &Path, expected_target_row_version| {
             store.descend_lineage(LineageDescentRequest {
+                person: Some("principal:hers"),
                 project_root: root.to_str(),
                 target_key: "B",
                 expected_target_row_version,
@@ -39261,15 +39322,21 @@ mod lineage_descent_tests {
         let lost = descend(&link, Some(1));
         assert!(matches!(lost, Err(MemoryStoreError::CasConflict { .. })));
         nothing_stands();
-        // Nor does one of a session that a message typed at another root has given its lineage meanwhile.
-        execute(
-            "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
-             VALUES ('B', '/elsewhere', 1)",
-        );
-        let lost = descend(&link, None);
-        assert!(matches!(lost, Err(MemoryStoreError::CasConflict { .. })));
-        execute("DELETE FROM transform_session_roots WHERE session_id = 'B'");
-        nothing_stands();
+        // Nor does one of a session that a message typed meanwhile has given its owner: at another root, or on this one for
+        // another person.
+        let his = format!("{}\0principal:his", root.display());
+        for rows in [vec!["/elsewhere"], vec![root.to_str().unwrap(), &his]] {
+            for row in rows {
+                let insert =
+                    "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                              VALUES ('B', ?1, 1)";
+                raw.execute(insert, [row]).unwrap();
+            }
+            let lost = descend(&link, None);
+            assert!(matches!(lost, Err(MemoryStoreError::CasConflict { .. })));
+            execute("DELETE FROM transform_session_roots WHERE session_id = 'B'");
+            nothing_stands();
+        }
         execute(
             "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
              BEGIN SELECT RAISE(ABORT, 'no root'); END",
@@ -39324,6 +39391,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
@@ -39658,6 +39726,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -39705,6 +39774,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
@@ -39826,6 +39896,7 @@ mod lineage_descent_tests {
         };
         let error = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(u64::MAX),
@@ -39866,6 +39937,7 @@ mod lineage_descent_tests {
         };
         let error = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -39967,6 +40039,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -40083,6 +40156,7 @@ mod lineage_descent_tests {
 
         let replay = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: target.row_version,
@@ -40121,6 +40195,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -40155,6 +40230,7 @@ mod lineage_descent_tests {
         ];
         let c = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "C",
                 expected_target_row_version: None,
@@ -40207,6 +40283,7 @@ mod lineage_descent_tests {
         ];
         let e = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "E",
                 expected_target_row_version: None,
@@ -40240,6 +40317,7 @@ mod lineage_descent_tests {
         let unknown_hops = direct_hop("missing", "unknown", 2);
         let unknown = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "unknown",
                 expected_target_row_version: None,
@@ -40279,6 +40357,7 @@ mod lineage_descent_tests {
         let build_skew_hops = direct_hop("legacy-source", "build-skew", 2);
         let build_skew = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "build-skew",
                 expected_target_row_version: None,
@@ -40312,6 +40391,7 @@ mod lineage_descent_tests {
         let missing_shape_hops = direct_hop("A", "rewind", 2);
         let rewind = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "rewind",
                 expected_target_row_version: None,
@@ -40335,6 +40415,7 @@ mod lineage_descent_tests {
         let flag_hops = direct_hop("A", "restart-window", 2);
         let flag_missing = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "restart-window",
                 expected_target_row_version: None,
@@ -40364,6 +40445,7 @@ mod lineage_descent_tests {
         let boot_hops = direct_hop("A", "boot", 2);
         let boot = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "boot",
                 expected_target_row_version: store.load("boot").unwrap().row_version,
@@ -40398,6 +40480,7 @@ mod lineage_descent_tests {
         ];
         let cycle_outcome = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "cycle-target",
                 expected_target_row_version: None,
@@ -40433,6 +40516,7 @@ mod lineage_descent_tests {
 
         let error = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
@@ -40464,6 +40548,7 @@ mod lineage_descent_tests {
 
         let retry = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: target_before.row_version,
@@ -40505,6 +40590,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let error = store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,

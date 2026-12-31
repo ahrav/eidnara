@@ -107,7 +107,7 @@ fn texts(profile: &str, applied: &Value) -> Vec<Vec<String>> {
 }
 
 fn assert_no_session_state(handler: &Handler, store: &MemoryStore) {
-    assert!(!store.knows_session("ses").unwrap());
+    assert!(!store.has_cache_state("ses").unwrap());
     assert!(
         !handler
             .transform_snapshots

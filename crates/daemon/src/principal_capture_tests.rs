@@ -1939,8 +1939,7 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
-/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session's messages were
-/// queued by an earlier build, which gave it no lineage,
+/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
 /// so a deletion on a route that names nobody takes the row that names nobody and leaves hers. Fails for a deletion that
 /// takes each person's rows of the project.
 #[tokio::test]
@@ -1955,8 +1954,6 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     for (id, text) in [("m1", RULE), ("m2", PNPM)] {
         assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
     }
-    let earlier = "DELETE FROM transform_session_roots";
-    rig.store.execute_tag_sql_for_test(earlier).unwrap();
     for (channel, ..) in [ALICE, ALICE_LATER, ALICE_LAST] {
         rig.handler.unbind_route(test_route(channel));
     }

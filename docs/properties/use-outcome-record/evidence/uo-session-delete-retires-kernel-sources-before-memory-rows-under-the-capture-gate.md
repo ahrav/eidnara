@@ -82,7 +82,7 @@ which resolve in the current tree.
   can commit between the two; the first message that one of them typed under it takes the gate, and can land ahead of the
   first of the two. The lineage check's proof of the root lifts the first
   refusal alone, and a person's mark that it saw lifts the second alone, each where
-  the store held a cache row or a lineage row of the session then and no other deletion of it has
+  the store held a cache row of the session then and no other deletion of it has
   ended since. A delete that these rows refuse behind the Kernel step answers
   `session_unresolved` and writes nothing itself: the step's own earlier write has
   ended the waiting messages that it took, with the scan rows of their text and
@@ -90,7 +90,7 @@ which resolve in the current tree.
   answers, the sources are retired and the use-outcome records marked. A repeat on
   the route is refused ahead of either step while the other lineage or mark stands.
   Where the route names a person and the proof carried into the deletion did not
-  establish an accepted transform of theirs on the route's root, another person's
+  establish a mark of theirs on the route's root, another person's
   first pass can still have the deletion refused. The write ahead of the Kernel
   step then ends only the messages of the route's own project and person and those
   of that project that name nobody. The others that the deletion takes go in the

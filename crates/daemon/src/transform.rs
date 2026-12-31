@@ -4600,6 +4600,7 @@ fn apply_once(
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
             project_root: Some(ctx.project_directory),
+            person: ctx.memory_reader.as_deref(),
             target_key: &ingress_req.session_id,
             expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
@@ -37952,6 +37953,7 @@ pub(crate) mod tests {
         );
         store
             .descend_lineage(LineageDescentRequest {
+                person: None,
                 project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,

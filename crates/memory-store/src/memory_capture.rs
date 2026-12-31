@@ -843,49 +843,33 @@ fn lineage_marks(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec
 /// ([`MemoryStore::capture_route`]).
 pub struct CaptureRoute<'a> {
     lineage: RouteLineage<'a>,
-    /// The names of the route's resolved root; none where it has come to name another directory than at its bind.
+    /// [`MemoryStore::names_of`] the route's root; none where it has come to name another directory than at its bind.
     own: Vec<PathBuf>,
-    /// What each root of the session's rows named that the rule had to ask for.
-    resolved: HashMap<String, PathBuf>,
 }
 
-impl CaptureRoute<'_> {
-    /// `None` where `rows` leave the session to the route, and else, as they refuse it a pass, the persons whose marks on its
-    /// root do so: none for a refusal by the root. A row that was written since the roots were asked for holds its root as a
-    /// bind resolved it.
-    fn refusal(&self, rows: &[String]) -> Option<Vec<String>> {
-        let named = |root: &str| self.resolved.get(root).cloned();
-        let resolve = |root: &str| named(root).unwrap_or_else(|| root.into());
-        refusal(rows, &self.own, self.lineage.person, resolve)
-    }
-}
-
-/// The lineage rule's answer for a route: [`CaptureRoute::refusal`] by the names `own`.
-fn refusal(
-    rows: &[String],
-    own: &[PathBuf],
-    person: Option<&str>,
-    resolve: impl FnMut(&str) -> PathBuf,
-) -> Option<Vec<String>> {
-    let (proven, persons) = lineage_says(rows, own, resolve);
+/// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
+/// refuse it a pass, the persons whose marks on its root do so: none for a refusal by the root. The roots are compared as
+/// they stand, and no file system is asked: a row that was written since the names were asked for holds its root as a bind
+/// resolved it.
+fn refusal(rows: &[String], own: &[PathBuf], person: Option<&str>) -> Option<Vec<String>> {
+    let (proven, persons) = lineage_says(rows, own, |root| root.into());
     (proven == Some(false) || refuses_person(&persons, person)).then_some(persons)
 }
 
 /// Whether lineage refuses a call the session's first stored state, on a route whose root goes by the names `own`. The call
 /// asked the lineage rule ahead of its work, and a message that capture's queue took since has given the session lineage
-/// without a row in `cache_state`, whose version is all that the call's write compares. The roots are compared as they
-/// stand, and no file system is asked. A write for no route asks nothing.
+/// without a row in `cache_state`, whose version is all that the call's write compares. A write for no route asks nothing.
 pub(crate) fn refuses_first_state(
     tx: &GuardedConn<'_>,
     session_id: &str,
-    own: Option<[PathBuf; 2]>,
+    own: Option<Vec<PathBuf>>,
     person: Option<&str>,
 ) -> rusqlite::Result<bool> {
     let Some(own) = own else {
         return Ok(false);
     };
     let rows = lineage_rows(tx, session_id)?;
-    Ok(refusal(&rows, &own, person, |root| root.into()).is_some())
+    Ok(refusal(&rows, &own, person).is_some())
 }
 
 /// The lineage rows of `session_id`. One that is no text is of no route's root.
@@ -1116,32 +1100,35 @@ impl MemoryStore {
     }
 
     /// What [`Self::enqueue_memory_capture_fragment`] needs of the route that `lineage` is of, for the sources of
-    /// `session_id`. It resolves roots, with the store's connection released, and their file system can take long to answer:
-    /// a caller asks ahead of the locks that others wait for. Where the rows cannot be read here, each root is compared as it
-    /// stands, and the enqueue reads them again.
+    /// `session_id`. It resolves roots, whose file system can take long to answer: a caller asks ahead of the locks that
+    /// others wait for.
     pub fn capture_route<'a>(
         &self,
         session_id: &str,
         lineage: RouteLineage<'a>,
     ) -> CaptureRoute<'a> {
         let root = Path::new(lineage.root);
-        let is_named = || lineage_root(lineage.bound) == root;
-        let was_named = is_named();
-        let mut route = CaptureRoute {
-            lineage,
-            own: [lineage.bound, root].map(canonical_root).to_vec(),
-            resolved: HashMap::new(),
-        };
+        let mut own = self.names_of(session_id, [lineage.bound, root]);
+        if lineage_root(lineage.bound) != root {
+            own.clear();
+        }
+        CaptureRoute { lineage, own }
+    }
+
+    /// The names that `roots`, resolved already, go by for [`refusal`]: each as it stands, and the root of each lineage row of
+    /// the session that is one of them under another spelling, as of a directory that has moved and left a link. Asks the
+    /// file system with the store's connection released. Where the rows cannot be read here, the write that asks reads them
+    /// again.
+    pub(crate) fn names_of(&self, session_id: &str, roots: [&Path; 2]) -> Vec<PathBuf> {
+        let (mut own, mut spelled) = (roots.map(PathBuf::from).to_vec(), Vec::new());
         let rows = self.inner.with_conn(|conn| lineage_rows(conn, session_id));
-        lineage_says(&rows.unwrap_or_default(), &route.own, |root| {
+        lineage_says(&rows.unwrap_or_default(), &own, |root| {
             let named = canonical_root(root);
-            route.resolved.insert(root.to_owned(), named.clone());
+            spelled.extend(own.contains(&named).then(|| root.into()));
             named
         });
-        if !(was_named && is_named()) {
-            route.own.clear();
-        }
-        route
+        own.append(&mut spelled);
+        own
     }
 
     /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split, for no route.
@@ -1400,7 +1387,7 @@ impl MemoryStore {
                 }
             }
             let lineage = lineage_rows(tx, source.session_id)?;
-            let refusal = route.and_then(|route| route.refusal(&lineage));
+            let refusal = route.and_then(|route| refusal(&lineage, &route.own, route.lineage.person));
             if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
                 let persons = refusal.unwrap_or_default();
                 self.record_refused(tx, &source, domain, &text, &persons, now_ms)?;
@@ -7517,7 +7504,7 @@ mod tests {
         let resolved = resolved.borrow();
         assert!(resolved.iter().all(|is_free| *is_free), "{resolved:?}");
         assert_eq!(resolved.len(), looked);
-        assert!(looked >= 4, "the route's root and both stored ones");
+        assert_eq!(looked, 3, "the route's root and both stored ones");
     }
 
     /// A root goes by what it names. A session that an earlier build stored under a link's spelling is the project's own;
@@ -7561,6 +7548,32 @@ mod tests {
             accepted(hand_in(&store, route_of(&app, None), id));
         }
         assert_eq!(lineage_of(&store), []);
+    }
+
+    /// A route goes by the root that its bind resolved, also where another project's directory stands in for that root during
+    /// the look: a link that is there as the look begins and gone at its end. Fails for a look that resolves the route's own
+    /// root, by which the other project's session is taken for the route's.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_another_ones_during_the_look_leaves_the_session_to_its_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = canonical_root(dir.path());
+        let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
+        let [app, other] = ["app", "other"].map(at);
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&other, &app).unwrap();
+        let (_dir, store) = session_of(&[&other], &[]);
+        // The look ends with the one question of what the root's name leads to.
+        let (root, asked) = (app.clone(), std::cell::Cell::new(false));
+        crate::BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |path: &Path| {
+            if path == Path::new(&root) && !asked.replace(true) {
+                std::fs::remove_file(&root).unwrap();
+                std::fs::create_dir(&root).unwrap();
+            }
+        })));
+        let answer = hand_in_on(&store, route_of(&app, None), "typed", 5, || {});
+        crate::BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
     }
 
     /// A refusal by a row of another project leaves no record under a person's name, also where that person has a mark on the

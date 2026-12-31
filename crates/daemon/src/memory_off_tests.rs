@@ -1655,7 +1655,7 @@ async fn a_pass_whose_memory_switch_is_no_boolean_is_refused() {
             PreparedOutcome::Error { code, .. } => assert_eq!(code, "bad_request", "{value}"),
             other => panic!("{value} was served: {other:?}"),
         }
-        assert!(!store.knows_session("ses").unwrap(), "{value}");
+        assert!(!store.has_cache_state("ses").unwrap(), "{value}");
     }
 }
 
