@@ -1,0 +1,14 @@
+05:04:10.952 cell pi-A-eofhandled up; data root /data/tsw/tmp/h403-d-dXxpmf; pi --mode rpc, pid 30417
+05:04:11.425 get_session_stats (before): {"sessionId":"01a2ca7b-f412-7165-ba70-0ec9fbf313f5","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:04:12.472 the researcher's request stands at the supplier; records of the command so far: ["extension_ui_request","notify","🔍 Preparing augmentation…"] 
+05:04:14.488 ACT eofhandled
+05:04:17.301 the prompt command's answer: ["2026-12-31T05:04:17.298Z",{"type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}]
+05:04:20.319 3 s behind the act: process {"alive":false,"code":0,"pid":30417}; the product's call at the supplier: [3,"arrived",null,null] [3,"answered",5001,null] 
+05:04:37.362 settled, 17 s later: process {"alive":false,"code":0,"pid":30417}; the product's call: [3,"arrived",null,null] [3,"answered",5001,null] 
+05:04:37.368 the process's end, if it ended: ["2026-12-31T05:04:17.306Z","in-eof",null] ["2026-12-31T05:04:17.351Z","exit",{"code":0,"signal":null}] 
+05:04:38.182 pi --mode rpc -c started (continue the last session), pid 31609
+05:04:50.203 get_session_stats (settled): {"sessionId":"01a2ca7b-f412-7165-ba70-0ec9fbf313f5","userMessages":2,"assistantMessages":2,"toolCalls":0,"toolResults":0,"totalMessages":5,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3044,"contextWindow":30000,"percent":10.146666666666667}}
+05:05:15.308 get_session_stats (later): {"sessionId":"01a2ca7b-f412-7165-ba70-0ec9fbf313f5","userMessages":3,"assistantMessages":3,"toolCalls":0,"toolResults":0,"totalMessages":7,"tokens":{"input":3500,"output":14,"cacheRead":0,"cacheWrite":0,"total":3514},"cost":0.003927,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+05:05:15.351 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:04 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 8,669 tokens read, 121 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:05:15.384 later read; cell ends
+down pi-A-eofhandled

@@ -1,0 +1,50 @@
+# Seat h403 (outside, use, ergonomics): the product's model work as a program meets it
+
+Campaign eid-1, 31 December 2026, for the source's statement O5.4 (optional model work runs through the host's
+accounting, deadlines and cancellation). The programs and the records of the seat's bet. The findings and the table
+are requests to the campaign's lead (`OUTSIDE-use-*`); nothing here is a product change, and no file here belongs in
+a tree that a ticket lands.
+
+The runs were made in a tree of the default branch at `97144c3e11` with a release `direct_host_fixture` daemon and
+the pinned harness closures (Pi 1.10.0 under Node 24.24.0, OpenCode 1.19.6), Bun 1.3.14, on x86_64. To run a cell:
+build `direct_host_fixture` (release, feature `direct-host-fixture`), the TypeScript packages and the shared-memory
+addon in that tree and start from its root with `S` (a scratch directory) and `RUNS` (where the records go) set.
+Every text is made up and no request left the host.
+
+## What a cell is
+
+A harness held by its machine interface, with a fixture daemon, a data root and a supplier of its own. The person at
+the screen of seat h280 is here a program: it sends commands, reads records and the harness's own account, sends the
+harness's own cancel, closes the input or ends the process, at a moment where one of the product's own model calls
+stands at the supplier.
+
+- `meter.mjs` (Node 24): the supplier, seat h280's copy of seat h244's meter, unchanged.
+- `stage.ts` (Bun): seat h280's stage with the import paths of this directory and an OpenCode launcher that hands
+  every argument on, so that one environment serves `opencode serve`, `stats`, `session list`, `export` and `run`.
+- `up.sh`, `down.sh`: a cell's stage, and its end with its data cleared.
+- `rpc-door.ts` (Bun): holds one `pi --mode rpc` process, writes every record of its output with the time, and
+  serves a local door for a shell script: send a command, wait for a record, close the input, send a signal.
+- `lib.sh`: the helpers of a cell.
+- `pi-cell.sh <X|A|F> <act> <base-port> [suffix]`: Pi over RPC. Moments: X the extraction, A `/eidnara-aug`'s
+  researcher, F a fold's summary. Acts: `stats` (read the accounts), `abort` (RPC `abort`), `eof` (close stdin),
+  `eofhandled` (close stdin on the answer `handled`), `term` (SIGTERM), `newsession` (RPC `new_session`).
+- `pi-oneshot.sh <base-port> [suffix]`: the program that runs Pi once a prompt, N times, then one session left open.
+- `oc-cell.sh <X|A|F> <act> <base-port> [suffix]`: OpenCode behind `opencode serve`. Acts: `stats`, `abort` (the
+  person's session), `abortown` (the session the product made for its call), `term` (SIGTERM to the server).
+- `oc-abortown3.sh <base-port> [suffix]`: the harness's cancel sent to each extraction session for three turns, then
+  two turns without it. With `KEEP=1` the cell is left standing for a reading of the store by hand.
+- `pack.sh`: the small records copied into `runs/`.
+
+Take base ports below 32768: a port in the kernel's own range was taken once under a cell (`void-oc-F-stats-port-in-use`).
+
+## The records (`runs/<cell>/`)
+
+`timeline.txt` (what the driver did and read, with the time), `meter.jsonl` and `meter.tsv` (the supplier's ledger),
+`rpc.jsonl` and `rpc2.jsonl` (every record of Pi's RPC stream; `rpc2` is the process started again with `-c`),
+`run<i>.jsonl` and `stay.jsonl` (the one-shot runs), `stats-*.json` (Pi's `get_session_stats`), `books-*`
+(OpenCode's sessions, children, `opencode stats` and `opencode session list` at a moment), `status-*.txt`
+(`/eidnara-status` as the program got it), `ledger-*.json` (the daemon's own readings through the stage),
+`toasts.txt` and `session-errors.txt` (from OpenCode's `/global/event`), `store-jobs.txt` (the store's queue rows).
+
+Two cells are void and kept for the record: `void-pi-X-term-signal-not-sent` (the door's first form sent no signal)
+and `void-oc-F-stats-port-in-use`.

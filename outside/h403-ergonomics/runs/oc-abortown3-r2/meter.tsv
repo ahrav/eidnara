@@ -1,0 +1,16 @@
+0	meter		listening	05:09:20.765	-	-	-	-	-
+1	main-h1	harness_title	answered	05:09:27.118	3	-	-	710	7
+2	main-h1	harness_turn	answered	05:09:27.607	2	-	-	3000	7
+3	main-h1	capture_extraction	arrived	05:09:28.496	-	-	-	-	-
+3	main-h1	capture_extraction	cut_by_caller_before_answer	05:09:28.496	575	575	-	3010	0
+4	main-h1	harness_turn	answered	05:09:47.739	1	-	-	3000	7
+5	main-h1	capture_extraction	arrived	05:09:47.792	-	-	-	-	-
+5	main-h1	capture_extraction	cut_by_caller_before_answer	05:09:47.792	1016	1016	-	2989	0
+6	main-h1	harness_turn	answered	05:10:07.836	1	-	-	3000	7
+7	main-h1	capture_extraction	arrived	05:10:07.887	-	-	5	-	-
+7	main-h1	capture_extraction	cut_by_caller_before_answer	05:10:07.887	1118	1118	5	2989	0
+8	main-h1	harness_turn	answered	05:10:27.941	1	-	-	3000	7
+9	main-h1	capture_extraction	answered	05:10:27.993	1	-	-	2980	17
+10	main-h1	capture_extraction	answered	05:10:28.078	1	-	-	3113	219
+11	main-h1	harness_turn	answered	05:10:48.049	1	-	-	3000	7
+12	main-h1	capture_extraction	answered	05:10:48.104	0	-	-	3152	78

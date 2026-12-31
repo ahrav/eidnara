@@ -1,0 +1,13 @@
+04:49:32.813 cell pi-X-eof-never up; data root /data/tsw/tmp/h403-d-aYaITC; pi --mode rpc, pid 16583
+04:49:33.014 agent_settled of the turn that states the rule
+04:49:33.273 the extraction's request stands at the supplier
+04:49:35.288 ACT eof
+04:49:38.311 3 s behind the act: process {"alive":false,"code":0,"pid":16583}; the product's call at the supplier: [2,"arrived",null,null] [2,"cut_by_caller_before_answer",2288,2288] 
+04:59:50.344 settled, 612 s later: process {"alive":false,"code":0,"pid":16583}; the product's call: [2,"arrived",null,null] [2,"cut_by_caller_before_answer",2288,2288] 
+04:59:50.350 the process's end, if it ended: ["2026-12-31T04:49:35.299Z","in-eof",null] ["2026-12-31T04:49:35.330Z","exit",{"code":0,"signal":null}] 
+04:59:51.167 pi --mode rpc -c started (continue the last session), pid 26935
+05:00:03.189 get_session_stats (settled): {"sessionId":"01a2ca6e-8dd9-72b9-949d-60d2c3d8198f","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:00:28.321 get_session_stats (later): {"sessionId":"01a2ca6e-8dd9-72b9-949d-60d2c3d8198f","userMessages":2,"assistantMessages":2,"toolCalls":0,"toolResults":0,"totalMessages":5,"tokens":{"input":3500,"output":14,"cacheRead":0,"cacheWrite":0,"total":3514},"cost":0.003927,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+05:00:28.363 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 4:49 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 5,778 tokens read, 104 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:00:28.402 later read; cell ends
+down pi-X-eof-never

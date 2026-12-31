@@ -1,0 +1,20 @@
+05:04:13.460 cell oc-abortown3 up; opencode serve; session ses_d35840173ffe4TVp7rvG74dH6F; every extraction is held 10 s at the supplier
+05:04:14.507 turn 1 answered: HTTP 200
+05:04:15.959 POST /session/ses_d3583fd01ffeK9lLHWnebHFuS7/abort: true HTTP 200
+05:04:34.568 20 s behind turn 1: extraction requests at the supplier:       1 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":2,"prepared":0,"state":"available"}
+05:04:34.632 turn 2 answered: HTTP 200
+05:04:35.705 POST /session/ses_d3583aeaaffeIzsPN19ci4r8pY/abort: true HTTP 200
+05:04:54.672 20 s behind turn 2: extraction requests at the supplier:       2 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":4,"prepared":0,"state":"available"}
+05:04:54.728 turn 3 answered: HTTP 200
+05:04:55.895 POST /session/ses_d3583602affe8ofVRgyr2Q32Jq/abort: true HTTP 200
+05:05:14.769 20 s behind turn 3: extraction requests at the supplier:       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":6,"prepared":0,"state":"available"}
+05:05:14.776 the watcher is off and the supplier answers at once
+05:05:14.833 turn 4 answered: HTTP 200
+05:05:34.877 20 s behind turn 4: extraction requests:       2 "answered"       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":7,"failed":1,"pending":1,"prepared":0,"state":"available"}
+05:05:34.941 turn 5 answered: HTTP 200
+05:05:54.983 20 s behind turn 5: extraction requests:       3 "answered"       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":9,"failed":1,"pending":1,"prepared":0,"state":"available"}
+05:05:55.010 /eidnara-status (later): HTTP 400; its lines on memory and on model calls: ### Memory Project|**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 31, 2026, 5:04 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.|### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:04 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 6 calls, 9,245 tokens read, 314 output tokens, with the model's reasoning. 3 of them reported no usage.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:05:55.179 toasts on /global/event: "type":"tui.toast.show","properties":{"title":"Eidnara Status","message":"/eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor","variant":"info","duration":5000}}} 
+05:05:55.190 the daemon's log on capture:       2 2026-12-31T05:05:14Z daemon: source capture memory decisions: decisions_head_unavailable (1);      2 2026-12-31T05:05:14Z daemon: source capture memory decisions: decisions_source_capture_off (1);      4 2026-12-31T05:05:15Z daemon: source capture memory decisions: decisions_head_unavailable (1);      4 2026-12-31T05:05:15Z daemon: source capture memory decisions: decisions_source_capture_off (1);      2 2026-12-31T05:05:35Z daemon: source capture memory decisions: decisions_head_unavailable (1);      2 2026-12-31T05:05:35Z daemon: source capture memory decisions: decisions_source_capture_off (1);
+05:05:55.192 cell ends
+down oc-abortown3

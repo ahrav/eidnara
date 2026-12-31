@@ -1,0 +1,12 @@
+04:49:32.809 cell pi-X-stats up; data root /data/tsw/tmp/h403-d-gTYYhb; pi --mode rpc, pid 16580
+04:49:33.008 agent_settled of the turn that states the rule
+04:49:33.267 the extraction's request stands at the supplier
+04:49:35.283 ACT stats
+04:49:38.302 3 s behind the act: process {"alive":true,"code":null,"pid":16580}; the product's call at the supplier: [2,"arrived",null,null] [2,"answered",3005,null] 
+04:49:53.345 settled, 15 s later: process {"alive":true,"code":null,"pid":16580}; the product's call: [2,"arrived",null,null] [2,"answered",3005,null] 
+04:49:53.351 the process's end, if it ended: 
+04:49:53.396 get_session_stats (settled): {"sessionId":"01a2ca6e-8dd7-70d2-9fce-dab4c4fe15f6","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+04:50:18.478 get_session_stats (later): {"sessionId":"01a2ca6e-8dd7-70d2-9fce-dab4c4fe15f6","userMessages":2,"assistantMessages":2,"toolCalls":0,"toolResults":0,"totalMessages":5,"tokens":{"input":3500,"output":14,"cacheRead":0,"cacheWrite":0,"total":3514},"cost":0.003927,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+04:50:18.521 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 4:49 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 5,778 tokens read, 104 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+04:50:18.553 later read; cell ends
+down pi-X-stats

@@ -1,0 +1,22 @@
+## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: unknown
+- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/pi-e2e-1798693780576-b5ddja/work
+- Memories: 6 (unavailable:no_required_consumer)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:09 AM
+- Sorting of memories, for the whole project: 1 call, 561 tokens read, 17 output tokens, with the model's reasoning.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 6 calls, 17,940 tokens read, 468 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

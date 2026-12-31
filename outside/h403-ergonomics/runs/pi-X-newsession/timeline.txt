@@ -1,0 +1,14 @@
+04:49:32.808 cell pi-X-newsession up; data root /data/tsw/tmp/h403-d-WjJTsD; pi --mode rpc, pid 16582
+04:49:33.009 agent_settled of the turn that states the rule
+04:49:33.268 the extraction's request stands at the supplier
+04:49:35.284 ACT newsession
+04:49:35.337 new_session's answer: ["2026-12-31T04:49:35.334Z",{"id":"new-1","type":"response","command":"new_session","success":true,"data":{"cancelled":false}}]
+04:49:35.355 get_state (after-new): {"isStreaming":false,"isCompacting":false,"messageCount":0,"pendingMessageCount":0,"sessionId":"01a2ca6e-9840-70cd-9c7d-b9e162818bbf"}
+04:49:38.366 3 s behind the act: process {"alive":true,"code":null,"pid":16582}; the product's call at the supplier: [2,"arrived",null,null] [2,"cut_by_caller_before_answer",2290,2290] [3,"answered",0,null] 
+04:50:50.407 settled, 72 s later: process {"alive":true,"code":null,"pid":16582}; the product's call: [2,"arrived",null,null] [2,"cut_by_caller_before_answer",2290,2290] [3,"answered",0,null] 
+04:50:50.412 the process's end, if it ended: 
+04:50:50.454 get_session_stats (settled): {"sessionId":"01a2ca6e-9840-70cd-9c7d-b9e162818bbf","userMessages":0,"assistantMessages":0,"toolCalls":0,"toolResults":0,"totalMessages":0,"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0},"cost":0,"contextUsage":{"tokens":0,"contextWindow":30000,"percent":0}}
+04:51:15.537 get_session_stats (later): {"sessionId":"01a2ca6e-9840-70cd-9c7d-b9e162818bbf","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":500,"output":7,"cacheRead":0,"cacheWrite":0,"total":507},"cost":0.0005885,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+04:51:15.580 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 4:49 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 5,778 tokens read, 104 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+04:51:15.616 later read; cell ends
+down pi-X-newsession
