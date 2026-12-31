@@ -40,7 +40,7 @@ const DROP =
 
 /** The words in the place of a path, for a project whose directory the caller named and the store keeps no path for. */
 const FOUND =
-    "found by its digest: no session of Pi or OpenCode ran there, so the store keeps no path for it";
+    "found by its digest: the store holds no session of Pi or OpenCode for it, and so no path";
 
 function projectLines(project: StoredProject, asked?: string): string[] {
     const { digest, path, directory, memories, waiting } = project;
@@ -68,7 +68,7 @@ function place({ path, digest }: StoredProject): string {
 
 /** Says which line a directory has, where a line names its project by a digest alone. */
 const BY_DIRECTORY =
-    "A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
+    "A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
 
 function listText(projects: StoredProject[], more: number): string {
     if (projects.length + more === 0) return "This data root holds memory for no project.";

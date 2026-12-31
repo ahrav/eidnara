@@ -84,7 +84,7 @@ function lists(body: Record<string, unknown>): Answer {
 const digest = (sign: string) => sign.repeat(64);
 /** What the list says below lines that name a project by its digest alone. */
 const BY_DIRECTORY =
-    "A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
+    "A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
 const ANSWER = {
     state: "available",
     projects: [
@@ -335,7 +335,7 @@ describe("eidnara projects", () => {
             expect(found).toEqual({
                 status: 0,
                 out: [
-                    `${checkout}  (found by its digest: no session of Pi or OpenCode ran there, so the store keeps no path for it)  memories stored: 2  waiting: 1 (other)`,
+                    `${checkout}  (found by its digest: the store holds no session of Pi or OpenCode for it, and so no path)  memories stored: 2  waiting: 1 (other)`,
                 ],
                 err: [],
             });
