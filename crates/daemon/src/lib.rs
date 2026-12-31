@@ -3672,6 +3672,8 @@ struct HistorySummarizerPrepareContext<'a> {
     project_memory: Option<&'a canonical_memory::CanonicalMemoryRead>,
     /// What the agent's request can drop, by the pass ([`TransformWithProjection::droppable_block_ids`]).
     droppable_block_ids: Option<&'a HashSet<String>>,
+    /// Told, by a look that reads the queue, whether it holds drops that another transform of the request would carry out.
+    has_late_drops: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -3988,11 +3990,6 @@ struct PassStart {
     lineage_root: PathBuf,
 }
 
-/// A pass that has transformed at least once. The result is replaced by each rerun; the settle's
-/// final check compares against `emergency_pre_floor`, the publication floor read after the first
-/// transform and after each rerun that a history_summarizer step follows, and for a pass that met
-/// a live run and did not rerun behind it the floor from ahead of the first transform; the trigger
-/// timings accumulate across the history_summarizer preparations.
 /// What the summarizer step reads from a transformed pass.
 #[derive(Clone, Copy)]
 struct PassSummarizerInputs<'a> {
@@ -4002,11 +3999,16 @@ struct PassSummarizerInputs<'a> {
     eidnara_folds: bool,
 }
 
+/// A pass that has transformed at least once. The result is replaced by each rerun; the trigger
+/// timings accumulate across the history_summarizer preparations.
 struct TransformedPass {
     result: TransformWithProjection,
-    emergency_pre_floor: Option<u64>,
-    /// The publication floor in the state that the first transform was handed, so none newer than what it rendered.
+    /// The publication floor from ahead of the transform whose result this is, so none newer than what it rendered: of
+    /// the state that the first transform was handed, or read ahead of a rerun. The settle's final check compares with it.
     floor_ahead_of_transform: Option<u64>,
+    /// The last look of an Emergency95 pass read the queue and asked for no summary, while drops waited there that another
+    /// transform would carry out.
+    has_late_drops: bool,
     trigger_timings: HistorySummarizerTriggerTimings,
     /// The response already carries its native messages, encoded beside the summarizer step.
     native_attached: bool,
@@ -6936,6 +6938,7 @@ impl HandlerCore {
             timings,
             project_memory,
             droppable_block_ids,
+            has_late_drops,
         } = prepare;
         let trigger_timer = HistorySummarizerTriggerTimer {
             started_at: Instant::now(),
@@ -7165,6 +7168,8 @@ impl HandlerCore {
         // them. One that came since the pass is judged by the same blocks.
         pending_drops
             .retain(|drop| droppable_block_ids.is_some_and(|ids| ids.contains(&drop.target_id)));
+        // Without a rendered summary, a transform leaves them in the queue as well, unless it is a HARD one.
+        *has_late_drops = !pending_drops.is_empty() && !loaded.core.boundary_id.is_empty();
         let projected_post_drop_percentage = projected_post_drop_percentage(
             &boundary_messages,
             &pending_drops,
@@ -11412,7 +11417,14 @@ impl HandlerCore {
             let mutation_exempt_mid = result.mutation_exempt_mid.as_deref();
             let lineage_anchor_mid = result.lineage_anchor_mid.as_deref();
             let (action, ()) = parallel_map::join(
-                || self.prepare_history_summarizer_with(&env, summarizer, trigger_timings),
+                || {
+                    self.prepare_history_summarizer_with(
+                        &env,
+                        summarizer,
+                        trigger_timings,
+                        &mut false,
+                    )
+                },
                 || {
                     attach_native_messages_with_tags(
                         response,
@@ -11465,9 +11477,6 @@ impl HandlerCore {
         let session_id = &env.parsed.session_id;
         let has_had_its_wait = match &action {
             PreparedHistorySummarizerAction::Busy { token, .. } => {
-                // The run can have stored its summary behind the transform and still be alive, so a settle without a rerun
-                // compares with the floor from ahead of it.
-                pass.emergency_pre_floor = pass.floor_ahead_of_transform;
                 self.mark_history_summarizer_run_waited_for(session_id, token)
             }
             _ => false,
@@ -11558,7 +11567,7 @@ impl HandlerCore {
                 }
                 let diagnostics = match followup {
                     HistorySummarizerFollowup::Published => {
-                        if let Err(outcome) = core.rerun_transform_and_read_floor(&env, &mut pass) {
+                        if let Err(outcome) = core.rerun_transform(&env, &mut pass) {
                             return UnitOutcome::Terminal(outcome);
                         }
                         core.refresh_history_summarizer_diagnostics(&env, diagnostics)
@@ -11600,7 +11609,7 @@ impl HandlerCore {
                 if signal.is_cancelled() {
                     return UnitOutcome::Terminal(cancelled_before_transform());
                 }
-                if let Err(outcome) = core.rerun_transform_and_read_floor(&env, &mut pass) {
+                if let Err(outcome) = core.rerun_transform(&env, &mut pass) {
                     return UnitOutcome::Terminal(outcome);
                 }
                 let action = core.prepare_history_summarizer(&env, &mut pass);
@@ -12007,12 +12016,14 @@ impl HandlerCore {
         }
     }
 
-    /// Runs the transform again after a commit moved the row, so it reads the store afresh.
+    /// Runs the transform again after a commit moved the row, so it reads the store afresh. The publication floor is read
+    /// ahead of it, so that a summary published during its render differs from it at the final check.
     fn rerun_transform(
         &self,
         env: &PassEnv,
         pass: &mut TransformedPass,
     ) -> Result<(), PreparedOutcome> {
+        pass.floor_ahead_of_transform = Self::read_publication_floor(env);
         let decided_before = pass.result.response.user_hint.take();
         let derived = self
             .transform_snapshots
@@ -12065,18 +12076,6 @@ impl HandlerCore {
                 .expect("guidance date mutex")
                 .remove(&env.parsed.session_id);
         }
-    }
-
-    /// Reruns after a history_summarizer firing landed, then reads the publication floor the same way
-    /// the first transform did after its commit.
-    fn rerun_transform_and_read_floor(
-        &self,
-        env: &PassEnv,
-        pass: &mut TransformedPass,
-    ) -> Result<(), PreparedOutcome> {
-        self.rerun_transform(env, pass)?;
-        pass.emergency_pre_floor = Self::read_publication_floor(env);
-        Ok(())
     }
 
     fn read_publication_floor(env: &PassEnv) -> Option<u64> {
@@ -12174,11 +12173,6 @@ impl HandlerCore {
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
-        let emergency_pre_floor = if result.scheduler_pass == scheduler::PassDecision::Emergency95 {
-            Self::read_publication_floor(env)
-        } else {
-            None
-        };
         #[cfg(test)]
         if let Some(hook) = self
             .between_transform_and_prepare
@@ -12190,8 +12184,8 @@ impl HandlerCore {
         }
         Ok(TransformedPass {
             result,
-            emergency_pre_floor,
             floor_ahead_of_transform,
+            has_late_drops: false,
             trigger_timings: HistorySummarizerTriggerTimings::default(),
             native_attached: false,
         })
@@ -12208,7 +12202,14 @@ impl HandlerCore {
             droppable_block_ids: pass.result.droppable_block_ids.as_ref(),
             eidnara_folds: pass.result.fold_authority.eidnara_folds,
         };
-        self.prepare_history_summarizer_with(env, summarizer, &mut pass.trigger_timings)
+        let action = self.prepare_history_summarizer_with(
+            env,
+            summarizer,
+            &mut pass.trigger_timings,
+            &mut pass.has_late_drops,
+        );
+        pass.has_late_drops &= matches!(action, PreparedHistorySummarizerAction::Complete(_));
+        action
     }
 
     fn prepare_history_summarizer_with(
@@ -12216,6 +12217,7 @@ impl HandlerCore {
         env: &PassEnv,
         summarizer: PassSummarizerInputs<'_>,
         timings: &mut HistorySummarizerTriggerTimings,
+        has_late_drops: &mut bool,
     ) -> PreparedHistorySummarizerAction {
         // Under native folds the harness folds; no fold work runs and no no-fire is recorded.
         if !summarizer.eidnara_folds {
@@ -12234,13 +12236,14 @@ impl HandlerCore {
                 timings,
                 project_memory: env.project_memory.as_ref(),
                 droppable_block_ids: summarizer.droppable_block_ids,
+                has_late_drops,
             },
         )
     }
 
     /// Applies the committed pass's derived state, builds the response, and records the
-    /// timings. An Emergency95 pass that is not a subagent's first checks the publication
-    /// floor once more and reruns when a publication landed after its last transform.
+    /// timings. An Emergency95 pass that is not a subagent's first reruns when a publication
+    /// landed since its last transform began, or when its look read the queue and asked for no summary while late drops waited.
     fn settle_transform_pass(
         &self,
         env: &PassEnv,
@@ -12254,17 +12257,18 @@ impl HandlerCore {
         // A final check catches publications that occur after the earlier fallback paths.
         // Once a floor stands, a PUBLISH is the only event that advances it; abandon also bumps the row version.
         // Row advancement alone would rerun spuriously after a failed inline drive because abandon also bumps the row version.
-        // The handler reruns once when the publication floor differs from the value observed by this request's transform.
-        // A pass that met a live run compares with the floor from ahead of its transform. Where the transform itself set a
-        // missing floor, or has rendered the new fold already, that costs one more transform.
+        // The handler reruns once when the publication floor differs from the one ahead of the last transform. Where that
+        // transform itself set or cleared the floor, or has rendered the new fold already, that costs one more transform.
         // The retry returns the published fold rather than pre-fold bytes.
+        // Where the look read the queue and asked for no summary, the same rerun carries late drops out. No look follows it: those
+        // drops are out of the queue then, and at this usage a look would start a model's run.
         if !parsed.is_subagent && pass.result.scheduler_pass == scheduler::PassDecision::Emergency95
         {
-            let floor_advanced = store
-                .load_publication_floor_ordinal(&parsed.session_id)
-                .map(|floor| floor != pass.emergency_pre_floor)
-                .unwrap_or(false);
-            if floor_advanced && let Err(outcome) = self.rerun_transform(env, &mut pass) {
+            let is_outdated = pass.has_late_drops
+                || store
+                    .load_publication_floor_ordinal(&parsed.session_id)
+                    .is_ok_and(|floor| floor != pass.floor_ahead_of_transform);
+            if is_outdated && let Err(outcome) = self.rerun_transform(env, &mut pass) {
                 return outcome;
             }
         }
@@ -37555,6 +37559,157 @@ mod tests {
         }
     }
 
+    /// Rejects a full request that is sent with text whose drop came behind its transform and put the summary off, one that
+    /// starts a model's run for it, and one that looks again behind the transform that carries the drop out. A drop that
+    /// waits ahead of the request is carried out by its first transform.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_full_request_is_answered_without_the_text_whose_drop_came_behind_its_transform() {
+        for (session, is_late) in [("ses-drop-late", true), ("ses-drop-ahead", false)] {
+            let window = FullWindow::with_a_summary(session, &FullWindow::TEXTS).await;
+            let (runs, transforms) = (window.runs(), window.transforms().await);
+            window.queue_drops(21..=70, is_late);
+            let answer = window.send(window.body_of(&FullWindow::TEXTS)).await;
+            let transforms = window.transforms().await - transforms;
+            let left = window.queued_drops();
+            let summarizer = &answer["history_summarizer"];
+            let served = FullWindow::texts_in(&answer);
+            let seen = format!(
+                "{session}: {summarizer}, transforms {transforms}, queued {left}, served {served:?}"
+            );
+            assert!(m0_text(&answer).contains("autonomous summary"), "{seen}");
+            assert_eq!(served, Vec::from_iter(71..=80), "{seen}");
+            assert_eq!(left, 0, "{seen}");
+            if is_late {
+                assert_eq!(summarizer["no_fire"], "trigger_false", "{seen}");
+                assert_eq!((window.runs() - runs, transforms), (0, 2), "{seen}");
+            } else {
+                // A look behind the transform that carries the drops out does start a run.
+                assert_eq!(summarizer["fired"], true, "{seen}");
+                assert_eq!(transforms, 1, "{seen}");
+            }
+        }
+    }
+
+    /// Rejects a second transform of every full request: here nothing is new behind the first one, though the session's
+    /// floor stands by a publication and the request's own run outlasts its wait.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_full_request_with_nothing_new_is_transformed_once() {
+        let window = FullWindow::with_a_summary("ses-nothing-new", &FullWindow::TEXTS).await;
+        let floor = window.store.load_publication_floor_ordinal(window.session);
+        assert!(floor.unwrap().is_some());
+        let transforms = window.transforms().await;
+        let answer = window.send(window.body_of(&FullWindow::TEXTS)).await;
+        assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+        assert_eq!(window.transforms().await - transforms, 1);
+    }
+
+    /// Rejects a late drop that puts the summary off though it makes too little room, and a transform more behind the one
+    /// that has carried it out with the summary.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_late_drop_that_frees_too_little_lets_the_summary_come() {
+        let window = FullWindow::with_a_summary("ses-drop-small", &FullWindow::TEXTS).await;
+        window.producer.block_output.store(false, Ordering::SeqCst);
+        let (runs, transforms) = (window.runs(), window.transforms().await);
+        window.queue_drops(70..=70, true);
+        let answer = window.send(window.body_of(&FullWindow::TEXTS)).await;
+        assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+        assert_eq!(window.runs() - runs, 1);
+        assert_eq!(window.transforms().await - transforms, 2);
+        let served = FullWindow::texts_in(&answer);
+        assert!(!served.contains(&21) && !served.contains(&70), "{served:?}");
+        assert!(served.contains(&69) && served.contains(&71), "{served:?}");
+    }
+
+    /// Rejects a late drop that is left in the queue because it makes too little room, where the summary that has to come
+    /// waits for the end of a failed run's cooldown. Rejects a transform more at each such request of a session that has no
+    /// summary: a transform leaves its drops queued.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_late_drop_in_a_cooldown_is_carried_out_only_behind_a_summary() {
+        for (session, has_summary, transforms, left) in [
+            ("ses-drop-cooldown", true, 2, 0),
+            ("ses-drop-cooldown-no-summary", false, 1, 1),
+        ] {
+            let window = if has_summary {
+                FullWindow::with_a_summary(session, &FullWindow::TEXTS).await
+            } else {
+                let window = FullWindow::with_held_runs(session);
+                window.send(window.body_of(&FullWindow::TEXTS[..1])).await;
+                window
+            };
+            let loaded = window.store.load(session).unwrap();
+            let mut meta = loaded.meta;
+            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 60_000);
+            let committed = window
+                .store
+                .commit(session, loaded.row_version, &loaded.core, &meta);
+            committed.unwrap();
+            let (runs, before) = (window.runs(), window.transforms().await);
+            window.queue_drops(70..=70, true);
+            let answer = window.send(window.body_of(&FullWindow::TEXTS)).await;
+            let no_fire = &answer["history_summarizer"]["no_fire"];
+            assert_eq!(no_fire, "backoff", "{session}: {answer}");
+            let transforms_now = window.transforms().await - before;
+            assert_eq!(transforms_now, transforms, "{session}");
+            assert_eq!((window.runs() - runs, window.queued_drops()), (0, left));
+            let is_served = FullWindow::texts_in(&answer).contains(&70);
+            assert_eq!(is_served, !has_summary, "{session}");
+        }
+    }
+
+    /// Rejects a request that looks for late drops ahead of its wait alone: here the drop comes behind the rerun that takes
+    /// the summary of the run it waited for.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_full_request_that_waited_is_answered_without_the_text_whose_drop_came_behind_its_rerun()
+     {
+        let window = FullWindow::with_held_runs("ses-drop-behind-a-wait");
+        let session = window.session;
+        let mut below = window.body_of(&FullWindow::TEXTS);
+        below["usage"]["current_total_input_tokens"] = json!(FullWindow::BELOW_THE_WALL);
+        window.send(below).await;
+        wait_for_count(&window.producer.starts, 1).await;
+        let producer = Arc::clone(&window.producer);
+        transform::install_transform_attempt_hook(
+            &format!("emergency_wait:{session}"),
+            move || {
+                producer.block_output.store(false, Ordering::SeqCst);
+                producer.notify.notify_waiters();
+            },
+        );
+        window.behind_the_rerun(window.drops_of(15..=70));
+        let transforms = window.transforms().await;
+        let answer = window.send(window.body_of(&FullWindow::TEXTS)).await;
+        let no_fire = &answer["history_summarizer"]["no_fire"];
+        assert_eq!(no_fire, "trigger_false", "{answer}");
+        assert_eq!(window.transforms().await - transforms, 3);
+        assert_eq!((window.runs(), window.queued_drops()), (1, 0));
+        let served = FullWindow::texts_in(&answer);
+        assert_eq!(served, Vec::from_iter(71..=80), "{answer}");
+    }
+
+    /// Rejects a transform more for a late drop that it would not carry out: one of the person's own text, which is refused,
+    /// and one of a message that the summary covers. The last message is all that the summary has left, so no look asks for
+    /// another one.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_late_drop_that_no_transform_carries_out_leaves_a_full_request_as_it_is() {
+        for (session, role, dropped, transforms, left) in [
+            ("ses-drop-of-the-person", "user", 2, 1, 1),
+            ("ses-drop-of-the-covered", "assistant", 1, 1, 1),
+            ("ses-drop-of-the-agent", "assistant", 2, 2, 0),
+        ] {
+            let messages = [("assistant", 800), (role, 4_000)];
+            let window = FullWindow::with_a_summary(session, &messages).await;
+            let before = window.transforms().await;
+            window.queue_drops(dropped..=dropped, true);
+            let answer = window.send(window.body_of(&messages)).await;
+            let no_fire = &answer["history_summarizer"]["no_fire"];
+            assert_eq!(no_fire, "trigger_false", "{session}: {answer}");
+            let transforms_now = window.transforms().await - before;
+            assert_eq!(transforms_now, transforms, "{session}");
+            assert_eq!(window.queued_drops(), left, "{session}");
+            assert_eq!(FullWindow::texts_in(&answer).len(), left, "{session}");
+        }
+    }
+
     /// The pass-state load carries its own pass-trace bucket; the
     /// phase timings otherwise shrink by the read's cost while `handler_total` does not.
     #[tokio::test(flavor = "current_thread")]
@@ -58351,6 +58506,8 @@ mod tests {
         const CHANNEL: u16 = 8;
         const BELOW_THE_WALL: u64 = 45_000;
         const AT_THE_WALL: u64 = 48_000;
+        /// More of the agent's own text than one summary covers.
+        const TEXTS: [(&str, usize); 80] = [("assistant", 800); 80];
 
         /// The hook of the wait stands under the session's name for the whole process, so each test names its own.
         fn with_held_runs(session: &'static str) -> Self {
@@ -58385,10 +58542,8 @@ mod tests {
                 &format!("emergency_wait:{}", self.session),
                 move || events.lock().unwrap().push(format!("{name} waits")),
             );
-            let request = self.body(used);
             let sent_at = tokio::time::Instant::now();
-            let answer =
-                call_transform_request_on_channel(&self.handler, Self::CHANNEL, request).await;
+            let answer = self.send(self.body(used)).await;
             let is_held = tokio::time::Instant::now() > sent_at;
             let reports_no_wait = answer["timings"]["emergency_wait"] == json!(0.0);
             assert_eq!(reports_no_wait, !is_held, "{name}: {answer}");
@@ -58403,6 +58558,74 @@ mod tests {
             let below = self.request("below", Self::BELOW_THE_WALL).await;
             assert_eq!(below["history_summarizer"]["fired"], true, "{below}");
             wait_for_count(&self.producer.starts, nth).await;
+        }
+
+        /// A request at the wall with these messages, each a role and the count of words behind the message's number.
+        fn body_of(&self, messages: &[(&str, usize)]) -> Value {
+            let messages = (1..).zip(messages).map(|(ordinal, (role, words))| {
+                let text = format!("message {ordinal} {}", "word ".repeat(*words));
+                wire_with_role(&format!("m{ordinal}"), ordinal, role, &text)
+            });
+            let mut request = request_with_usage(messages.collect(), Self::AT_THE_WALL, 50_000);
+            request["session_id"] = json!(self.session);
+            request
+        }
+
+        /// The numbers of the messages of [`Self::body_of`] whose text stands in the answer.
+        fn texts_in(answer: &Value) -> Vec<u64> {
+            let sent = answer["messages"].to_string();
+            let is_in = |ordinal: &u64| sent.contains(&format!("message {ordinal} word"));
+            (1..=80).filter(is_in).collect()
+        }
+
+        /// A session that has published one summary of these messages. The runs behind it are held.
+        async fn with_a_summary(session: &'static str, messages: &[(&str, usize)]) -> Self {
+            let window = Self::with_held_runs(session);
+            window.producer.block_output.store(false, Ordering::SeqCst);
+            let answer = window.send(window.body_of(messages)).await;
+            assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
+            window.producer.block_output.store(true, Ordering::SeqCst);
+            window
+        }
+
+        async fn send(&self, request: Value) -> Value {
+            call_transform_request_on_channel(&self.handler, Self::CHANNEL, request).await
+        }
+
+        /// How many model runs the session has started.
+        fn runs(&self) -> usize {
+            self.producer.starts.load(Ordering::SeqCst)
+        }
+
+        fn drops_of(&self, messages: std::ops::RangeInclusive<u64>) -> Box<dyn Fn() + Send + Sync> {
+            let (store, session) = (Arc::clone(&self.store), self.session);
+            let targets: Vec<_> = messages.map(|ordinal| format!("m{ordinal}#0")).collect();
+            Box::new(move || {
+                let queued = store.append_pending_agent_drops(session, &targets, 1);
+                assert_eq!(queued.unwrap(), targets.len());
+            })
+        }
+
+        /// Queues drops of these messages now, or behind the first transform of the next request.
+        fn queue_drops(&self, messages: std::ops::RangeInclusive<u64>, is_late: bool) {
+            let queue = self.drops_of(messages);
+            if is_late {
+                *self.handler.between_transform_and_prepare.lock().unwrap() = Some(queue);
+            } else {
+                queue();
+            }
+        }
+
+        /// Runs `then` behind the commit of the next request's first rerun, ahead of all that follows its render.
+        fn behind_the_rerun(&self, then: impl Fn() + Send + Sync + 'static) {
+            let hook = format!("promote_derived:{}", self.session);
+            let install = move || transform::install_transform_attempt_hook(&hook, then);
+            *self.handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(install));
+        }
+
+        fn queued_drops(&self) -> usize {
+            let queue = self.store.load_pending_agent_drops(self.session);
+            queue.unwrap().len()
         }
 
         /// How many times a transform of the session ran.
@@ -58527,6 +58750,64 @@ mod tests {
             assert_eq!(answer["history_summarizer"]["no_fire"], "busy", "{answer}");
             assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
         }
+    }
+
+    /// Rejects a request that takes the mark of what it has rendered from behind its render: the run has published and
+    /// ended by then, so the request meets no live run, and its own run outlasts the wait.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_takes_the_summary_that_a_run_published_and_ended_behind_its_transform()
+     {
+        let window = FullWindow::with_held_runs("ses-published-behind");
+        window.begin_below_the_wall(1).await;
+        let transforms = window.transforms().await;
+        let (producer, session) = (Arc::clone(&window.producer), window.session);
+        let live_runs = Arc::clone(&window.handler.live_history_summarizer_sessions);
+        *window.handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+            producer.block_output.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+            while live_runs.lock().unwrap().contains_key(session) {
+                assert!(std::time::Instant::now() < deadline, "the run never ended");
+                std::thread::sleep(TEST_WAIT_POLL);
+            }
+            producer.block_output.store(true, Ordering::SeqCst);
+        }));
+        let answer = window.request("it", FullWindow::AT_THE_WALL).await;
+        assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+        assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
+        assert_eq!(window.transforms().await - transforms, 2);
+    }
+
+    /// Rejects a rerun that takes that mark from behind its own render. The rerun follows the request's own run, and the
+    /// summary behind its commit stands for one that another run publishes: a row and the floor past it.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_takes_the_summary_that_is_published_behind_its_rerun() {
+        let window = FullWindow::with_held_runs("ses-published-behind-a-rerun");
+        window.producer.block_output.store(false, Ordering::SeqCst);
+        let (store, session) = (Arc::clone(&window.store), window.session);
+        window.behind_the_rerun(move || {
+            let newest = store.load_history_segments(session).unwrap().pop().unwrap();
+            let end = newest.end_message + 5;
+            let next = stored_comp(
+                newest.sequence + 1,
+                newest.end_message + 1,
+                end,
+                &format!("m{end}"),
+                "the summary behind the rerun",
+            );
+            store.append_history_segments(session, &[next]).unwrap();
+            let loaded = store.load(session).unwrap();
+            let mut meta = loaded.meta;
+            meta.publication_floor_ordinal = Some(end as u64 + 1);
+            store
+                .commit(session, loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+        });
+        let answer = window.send(window.body(FullWindow::AT_THE_WALL)).await;
+        assert_eq!((window.runs(), window.transforms().await), (1, 3));
+        assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
+        let sent = answer["messages"].to_string();
+        assert!(sent.contains("the summary behind the rerun"), "{answer}");
     }
 
     /// Rejects a mark that is set behind the wait: a request that is dropped in its wait has had the run's one wait.
@@ -59059,14 +59340,13 @@ mod tests {
             0,
             "the run count is read on one handle"
         );
-        // The Busy path performs six scalar reads, two more than the inline-only path.
+        // The Busy path performs five scalar reads, two more than the inline-only path.
         assert_eq!(
             store.cache_state_scalar_runs() - scalar_runs_before,
-            6,
-            "the Emergency95 pass reads the floor after its first commit, the history_summarizer phase \
-             and the floor after the rerun that follows the live completion, the history_summarizer \
-             phase and the floor after the rerun that follows the inline firing, and the final \
-             floor check"
+            5,
+            "the Emergency95 pass reads the floor ahead of the rerun that follows the live completion \
+             and the history_summarizer phase inside it, the floor ahead of the rerun that follows the \
+             inline firing and the phase inside it, and the floor at the final check"
         );
         wait_for_idle(&store).await;
     }
@@ -59152,13 +59432,13 @@ mod tests {
             0,
             "the run count is read on one handle"
         );
-        // The pass performs four scalar reads; a fifth indicates an extra publication-floor bracket.
+        // The pass performs three scalar reads; a fourth indicates an extra publication-floor bracket.
         assert_eq!(
             store.cache_state_scalar_runs() - scalar_runs_before,
-            4,
-            "the Emergency95 pass reads the floor after its first commit, the history_summarizer phase \
-             and the floor after the rerun that follows the inline firing, and the final floor \
-             check; six reads are the Busy path the hook excludes"
+            3,
+            "the Emergency95 pass reads the floor ahead of the rerun that follows the inline firing, \
+             the history_summarizer phase inside it, and the floor at the final check; five reads are \
+             the Busy path the hook excludes"
         );
         let (transform_committed, published) = witness
             .lock()
@@ -59167,12 +59447,11 @@ mod tests {
         assert!(
             published > transform_committed,
             "the foreign publish committed row version {published} after the transform's \
-             {transform_committed} and after the pass's pre-hook floor read, before \
-             prepare_history_summarizer_fire's load and the final floor check"
+             {transform_committed}, before prepare_history_summarizer_fire's load and the final \
+             floor check"
         );
-        // A second producer start is valid because eligible content still crosses the trigger bar after the first fold.
-        // Eligible content still crosses the trigger bar after the first fold publishes.
-        // An emergency pass drains until the response folds the backlog; run count is unconstrained.
+        // The three reads are those of a pass whose own run published behind the first one.
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
     }
 
     #[tokio::test(flavor = "current_thread")]
