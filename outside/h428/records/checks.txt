@@ -35,3 +35,24 @@ exit 100
      right: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 115, 101, 99, 111, 110, 100, 10]
      Summary [   0.007s] 1 test run: 0 passed, 1 failed, 42 skipped
 exit 100
+
+# The same checks of the tree with the allocator's second step (a large block's whole pages given back)
+
+## cargo fmt --all -- --check
+exit 0, no output
+
+## cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 44s
+exit 0
+
+## cargo nextest run --profile ci -p daemon -p portable-gateway --locked
+     Summary [1208.381s] 8303 tests run: 8303 passed (14 slow), 111 skipped
+exit 0
+
+## The allocator test on a build that gives a large block its pages back and leaves the two ends
+    thread 'process_memory::tests::a_block_goes_back_to_its_allocator_as_zeros_also_where_a_reallocation_moved_it' (1353727) panicked at crates/daemon/src/process_memory.rs:632:9:
+    assertion `left == right` failed
+      left: [(64, true), (4096, true), (16, true), (1048676, false)]
+     right: [(64, true), (4096, true), (16, true), (1048676, true)]
+     Summary [   0.031s] 1 test run: 0 passed, 1 failed, 5090 skipped
+exit 100
