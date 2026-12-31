@@ -372,7 +372,10 @@ function gateway(dir: string, scanBound: number | null) {
     const b = binding!;
     // two wrong providers: `sessionrefs` keeps a pointer for the host session that handed it in alone, and `writeidrefs`
     // reads a `write_id` of this source as it reads one of `memory`, so a line sent again takes no effect again
-    const name = JSON.stringify(has("sessionrefs") ? [b.identity, b.principal, body.key, (b as any).session] : [b.identity, b.principal, body.key]);
+    // `keydigest` is the least store that the class allows: a row is named by the SHA-256 of its key, and behind a `retire`
+    // the key itself is dropped ("the key or a digest of it")
+    const named = has("keydigest") ? new Bun.CryptoHasher("sha256").update(body.key).digest("hex") : body.key;
+    const name = JSON.stringify(has("sessionrefs") ? [b.identity, b.principal, named, (b as any).session] : [b.identity, b.principal, named]);
     const again = "ref " + JSON.stringify([b.identity, b.principal, writeId]);
     if (has("writeidrefs")) {
       const first = store.writes[again];
@@ -415,7 +418,7 @@ function gateway(dir: string, scanBound: number | null) {
     // nothing else of the reference, for as long as the store stands."
     if (has("forgetorder")) delete store.refs[name];
     else if (has("keepretired") || has("retiredfound")) row.retired = true;
-    else store.refs[name] = { identity: row.identity, principal: row.principal, key: row.key, order: row.order, retired: true, seq: row.seq };
+    else store.refs[name] = { identity: row.identity, principal: row.principal, ...(has("keydigest") ? {} : { key: row.key }), order: row.order, retired: true, seq: row.seq } as Ref;
     save(dir, store);
     return written;
   }

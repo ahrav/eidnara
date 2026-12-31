@@ -7,6 +7,7 @@ forgetorder	61 pass, 8 fail, 15 not served	2	reference-handed-in-again reference
 keepdigest	63 pass, 6 fail, 15 not served	0	
 keepold	63 pass, 6 fail, 15 not served	0	
 keepretired	63 pass, 6 fail, 15 not served	0	
+keydigest	63 pass, 6 fail, 15 not served	0	
 noclass	62 pass, 7 fail, 15 not served	1	reference-capability 
 norefs	52 pass, 6 fail, 26 not served	0	
 norestart	62 pass, 7 fail, 15 not served	1	reference-handed-in-again 
