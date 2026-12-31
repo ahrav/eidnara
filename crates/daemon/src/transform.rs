@@ -1957,6 +1957,10 @@ pub struct TransformResponse {
     /// `channel2_directive` is Claude Code gateway metadata and never enters `messages`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub channel2_directive: Option<Channel2Directive>,
+    /// Prototype (outside seat h406): the daemon holds something back until the consumer says that it applied this
+    /// answer, by `transform.ack` with the answer's `output_revision`. Absent where nothing waits.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub confirm_wanted: Option<bool>,
     /// Lists delivery ledger rows whose note bytes were included in this response.
     /// The consumer sends `transform.ack` or `transform.nack` after applying and validating the response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2002,6 +2006,7 @@ impl TransformResponse {
             previous_output_revision: None,
             host_directives: None,
             channel2_directive: None,
+            confirm_wanted: None,
             note_deliveries: None,
         }
     }
@@ -4542,6 +4547,7 @@ fn apply_additive_only(
             previous_output_revision: None,
             host_directives: None,
             channel2_directive: None,
+            confirm_wanted: None,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
         },
     })
@@ -7242,6 +7248,7 @@ fn apply_once(
             previous_output_revision: None,
             host_directives: channel2_output.host_directives,
             channel2_directive: channel2_output.channel2_directive,
+            confirm_wanted: None,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
         },
         droppable_block_ids: Some(droppable_block_ids),

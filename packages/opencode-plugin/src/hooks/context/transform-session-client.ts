@@ -924,6 +924,8 @@ interface DeliveryPlan {
     projectRoot: string;
     attempted: Set<string>;
     applied: Set<string>;
+    /** Prototype (outside seat h406): the revision of an applied answer that asked for a word once it is applied. */
+    confirm?: string;
     /** A pass that waited ends its wait for the receipts then too, not only with the turn. */
     until?: number;
     outcome: TransformPassOutcome;
@@ -938,6 +940,24 @@ async function deliverTransformNotes(
     plan: DeliveryPlan,
     turn: AbortSignal | undefined,
 ): Promise<void> {
+    // Prototype (outside seat h406): the daemon holds something until it hears that this answer was applied.
+    if (plan.confirm !== undefined && !turn?.aborted) {
+        try {
+            await moduleClient.call({
+                sessionId: plan.sessionId,
+                projectRoot: plan.projectRoot,
+                method: "transform.ack",
+                body: {
+                    method: "transform.ack",
+                    session_id: plan.sessionId,
+                    output_revision: plan.confirm,
+                },
+                ...(turn ? { signal: turn } : {}),
+            });
+        } catch (error) {
+            sessionLog.debug(plan.sessionId, "rust answer acknowledgement failed:", error);
+        }
+    }
     for (const disposition of ["nack", "ack"] as const) {
         const errors: unknown[] = [];
         for (const id of plan.attempted) {
@@ -3212,6 +3232,8 @@ export function createTransformSessionClient(
                 if (state.waitedAt && !sameBoundary(state.waitedAt.boundary, nextBoundary ?? null))
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
+                if (response.confirm_wanted === true)
+                    deliveries.confirm = application.outputRevision;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);

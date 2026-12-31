@@ -1,0 +1,292 @@
+{
+ "cell": "serves",
+ "sessions": [
+  {
+   "name": "applied",
+   "session": "01a2ca9e-26a5-7083-be12-57c03644d361",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 1258,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 2196,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-4",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-3 previous_named=61e1-18f6403381994092-3 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "window-1200",
+   "session": "01a2ca9e-2b05-7083-be12-57c2a4bce2c8",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 1258,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 2195,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [
+    "Eidnara has no context window for this model: the harness states 1,200 tokens, and Eidnara reads a window from 16,000 tokens on. It makes no summary to keep this session inside that window. The model can cut its answers "
+   ],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-6",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-5 previous_named=61e1-18f6403381994092-5 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "window-2000",
+   "session": "01a2ca9e-2f63-7083-be12-57c5939b6d58",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 1258,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 2195,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [
+    "Eidnara has no context window for this model: the harness states 2,000 tokens, and Eidnara reads a window from 16,000 tokens on. It makes no summary to keep this session inside that window. The model can cut its answers "
+   ],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-8",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-7 previous_named=61e1-18f6403381994092-7 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 3
+   }
+  },
+  {
+   "name": "window-4000",
+   "session": "01a2ca9e-33be-7083-be12-57c6b4b9c0a1",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 1258,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 2194,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [
+    "Eidnara has no context window for this model: the harness states 4,000 tokens, and Eidnara reads a window from 16,000 tokens on. It makes no summary to keep this session inside that window. The model can cut its answers "
+   ],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-10",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-9 previous_named=61e1-18f6403381994092-9 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 4
+   }
+  },
+  {
+   "name": "window-8000",
+   "session": "01a2ca9e-381b-7083-be12-57c8cae7c734",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 3,
+     "bytes": 1258,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "messages": 5,
+     "bytes": 2195,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "notices": [
+    "Eidnara has no context window for this model: the harness states 8,000 tokens, and Eidnara reads a window from 16,000 tokens on. It makes no summary to keep this session inside that window. The model can cut its answers "
+   ],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-12",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-11 previous_named=61e1-18f6403381994092-11 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 5
+   }
+  },
+  {
+   "name": "undone",
+   "session": "01a2ca9e-3c78-7083-be12-57cb4fb35f6c",
+   "prompts": 2,
+   "requests": [
+    {
+     "messages": 1,
+     "bytes": 559,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "messages": 3,
+     "bytes": 1488,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "notices": [],
+   "edit_confirmation": {
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "61e1-18f6403381994092-14",
+    "last_issued_moved": false,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 SOFT+ applied_named=61e1-18f6403381994092-13 previous_named=61e1-18f6403381994092-13 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+    "served_sessions": 6
+   }
+  }
+ ],
+ "memory": {
+  "id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+  "anchor": "mem_325c2c0bf11d16c145f5873a6a0737ef",
+  "admitted": {
+   "effectiveMaturity": "verified",
+   "disposition": "active",
+   "visibility": "automatic"
+  }
+ },
+ "counts_before": {
+  "disputed_after_serve": 0,
+  "kind": "counts",
+  "object_id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
+  "served_sessions": 0
+ }
+}

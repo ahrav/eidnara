@@ -3260,6 +3260,8 @@ pub struct HandlerCore {
     output_revisions: RevisionAllocator,
     /// Prototype (outside seat h406): the revision issued last for each session against what the next request names.
     edit_confirmations: Mutex<edit_confirmation::Ledger>,
+    /// Prototype (outside seat h406): the serves that wait for a request to name an answer which carried them.
+    held_serves: Mutex<edit_confirmation::HeldServes>,
     boundary_tokens: Mutex<BoundaryTokenCache>,
     scheduler_observations: Mutex<HashMap<String, SchedulerObservation>>,
     guidance_dates: Mutex<HashMap<String, String>>,
@@ -4565,6 +4567,7 @@ impl Handler {
             last_user_hint: Mutex::new(None),
             output_revisions: RevisionAllocator::default(),
             edit_confirmations: Mutex::new(edit_confirmation::Ledger::default()),
+            held_serves: Mutex::new(edit_confirmation::HeldServes::default()),
             boundary_tokens: Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES)),
             scheduler_observations: Mutex::new(HashMap::new()),
             guidance_dates: Mutex::new(HashMap::new()),
@@ -5278,6 +5281,7 @@ impl Handler {
             last_user_hint: Mutex::new(None),
             output_revisions: RevisionAllocator::default(),
             edit_confirmations: Mutex::new(edit_confirmation::Ledger::default()),
+            held_serves: Mutex::new(edit_confirmation::HeldServes::default()),
             boundary_tokens: Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES)),
             scheduler_observations: Mutex::new(HashMap::new()),
             guidance_dates: Mutex::new(HashMap::new()),
@@ -8981,6 +8985,43 @@ impl HandlerCore {
         }
     }
 
+    /// Prototype (outside seat h406): whether the answer under way asks for a word once it is applied. Only where the
+    /// switch is set: a serve waits on it, or it names another rendered boundary than the answer before.
+    fn confirmation_wanted(&self, session_id: &str, boundary_id: &str) -> bool {
+        edit_confirmation::serves_wait_for_confirmation()
+            && (self
+                .held_serves
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .holds(session_id)
+                || self
+                    .edit_confirmations
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .moves(session_id, boundary_id))
+    }
+
+    /// Prototype (outside seat h406): the consumer says by `transform.ack` that it applied the answer `revision`. Where
+    /// that is the answer issued last, the serve that waited on it is handed off.
+    fn acknowledge_answer(&self, session_id: &str, revision: &str) -> bool {
+        let is_last = self
+            .edit_confirmations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .acknowledge(session_id, revision);
+        if is_last {
+            let released = self
+                .held_serves
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .release(session_id);
+            if let Some(serve) = released {
+                self.hand_off_serve(serve);
+            }
+        }
+        is_last
+    }
+
     /// Prototype (outside seat h406): holds the revision this answer issues against what its request names, and logs the line.
     fn note_edit_confirmation(
         &self,
@@ -8989,7 +9030,7 @@ impl HandlerCore {
         issued: &edit_recipe::Revision,
     ) {
         let started_at = Instant::now();
-        let line = self
+        let (line, named) = self
             .edit_confirmations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -9009,6 +9050,14 @@ impl HandlerCore {
             );
         // What the count itself took, for the seat's measurement of its cost; the write of the line is not in it.
         reportln!("{line} observe_us={}", started_at.elapsed().as_micros());
+        let released = self
+            .held_serves
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .settle(&request.session_id, named);
+        if let Some(serve) = released {
+            self.hand_off_serve(serve);
+        }
     }
 
     /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
@@ -11969,6 +12018,38 @@ impl HandlerCore {
         let Some(served) = composed.filter(|served| served.known_as_of() != 0) else {
             return;
         };
+        let serve = edit_confirmation::HeldServe {
+            project: env.binding.reader(),
+            harness: env.binding.harness.clone(),
+            session_id: env.parsed.session_id.clone(),
+            is_subagent: env.parsed.is_subagent,
+            served,
+            recorded_at: env.pass_now,
+        };
+        // Prototype (outside seat h406): where the switch is set, the serve waits for a request that names an answer which carried it.
+        if edit_confirmation::serves_wait_for_confirmation() {
+            self.held_serves
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .hold(serve);
+            return;
+        }
+        if self.hand_off_serve(serve) {
+            env.touch_delegated
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Hands the serve to a tracked job that writes it; `false` where no job took it.
+    fn hand_off_serve(&self, serve: edit_confirmation::HeldServe) -> bool {
+        let edit_confirmation::HeldServe {
+            project,
+            harness,
+            session_id,
+            is_subagent,
+            served,
+            recorded_at,
+        } = serve;
         let fault = self.use_outcome_fault();
         let ready = match &fault {
             Some(injected) => injected.is_some(),
@@ -11977,19 +12058,14 @@ impl HandlerCore {
         if !ready {
             self.use_outcome_writes
                 .record(use_outcome_writer::UseOutcomeWrite::KernelUnavailable);
-            return;
+            return false;
         }
         let Some(slot) = self.use_outcome_writes.reserve() else {
-            return;
+            return false;
         };
         let injected = fault.flatten();
         let kernel = Arc::clone(&self.kernel);
         let lifecycle = Arc::clone(&self.use_outcome_lifecycle);
-        let project = env.binding.reader();
-        let harness = env.binding.harness.clone();
-        let session_id = env.parsed.session_id.clone();
-        let is_subagent = env.parsed.is_subagent;
-        let recorded_at = env.pass_now;
         let write_budget = self.use_outcome_writes.write_budget();
         // The job touches after its serve attempt, so the serving pass's record carries this pass's time, as a serve made on the pass thread would.
         let job = self.use_outcome_writes.job(slot, move || {
@@ -12026,10 +12102,9 @@ impl HandlerCore {
         {
             self.use_outcome_writes
                 .record(use_outcome_writer::UseOutcomeWrite::KernelUnavailable);
-            return;
+            return false;
         }
-        env.touch_delegated
-            .store(true, std::sync::atomic::Ordering::Relaxed);
+        true
     }
 
     #[cfg(test)]
@@ -12635,6 +12710,9 @@ impl HandlerCore {
                 },
                 parsed,
             ));
+        }
+        if self.confirmation_wanted(&env.parsed.session_id, &response.boundary_id) {
+            response.confirm_wanted = Some(true);
         }
         self.note_edit_confirmation(&env.parsed, &response, recipe.output_revision());
         respond_transform(parsed, response, Some(recipe))
@@ -15475,17 +15553,23 @@ impl HandlerCore {
                 message: "transform delivery acknowledgement requires session_id".to_string(),
             };
         };
+        // Prototype (outside seat h406): an acknowledgement can name the answer that was applied, with a note delivery or alone.
+        let answer_revision = request
+            .get("output_revision")
+            .and_then(Value::as_str)
+            .filter(|_| ack);
         let pass_id = request
             .get("transform_pass_id")
             .and_then(Value::as_str)
-            .or_else(|| request.get("pass_id").and_then(Value::as_str));
-        let Some(pass_id) = pass_id.filter(|id| !id.trim().is_empty()) else {
+            .or_else(|| request.get("pass_id").and_then(Value::as_str))
+            .filter(|id| !id.trim().is_empty());
+        if pass_id.is_none() && answer_revision.is_none() {
             return PreparedOutcome::Error {
                 code: "bad_request".to_string(),
                 message: "transform delivery acknowledgement requires transform_pass_id"
                     .to_string(),
             };
-        };
+        }
         let scope = match self
             .resolve_facade_scope(channel, None, "notes", false)
             .await
@@ -15500,6 +15584,11 @@ impl HandlerCore {
                     .to_string(),
             };
         }
+        let confirmed =
+            answer_revision.map(|revision| self.acknowledge_answer(session_id, revision));
+        let Some(pass_id) = pass_id else {
+            return respond(json!({ "ok": true, "confirmed": confirmed }));
+        };
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };

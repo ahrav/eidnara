@@ -51,6 +51,8 @@ const USAGE = { current_total_input_tokens: 172_000, context_limit_tokens: LIMIT
 const FIRST = 201;
 /** A fixture binary built elsewhere, for a run against another build of the daemon; this tree's own where absent. */
 const FIXTURE_BIN = process.env.H406_FIXTURE_BIN;
+/** Behind a record's name, for runs of one case against several builds. */
+const SUFFIX = process.env.H406_SUFFIX ?? "";
 const fixtureBin = async (): Promise<string> => FIXTURE_BIN ?? (await buildDirectHostFixture());
 
 function row(n: number): Row {
@@ -175,7 +177,12 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
     const dataDir = join(root, "data");
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     mkdirSync(OUT, { recursive: true });
-    const stack = await HermeticHostStack.start({ dataDir, fixtureBin: await fixtureBin(), startTimeoutMs: 120_000 });
+    const stack = await HermeticHostStack.start({
+        dataDir,
+        fixtureBin: await fixtureBin(),
+        startTimeoutMs: 120_000,
+        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+    });
     const session = `h406-${name}`;
     const identity = { project_root: root, harness: "pi", session };
     const passes: PassRecord[] = [];
@@ -321,7 +328,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
     } finally {
         record.table = tableOf(passes);
         unobserve();
-        writeFileSync(join(OUT, `scripted-${name}.json`), `${JSON.stringify(record, null, 1)}\n`);
+        writeFileSync(join(OUT, `scripted-${name}${SUFFIX}.json`), `${JSON.stringify(record, null, 1)}\n`);
         tap.transport.disconnect();
         await stack.stop().catch(() => undefined);
         rmSync(root, { recursive: true, force: true });
@@ -370,6 +377,8 @@ const none = (): Disturbance => ({});
 const CASES: Record<string, CaseOptions> = {
     /** Nothing disturbs the session. */
     plain: { turns: 12, disturb: none },
+    /** The same, longer, for the times of a pass. */
+    "plain-40": { turns: 40, disturb: none },
     /** Every third answer is lost behind the daemon's commit. */
     "lost-answer": { turns: 12, disturb: (turn) => (turn % 3 === 0 ? { loseAnswer: true } : {}) },
     /** Every third pass, the harness takes no array: the publication is refused behind the daemon's answer. */
@@ -398,7 +407,12 @@ async function rawNothingApplied(name: string, turns: number): Promise<void> {
     const dataDir = join(root, "data");
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     mkdirSync(OUT, { recursive: true });
-    const stack = await HermeticHostStack.start({ dataDir, fixtureBin: await fixtureBin(), startTimeoutMs: 120_000 });
+    const stack = await HermeticHostStack.start({
+        dataDir,
+        fixtureBin: await fixtureBin(),
+        startTimeoutMs: 120_000,
+        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+    });
     const session = `h406-${name}`;
     const identity = { project_root: root, harness: "pi", session };
     const record: Json = { cell: name, session, answers: [] as unknown[] };
@@ -438,7 +452,7 @@ async function rawNothingApplied(name: string, turns: number): Promise<void> {
     } catch (caught) {
         record.failure = { message: (caught as Error).message };
     } finally {
-        writeFileSync(join(OUT, `scripted-${name}.json`), `${JSON.stringify(record, null, 1)}\n`);
+        writeFileSync(join(OUT, `scripted-${name}${SUFFIX}.json`), `${JSON.stringify(record, null, 1)}\n`);
         await stack.stop().catch(() => undefined);
         rmSync(root, { recursive: true, force: true });
     }

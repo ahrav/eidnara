@@ -1,0 +1,570 @@
+{
+ "cell": "note-applied",
+ "session": "h406-note-applied",
+ "passes": [
+  {
+   "turn": 1,
+   "disturbance": "none",
+   "sent": {
+    "boundary": null,
+    "previous_output_revision": null,
+    "applied_output_revision": null,
+    "rows": 201
+   },
+   "answer": {
+    "status": "ok",
+    "action": "HARD",
+    "output_revision": "60ea-18f640158ba23516-1",
+    "boundary": null,
+    "committed": true,
+    "row_version": 1,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {
+    "transform.boundary": 1
+   },
+   "notes": "{\"content\":[{\"text\":\"## Notes\\n\\nNo session notes or conditional notes.\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 237.73431800000253,
+   "transport_ms": 222.57698299999902,
+   "daemon_total_us": 214775,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 2,
+   "disturbance": "none",
+   "sent": {
+    "boundary": null,
+    "previous_output_revision": "60ea-18f640158ba23516-1",
+    "applied_output_revision": "60ea-18f640158ba23516-1",
+    "rows": 203
+   },
+   "answer": {
+    "status": "ok",
+    "action": "HARD",
+    "output_revision": "60ea-18f640158ba23516-2",
+    "boundary": {
+     "mid": "m64",
+     "sequence": 1
+    },
+    "committed": true,
+    "row_version": 7,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Notes\\n\\nNo session notes or conditional notes.\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 110.9614419999998,
+   "transport_ms": 104.05820600000152,
+   "daemon_total_us": 95028,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 3,
+   "disturbance": "none",
+   "sent": {
+    "boundary": {
+     "mid": "m64",
+     "sequence": 1
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-2",
+    "applied_output_revision": "60ea-18f640158ba23516-2",
+    "rows": 142
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-3",
+    "boundary": {
+     "mid": "m128",
+     "sequence": 2
+    },
+    "committed": true,
+    "row_version": 13,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Notes\\n\\nNo session notes or conditional notes.\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 94.24241400000028,
+   "transport_ms": 87.16652600000089,
+   "daemon_total_us": 80696,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 4,
+   "disturbance": "writeNoteAhead",
+   "sent": {
+    "boundary": {
+     "mid": "m128",
+     "sequence": 2
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-3",
+    "applied_output_revision": "60ea-18f640158ba23516-3",
+    "rows": 80
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-4",
+    "boundary": {
+     "mid": "m182",
+     "sequence": 3
+    },
+    "committed": true,
+    "row_version": 19,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Session Notes\\n\\n- **#1**: N-MARK run the linter before a commit\\n\\nTo dismiss a stale note: eidnara_note(action=\\\"dismiss\\\", note_id=N)\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 42.878372999999556,
+   "transport_ms": 38.4339289999989,
+   "daemon_total_us": 34149,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 5,
+   "disturbance": "none",
+   "sent": {
+    "boundary": {
+     "mid": "m182",
+     "sequence": 3
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-4",
+    "applied_output_revision": "60ea-18f640158ba23516-4",
+    "rows": 28
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-5",
+    "boundary": {
+     "mid": "m184",
+     "sequence": 4
+    },
+    "committed": true,
+    "row_version": 25,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Session Notes\\n\\n- **#1**: N-MARK run the linter before a commit\\n\\nTo dismiss a stale note: eidnara_note(action=\\\"dismiss\\\", note_id=N)\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 31.94778099999894,
+   "transport_ms": 29.391449000002467,
+   "daemon_total_us": 26938,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 6,
+   "disturbance": "none",
+   "sent": {
+    "boundary": {
+     "mid": "m184",
+     "sequence": 4
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-5",
+    "applied_output_revision": "60ea-18f640158ba23516-5",
+    "rows": 28
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-6",
+    "boundary": {
+     "mid": "m186",
+     "sequence": 5
+    },
+    "committed": true,
+    "row_version": 31,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Session Notes\\n\\n- **#1**: N-MARK run the linter before a commit\\n\\nTo dismiss a stale note: eidnara_note(action=\\\"dismiss\\\", note_id=N)\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 33.652344000001904,
+   "transport_ms": 31.143371999998635,
+   "daemon_total_us": 28799,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 7,
+   "disturbance": "none",
+   "sent": {
+    "boundary": {
+     "mid": "m186",
+     "sequence": 5
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-6",
+    "applied_output_revision": "60ea-18f640158ba23516-6",
+    "rows": 28
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-7",
+    "boundary": {
+     "mid": "m188",
+     "sequence": 6
+    },
+    "committed": true,
+    "row_version": 37,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Session Notes\\n\\n- **#1**: N-MARK run the linter before a commit\\n\\nTo dismiss a stale note: eidnara_note(action=\\\"dismiss\\\", note_id=N)\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 31.037790000002133,
+   "transport_ms": 28.352656999999454,
+   "daemon_total_us": 26016,
+   "outcome": "applied",
+   "applied": true
+  },
+  {
+   "turn": 8,
+   "disturbance": "none",
+   "sent": {
+    "boundary": {
+     "mid": "m188",
+     "sequence": 6
+    },
+    "previous_output_revision": "60ea-18f640158ba23516-7",
+    "applied_output_revision": "60ea-18f640158ba23516-7",
+    "rows": 28
+   },
+   "answer": {
+    "status": "ok",
+    "action": "SOFT",
+    "output_revision": "60ea-18f640158ba23516-8",
+    "boundary": {
+     "mid": "m190",
+     "sequence": 7
+    },
+    "committed": true,
+    "row_version": 43,
+    "note_deliveries": []
+   },
+   "requests": 1,
+   "calls": {},
+   "notes": "{\"content\":[{\"text\":\"## Session Notes\\n\\n- **#1**: N-MARK run the linter before a commit\\n\\nTo dismiss a stale note: eidnara_note(action=\\\"dismiss\\\", note_id=N)\",\"type\":\"text\"}],\"isError\":false}",
+   "elapsed_ms": 31.394172000000253,
+   "transport_ms": 28.938689999999042,
+   "daemon_total_us": 26065,
+   "outcome": "applied",
+   "applied": true
+  }
+ ],
+ "notes_written": [
+  {
+   "turn": 4,
+   "answer": "{\"content\":[{\"text\":\"Saved session note #1.\",\"type\":\"text\"}],\"isError\":false}"
+  }
+ ],
+ "edit_confirmation": {
+  "answers": 8,
+  "boundary_moves": 7,
+  "confirmed": 7,
+  "followed": 7,
+  "last_issued": "60ea-18f640158ba23516-8",
+  "last_issued_moved": true,
+  "moves_confirmed": 6,
+  "moves_named_by_previous": 6,
+  "moves_unconfirmed": 0,
+  "named_another": 0,
+  "named_by_previous": 7,
+  "named_none": 0
+ },
+ "segments": 8,
+ "all_sent": [
+  {
+   "boundary": null,
+   "previous_output_revision": null,
+   "applied_output_revision": null,
+   "rows": 201
+  },
+  {
+   "boundary": null,
+   "previous_output_revision": "60ea-18f640158ba23516-1",
+   "applied_output_revision": "60ea-18f640158ba23516-1",
+   "rows": 203
+  },
+  {
+   "boundary": {
+    "mid": "m64",
+    "sequence": 1
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-2",
+   "applied_output_revision": "60ea-18f640158ba23516-2",
+   "rows": 142
+  },
+  {
+   "boundary": {
+    "mid": "m128",
+    "sequence": 2
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-3",
+   "applied_output_revision": "60ea-18f640158ba23516-3",
+   "rows": 80
+  },
+  {
+   "boundary": {
+    "mid": "m182",
+    "sequence": 3
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-4",
+   "applied_output_revision": "60ea-18f640158ba23516-4",
+   "rows": 28
+  },
+  {
+   "boundary": {
+    "mid": "m184",
+    "sequence": 4
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-5",
+   "applied_output_revision": "60ea-18f640158ba23516-5",
+   "rows": 28
+  },
+  {
+   "boundary": {
+    "mid": "m186",
+    "sequence": 5
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-6",
+   "applied_output_revision": "60ea-18f640158ba23516-6",
+   "rows": 28
+  },
+  {
+   "boundary": {
+    "mid": "m188",
+    "sequence": 6
+   },
+   "previous_output_revision": "60ea-18f640158ba23516-7",
+   "applied_output_revision": "60ea-18f640158ba23516-7",
+   "rows": 28
+  }
+ ],
+ "all_answers": [
+  {
+   "status": "ok",
+   "action": "HARD",
+   "output_revision": "60ea-18f640158ba23516-1",
+   "boundary": null,
+   "committed": true,
+   "row_version": 1,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "HARD",
+   "output_revision": "60ea-18f640158ba23516-2",
+   "boundary": {
+    "mid": "m64",
+    "sequence": 1
+   },
+   "committed": true,
+   "row_version": 7,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-3",
+   "boundary": {
+    "mid": "m128",
+    "sequence": 2
+   },
+   "committed": true,
+   "row_version": 13,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-4",
+   "boundary": {
+    "mid": "m182",
+    "sequence": 3
+   },
+   "committed": true,
+   "row_version": 19,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-5",
+   "boundary": {
+    "mid": "m184",
+    "sequence": 4
+   },
+   "committed": true,
+   "row_version": 25,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-6",
+   "boundary": {
+    "mid": "m186",
+    "sequence": 5
+   },
+   "committed": true,
+   "row_version": 31,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-7",
+   "boundary": {
+    "mid": "m188",
+    "sequence": 6
+   },
+   "committed": true,
+   "row_version": 37,
+   "note_deliveries": []
+  },
+  {
+   "status": "ok",
+   "action": "SOFT",
+   "output_revision": "60ea-18f640158ba23516-8",
+   "boundary": {
+    "mid": "m190",
+    "sequence": 7
+   },
+   "committed": true,
+   "row_version": 43,
+   "note_deliveries": []
+  }
+ ],
+ "ledger": [
+  {
+   "answer": 1,
+   "action": "HARD",
+   "issued": "60ea-18f640158ba23516-1",
+   "boundary": "-",
+   "moved": false,
+   "before": "-",
+   "before_moved": false,
+   "applied_named": "-",
+   "previous_named": "-",
+   "verdict": "first",
+   "observe_us": 20
+  },
+  {
+   "answer": 2,
+   "action": "HARD",
+   "issued": "60ea-18f640158ba23516-2",
+   "boundary": "m64#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-1",
+   "before_moved": false,
+   "applied_named": "60ea-18f640158ba23516-1",
+   "previous_named": "60ea-18f640158ba23516-1",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 3,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-3",
+   "boundary": "m128#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-2",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-2",
+   "previous_named": "60ea-18f640158ba23516-2",
+   "verdict": "confirmed",
+   "observe_us": 39
+  },
+  {
+   "answer": 4,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-4",
+   "boundary": "m182#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-3",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-3",
+   "previous_named": "60ea-18f640158ba23516-3",
+   "verdict": "confirmed",
+   "observe_us": 18
+  },
+  {
+   "answer": 5,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-5",
+   "boundary": "m184#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-4",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-4",
+   "previous_named": "60ea-18f640158ba23516-4",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 6,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-6",
+   "boundary": "m186#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-5",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-5",
+   "previous_named": "60ea-18f640158ba23516-5",
+   "verdict": "confirmed",
+   "observe_us": 18
+  },
+  {
+   "answer": 7,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-7",
+   "boundary": "m188#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-6",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-6",
+   "previous_named": "60ea-18f640158ba23516-6",
+   "verdict": "confirmed",
+   "observe_us": 18
+  },
+  {
+   "answer": 8,
+   "action": "SOFT",
+   "issued": "60ea-18f640158ba23516-8",
+   "boundary": "m190#0",
+   "moved": true,
+   "before": "60ea-18f640158ba23516-7",
+   "before_moved": true,
+   "applied_named": "60ea-18f640158ba23516-7",
+   "previous_named": "60ea-18f640158ba23516-7",
+   "verdict": "confirmed",
+   "observe_us": 18
+  }
+ ],
+ "table": {
+  "passes": 8,
+  "answered_ok": 8,
+  "followed": 7,
+  "applied_of_followed": 7,
+  "not_applied_of_followed": 0,
+  "previous_output_revision": {
+   "hit": 7,
+   "miss": 0,
+   "false_confirmation": 0
+  },
+  "applied_output_revision": {
+   "hit": 7,
+   "miss": 0,
+   "false_confirmation": 0
+  }
+ }
+}

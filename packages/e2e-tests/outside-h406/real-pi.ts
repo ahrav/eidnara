@@ -48,7 +48,12 @@ let rpc: PiRpcClient | undefined;
 const mock = new MockProvider();
 const env = createPiIsolatedEnv();
 try {
-    stack = await HermeticHostStack.start({ dataDir, fixtureBin: await buildDirectHostFixture(), startTimeoutMs: 120_000 });
+    stack = await HermeticHostStack.start({
+        dataDir,
+        fixtureBin: await buildDirectHostFixture(),
+        startTimeoutMs: 120_000,
+        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+    });
     await awaitStore(stack, env.workdir);
     const { baseURL } = await mock.start();
     mock.setDefault({ text: `Done. ${FILL}`, usage: { input_tokens: 60_200, output_tokens: 20 } });
