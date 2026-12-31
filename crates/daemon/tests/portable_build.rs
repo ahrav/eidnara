@@ -365,10 +365,11 @@ fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files()
 }
 
 /// The test provider marks the pair that a statement names, on this run's daemon alone. It refuses, each ahead of a
-/// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory and one behind
-/// its own stop; the control is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key
-/// alone, one that asks no guard, whose error behind the stop is a failed connect's, and one that sends a project's memory
-/// to another root, whose error is the daemon's.
+/// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory, of a
+/// principal's own and behind its own stop, and it dials no socket that a publication names outside the root; the control
+/// is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key alone, one that asks no
+/// guard, whose error behind the stop is a failed connect's, one that sends such a memory to another root or principal,
+/// whose error is the daemon's, and one that dials where a copied publication leads.
 #[test]
 fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     let build = Build::new();
@@ -389,6 +390,12 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
         stored.expect("a put").expect("a pair")
     };
     let [first, of_a_project] = ["plain", "mapped"].map(&mut put);
+    let mut own = recorded_put("plain");
+    if let Statement::Put { memory, .. } = &mut own {
+        (memory.author, memory.own) = (Some("alice".to_owned()), true);
+    }
+    let own = provider.seed(&own).expect("a principal's own put");
+    let own = own.expect("a pair");
     let correct = Statement::Correct {
         key: first.key.clone(),
         revision: first.revision,
@@ -412,10 +419,31 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
         (caution(Caution::Disputed), of_no_pair),
         (hide(&first), of_no_pair),
         (hide(&of_a_project), "an existing project's memory"),
+        (hide(&own), "a principal's own"),
     ] {
         let said = provider.seed(&refused).expect_err(words).0;
         assert!(said.contains(words), "{refused:?}: {said}");
     }
+    // Another root's publication in the place of this root's own, which names the socket of its own directory.
+    let runtime_dir = host_runtime::runtime_dir_path(Some(&build.data_root()));
+    let publication = (runtime_dir.expect("the runtime directory")).join("connection.json");
+    let kept = build.scratch.path().join("kept.json");
+    let mut copied: Value =
+        serde_json::from_slice(&std::fs::read(&publication).expect("the publication"))
+            .expect("its JSON");
+    copied["setup_socket"] = "/made-up/run/setup.sock".into();
+    std::fs::rename(&publication, &kept).expect("the publication is kept");
+    let mut file = (std::fs::OpenOptions::new().write(true).create_new(true))
+        .mode(0o600)
+        .open(&publication)
+        .expect("another publication");
+    file.write_all(copied.to_string().as_bytes())
+        .expect("its text");
+    let dialed = provider.seed(&hide(&latest));
+    // Back ahead of the assertion, so that a failure leaves a daemon that the provider can stop.
+    std::fs::rename(&kept, &publication).expect("the publication is back");
+    let said = dialed.expect_err("another root").0;
+    assert!(said.contains("discovery_rejected"), "{said}");
     assert_eq!(provider.seed(&hide(&latest)), Ok(None));
     provider.stop().expect("the daemon stops");
     let said = provider.seed(&hide(&latest)).expect_err("a stop").0;

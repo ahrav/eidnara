@@ -3,11 +3,11 @@
 //! sent on a plugin's route of the daemon that the provider started. It hands on the calls of version 1 alone.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{commit_request, route_identity};
-use host_runtime::{Client, RequestOptions, RouteTarget, TargetKind};
+use host_runtime::{Client, ConnectionInfo, RequestOptions, RouteTarget, TargetKind};
 use portable_conformance::{
     BuildProvider, Caution, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -29,7 +29,7 @@ pub struct Stating {
     roots: HashMap<String, PathBuf>,
     /// The workspaces of the open case that are existing projects.
     projects: HashSet<String>,
-    /// The events sent so far in the run, each under a request id of its own.
+    /// The marks tried so far in the run, which gives the request of each an id of its own.
     sent: usize,
 }
 
@@ -76,12 +76,19 @@ impl Stating {
         }
         let (session, sent_as) = ("plugin-session", format!("stated-{}", self.sent));
         let request = commit_request(root, session, &sent_as, vec![operation], vec![]);
+        let socket = self.connection_file.with_file_name("setup.sock");
         let exchange = async {
-            // A connect that fails sends no event, so it is made again for up to ten seconds.
+            // A connect that fails sends no event, so it is made again while ten seconds have not passed. A publication that
+            // names another directory's socket leads to another root's daemon: it is not dialed, by the gateway's own rule.
             let deadline = Instant::now() + Duration::from_secs(10);
             let client = loop {
-                match Client::connect(&self.connection_file).await {
-                    Err(_) if Instant::now() < deadline => {
+                let own = |publication: &ConnectionInfo| {
+                    Path::new(&publication.setup_socket) == socket.as_path()
+                };
+                match Client::connect_accepting(&self.connection_file, own).await {
+                    Err(cause)
+                        if cause.code() != "discovery_rejected" && Instant::now() < deadline =>
+                    {
                         tokio::time::sleep(Duration::from_millis(20)).await;
                     }
                     client => break client,
@@ -95,15 +102,13 @@ impl Stating {
             let identity = route_identity(root, "opencode", session);
             let route = client.open_route(target, identity).await;
             let route = route.map_err(|cause| failed("a plugin's route", cause))?;
-            let options = RequestOptions {
-                timeout: Duration::from_secs(30),
-                ..RequestOptions::default()
-            };
             let body = request.to_string().into_bytes();
-            let response = client.request(route, body, options).await;
+            let response = client.request(route, body, RequestOptions::default());
+            let response = response.await;
             response.map_err(|cause| failed("an event's commit", cause))
         };
-        let runtime = tokio::runtime::Runtime::new();
+        let mut runtime = tokio::runtime::Builder::new_current_thread();
+        let runtime = runtime.enable_all().build();
         let runtime = runtime.map_err(|cause| failed("a runtime", cause))?;
         let response = runtime.block_on(exchange);
         // A drop of the runtime waits for a read of the publication that outlived its connect's deadline.
