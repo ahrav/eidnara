@@ -45383,7 +45383,7 @@ mod tests {
             let handler = restarted_with_persons(&store, &root);
             *handler.store.lock().unwrap() = None;
             let release = hold_the_pool();
-            let mut call = Box::pin(answer_on(&handler, HIS, boundary_of_ses()));
+            let mut call = std::pin::pin!(answer_on(&handler, HIS, boundary_of_ses()));
             let mut context = std::task::Context::from_waker(std::task::Waker::noop());
             let std::task::Poll::Ready(answer) = call.as_mut().poll(&mut context) else {
                 panic!("the call waits with no store open");
