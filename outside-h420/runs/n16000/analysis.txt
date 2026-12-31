@@ -1,0 +1,54 @@
+act | act ms | exit | find n p50 p95 max bad | read n p50 p95 max bad | put n p50 p95 max bad | out
+idle B alone 1 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle B alone 2 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+seed A | 367731 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"root":"n16000","workspace":"ws-a","start":0,"count":16000,"par":4,"failed":0,"written":16000,"ms":367698,"per_s":44}
+idle A live | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A | 40 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":16000,"kept_for_one_person":0,"state":"open"}
+archive A | 729 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"archived","at":"2026-12-31T08:37:48Z"}
+idle A archived | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+export A | 180 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+restore A | 434 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"open"}
+delete A run 1 | 25043 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 2 | 25014 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 3 | 25034 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 4 | 25022 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 5 | 25014 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 6 | 25016 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 7 | 25019 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 8 | 25016 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 9 | 25014 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 10 | 25042 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 11 | 11351 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"joined":[],"state":"done"}
+idle A deleted 1 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle A deleted 2 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A deleted | 34 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+show B | 11 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+
+label | kernel.sqlite | kernel wal | store.db | store wal
+empty root | 892928 | 90672 | 4096 | 721032
+B seeded | 892928 | 90672 | 4096 | 721032
+after idle B alone 1 | 892928 | 90672 | 4096 | 721032
+after idle B alone 2 | 892928 | 90672 | 4096 | 721032
+after seed A | 422461440 | 24703552 | 4096 | 721032
+after idle A live | 424292352 | 24703552 | 4096 | 721032
+after show A | 424292352 | 24703552 | 4096 | 721032
+after archive A | 424292352 | 24703552 | 4096 | 721032
+after idle A archived | 426106880 | 24703552 | 4096 | 721032
+after export A | 426106880 | 24703552 | 4096 | 721032
+after restore A | 426106880 | 24703552 | 4096 | 721032
+after delete A run 1 | 529375232 | 125709472 | 712704 | 0
+after delete A run 2 | 562229248 | 125709472 | 712704 | 0
+after delete A run 3 | 562561024 | 125709472 | 712704 | 0
+after delete A run 4 | 562561024 | 125709472 | 712704 | 0
+after delete A run 5 | 562561024 | 125709472 | 712704 | 0
+after delete A run 6 | 562561024 | 125709472 | 712704 | 0
+after delete A run 7 | 562561024 | 125709472 | 712704 | 0
+after delete A run 8 | 562561024 | 125709472 | 712704 | 0
+after delete A run 9 | 562561024 | 125709472 | 712704 | 0
+after delete A run 10 | 562561024 | 8248272 | 712704 | 0
+after delete A run 11 | 562561024 | 0 | 712704 | 0
+after idle A deleted 1 | 562561024 | 0 | 712704 | 0
+after idle A deleted 2 | 562561024 | 8272 | 712704 | 0
+after show A deleted | 562561024 | 8272 | 712704 | 0
+after show B | 562561024 | 8272 | 712704 | 0
+stopped | 562561024 | 0 | 712704 | 0

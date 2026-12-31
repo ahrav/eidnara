@@ -1,0 +1,44 @@
+act | act ms | exit | find n p50 p95 max bad | read n p50 p95 max bad | put n p50 p95 max bad | out
+idle B alone 1 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle B alone 2 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+seed A | 78822 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"root":"n4000","workspace":"ws-a","start":0,"count":4000,"par":4,"failed":0,"written":4000,"ms":78789,"per_s":51}
+idle A live | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A | 19 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":4000,"kept_for_one_person":0,"state":"open"}
+archive A | 55 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"archived","at":"2026-12-31T08:32:58Z"}
+idle A archived | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+export A | 160 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"records":4000,"revisions":4000,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"da
+restore A | 931 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"open"}
+delete A run 1 | 25014 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 2 | 25034 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 3 | 25037 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 4 | 25028 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 5 | 25023 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 6 | 10511 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"joined":[],"state":"done"}
+idle A deleted 1 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle A deleted 2 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A deleted | 17 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+show B | 12 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+
+label | kernel.sqlite | kernel wal | store.db | store wal
+empty root | 892928 | 90672 | 4096 | 721032
+B seeded | 892928 | 90672 | 4096 | 721032
+after idle B alone 1 | 892928 | 90672 | 4096 | 721032
+after idle B alone 2 | 892928 | 90672 | 4096 | 721032
+after seed A | 107753472 | 18770752 | 4096 | 721032
+after idle A live | 107753472 | 18770752 | 4096 | 721032
+after show A | 107753472 | 18770752 | 4096 | 721032
+after archive A | 107753472 | 18770752 | 4096 | 721032
+after idle A archived | 109441024 | 18770752 | 4096 | 721032
+after export A | 109441024 | 18770752 | 4096 | 721032
+after restore A | 111247360 | 18770752 | 4096 | 721032
+after delete A run 1 | 140992512 | 25482232 | 712704 | 0
+after delete A run 2 | 140992512 | 25482232 | 712704 | 0
+after delete A run 3 | 140992512 | 25482232 | 712704 | 0
+after delete A run 4 | 140992512 | 25482232 | 712704 | 0
+after delete A run 5 | 140992512 | 25482232 | 712704 | 0
+after delete A run 6 | 140992512 | 0 | 712704 | 0
+after idle A deleted 1 | 140992512 | 0 | 712704 | 0
+after idle A deleted 2 | 140992512 | 8272 | 712704 | 0
+after show A deleted | 140992512 | 8272 | 712704 | 0
+after show B | 140992512 | 8272 | 712704 | 0
+stopped | 140992512 | 0 | 712704 | 0

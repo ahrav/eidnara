@@ -1,0 +1,7 @@
+{"label":"one memory, deleted at once","run":1,"ms":55,"exit":1,"out":"{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}"}
+{"label":"one memory, deleted at once","run":2,"ms":22,"exit":1,"out":"{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}"}
+{"label":"one memory, deleted at once","run":3,"ms":32,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"label":"300 memories, deleted at once","run":1,"ms":353,"exit":1,"out":"{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}"}
+{"label":"300 memories, deleted at once","run":2,"ms":73,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}
+{"label":"2,000 memories, deleted at once","run":1,"ms":7760,"exit":1,"out":"{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}"}
+{"label":"2,000 memories, deleted at once","run":2,"ms":1506,"exit":0,"out":"{\"joined\":[],\"state\":\"done\"}"}

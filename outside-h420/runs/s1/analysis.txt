@@ -1,0 +1,34 @@
+act | act ms | exit | find n p50 p95 max bad | read n p50 p95 max bad | put n p50 p95 max bad | out
+idle B alone 1 | 12004 | 0 | 60 4.1 5.1 6.1 0 | 240 1.2 2.1 2.8 0 | 24 14.4 79.5 185 0 | 
+idle B alone 2 | 12004 | 0 | 60 4.2 5.3 5.7 0 | 240 1.1 2.0 3.0 0 | 24 13.8 40.0 53.1 0 | 
+seed A | 34511 | 0 | 172 4.9 5.6 6.1 0 | 690 1.4 2.4 3.5 0 | 69 13.7 309 408 0 | {"root":"s1","workspace":"ws-a","start":0,"count":2000,"par":1,"failed":0,"written":2000,"ms":34477,"per_s":58}
+idle A live | 12003 | 0 | 60 4.7 5.5 5.9 0 | 240 1.2 2.3 3.4 0 | 24 13.9 16.7 108 0 | 
+show A | 15 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":2000,"kept_for_one_person":0,"state":"open"}
+archive A | 15 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"archived","at":"2026-12-31T08:29:18Z"}
+idle A archived | 12004 | 0 | 60 4.6 5.5 6.1 0 | 240 1.2 2.1 2.9 0 | 24 14.0 14.9 38.1 0 | 
+export A | 71 | 0 | 0 - - - 0 | 2 1.8 1.8 1.8 0 | 0 - - - 0 | {"records":2000,"revisions":2000,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"da
+restore A | 19 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"open"}
+delete A run 1 | 22533 | 0 | 113 5.9 6.6 10.3 0 | 451 1.5 2.7 5.0 0 | 45 23.1 135 296 0 | {"joined":[],"state":"done"}
+idle A deleted 1 | 12004 | 0 | 60 4.9 5.8 6.8 0 | 241 1.2 2.3 4.3 0 | 24 14.2 45.8 88.6 0 | 
+idle A deleted 2 | 12004 | 0 | 60 4.7 5.6 5.7 0 | 240 1.2 2.4 3.0 0 | 24 14.1 14.7 14.9 0 | 
+show A deleted | 14 | 0 | 0 - - - 0 | 1 0.8 0.8 0.8 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+show B | 15 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":2263,"kept_for_one_person":0,"state":"open"}
+
+label | kernel.sqlite | kernel wal | store.db | store wal
+empty root | 892928 | 90672 | 4096 | 721032
+B seeded | 51634176 | 12116952 | 4096 | 721032
+after idle B alone 1 | 67944448 | 12116952 | 4096 | 721032
+after idle B alone 2 | 68313088 | 16632472 | 4096 | 721032
+after seed A | 109973504 | 16962072 | 4096 | 721032
+after idle A live | 115564544 | 16962072 | 4096 | 721032
+after show A | 115564544 | 16962072 | 4096 | 721032
+after archive A | 115564544 | 16962072 | 4096 | 721032
+after idle A archived | 116240384 | 16962072 | 4096 | 721032
+after export A | 116240384 | 16962072 | 4096 | 721032
+after restore A | 116240384 | 16962072 | 4096 | 721032
+after delete A run 1 | 130723840 | 0 | 712704 | 0
+after idle A deleted 1 | 130744320 | 9772672 | 712704 | 0
+after idle A deleted 2 | 130744320 | 9772672 | 712704 | 0
+after show A deleted | 130744320 | 9772672 | 712704 | 0
+after show B | 130744320 | 9772672 | 712704 | 0
+stopped | 130744320 | 0 | 712704 | 0

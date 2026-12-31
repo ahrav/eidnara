@@ -1,0 +1,36 @@
+act | act ms | exit | find n p50 p95 max bad | read n p50 p95 max bad | put n p50 p95 max bad | out
+idle B alone 1 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle B alone 2 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+seed A | 2310 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"root":"n500","workspace":"ws-a","start":0,"count":500,"par":4,"failed":0,"written":500,"ms":2274,"per_s":220}
+idle A live | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A | 13 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":500,"kept_for_one_person":0,"state":"open"}
+archive A | 16 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"archived","at":"2026-12-31T08:31:42Z"}
+idle A archived | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+export A | 30 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"records":500,"revisions":500,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daem
+restore A | 16 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"open"}
+delete A run 1 | 13414 | 1 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 2 | 554 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"joined":[],"state":"done"}
+idle A deleted 1 | 1004 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+idle A deleted 2 | 1003 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | 
+show A deleted | 12 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+show B | 14 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+
+label | kernel.sqlite | kernel wal | store.db | store wal
+empty root | 892928 | 90672 | 4096 | 721032
+B seeded | 892928 | 90672 | 4096 | 721032
+after idle B alone 1 | 892928 | 90672 | 4096 | 721032
+after idle B alone 2 | 892928 | 90672 | 4096 | 721032
+after seed A | 9986048 | 5055272 | 4096 | 721032
+after idle A live | 9986048 | 5055272 | 4096 | 721032
+after show A | 9986048 | 5055272 | 4096 | 721032
+after archive A | 9986048 | 5055272 | 4096 | 721032
+after idle A archived | 9986048 | 5055272 | 4096 | 721032
+after export A | 9986048 | 5055272 | 4096 | 721032
+after restore A | 9986048 | 5055272 | 4096 | 721032
+after delete A run 1 | 17608704 | 0 | 712704 | 0
+after delete A run 2 | 17637376 | 0 | 712704 | 0
+after idle A deleted 1 | 17637376 | 0 | 712704 | 0
+after idle A deleted 2 | 17637376 | 0 | 712704 | 0
+after show A deleted | 17637376 | 0 | 712704 | 0
+after show B | 17637376 | 0 | 712704 | 0
+stopped | 17637376 | 0 | 712704 | 0

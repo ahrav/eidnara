@@ -1,0 +1,38 @@
+act | act ms | exit | find n p50 p95 max bad | read n p50 p95 max bad | put n p50 p95 max bad | out
+idle B alone 1 | 15004 | 0 | 75 3.5 4.8 5.7 0 | 300 1.0 1.7 3.0 0 | 0 - - - 0 | 
+idle B alone 2 | 15004 | 0 | 75 3.4 3.8 5.0 0 | 300 1.0 1.5 2.3 0 | 0 - - - 0 | 
+seed A | 108821 | 0 | 544 4.5 5.9 7.0 0 | 2176 1.2 2.3 5.3 0 | 0 - - - 0 | {"root":"s2q","workspace":"ws-a","start":0,"count":8000,"par":2,"failed":0,"written":8000,"ms":108785,"per_s":74}
+idle A live | 15004 | 0 | 75 3.5 4.9 5.6 0 | 300 1.1 1.7 4.3 0 | 0 - - - 0 | 
+show A | 25 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":8000,"kept_for_one_person":0,"state":"open"}
+archive A | 17 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"state":"archived","at":"2026-12-31T09:20:35Z"}
+idle A archived | 15004 | 0 | 75 3.3 3.9 4.9 0 | 300 1.0 1.6 4.8 0 | 0 - - - 0 | 
+export A | 229 | 0 | 1 4.1 4.1 4.1 0 | 4 1.0 1.9 1.9 0 | 0 - - - 0 | {"records":8000,"revisions":8000,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"da
+restore A | 23 | 0 | 1 4.0 4.0 4.0 0 | 1 1.4 1.4 1.4 0 | 0 - - - 0 | {"state":"open"}
+delete A run 1 | 25031 | 1 | 125 4.9 8.3 9.6 0 | 501 1.3 4.4 11.4 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 2 | 25101 | 1 | 125 4.7 5.8 6.2 0 | 502 1.2 1.8 20.9 0 | 0 - - - 0 | {"cause":"claim_artifacts","joined":[],"state":"pending"}
+delete A run 3 | 547 | 0 | 3 3.5 5.6 5.6 0 | 11 1.3 14.9 14.9 0 | 0 - - - 0 | {"joined":[],"state":"done"}
+idle A deleted 1 | 15004 | 0 | 75 3.6 4.2 6.0 0 | 300 1.0 1.5 2.9 0 | 0 - - - 0 | 
+idle A deleted 2 | 15004 | 0 | 75 3.6 4.2 4.3 0 | 300 1.0 1.6 1.7 0 | 0 - - - 0 | 
+show A deleted | 23 | 0 | 1 3.2 3.2 3.2 0 | 1 1.3 1.3 1.3 0 | 0 - - - 0 | {"memories":0,"kept_for_one_person":0,"state":"open"}
+show B | 15 | 0 | 0 - - - 0 | 0 - - - 0 | 0 - - - 0 | {"memories":2000,"kept_for_one_person":0,"state":"open"}
+
+label | kernel.sqlite | kernel wal | store.db | store wal
+empty root | 892928 | 90672 | 4096 | 721032
+B seeded | 50442240 | 11840912 | 4096 | 721032
+after idle B alone 1 | 67256320 | 11840912 | 4096 | 721032
+after idle B alone 2 | 67256320 | 14576592 | 4096 | 721032
+after seed A | 272252928 | 22235672 | 4096 | 721032
+after idle A live | 272277504 | 22235672 | 4096 | 721032
+after show A | 272277504 | 22235672 | 4096 | 721032
+after archive A | 272277504 | 22235672 | 4096 | 721032
+after idle A archived | 272277504 | 22235672 | 4096 | 721032
+after export A | 272277504 | 22235672 | 4096 | 721032
+after restore A | 272277504 | 22235672 | 4096 | 721032
+after delete A run 1 | 328400896 | 82589552 | 712704 | 0
+after delete A run 2 | 328400896 | 7877472 | 712704 | 0
+after delete A run 3 | 328400896 | 0 | 712704 | 0
+after idle A deleted 1 | 328400896 | 8272 | 712704 | 0
+after idle A deleted 2 | 328400896 | 8272 | 712704 | 0
+after show A deleted | 328400896 | 8272 | 712704 | 0
+after show B | 328400896 | 8272 | 712704 | 0
+stopped | 328400896 | 0 | 712704 | 0
