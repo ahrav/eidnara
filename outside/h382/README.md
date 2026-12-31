@@ -77,3 +77,5 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 | `nextest-h382-7.log` | the seat's five tests on the prototype, the data home searched at two moments: five pass |
 | `nextest-h382-8-tipcode.log` | the same five with the default branch's naming (`transient.rs` and `codec/opencode.rs` of `79d092b482`): the two tests of the name fail, with five places |
 | `nextest-h382-6-tipcode.log` | as the line above, with the search at the end alone: four places |
+| `nextest-probe-steps.log` | two more windows of OpenCode: an answer in the row of its result, and a step that broke off with the provider's error; 10 markers in what is withheld, none kept |
+| `nextest-h382-9.log` | the seat's five tests on the prototype with those two windows in the test of every leaf: five pass |

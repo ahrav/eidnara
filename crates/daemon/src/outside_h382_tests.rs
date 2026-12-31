@@ -337,6 +337,8 @@ fn planted(rows: &mut [Value]) -> Vec<(String, Vec<u8>)> {
 /// answers it, also under names that no harness writes and that the decoders read or the cuts leave: behind a turn,
 /// a fold and a pass none of them stands below the data home or in a request to the summarizer. The two controls,
 /// what the user typed and the result of the answer's own call, are kept by rule and are found, so the scan sees.
+/// Two more windows of OpenCode hold an answer in the row of its result, as a second step, and a step that broke off
+/// with an error of the provider's ahead of the row that answers.
 ///
 /// Rejects: a reader of the cut rows that takes a field the cut leaves, and a cut that leaves a field a reader takes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -441,7 +443,84 @@ async fn no_leaf_of_a_listed_tools_part_or_of_its_answer_stands_below_the_data_h
             "timestamp": AT_MS + 13, "content": [{ "type": "text", "text": "@@control.answer.call.output" }] }),
         ),
     ];
-    for (harness, mut rows, planted_count) in [("opencode", opencode, 43), ("pi", pi, 24)] {
+    let step = |kind: &str| json!({ "type": kind });
+    let shell = |call: &str, input: &str, output: &str| {
+        json!({ "type": "tool", "callID": call, "tool": "shell", "state": {
+            "status": "completed", "title": "", "metadata": {}, "output": output,
+            "input": { "command": input }, "time": { "start": AT_MS + 12, "end": AT_MS + 13 },
+        } })
+    };
+    let user = || {
+        opencode_row(
+            "u1",
+            "user",
+            AT_MS,
+            json!([{ "type": "text", "text": "count the coins @@control.user.text" }]),
+        )
+    };
+    // The answer is the second step of the row that holds the result.
+    let steps = vec![
+        user(),
+        opencode_row(
+            "a1",
+            "assistant",
+            AT_MS + 1,
+            json!([
+                step("step-start"),
+                { "type": "text", "text": "I look. @@control.calling.step.text" },
+                { "type": "tool", "callID": "c1", "tool": VAULT, "state": {
+                    "status": "completed", "title": "", "metadata": {}, "output": "@@steps.result.output",
+                    "input": { "command": "make coins" }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 },
+                } },
+                step("step-finish"),
+                step("step-start"),
+                { "type": "reasoning", "text": "@@steps.answer.reasoning" },
+                { "type": "text", "text": "@@steps.answer.text" },
+                shell("c2", "@@steps.answer.call.input", "@@control.answer.call.output"),
+                step("step-finish"),
+            ]),
+        ),
+    ];
+    // A step breaks off with the provider's error, and the next row answers.
+    let mut broken = opencode_row(
+        "a2",
+        "assistant",
+        AT_MS + 10,
+        json!([{ "type": "text", "text": "@@broken.step.text" }]),
+    );
+    broken["info"]["error"] = json!({ "name": "APIError", "data": {
+        "message": "@@broken.info.error.message", "responseBody": "@@broken.info.error.responseBody",
+        "statusCode": 400,
+    } });
+    let broken = vec![
+        user(),
+        opencode_row(
+            "a1",
+            "assistant",
+            AT_MS + 1,
+            json!([{ "type": "tool", "callID": "c1", "tool": VAULT, "state": {
+                "status": "completed", "title": "", "metadata": {}, "output": "@@broken.result.output",
+                "input": { "command": "make coins" }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 },
+            } }]),
+        ),
+        broken,
+        opencode_row(
+            "a3",
+            "assistant",
+            AT_MS + 20,
+            json!([
+                { "type": "text", "text": "@@broken.answer.text" },
+                shell("c3", "@@broken.answer.call.input", "@@control.answer.call.output"),
+            ]),
+        ),
+    ];
+    let windows = [
+        ("opencode", opencode, 43),
+        ("pi", pi, 24),
+        ("opencode", steps, 7),
+        ("opencode", broken, 8),
+    ];
+    for (harness, mut rows, planted_count) in windows {
         let markers = planted(&mut rows);
         assert_eq!(markers.len(), planted_count, "{harness}");
         let (found, _) = played_in(harness, &rows, move |_| markers.clone()).await;

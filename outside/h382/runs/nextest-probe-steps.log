@@ -1,0 +1,35 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+PROBE steps: 7 markers planted, 17 places
+PROBE steps FOUND a request to the summarizer: control.answer.call.output
+PROBE steps FOUND a request to the summarizer: control.calling.step.text
+PROBE steps FOUND a request to the summarizer: control.user.text
+PROBE steps FOUND data/eidnara/context/store.db-wal: control.answer.call.output
+PROBE steps FOUND data/eidnara/context/store.db-wal: control.calling.step.text
+PROBE steps FOUND data/eidnara/context/store.db-wal: control.user.text
+PROBE steps FOUND data/eidnara/context/store.db: control.answer.call.output
+PROBE steps FOUND data/eidnara/context/store.db: control.calling.step.text
+PROBE steps FOUND data/eidnara/context/store.db: control.user.text
+PROBE steps FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE steps FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.calling.step.text
+PROBE steps FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.user.text
+PROBE steps FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE steps FOUND data/eidnara/context/store.db:tags.source_bytes: control.calling.step.text
+PROBE steps FOUND data/eidnara/context/store.db:tags.source_bytes: control.user.text
+PROBE steps FOUND kernel/artifacts/objects/a5/a23a580a5955ece481bd21e72a59a3b83972088c07da2d8d2a000dc3295554: control.user.text
+PROBE steps FOUND kernel/artifacts/objects/b8/aee15b8c910b788485e074c8c595703d6c8f02475b3ff4ba6d6d3c667b6baa: control.answer.call.output
+PROBE broken: 8 markers planted, 12 places
+PROBE broken FOUND a request to the summarizer: control.answer.call.output
+PROBE broken FOUND a request to the summarizer: control.user.text
+PROBE broken FOUND data/eidnara/context/store.db-wal: control.answer.call.output
+PROBE broken FOUND data/eidnara/context/store.db-wal: control.user.text
+PROBE broken FOUND data/eidnara/context/store.db: control.answer.call.output
+PROBE broken FOUND data/eidnara/context/store.db: control.user.text
+PROBE broken FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE broken FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.user.text
+PROBE broken FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE broken FOUND data/eidnara/context/store.db:tags.source_bytes: control.user.text
+PROBE broken FOUND kernel/artifacts/objects/6e/03dd368d8b6b8d91153b9006c708ab8810e026c7015f0e94f41d645bb00b9c: control.answer.call.output
+PROBE broken FOUND kernel/artifacts/objects/a5/a23a580a5955ece481bd21e72a59a3b83972088c07da2d8d2a000dc3295554: control.user.text
+        PASS [   1.660s] (1/1) daemon tests::outside_h382_tests::probe_steps_and_a_broken_step
+     Summary [   1.676s] 1 test run: 1 passed, 4888 skipped
+exit=0
