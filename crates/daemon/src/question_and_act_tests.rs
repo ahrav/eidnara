@@ -1048,31 +1048,35 @@ async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_qu
     }
 }
 
-/// A descent's prior conversation is made by another project's call, with a history segment, between the descent's question
-/// and its copy: a prior that had no row, and one that this process held proven for the descent's own project until its
-/// delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It rejects a copy that
-/// carries the count for a person's route alone, and one that carries none where the prior was proven at the question.
+/// A descent's prior conversation is made by another project's first pass, with a history segment, between the descent's
+/// question and its copy: a prior that had no row, and one that this process held proven for the descent's own project
+/// until its delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It rejects
+/// a copy that carries the count for a person's route alone, and one that carries none where the prior was proven at the
+/// question.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_made() {
+    const MAKING: u16 = 7;
     for is_own_at_the_question in [false, true] {
         let (handler, store, _dir, root) = two_projects_of_one_id();
+        bind_ses(&handler, MAKING, &root);
         if is_own_at_the_question {
             accepted_pass(&handler, OTHER, stored_window()).await;
         }
-        let (deleting, stored, at) = (Arc::clone(&handler), Arc::clone(&store), root.clone());
+        let (beside, stored) = (Arc::clone(&handler), Arc::clone(&store));
         leave_at(&handler, AHEAD_OF_THE_COPY, move || {
-            if is_own_at_the_question {
-                let deleted = std::thread::spawn(move || {
-                    let runtime = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .unwrap();
-                    runtime.block_on(answer_on(&deleting, OTHER, delete_ses()))
-                });
-                let deleted = deleted.join().unwrap();
-                assert!(deleted.contains("\"ok\":true"), "{deleted}");
-            }
-            first_row(&stored, "ses", &at);
+            let made = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                if is_own_at_the_question {
+                    let deleted = runtime.block_on(answer_on(&beside, OTHER, delete_ses()));
+                    assert!(deleted.contains("\"ok\":true"), "{deleted}");
+                    beside.unbind_route(test_route(OTHER));
+                }
+                runtime.block_on(accepted_pass(&beside, MAKING, stored_window()))
+            });
+            assert_eq!(made.join().unwrap()["committed"], json!(true));
             let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
             stored.append_history_segments("ses", &segments).unwrap();
         });
