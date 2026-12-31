@@ -26,7 +26,7 @@ pub(crate) const PRODUCER: &str = "plugin";
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
-const LINEAGE: &str = "eidnara_memory";
+pub(crate) const LINEAGE: &str = "eidnara_memory";
 
 /// The audit cause of every seeded commit.
 const CAUSE: &str = "portable_seed";
@@ -271,7 +271,14 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit_within(&route, &intent, write.source_kind, write.operation, None).await;
+    let answer = commit_within(
+        &route,
+        &intent,
+        write.source_kind,
+        vec![write.operation],
+        None,
+    )
+    .await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -418,16 +425,16 @@ pub struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
+/// Sends `operations`, in one commit and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
 /// given; the daemon's own stands otherwise.
 pub(crate) async fn commit_within(
     route: &Route,
     intent: &Intent<'_>,
     source_kind: &str,
-    operation: Value,
+    operations: Vec<Value>,
     deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
-    let operations = Value::Array(vec![operation]);
+    let operations = Value::Array(operations);
     let digest = request_digest(intent.actor, source_kind, &operations);
     let mut body = body_of(route, intent, &digest, source_kind, operations);
     if let Some(deadline_ms) = deadline_ms {
@@ -507,7 +514,7 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
 /// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
-fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
+pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
