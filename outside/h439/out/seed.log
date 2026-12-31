@@ -64,3 +64,7 @@ a w-race put race-21 rc=0 {"object_id":"mem_7df600ff744c73c6831b7dae1e235112","r
 a w-race put race-22 rc=0 {"object_id":"mem_65fbff114baf5ea5d7ce460bb2c12f51","revision":1}
 a w-race put race-23 rc=0 {"object_id":"mem_6bbda4d09c80cc08c920fddfd0c47d4f","revision":1}
 a w-race put race-24 rc=0 {"object_id":"mem_f3deaef728710c0e8426d143d92aaa0f","revision":1}
+a w-idle put idle-1 rc=0 {"object_id":"mem_0f37ffef096aa67fb8fb73356d75bf73","revision":1}
+a w-idle put idle-2 rc=0 {"object_id":"mem_b15ef2a108bbfcf1a1006e118041d76d","revision":1}
+a w-idle put idle-3 rc=0 {"object_id":"mem_a7afe0c6b4a1d64903d85c244005c77c","revision":1}
+a w-idle put idle-4 rc=0 {"object_id":"mem_057cf359f484de02ce5d1ce77cdebd61","revision":1}
