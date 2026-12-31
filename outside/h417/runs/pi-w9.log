@@ -1,0 +1,10 @@
+# 1. acme: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pa-w9 pi, types its rule
+  captured: true; acme's root: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w9/app"}
+# acme's session file made 72 hours old: 6 lines, every timestamp member and the file's times
+# 2. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w9 pi --continue   (the same folder)
+  the request to globex's model holds acme's sentence (zq417d9): true
+  globex's daemon: 1 capture request(s), 0 hold zq417d9, 0 answer(s) keep it
+  told by the product: ["[setStatus] eidnara: 20 (0%)","[setStatus] eidnara: 20 (0%) · off","[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."]
+  globex's root: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h417.vJHEAt/w/w9/app"}
+# 3. globex: XDG_DATA_HOME=/data/tsw/tmp/h417.vJHEAt/pb-w9 pi   (a new session)
+  <project-memory> of its first request: 0 bytes; acme's rule zq417d9: false

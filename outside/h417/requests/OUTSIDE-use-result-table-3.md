@@ -49,7 +49,7 @@ A data root each, named on every launch line; one login, since this host gives o
 
 **Cases in which the statement was not met for a person who did what the organization paragraph says, on one login:** case 1 and case 6 in Pi (one crossing, the session of the folder), case 3 in Pi at two slips, case 5 by the documents' own account. **Not walked:** each case under a login for each organization, the remedy that the README's sentence ends on; no second login on this host.
 
-**What the walk took**: about an hour from the first act to the last run of record (07:38 to 08:38 UTC), of which the README's Install block took 5 minutes 18 seconds (07:43:53 to 07:49:11) and failed at no step; fifteen data roots that a daemon served, 750 to 958 MB each (751 MB before a harness session, up to 958 MB behind one).
+**What the walk took**: 66 minutes from the first act to the last run of record (07:38 to 08:44 UTC), of which the README's Install block took 5 minutes 18 seconds (07:43:53 to 07:49:11) and failed at no step; twenty data roots that a daemon served, 750 to 958 MB each (751 MB before a harness session, up to 958 MB behind one).
 
 **The records**: `runs/` (every output named in the three parts), `rig/` (the people, after seat h339's rig), `launches/`, `host.ts`, `host-burst.ts` under `outside/h417/` on the branch `eid-outside/eid-1/outside-h417-usability` and under `~/research/outside/h417/` on this host.
 
