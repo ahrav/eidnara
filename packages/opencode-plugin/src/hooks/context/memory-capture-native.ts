@@ -264,6 +264,21 @@ function isProviderUnavailable(error: unknown): boolean {
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
 }
 
+/**
+ * Seat h403's prototype. The word for an answer that OpenCode ended itself: `cancelled` where a caller ended it, which
+ * is this executor's signal or a client of the server that sent `POST /session/<id>/abort` to the extraction's
+ * session, and `provider_unavailable` where OpenCode's own limit on a request ran out
+ * (`provider.<id>.options.timeout`), as where this executor's own limit does. The sentence is the one OpenCode 1.19.6
+ * records for that limit.
+ */
+function endedByOpenCode(error: unknown): "cancelled" | "provider_unavailable" | undefined {
+    const failure = error as { name?: unknown; data?: { message?: unknown } } | null;
+    if (!failure || typeof failure !== "object") return undefined;
+    if (failure.name === "MessageAbortedError") return "cancelled";
+    const isTimeout = failure.data?.message === "The operation timed out.";
+    return failure.name === "UnknownError" && isTimeout ? "provider_unavailable" : undefined;
+}
+
 /** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
 function isStreamEvent(text: unknown): boolean {
     if (typeof text !== "string") return false;
@@ -770,6 +785,9 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
+            // Seat h403's prototype. An end that OpenCode itself made of the call says nothing of what the model wrote.
+            const ended = isOther ? undefined : endedByOpenCode(error);
+            if (ended) throw new NativeCaptureError(ended);
             if (!isOther && isProviderUnavailable(error))
                 throw new NativeCaptureError(
                     "provider_unavailable",
