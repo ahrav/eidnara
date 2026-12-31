@@ -24,5 +24,5 @@ were held to.
 The tables as measured on an x86_64 host, default branch at `5fb8a6860f`, OpenCode 1.19.6 and the pinned Pi:
 `tables.md` (the lived runs), `sim-regimes.tsv` (the same requests under three clocks), `sim-fold.tsv`,
 `sim-fold-60k.tsv`, `sim-fold-200k.tsv`, `sim-fold-implicit.tsv`, `fold-detail-e.tsv`, `fold-detail-e0.tsv`,
-`fold-detail-h.tsv` (the folds),
+`fold-detail-h.tsv`, `sim-fold-pi.tsv` (the folds),
 `capture-prefix-detail.tsv` (the extraction calls), `probe-tools-detail.tsv`, `pi-window-declined.log`.
