@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h468-session-goes-on-pi.test.ts:
+(pass) a Pi session that stated a rule, goes on, and was not folded > holds the correction in its block, and the user's message with the old rule behind the block [0.49ms]
+66 |         expect(block).toBeGreaterThan(-1);
+67 |         expect(messages.indexOf(CORRECTED.typed, block)).toBeGreaterThan(block);
+68 |     });
+69 | 
+70 |     it("is told of the correction that was made in another session", () => {
+71 |         expect(changedRules(request)).not.toEqual([]);
+                                               ^
+error: expect(received).not.toEqual(expected)
+
+Expected: not []
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h468-session-goes-on-pi.test.ts:71:43)
+(fail) a Pi session that stated a rule, goes on, and was not folded > is told of the correction that was made in another session [0.13ms]
+
+ 1 pass
+ 1 fail
+ 5 expect() calls
+Ran 2 tests across 1 file. [63.66s]
+exit 1

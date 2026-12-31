@@ -23,7 +23,8 @@ its fixture daemon and scripted model. No provider and no key.
 - `control/`: one run of `typed-walk.ts` at the same head, as it stands: 8 cells as expected, and its two cells of a
   first session that ends early read otherwise than both of their rows (the branch `eid/eid-1/2384-folder-session-root`
   holds a commit that sets them).
-- `failing-test/`: the output of the two failing tests, and of the suite's two files that hold the same behind a fold.
+- `failing-test/`: the output of the two failing tests, and of the suite's two files that hold the same behind a fold;
+  `failing-test/at-ea0815e01d/`: the two failing tests on a build of the default branch's later tip.
 - `runs/run1`: the first sequence, with the first form of the instrument (Pi's list was not read).
 - `runs/run2a`, `run2b`: the eighteen sequences of the orders `a`, `b` and `c`, a session begun at each opening.
 - `runs/run3a`, `run3b`: sessions gone on with (`:resumed`) and the orders `d` and `e`, without the requests whole.

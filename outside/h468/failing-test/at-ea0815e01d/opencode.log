@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h468-session-goes-on-opencode.test.ts:
+(pass) an OpenCode session that stated a rule, goes on, and was not folded > holds the correction in its block, and the user's message with the old rule behind the block [0.49ms]
+85 |             expect(block).toBeGreaterThan(-1);
+86 |             expect(messages.indexOf(CORRECTED.typed, block)).toBeGreaterThan(block);
+87 |         });
+88 | 
+89 |         it("is told of the correction that was made in another session", () => {
+90 |             expect(changedRules(request)).not.toEqual([]);
+                                                   ^
+error: expect(received).not.toEqual(expected)
+
+Expected: not []
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h468-session-goes-on-opencode.test.ts:90:47)
+(fail) an OpenCode session that stated a rule, goes on, and was not folded > is told of the correction that was made in another session [0.14ms]
+
+ 1 pass
+ 1 fail
+ 5 expect() calls
+Ran 2 tests across 1 file. [10.32s]
+exit 1
