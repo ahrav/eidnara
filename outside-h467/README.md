@@ -16,7 +16,11 @@ session with no name are given.
   `walk-2` ten more, `walk-3-json-alone` one control. Each `.md` is the whole record of its forms, word for word; each
   `.tsv` is one row a form.
 - `runs/tip-opencode/`: 10 of the forms in OpenCode 1.19.6 (`opencode serve`), at the same tip.
-- `runs/prototype-pi/` and `runs/prototype-opencode/`: 22 and 7 of the forms on this branch's prototype.
+- `runs/tip-pi-second-run/`: a second run of 14 of the forms at the tip (the twelve in which the statement was not
+  met, and two controls), on a build of the tip's plugins; 14 of 14 rows equal those of the first run.
+- `runs/prototype-pi/` and `runs/prototype-opencode/`: 22 and 7 of the forms on this branch's prototype, behind its
+  first three commits. `runs/prototype-doctor/`: 6 forms behind the fourth, for doctor's line on the name.
+- `runs/way-back/`: the README's means to undo a slip for one sentence, for two forms (`H467_REPAIR=1`).
 - `table-pi-tip.md`, `table-pi-proto.md`, `table-oc-tip.md`, `table-oc-proto.md`: the tables that `table.awk` and
   `table-oc.awk` make of the `.tsv` files.
 - `requests/`: the seat's requests to the campaign's lead as filed: the bet, the findings, the result tables and the
@@ -46,6 +50,7 @@ side. A table: `awk -F'\t' -f table.awk <file>.md.tsv | sort`.
   `eidnara.json` beside the `eidnara.jsonc`, the file under `$HOME/.config` while `XDG_CONFIG_HOME` names another
   directory), the load carries a warning that names the file. Pi shows it at a session's start; the plugin's log and
   `eidnara doctor` hold it for both harnesses.
+- Both doctors print the name that a session started now goes by, in quotes, or `Name: none`.
 
 ## Limits
 

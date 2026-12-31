@@ -29,7 +29,7 @@ In the three refused forms the plugin's log holds the sentence (`Eidnara is off:
 
 ### B. The prototype against the tip
 
-Three commits on the branch: a `principal` in the form of a token that nothing replaces is refused with a sentence of its own (`packages/opencode-plugin/src/config/schema/eidnara.ts`); where no name is in force, a file that is not read and writes a `principal` gives a warning of the load (`packages/opencode-plugin/src/config/unread-name.ts`, both loaders); Pi shows the warnings on a name at a session's start (`packages/pi-plugin/src/index.ts`). Request `OUTSIDE-use-prototype-a-name-not-in-force-is-said` has the words, the lines and the checks.
+Four commits on the branch: a `principal` in the form of a token that nothing replaces is refused with a sentence of its own (`packages/opencode-plugin/src/config/schema/eidnara.ts`); where no name is in force, a file that is not read and writes a `principal` gives a warning of the load (`packages/opencode-plugin/src/config/unread-name.ts`, both loaders); Pi shows the warnings on a name at a session's start (`packages/pi-plugin/src/index.ts`); both doctors print the name that a session started now goes by (`packages/cli/src/commands/doctor-pi.ts`, `doctor-opencode.ts`). Request `OUTSIDE-use-prototype-a-name-not-in-force-is-said` has the words, the lines and the checks. The two tables below are of the first three commits; the row on doctor's line is of a run behind the fourth (`runs/prototype-doctor/`).
 
 Pi, 22 of the forms (`runs/prototype-pi/`):
 
@@ -79,6 +79,7 @@ OpenCode, 7 of the forms (`runs/prototype-opencode/`):
 | Pi: 10 further forms (controls, names taken as meant, the old refusal): rows of the table that changed | | 0 of 10 |
 | OpenCode: `{ENV:H467_NAME}` and `${H467_NAME}`. Lines `(for this user alone)` in the second person's block | 2 | 0 (refused; doctor `FAIL` with the new sentence) |
 | OpenCode: `json-beside-jsonc`, `home-config`. `WARN` lines in doctor and lines in the plugin's log that name the file | 0; 0 | 2; 2 |
+| Doctor's line on the name in force, in 6 loading forms run again (Pi: `ok`, `none`, `json-beside-jsonc`, `env-space`; OpenCode: `ok`, `none`) | 0 of 6 | 6 of 6: `Name: "mirel" (from <file>). ...`, `Name: none. ...`, `Name: "  " (from <file>). ...` |
 
 ### C. The README's sentences that a run reached
 
@@ -103,4 +104,4 @@ OpenCode, 7 of the forms (`runs/prototype-opencode/`):
 
 ### D. Limits of both tables
 
-One run a form and one host; a debug build of the daemon's fixture; a scripted extractor, so no model chose what to keep; Pi over its RPC mode and OpenCode as a server, so nothing that a terminal draws was read; two people as two homes under one login and one data root; the search (`eidnara_search`) was not asked, the list and the block were. The marker's count in a block is a count of lines that hold it.
+One run a form and one host, but for 14 forms of the Pi table at the tip: the 12 in which the statement was not met and the controls `ok` and `none` ran a second time, on a build of the tip's plugins made behind the prototype's walks, and 14 of 14 rows of the second run equal those of the first (`outside-h467/runs/tip-pi-second-run/`). A debug build of the daemon's fixture; a scripted extractor, so no model chose what to keep; Pi over its RPC mode and OpenCode as a server, so nothing that a terminal draws was read; two people as two homes under one login and one data root; the search (`eidnara_search`) was not asked, the list and the block were. The marker's count in a block is a count of lines that hold it.
