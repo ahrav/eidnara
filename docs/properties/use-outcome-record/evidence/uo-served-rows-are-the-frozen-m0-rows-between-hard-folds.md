@@ -34,6 +34,11 @@ revision.
   and serves neither: its answer holds an m0 composed without memory and no
   `project_memory`
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
+- A folding pass that defers where the stored m0 may be another project's
+  (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`) keeps both as
+  well. Its answer holds an m0 composed from its own read, and `project_memory`
+  names that read
+  (`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`).
 - Each pass still reads the Kernel (`project_memory_read`
   (`crates/daemon/src/lib.rs:5590`)); the read feeds only the m1 revision
   signal, and a changed revision requests a HARD fold
@@ -46,8 +51,9 @@ revision.
 
 - Guarantee under test: Between two HARD folds of a session, the served
   `<project-memory>` rows are the composition frozen into session meta at the
-  last HARD fold (m0), not the result of a later Kernel read. The memory-off
-  deferral named above serves no such row.
+  last HARD fold (m0), not the result of a later Kernel read. Of the two
+  deferrals named above, the memory-off one serves no such row, and that of
+  another root serves those of its own read.
 - Existing check:
   `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
   (`crates/daemon/tests/transform_canonical_memory.rs:46`) (third pass keeps

@@ -1,5 +1,6 @@
 //! A pass that defers serves the notes of the stored m1 only where the session has recorded note
-//! deliveries and each of them is of the route's own notes project, and it changes none of them.
+//! deliveries and each of them is of the route's own notes project, and the stored m0 only where the
+//! store records the session on the route's own root and on no other. It changes none of them.
 
 use memory_store::MemoryStore;
 
@@ -116,7 +117,7 @@ impl Roots {
         self.deferred(&self.request(DEFER), &self.ctx(root))
     }
 
-    /// Each row of `note_deliveries` and of `notes`, and the stored m0 and m1.
+    /// Each row of `note_deliveries` and of `notes`, the stored m0 and m1, and the stored record of m0's memory read.
     fn stored(&self) -> Vec<String> {
         let rows = |sql: &str| {
             self.store
@@ -133,7 +134,8 @@ impl Roots {
                 })
                 .unwrap()
         };
-        let units = self.store.load(SESSION).unwrap().core.frozen_units;
+        let loaded = self.store.load(SESSION).unwrap();
+        let units = loaded.core.frozen_units;
         let units = units
             .into_iter()
             .filter(|unit| matches!(unit.key.as_str(), "m0" | "m1"))
@@ -141,6 +143,7 @@ impl Roots {
         let mut stored = rows("SELECT * FROM note_deliveries ORDER BY delivery_id");
         stored.extend(rows("SELECT * FROM notes ORDER BY id"));
         stored.extend(units);
+        stored.push(format!("{:?}", loaded.meta.project_memory));
         stored
     }
 
@@ -159,6 +162,30 @@ impl Roots {
         self.store
             .commit(SESSION, loaded.row_version, &core, &loaded.meta)
             .unwrap();
+    }
+
+    /// A pass that defers over a window that is `by` messages longer than [`Self::request`]. A pass over the window of the
+    /// pass before it commits nothing, so it records no root.
+    fn defer_grown(&self, ctx: &ProducerContext<'_>, by: u64) -> TransformResponse {
+        let mut request = self.request(DEFER);
+        for ordinal in 4..4 + by {
+            let message = item(&format!("u{ordinal}"), ordinal, "a later prompt");
+            request.messages.push(message);
+        }
+        self.deferred(&request, ctx)
+    }
+
+    /// How many roots the store records for the session.
+    fn root_rows(&self) -> i64 {
+        let count = "SELECT COUNT(*) FROM transform_session_roots WHERE session_id = ?1";
+        self.store
+            .with_fenced_conn_for_test(|tx| tx.query_row(count, [SESSION], |row| row.get(0)))
+            .unwrap()
+    }
+
+    fn edit_document_of_a(&self) {
+        let document = std::path::Path::new(&self.a).join("ARCHITECTURE.md");
+        std::fs::write(document, "alpha-only document, edited").unwrap();
     }
 }
 
@@ -287,9 +314,9 @@ fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
             let deferred = s.deferred(&request, &ctx);
             assert!(deferred.reconcile_pending, "{profile:?}");
             assert_eq!(m1_bytes(&deferred), served, "{profile:?}: memory {memory}");
-            // The stored m0 is A's. With memory off the pass composes one, which holds the route's own document.
-            let composed = m0_bytes(&deferred).contains("beta-only document");
-            assert_eq!(composed, !memory && *root == s.b, "{profile:?}");
+            // The stored m0 is A's, so each pass of B is served one that is composed for it.
+            let of_b = m0_bytes(&deferred).contains("beta-only document");
+            assert_eq!(of_b, *root == s.b, "{profile:?}");
         }
     }
 }
@@ -700,5 +727,241 @@ fn a_deferred_pass_leaves_an_unmasked_stored_note_as_it_is() {
         let own = s.defer(&s.a);
         assert!(m1_bytes(&own).contains("password=<REDACTED:password> note text"));
         assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER);
+    }
+}
+
+/// The stored m0 holds the documents and the memories of the route that folded it last. At equal memory revisions a pass
+/// of another route defers by itself; with a rule in each project, a revert or a failed lineage anchor holds it back.
+#[test]
+fn a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root() {
+    for cause in ["equal revisions", "a revert", "a failed anchor"] {
+        let memory_rows = cause != "equal revisions";
+        for profile in PROFILES {
+            let case = format!("{profile:?}, {cause}, memory rows: {memory_rows}");
+            let s = Roots::new(profile, true);
+            let ctx = |root| {
+                let mut ctx = s.ctx(root);
+                if memory_rows {
+                    let (read_at, id, rule) = if *root == s.a {
+                        (5, "mem_a", "alpha-only rule")
+                    } else {
+                        (9, "mem_b", "beta-only rule")
+                    };
+                    ctx.project_memory = canonical_read(read_at, &[(id, "PROJECT_RULES", rule)]);
+                }
+                ctx
+            };
+            let first = transform(&s.store, &s.request(DEFER), &ctx(&s.a)).unwrap();
+            assert_eq!(first.action, "HARD", "{case}");
+            assert!(m0_bytes(&first).contains("alpha-only document"), "{case}");
+            let mut request = s.request(DEFER);
+            if cause == "a revert" {
+                request = switched(request);
+                request.messages.truncate(1);
+                request.messages.push(item("u4", 2, "a new turn"));
+            } else if cause == "a failed anchor" {
+                let loaded = s.store.load(SESSION).unwrap();
+                let mut meta = loaded.meta.clone();
+                meta.descent_completed = true;
+                meta.lineage_descent_materialized = true;
+                s.store
+                    .commit(SESSION, loaded.row_version, &loaded.core, &meta)
+                    .unwrap();
+            }
+
+            // The first pass commits, so the second one finds the root of B beside that of A.
+            for by in 1..=2 {
+                let case = format!("{case}, pass {by}");
+                let deferred = if memory_rows {
+                    s.deferred(&request, &ctx(&s.b))
+                } else {
+                    s.defer_grown(&ctx(&s.b), by)
+                };
+                assert_eq!(s.root_rows(), 2, "{case}");
+                let (m0, served) = (m0_bytes(&deferred), served_bytes(&deferred));
+                assert!(
+                    !served.contains("alpha-only"),
+                    "{case}: route B is served route A's project: {m0}"
+                );
+                assert!(m0.contains("beta-only document"), "{case}");
+                assert_eq!(m0.contains("beta-only rule"), memory_rows, "{case}");
+            }
+        }
+    }
+}
+
+/// The response names the read that the served m0 shows: the pass's own where the m0 is composed for the answer, and the
+/// stored record where the stored m0 is served. A seeded session that has not folded holds no m0, so it is served none.
+#[test]
+fn a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let stored = s.pass(&s.a, DEFER).project_memory;
+        let mut later = s.ctx(&s.a);
+        later.project_memory = canonical_read(7, &[]);
+        assert_ne!(later.project_memory_composition(), stored);
+        let own = s.deferred(&s.request(DEFER), &later);
+        assert_eq!(own.project_memory, stored, "{profile:?}");
+
+        let read = s.ctx(&s.b).project_memory_composition();
+        assert_ne!(read, stored);
+        assert_eq!(s.defer(&s.b).project_memory, read, "{profile:?}");
+
+        let loaded = s.store.load(SESSION).unwrap();
+        let (mut core, mut meta) = (loaded.core.clone(), loaded.meta.clone());
+        core.frozen_units.clear();
+        meta.bootstrap_seed_fold_pending = true;
+        s.store
+            .commit(SESSION, loaded.row_version, &core, &meta)
+            .unwrap();
+        let mut request = switched(s.request(DEFER));
+        request.messages.truncate(1);
+        let seeded = s.deferred(&request, &s.ctx(&s.b));
+        assert!(!served_bytes(&seeded).contains("<project-docs>"));
+        assert_eq!(seeded.project_memory, stored, "{profile:?}");
+    }
+}
+
+/// The route that the stored m0 is of is served its bytes, also once a second root is recorded, and with them what the
+/// session itself stated. Behind the second root the m0 is composed, so an edited document shows in it at once.
+#[test]
+fn the_route_that_an_m0_is_of_is_served_its_bytes_with_one_root_recorded_and_with_two() {
+    let ask = |common: &CanonicalMemorySnapshot, _: &Stood, _: Option<&MayJoin<'_>>| {
+        let own = vec![CanonicalMemory {
+            object_id: "own".to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            mark: String::new(),
+            content: "A rule of the session.".to_owned(),
+        }];
+        let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own);
+        CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
+    };
+    for profile in PROFILES {
+        for with_rules in [false, true] {
+            let case = format!("{profile:?}, with rules: {with_rules}");
+            let s = Roots::new(profile, true);
+            // The two reads have one revision, so the pass of B defers.
+            let ctx = |root| {
+                let mut ctx = s.ctx(root);
+                if with_rules {
+                    let rule = ("mem", "PROJECT_RULES", "A rule of both.");
+                    ctx.project_memory = canonical_read(5, &[rule]);
+                    ctx.own_statements = Some(&ask);
+                }
+                ctx
+            };
+            let first = transform(&s.store, &s.request(DEFER), &ctx(&s.a)).unwrap();
+            assert_eq!((first.action.as_str(), s.root_rows()), ("HARD", 1));
+            let m0 = m0_bytes(&first);
+            for rule in ["A rule of both.", "A rule of the session."] {
+                assert_eq!(m0.contains(rule), with_rules, "{case}");
+            }
+            let own = s.defer_grown(&ctx(&s.a), 1);
+            assert_eq!(m0_bytes(&own), m0, "{case}");
+
+            s.defer_grown(&ctx(&s.b), 2);
+            assert_eq!(s.root_rows(), 2, "{case}");
+            let own = s.defer_grown(&ctx(&s.a), 3);
+            assert_eq!(m0_bytes(&own), m0, "{case}");
+            s.edit_document_of_a();
+            let own = s.defer_grown(&ctx(&s.a), 4);
+            let edited = m0.replace("alpha-only document", "alpha-only document, edited");
+            assert_eq!(m0_bytes(&own), edited, "{case}");
+        }
+    }
+}
+
+/// Where the store records the route's own root alone, a pass that defers composes no m0.
+#[test]
+fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_document() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let first = s.pass(&s.a, DEFER);
+        s.edit_document_of_a();
+        for by in 1..=3 {
+            let deferred = s.defer_grown(&s.ctx(&s.a), by);
+            assert!(deferred.committed, "{profile:?}");
+            assert_eq!(m0_bytes(&deferred), m0_bytes(&first), "{profile:?}");
+            assert_eq!(m1_bytes(&deferred), m1_bytes(&first), "{profile:?}");
+        }
+        assert_eq!(s.root_rows(), 1, "{profile:?}");
+    }
+}
+
+/// With no root recorded, nothing shows whose the stored m0 is. A deferral that commits records its route's root, and the
+/// passes behind it go by that row: this prints what they serve and asserts nothing of it.
+#[test]
+fn a_deferred_pass_of_a_session_with_no_recorded_root_serves_no_stored_m0() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        s.pass(&s.a, DEFER);
+        s.sql("DELETE FROM transform_session_roots");
+        let deferred = s.defer_grown(&s.ctx(&s.b), 1);
+        assert!(
+            !served_bytes(&deferred).contains("alpha-only"),
+            "{profile:?}"
+        );
+        assert!(
+            m0_bytes(&deferred).contains("beta-only document"),
+            "{profile:?}"
+        );
+        for by in 2..=3 {
+            let later = s.defer_grown(&s.ctx(&s.b), by);
+            let of_a = m0_bytes(&later).contains("alpha-only document");
+            let roots = s.root_rows();
+            println!("{profile:?}: pass {by} of B, {roots} root(s): A's m0 is served: {of_a}");
+        }
+    }
+}
+
+/// While the route's memory is on, the answer keeps the stored m1, and the m0 beside it holds the summaries up to the
+/// stored fold and no later one. With memory off for both roots, m0 holds each summary and m1 none.
+#[test]
+fn a_deferred_answer_of_another_root_holds_each_summary_once() {
+    for (profile, memory) in PROFILES.into_iter().flat_map(|p| [(p, true), (p, false)]) {
+        let case = format!("{profile:?}, memory {memory}");
+        let s = Roots::new(profile, true);
+        let pass = |root, tokens| {
+            let mut ctx = s.ctx(root);
+            ctx.memory_enabled = memory;
+            transform(&s.store, &s.request(tokens), &ctx).unwrap()
+        };
+        let summaries = ["Laid the base.", "Built the walls."];
+        let first = comp(1, 1, 1, "u1", summaries[0]);
+        s.store.replace_history_segments(SESSION, &[first]).unwrap();
+        pass(&s.a, DEFER);
+        let later = comp(2, 2, 2, "u2", summaries[1]);
+        s.store.append_history_segments(SESSION, &[later]).unwrap();
+        let rendered = pass(&s.a, EXECUTE);
+        assert_eq!(rendered.action, "SOFT", "{case}");
+        assert!(m1_bytes(&rendered).contains(summaries[1]), "{case}");
+
+        let deferred = pass(&s.b, DEFER);
+        assert_eq!(deferred.action, "SOFT+", "{case}");
+        assert!(m0_bytes(&deferred).contains("beta-only document"), "{case}");
+        let in_m1 = summaries.map(|summary| m1_bytes(&deferred).contains(summary));
+        assert_eq!(in_m1, [false, memory], "{case}");
+        for summary in summaries {
+            let count = served_bytes(&deferred).matches(summary).count();
+            assert_eq!(count, 1, "{case}: {summary}");
+        }
+    }
+}
+
+/// With the roots unreadable nothing shows whose the stored m0 is, so a pass that defers fails and serves none.
+#[test]
+fn a_failed_read_of_the_roots_fails_the_deferred_pass() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        s.pass(&s.a, DEFER);
+        rusqlite::Connection::open(s.dir.path().join("store.db"))
+            .unwrap()
+            .execute_batch("ALTER TABLE transform_session_roots RENAME TO unreadable")
+            .unwrap();
+        let answer = transform(&s.store, &s.request(DEFER), &s.ctx(&s.b));
+        assert!(
+            matches!(answer, Err(TransformError::Store(_))),
+            "{profile:?}"
+        );
     }
 }

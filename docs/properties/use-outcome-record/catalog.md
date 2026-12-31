@@ -123,17 +123,22 @@ Reachability: default-production
 Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
-equality across a disposition commit between folds; the memory-off deferral is
-driven at the transform
+equality across a disposition commit between folds; the memory-off deferral and
+the deferral of a second root are driven at the transform
 Guarantee: An ordinary primary replay of an eligible frozen m0 serves its
 frozen composition, not the result of a later Kernel read. A folding pass of a
 route whose memory is off that defers while the m0 rebuild is owed serves no row
-of it.
+of it. A folding pass that defers serves the rows of its own read, if its memory
+is on and the stored m0 may be another project's.
 Check: `always` - when the pass replays m0 rather than freezing or removing
 it, the served bytes and `meta.project_memory` must agree with that frozen
-unit, except where `crates/daemon/src/transform.rs#memory_disable_due` holds on
-the folding path of a primary: that answer serves an m0 composed without memory
-and carries no `project_memory`, while the stored unit and composition stay.
+unit, except on two answers of the folding path of a primary. Where
+`crates/daemon/src/transform.rs#memory_disable_due` holds, the answer serves an
+m0 composed without memory and carries no `project_memory`. Where
+`crates/daemon/src/transform.rs#m0_may_be_of_another_root` holds, it serves an m0
+composed from the pass's own read, and the response's `project_memory` names
+that read; with memory off that m0 holds no memory and the member is absent. On
+both, the composed m0 is not stored, and neither is the composition it names.
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
@@ -151,7 +156,13 @@ Existing check:
 (third pass keeps `project_memory`);
 `crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`;
 `crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
-(the answer holds no memory while the stored unit and composition stay).
+(the answer holds no memory while the stored unit and composition stay);
+`crates/daemon/src/transform/deferred_notes.rs#a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root`
+(a second root, by the schedule and held back by a revert or a failed lineage
+anchor: the answer holds that root's document, and its rule in the two that are
+held back, and nothing of the first's, while the stored unit and composition
+stay);
+`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`.
 Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.

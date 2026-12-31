@@ -56,8 +56,8 @@ Verified at HEAD.
   (`crates/daemon/src/transform.rs#project_memory_composition`) maps a
   `None` context read to `None`, so a memory-disabled pass records no
   composition.
-- `crates/daemon/src/transform.rs:1748-1755` (`compose_m0_for_context`) and
-  the additive path pass `ctx.project_memory_rows()` to the renderer, so a
+- `crates/daemon/src/transform.rs#compose_m0_for_context` and the additive path
+  pass the rows of `ctx.project_memory_block()` to the renderer, so a
   withheld read renders no block because it has no rows, not because a
   separate flag suppresses it.
 - `crates/daemon/src/lib.rs#project_memory_read`: the read is taken once per pass
@@ -159,11 +159,16 @@ the store tip.
   eligible pass folds to a served m0 without the block and writes `Withheld`.
 - Missing evidence: none.
 - Conclusion: resolved with answer; the record always describes the stored m0.
-  It describes the served bytes as well, except on a folding pass of a route
-  whose memory is off that defers while the m0 rebuild is owed
+  It describes the served bytes as well, except on two folding passes that defer.
+  One is of a route whose memory is off while the m0 rebuild is owed
   (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
   m0 composed without memory and carries no record
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
+  The other is one where the stored m0 may be another project's
+  (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`): that
+  answer carries the record of its own read, which is not the stored one
+  (`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`).
+  With memory off it has no read and carries none.
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 

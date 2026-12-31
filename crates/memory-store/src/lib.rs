@@ -9220,9 +9220,8 @@ impl MemoryStore {
         Ok((proven.map(|is_root| is_root && is_bound), persons))
     }
 
-    /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
-    /// [`Self::session_lineage`] replaced, kept for the tests that ask it.
-    #[cfg(any(test, feature = "test-support"))]
+    /// Whether a row of the session, or a mark's root value, resolves to `project_root`: a pass that defers asks it beside
+    /// [`Self::knows_transform_session_root_other_than`], where a route asks [`Self::session_lineage`].
     pub fn knows_transform_session_root(
         &self,
         session_id: &str,
@@ -9234,8 +9233,9 @@ impl MemoryStore {
         })
     }
 
-    /// Whether the session has a row of another root than `project_root`. A mark stands beside its root's row and is none.
-    #[cfg(any(test, feature = "test-support"))]
+    /// Whether the session has a row of another root than `project_root`. A mark stands beside its root's row and is none. A
+    /// row is compared by its text, since rows are written resolved, and is not resolved: that can wait on another root's
+    /// file system. So a row whose spelling is a link by now, from an early build or a directory that moved, is another root.
     pub fn knows_transform_session_root_other_than(
         &self,
         session_id: &str,
@@ -9243,7 +9243,7 @@ impl MemoryStore {
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            !root.contains(MARK) && canonical_root(root) != candidate
+            !root.contains(MARK) && Path::new(root) != candidate
         })
     }
 
@@ -9307,7 +9307,6 @@ impl MemoryStore {
         })
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     fn any_committed_transform_session_root(
         &self,
         session_id: &str,
@@ -26176,6 +26175,8 @@ mod tests {
                 .knows_transform_session_root("canonical-write", target_text)
                 .unwrap()
         );
+        let other = store.knows_transform_session_root_other_than("canonical-write", &link);
+        assert!(!other.unwrap());
 
         // Simulate a pre-migration row that retained the symlink spelling.
         store
@@ -26216,7 +26217,7 @@ mod tests {
                 .unwrap()
         );
         assert!(
-            !store
+            store
                 .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
                 .unwrap()
         );
@@ -26297,7 +26298,7 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    /// Each lookup resolves the root it is asked about, and the first of them every stored root that it compares, with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second compares the stored roots by their text and resolves none.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -26317,7 +26318,7 @@ mod tests {
         BEFORE_ROOT_RESOLUTION.set(None);
         assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
         assert!(held.is_ok());
-        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let released = [&beneath_a, &a, &b, &b].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
         assert_eq!(*resolved.borrow(), expected);
     }

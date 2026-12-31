@@ -2750,9 +2750,10 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
     }
 }
 
-/// Under Eidnara's fold authority a session is served at a second root. Its first root's note is not, and that root
-/// still is served it, also by the handler behind a restart. A third root that a notes authority binds to the first
-/// root's notes project is served the note as well: the handler asks with the project that the authority names.
+/// Under Eidnara's fold authority a session is served at a second root, with an m0 that holds the document of the route's
+/// own root alone. Its first root's note is not served there, and that root still is served it, also by the handler
+/// behind a restart. A third root that a notes authority binds to the first root's notes project is served the note as
+/// well: the handler asks with the project that the authority names.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     const LOW: (u64, u64) = (1_000, 200_000);
@@ -2760,8 +2761,10 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     let (mut handler, mut store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let [other, bound] = ["other", "bound"].map(|name| dir.path().join(name));
-    for root in [&other, &bound] {
-        std::fs::create_dir(root).unwrap();
+    let documents = ["alpha", "beta", "gamma"].map(|name| format!("{name}-only document"));
+    for (root, document) in [&project, &other, &bound].into_iter().zip(&documents) {
+        std::fs::create_dir_all(root).unwrap();
+        std::fs::write(root.join("ARCHITECTURE.md"), document).unwrap();
     }
     let notes_project = project.to_str().unwrap();
     activate_module_authority(
@@ -2790,8 +2793,11 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
         let own = serve(&handler, &rows, LOW.0, LOW.1).await;
         let second = serve_on(&handler, 8, &rows, LOW).await;
         let third = serve_on(&handler, 9, &rows, LOW).await;
-        for response in [&own, &second, &third] {
+        for (at, response) in [&own, &second, &third].into_iter().enumerate() {
             assert_eq!(response["action"], "SOFT+", "{response}");
+            let m0 = &synthetic_texts(&response["native_messages"])[0];
+            let held = documents.each_ref().map(|document| m0.contains(document));
+            assert_eq!(held, [0, 1, 2].map(|root| root == at), "route {at}: {m0}");
         }
         assert_eq!(own["native_messages"], first["native_messages"]);
         let native = &second["native_messages"];

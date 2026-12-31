@@ -8,8 +8,8 @@
 use memory_store::{MemoryStore, StoredHistorySegment};
 
 use super::tests::{
-    canonical_read, comp, item, m0_bytes, pctx, plugin_window, req, served_bytes as served, store,
-    subagent_req, switched, system_item, with_usage,
+    canonical_read, comp, item, m0_bytes, m1_bytes, pctx, plugin_window, req,
+    served_bytes as served, store, subagent_req, switched, system_item, with_usage,
 };
 use super::*;
 
@@ -215,6 +215,9 @@ impl Session {
         std::fs::create_dir(&documents).unwrap();
         std::fs::write(documents.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
         s.ctx.project_directory = String::leak(documents.to_str().unwrap().to_owned());
+        // The first pass ran at another directory, and the session is of one root.
+        let forget = "DELETE FROM transform_session_roots";
+        s.store.execute_tag_sql_for_test(forget).unwrap();
         let segment = |seq: usize| {
             let start = seq as i64;
             let end = if seq == 3 { third_end } else { start };
@@ -1677,7 +1680,10 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
         // A pass that defers for a lineage anchor rebuilds nothing, as at any other epoch, and the
         // check stays due.
         let mut s = held_behind_a_newer_block(profile);
-        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.rewrite_meta(|meta| {
+            meta.descent_completed = true;
+            meta.lineage_descent_materialized = true;
+        });
         s.ctx.project_memory = canonical_read(9, &[SECOND]);
         for _ in 0..2 {
             let deferred = s.pass(1_000);
@@ -1922,10 +1928,16 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
         }
         let (units, facts) = (s.stored_units(), s.hard_facts());
 
+        // The rule of a second root does not ask for the switch.
         s.ctx.folding_epoch_hold = false;
         let switched_off = transform(&s.store, &deferred, &s.ctx).unwrap();
-        assert_eq!(m0_bytes(&switched_off), units[0], "{case}");
-        assert_eq!(switched_off.project_memory, facts.3, "{case}");
+        let m0 = m0_bytes(&switched_off);
+        let held = ["Layout of B.", SECOND.2, DOCUMENT, FIRST.2].map(|text| m0.contains(text));
+        assert_eq!(held, [true, true, false, false], "{case}");
+        let own = s.ctx.project_memory_composition();
+        assert_eq!(switched_off.project_memory, own, "{case}");
+        // The rule of the moved project, which leaves the notes of m1 alone, does ask for it.
+        assert!(m1_bytes(&switched_off).contains(SUMMARIES[2]), "{case}");
 
         s.ctx.folding_epoch_hold = true;
         let mut first = None;
