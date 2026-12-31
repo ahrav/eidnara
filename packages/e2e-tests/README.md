@@ -60,8 +60,9 @@ validate-mode-manifest` passes `--mode rust` and prints the retained set
 instead, the manifest's own list, one file a line, with no quarantine.
 `run-test-selection.ts --part payload` runs the files that name
 `PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
-every other one, so a new file belongs to exactly one part. CI gives each part
-a runner of its own. `--jobs 3`, which `test:rust` passes, runs three files at
+every other one, so a new file belongs to exactly one part. `--part fixture-1` takes
+the first file in start order and every other file after it. `--part fixture-2`
+takes the rest. `--jobs 3`, which `test:rust` passes, runs three files at
 once, each in a process of its own. So a test writes to directories and ports
 of its own alone, and changes no build that other files load.
 `rust-stale-preference` runs only
@@ -267,7 +268,7 @@ at or above the floor `packages/pi-plugin/package.json` declares in
 `engines.node` (Pi's CLI runs under Node and loads the extension into it),
 and the built Pi extension. With
 `EIDNARA_E2E_REQUIRE_PI=1` an unmet prerequisite fails the file instead of
-skipping it; the `fixture` part of the `native-addon` job sets it because it provides
+skipping it; both fixture runners of the `native-addon` job set it because they provide
 all three, so a skip there would mean a resolution or layout regression.
 
 The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi`, `compare-scripted`,
@@ -491,14 +492,15 @@ until the runtime can start the shared-memory channel.
 
 The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi, the same 1.10.0, for model execution. It runs twice, once for each part of the
-suite, builds the daemon examples the part needs, exports their paths through the variables
-above, and sets `EIDNARA_E2E_PAYLOAD_DIR` in both. The
-`payload` part runs `test:rust --part payload` and the mutation drills after its payload
-smoke built that directory. The `fixture` part builds no payload, so a file that dials one
-without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
-`EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `validate-mode-manifest` and
-`test:rust --part fixture`.
+closure's Pi, the same 1.10.0, for model execution. Each of the three runners builds the
+daemon examples it needs, exports their paths through the variables above and sets
+`EIDNARA_E2E_PAYLOAD_DIR`. The `payload` runner runs `test:rust --part payload` and
+the mutation drills after its payload smoke builds that directory.
+
+The other two run `test:rust --part fixture-1` and `test:rust --part fixture-2`.
+Both set `EIDNARA_E2E_REQUIRE_PI=1` and `EIDNARA_E2E_REQUIRE_FIDELITY=1`.
+Neither builds a payload, so a file that dials one without `PAYLOAD_DIR_ENV` fails.
+The first also runs `test:fixture-contract` and `validate-mode-manifest`.
 
 ## Eidnara on/off evaluation
 
