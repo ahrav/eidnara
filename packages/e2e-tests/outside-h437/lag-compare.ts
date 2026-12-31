@@ -48,6 +48,8 @@ const WAIT = flag("wait", "settled") as "settled" | "paced";
 const PACE_MS = Number(flag("pace-ms", "0"));
 const GAP_MS = Number(flag("gap-ms", "0"));
 const DELAY_MS = Number(flag("product-delay-ms", "0"));
+/** `--main-delay-ms` holds every answer to the agent of a task back, as a model that takes that long would. */
+const MAIN_DELAY_MS = Number(flag("main-delay-ms", "0"));
 const WHICH = flag("workflow", "invented");
 mkdirSync(OUT, { recursive: true });
 const RUN = join(OUT, "run");
@@ -344,6 +346,7 @@ const upstream: Upstream = async (command, sent) => {
     };
     heard.push(call);
     if (DELAY_MS > 0 && PRODUCT_CALLERS.includes(caller)) await Bun.sleep(DELAY_MS);
+    if (MAIN_DELAY_MS > 0 && caller === "main") await Bun.sleep(MAIN_DELAY_MS);
     const typed = converseRequest(body).messages;
     const task = TRUTH.tasks.filter(({ prompt }) => typed.includes(prompt)).at(-1);
     const offers = body.toolConfig?.tools?.some(({ toolSpec }) => toolSpec?.name === SEARCH);
@@ -466,7 +469,16 @@ try {
     };
     step(["compare-score", "--run", join(RUN, "records"), "--labels", labels, "--out", scores]);
     step(["compare-report", "--run", RUN, "--scores", scores, "--out", join(OUT, "report")]);
-    const given = { harness: DRIVEN, workflow: WORKFLOW.id, wait: WAIT, pace_ms: PACE_MS, gap_ms: GAP_MS, product_delay_ms: DELAY_MS, search: SEARCHES };
+    const given = {
+        harness: DRIVEN,
+        workflow: WORKFLOW.id,
+        wait: WAIT,
+        pace_ms: PACE_MS,
+        gap_ms: GAP_MS,
+        product_delay_ms: DELAY_MS,
+        main_delay_ms: MAIN_DELAY_MS,
+        search: SEARCHES,
+    };
     const arms = reports.map(({ harness, age, means, waits, stored, unanswered }) => ({ harness, age, means, stored, unanswered, waits }));
     writeFileSync(join(OUT, "lag.json"), `${JSON.stringify({ given, began, ended: clock(), arms, steps, heard })}\n`);
     const share = ({ numerator, denominator }: { numerator: number; denominator: number }) => `${numerator}/${denominator}`;
@@ -482,7 +494,7 @@ try {
     failure = error;
 } finally {
     // An arm with a daemon leaves its copies of both harnesses, some 360 MB.
-    rmSync(join(RUN, "arms"), { recursive: true, force: true });
+    if (!process.argv.includes("--keep-arms")) rmSync(join(RUN, "arms"), { recursive: true, force: true });
 }
 if (failure) throw failure;
 process.exit(0);
