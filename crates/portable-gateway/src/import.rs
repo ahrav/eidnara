@@ -221,9 +221,21 @@ impl WorkspaceImport {
     }
 }
 
+/// The places at which the record that the product's capture keeps of a memory, its rationale, names other memories by their
+/// keys: each holds one key, and `contests` a list of them (`crates/daemon/src/memory_capture.rs`).
+const NAMING: [&str; 6] = [
+    "/restates",
+    "/typed_before",
+    "/contests",
+    "/contested_by/memory",
+    "/ended_by/memory",
+    "/changed_by/memory",
+];
+
 /// Gives each id of `row`, a line of another workspace's file, anew for the workspace of the term `here`. A data root holds
 /// an id once, whatever the workspace, so the file's own ids stay free for the workspace that they came from. The new ones
-/// depend on `here` and the old ones alone, so a later import of the same file finds what an earlier one stored.
+/// depend on `here` and the old ones alone, so a later import of the same file finds what an earlier one stored. The record
+/// of a captured memory names other memories by their new keys too, also one that the file lacks.
 fn anew(row: &mut Revision, here: &str) {
     let id = |kind: &str, old: &str| {
         let digest = tagged_digest(KEY_TAG, &[here, old]);
@@ -232,6 +244,27 @@ fn anew(row: &mut Revision, here: &str) {
     row.object_id = id("mem", &row.object_id);
     row.decision_id = id("dec", &row.decision_id);
     row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
+    let record: Option<Value> = serde_json::from_str(&row.rationale).ok();
+    let Some(mut record) = record.filter(|record| record["source"] == "memory_capture") else {
+        return;
+    };
+    let mut is_moved = false;
+    for place in NAMING {
+        let named = match record.pointer_mut(place) {
+            Some(Value::Array(keys)) => keys.iter_mut().collect(),
+            one => Vec::from_iter(one),
+        };
+        for key in named {
+            // A change that names no memory holds the empty string.
+            if let Some(old) = key.as_str().filter(|old| !old.is_empty()) {
+                *key = json!(id("mem", old));
+                is_moved = true;
+            }
+        }
+    }
+    if is_moved {
+        row.rationale = record.to_string();
+    }
 }
 
 /// The name that each person has here, by the term that the file names them by.

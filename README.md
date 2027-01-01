@@ -160,7 +160,7 @@ sessions, and a long session keeps working inside its context window where the h
   what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is the path of a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
-  add`), a submodule. Within one data root no command copies the statements of another one. To take one along, open the
+  add`), a submodule. Within one data root no command brings the statements of another one into the `<project-memory>` block; [an export and an import](#handing-one-workspaces-memory-to-another-data-root) copy them for a search alone. To take one along, open the
   old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the
   new folder. A
   repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
@@ -447,8 +447,8 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, within one data root no command moves them;
-to another data root [an export and an import](#handing-one-workspaces-memory-to-another-data-root) do, for a search and
+name on a new machine, begins without its statements; they stay in the store, and
+[an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
 directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
 them back.
@@ -1704,7 +1704,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back but an import, under another workspace, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1739,10 +1739,11 @@ correction replaced out together and brings none of them back. A restatement of 
 beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
-erase can still hold the value; delete it yourself. Where that file was imported under another data root, erase the
-memory there too: by the same key where it was read in under the workspace that it came from, and otherwise by the key
-that it has there, which a search for its name or its text in that workspace shows. Then set `memory.auto_capture` to
-`true` again
+erase can still hold the value; delete it yourself. Where that file was imported, under another data root or into
+another workspace of this one, erase the memory there too: by the same key where it was read in under the workspace that
+it came from, and else by the key that it has there. A search for its text in that workspace shows the key of a live
+memory; a file that `workspace export` writes of that workspace shows the key of each, a retired one and an earlier text
+among them. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
@@ -1824,7 +1825,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import, under another workspace, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
@@ -1882,8 +1883,8 @@ was erased, that was merged into another, that an accepted proposal of Eidnara's
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is
 JSON lines: one line for each revision, between a first line that names the form, its version and the workspace that the
 file was written from, and a last line with the number of revisions and a digest. The first line names the workspace by a
-digest of its id, or of the project's path, by which someone who guesses either can confirm it. The digest is the SHA-256
-of every line ahead of the last. A reader of another
+digest of its id, or of the project's path, by which someone who guesses either can confirm it. The last line's
+digest is the SHA-256 of every line ahead of it. A reader of another
 version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
@@ -1907,10 +1908,10 @@ mark, it stops at that memory. A later import names each person that an earlier 
 name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
-the new place until you erase it there. The file is no way back from a delete or an erase in the workspace that it came
-from, or in one that an import of it wrote to: the keys are still taken there, so an import under that workspace stops
-and stores nothing of what was erased. Under any other workspace the import gives new keys and stores what the file
-holds, a text among it that was erased in the old place.
+the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way back
+to its workspace: the keys are still taken there, so an import under that workspace stops and stores nothing of what was
+erased. The same holds for a workspace that an import of the file wrote to. Under any other workspace, and under another
+data root, the import stores what the file holds, a text among it that was erased in the old place.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.

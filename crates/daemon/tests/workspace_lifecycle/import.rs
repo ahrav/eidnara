@@ -418,9 +418,17 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let (cut, form) = ("the file is not whole", "the file is of another form");
     let another = "the workspace holds a memory of the file with another text";
     let history = "the workspace holds a memory of the file with another history";
-    let own_term = term_of(&unmapped_root(SUBJECT));
-    let termed = |term: &str| headed(&head(term), lines);
     let before = stored(&roots.to);
+    let own_term = term_of(&unmapped_root(SUBJECT));
+    let upper = own_term.to_uppercase().replacen("PROJECT", "project", 1);
+    let longer = format!("{own_term}0");
+    let terms = [&own_term[..own_term.len() - 1], &longer, &upper, ALICE].map(head);
+    let none = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}".to_owned();
+    for first in terms.into_iter().chain([none]) {
+        std::fs::write(&roots.file, headed(&first, lines)).unwrap();
+        let ended = import_in(&roots.to, &roots.file, &BOTH);
+        assert_eq!(ended, because(form), "{first}");
+    }
     for (named, bytes, reason) in [
         ("nothing", String::new(), cut),
         ("a part of the head", file[..9].to_owned(), cut),
@@ -429,34 +437,6 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             "a changed term",
             changed(&own_term, &term_of(&unmapped_root(RECEIVER))),
             cut,
-        ),
-        (
-            "no term",
-            headed(
-                "{\"form\":\"eidnara-workspace-memory\",\"version\":1}",
-                lines,
-            ),
-            form,
-        ),
-        (
-            "a term that is cut",
-            termed(&own_term[..own_term.len() - 1]),
-            form,
-        ),
-        (
-            "a term that is too long",
-            termed(&format!("{own_term}0")),
-            form,
-        ),
-        (
-            "a term of other digits",
-            termed(&own_term.to_uppercase().replacen("PROJECT", "project", 1)),
-            form,
-        ),
-        (
-            "a person's term in the place of the workspace's",
-            termed(&own_term.replacen("project", "persona", 1)),
-            form,
         ),
         (
             "the head alone",
@@ -1362,7 +1342,7 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
         [&roots.from, &roots.to].map(|root| FixtureProcess::start_folding_at(root.clone()));
     let daemons = [from, opened(to).await];
     let project = unmapped_root(SUBJECT);
-    capture_one_and_leave_one(&daemons[0], &project, "alice").await;
+    capture_one_and_leave_one(&daemons[0], &project, "alice", CAPTURED, None).await;
     let source = first_pass(&daemons[0], &project, "alice").await;
     assert!(source.contains(CAPTURED), "{source}");
     let file = exported(&roots.from, &NAMED, &roots.file);
@@ -1809,8 +1789,8 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
 
 /// The file goes to another data root under another id, and the one that is written there comes back under the old id,
 /// behind a delete: it is stored whole, and no memory has the key that it had. Where the memories stand, a file that comes
-/// back so brings each a second time. The first file, which the old workspace refuses behind the delete, is stored under a
-/// third id beside it, with the texts that the delete took.
+/// back so brings each a second time. The first file, which the old workspace refuses behind the delete, is stored under the
+/// old id in the other data root, and under a third one beside the old, with the texts that the delete took.
 ///
 /// Rejects an import that gives a file its first keys back or stops at them, and one that stops in one workspace at what
 /// another has deleted.
@@ -1829,6 +1809,7 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
         set(&roots.from, act, &NAMED);
     }
     assert_eq!(import_in(&roots.from, &roots.file, &BOTH), held(2, 0));
+    assert_eq!(import_in(&roots.to, &roots.file, &BOTH), whole);
     assert_eq!(import_in(&roots.from, &back, &BOTH), whole);
     let again = roots.state.path().join("again");
     let returned = revisions(&exported(&roots.from, &NAMED, &again));
@@ -1884,6 +1865,68 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
     let members = json!({"workspace": RECEIVER});
     let read = &parsed(&read_as(&roots.to, &members, "ada", &[(key, 4)]))[0];
     assert_eq!(read["content"]["summary"], prose("fourth", 12), "{read}");
+    daemon.shutdown();
+}
+
+/// The records that capture keeps of four memories name one another and a memory that the file lacks, in each form of its
+/// writers. Behind an import under another id each name is the new key, by which the memory that contests the first is read,
+/// and nothing else is changed: no session that is named as a memory is, no change that names none, and no rationale that
+/// is not such a record. A second run changes no row. A later sentence that replaces the first retires the note that it
+/// restates.
+///
+/// Rejects an import that leaves these names as they are: the statement then reads as one that nobody contests, and its
+/// note outlives it.
+#[tokio::test]
+async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
+    let roots = roots();
+    let daemon = opened(FixtureProcess::start_folding_at(roots.to.clone())).await;
+    let ids = ["said", "report", "ended", "moot", "note"];
+    let records = |key: &dyn Fn(&str) -> String| {
+        let (source, session) = ("memory_capture", "note");
+        let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
+        let records = [
+            json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report"))}),
+            json!({"source": source, "session": session, "contests": [key("said"), key("absent")]}),
+            json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
+            json!({"source": source, "session": session, "changed_by": by(String::new()), "replaces_observation": {"recorded_seq": 3}}),
+            json!({"session": session, "restates": "said"}),
+        ];
+        records.map(|record| record.to_string())
+    };
+    let rows = ids.into_iter().zip(records(&str::to_owned));
+    let lines = rows.map(|(id, record)| {
+        let row = serde_json::from_str(&line(id, 1, "", "live", ALICE));
+        let mut row: portable_gateway::Revision = row.unwrap();
+        row.rationale = record;
+        if id != "note" {
+            (row.lineage, row.category) = ("memory_capture".into(), "CONFIG_VALUES".into());
+        }
+        if ["said", "note"].contains(&id) {
+            row.summary = CAPTURED.to_owned();
+        }
+        serde_json::to_string(&row).unwrap()
+    });
+    std::fs::write(&roots.file, whole(&lines.collect::<Vec<_>>())).unwrap();
+    let import = || import_of(&roots.to, &INTO, &roots.file, &["alice=ada"]);
+    assert_eq!(import(), done([5, 5, 5], 0));
+    let behind = stored(&roots.to);
+    assert_eq!(import(), done([5, 5, 5], 0));
+    assert_eq!(stored(&roots.to), behind);
+    let project = unmapped_root(RECEIVER);
+    let key = |id: &str| new_id("mem", &term_of(&project), id);
+    let held = ids.map(|id| payload(&roots.to, &key(id))["rationale"].clone());
+    assert_eq!(json!(held), json!(records(&key)));
+    let members = json!({"workspace": RECEIVER});
+    let read = read_as(&roots.to, &members, "ada", &[(key("report"), 1)]);
+    assert_eq!(served(&read), [0]);
+
+    let later = "The staging deploy port is 5432zq.";
+    capture_one_and_leave_one(&daemon, &project, "ada", later, Some(CAPTURED)).await;
+    let ended = |id: &str| {
+        let ended = "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id=";
+        count(&roots.to, &format!("{ended}'{}'", key(id)))
+    };
+    assert_eq!(["said", "note", "report"].map(ended), [1, 1, 0]);
     daemon.shutdown();
 }
 

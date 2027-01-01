@@ -911,8 +911,15 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     daemon.shutdown();
 }
 
-/// Has `person` type [`CAPTURED`], which becomes a memory of theirs, and [`WAITING`], which stays in the queue.
-pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
+/// Has `person` type `text`, which becomes a memory of theirs in the place of the one that says `replaced`, and
+/// [`WAITING`], which stays in the queue.
+pub async fn capture_one_and_leave_one(
+    daemon: &FixtureProcess,
+    project: &Path,
+    person: &str,
+    text: &str,
+    replaced: Option<&str>,
+) {
     let client = daemon.client().await;
     let target = RouteTarget {
         module_id: "context".to_owned(),
@@ -934,12 +941,14 @@ pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, 
     };
     let typed =
         |id: &str, text: &str| json!({"messages": [{"id": id, "role": "user", "text": text}]});
-    call("memory.capture", "accepted", typed("m-1", CAPTURED)).await;
+    call("memory.capture", "accepted", typed("m-1", text)).await;
     let work = call("memory.capture.next", "work", json!({})).await;
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let mut offered = prompt["existing_memories"].as_array().unwrap().iter();
+    let replaced = offered.find(|memory| memory["content"].as_str() == replaced);
     let memory = json!({
-        "category": "CONFIG_VALUES", "content": CAPTURED, "quote": CAPTURED,
-        "speaker": "user", "lifetime": "lasting",
+        "category": "CONFIG_VALUES", "content": text, "quote": text,
+        "speaker": "user", "lifetime": "lasting", "replaces": replaced.map(|memory| &memory["id"]),
     });
     let message = &prompt["messages"][0]["id"];
     let decisions = json!([{"message_id": message, "memories": [memory]}]);
@@ -970,7 +979,7 @@ async fn the_file_never_holds_what_it_must_not() {
     let to = scratch.path().join("memories");
     let daemon = FixtureProcess::start_folding_at(root.clone());
     let project = unmapped_root(SUBJECT);
-    capture_one_and_leave_one(&daemon, &project, "Zelda Quill").await;
+    capture_one_and_leave_one(&daemon, &project, "Zelda Quill", CAPTURED, None).await;
     let notes = ["note", "older", "rejected"].map(|id| insert(id, id));
     put(&daemon, &project, "notes", notes.to_vec()).await;
     put(
