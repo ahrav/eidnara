@@ -257,7 +257,9 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 }
 
 /// A root whose session row an earlier build's open pruned, one that only a tool's route wrote to, which never had a
-/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root
+/// row, one that holds one principal's memory alone, and one of which nothing is left but messages that wait, whose
+/// session's row was pruned too. One in which a person has only typed has its path: the first message gave the
+/// session its root. A root
 /// whose one memory was retired and which holds a row of another domain is no project of the list.
 ///
 /// An earlier build pruned an idle session's row by the times alone and kept the session's state. This build's open keeps
@@ -271,9 +273,11 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 async fn a_project_without_a_path_is_named_by_its_digest() {
     let daemon = KernelDaemon::start().await;
     let base = home(&daemon);
-    let names = ["pruned", "tool", "kept", "ended", "recent", "queued"];
-    let [pruned, tool, kept, ended, recent, queued] = names.map(|name| base.join(name));
-    for root in [&pruned, &tool, &kept, &ended, &recent, &queued] {
+    let names = [
+        "pruned", "tool", "kept", "ended", "recent", "queued", "typed",
+    ];
+    let [pruned, tool, kept, ended, recent, queued, typed] = names.map(|name| base.join(name));
+    for root in [&pruned, &tool, &kept, &ended, &recent, &queued, &typed] {
         std::fs::create_dir(root).unwrap();
     }
     open(&daemon, &pruned, "old", "opencode", None).await;
@@ -305,16 +309,18 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 3)).await;
     open(&daemon, &queued, "queued", "opencode", None).await;
     wait(&daemon, "queued", 2).await;
+    open(&daemon, &typed, "typed", "opencode", None).await;
+    wait(&daemon, "typed", 1).await;
     open(&daemon, &recent, "recent", "pi", None).await;
     pass(&daemon, "recent").await;
     let store = daemon.memory_store().unwrap();
     let pruned_rows = store.with_fenced_conn_for_test(|conn| {
         conn.execute(
-            "DELETE FROM transform_session_roots WHERE session_id='old'",
+            "DELETE FROM transform_session_roots WHERE session_id IN ('old','queued')",
             [],
         )
     });
-    assert_eq!(pruned_rows.unwrap(), 1);
+    assert_eq!(pruned_rows.unwrap(), 2);
     drop(store);
     let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
     let without_path = |root: &Path, memories: usize, waiting: Value| json!({"digest": digest(root), "memories": memories, "waiting": waiting});
@@ -324,6 +330,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
         without_path(&kept, 1, json!({})),
         without_path(&queued, 0, json!({"opencode": 2})),
         at_path(&recent, "present", 0, json!({})),
+        at_path(&typed, "present", 0, json!({"opencode": 1})),
     ];
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
     daemon.shutdown().await;

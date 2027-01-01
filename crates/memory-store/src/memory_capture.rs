@@ -1579,7 +1579,9 @@ impl MemoryStore {
                     let rows = lineage_rows(tx, source.session_id)?;
                     let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
                     // Ahead of the look at what the process holds: a pass that leaves its root there compares the count behind it.
-                    self.first_marks.fetch_add(u64::from(has_no_root), Ordering::SeqCst);
+                    // One with stored state gets no lineage from a source, and a pass asked again would be let in, so its count stands.
+                    let is_known: bool = tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get(0))?;
+                    self.first_marks.fetch_add(u64::from(!is_known), Ordering::SeqCst);
                     refusal(&rows, &route.own, route.lineage.person).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
                 }
                 None => None,
@@ -8626,7 +8628,7 @@ mod tests {
 
     /// An earlier build leaves a session with stored state and a waiting source and with no lineage. No source gives it one: a
     /// pass alone does, whose writes then meet no owner that came between two of them. Fails for lineage that goes by the
-    /// lineage rows alone.
+    /// lineage rows alone, and for a source that moves the count there, by which each read beside it runs anew.
     #[test]
     fn a_session_of_an_earlier_build_gets_no_lineage_from_a_source() {
         let hers = route_of("/acme", ALICE);
@@ -8641,8 +8643,10 @@ mod tests {
         };
         assert_eq!(hand_in(&store, hers, "typed"), again);
         assert_eq!(lineage_of(&store), []);
+        let counted = store.first_marks();
         accepted(hand_in(&store, hers, "later"));
         assert_eq!(lineage_of(&store), []);
+        assert_eq!(store.first_marks(), counted);
     }
 
     /// The word of a refusal is no code that a failure of a job can carry, and a job that waits and has it all the same still

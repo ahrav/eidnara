@@ -9274,8 +9274,8 @@ impl MemoryStore {
     }
 
     /// How often this open store has written what can give a session lineage: a person's first mark on it, a root's first row
-    /// of it, or its stored state beside a row of the root that stood without it. A source of a session with no row of a root moves it once more, ahead of the question whose the
-    /// session is. The count starts at zero with each opening,
+    /// of it, or its stored state beside a row of the root that stood without it. A source of a session with neither stored state nor lineage moves it once more, ahead of the
+    /// question whose the session is. The count starts at zero with each opening,
     /// so only counts of one `MemoryStore` compare. It moves in the write transaction, by one for the mark and by one for the
     /// rest, and that transaction holds the store's connection until its commit. A descent moves it by one each time it
     /// writes, also where its root's row stood or where it ends with no copy, which can make its target's stored state

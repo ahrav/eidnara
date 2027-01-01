@@ -16126,10 +16126,11 @@ impl HandlerCore {
                     )
                 } else {
                     // Of a session that the resolver names the lineage rule was not asked, so its note gives it none. Nor does
-                    // one where another directory has taken the bound root's name: the row would refuse the route itself.
+                    // one where another directory has taken the bound root's name: the row would refuse the route itself. Nor one
+                    // in a session that is another's by now, which that one's process can hold with nothing stored.
                     let reader = facade_scope.binding.reader();
                     let route = route_lineage(&reader, asked);
-                    let route = route.filter(|_| session == facade_scope.binding.session);
+                    let route = route.filter(|_| is_his && session == facade_scope.binding.session);
                     let bound = reader.root().to_path_buf();
                     let named = kernel_routes::blocking(move || lineage_root(bound))
                         .await

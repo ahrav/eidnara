@@ -1509,6 +1509,35 @@ async fn a_write_is_refused_where_anothers_first_row_lands_behind_its_question()
     }
 }
 
+/// Behind the bind of a note's authority, which is the request's first write, a pass of the other project is accepted and
+/// stores nothing, and a first mark elsewhere moves the count. The note's own look then says that the session is the other
+/// project's. It is refused no more and is stored, and it gives no owner, so the other project's next pass is served. It
+/// rejects a note that gives the session its route's root there.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_that_has_written_gives_no_owner_beside_what_the_process_holds() {
+    let (handler, store, _dir, root) = two_projects_of_one_id();
+    bind_ses(&handler, 21, &root);
+    raise_a_project_of_no_root(&store);
+    let (passing, stored, at) = (Arc::clone(&handler), Arc::clone(&store), root.clone());
+    leave_at(&handler, AUTHORITY_LOOKED, move || {
+        let passed = std::thread::spawn(move || {
+            a_runtime().block_on(answer_on(&passing, OTHER, window_that_commits_nothing()))
+        });
+        let passed = passed.join().unwrap();
+        assert!(passed.contains("\"committed\":false"), "{passed}");
+        mark_another_session(&stored, &at, 0);
+    });
+    let note = facade_call("eidnara_note", note_of_the_memory_project());
+    let answer = answer_on(&handler, 21, note).await;
+    assert!(answer.contains("Saved session note"), "{answer}");
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    let next = answer_on(&handler, OTHER, request(vec![ck("m1", 1, "a")])).await;
+    assert!(next.contains("\"committed\":true"), "{next}");
+    let other = handler.facade_binding(test_route(OTHER)).unwrap();
+    let others = root_values(&other.project_root, &[]);
+    assert_eq!(rows_of(&store, "ses").2, others);
+}
+
 /// A first typed message of `session` on a route at `root` that names nobody, by the store's own calls.
 pub(super) fn typed_first(store: &MemoryStore, session: &str, root: &Path) {
     let reader = kernel_routes::ProjectBinding::new(root);
