@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::chunk_text::is_editor_attachment;
 use crate::injection::SYNTHETIC_TIMESTAMP;
 use crate::tool_vocabulary::TASK_TOOL;
 use crate::transform::RESERVED_ID_PREFIX;
@@ -194,7 +195,8 @@ fn role_of(message: &Value) -> String {
 /// Whether each of `parts`, those of a message of `role`, holds a file that the user gave: the text that OpenCode marks as its
 /// own directly behind a line of its on a read, and a file part whose address is the file itself, as of a picture or under
 /// `opencode run --attach`, directly behind either. A text in such an address is one at any place, since OpenCode reads each
-/// and orders the parts by their ids, of which its app makes the file's first.
+/// and orders the parts by their ids, of which its app makes the file's first. What an editor attached is one by the plugin's
+/// record of that alone, which a prompt typed in the form of an attachment has too.
 fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
     if role != "user" {
         return Vec::new();
@@ -206,11 +208,19 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
         let text = part["text"].as_str().filter(|_| is_own);
         let holds_it = matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
         let is_behind = is_line || is_read || part["mime"] == "text/plain";
+        let is_attached = is_text && is_editor_attachment(part.get("metadata"));
         is_read = is_line && is_own;
         is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
-        is_read || (is_behind && holds_it && !is_text)
+        is_read || is_attached || (is_behind && holds_it && !is_text)
     });
     given.collect()
+}
+
+/// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
+/// what an editor attached.
+fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
+    let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
+    (text.find('\n').filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
 /// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
@@ -221,7 +231,7 @@ pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
     let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
     for (part, _) in parts.filter(|(_, is_given)| *is_given) {
         if let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") {
-            part["text"] = crate::wire::with_its_size(text, &(0..text.len()))?.into();
+            part["text"] = crate::wire::with_its_size(text, &what_was_read(part, text))?.into();
         } else {
             part["url"] = "data:".into();
         }
@@ -370,11 +380,11 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
-                    let whole = 0..text.len();
+                    let read = what_was_read(part, &text);
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
-                    block.given_file = is_given.then(|| Box::new(whole));
+                    block.given_file = is_given.then(|| Box::new(read));
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -1733,6 +1743,7 @@ pub(crate) mod tests {
             "L L+ o+ o",
             "t o d",
             "o o d",
+            "t a+ o d",
         ] {
             let part = |letter: &str| match &letter[..1] {
                 "f" => json!({ "type": "file", "mime": "text/plain", "url": "file:///w/a" }),
@@ -1743,6 +1754,9 @@ pub(crate) mod tests {
                 "s" => json!({ "type": "text", "text": "1: ten", "synthetic": 1 }),
                 "d" => {
                     json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
+                }
+                "a" => {
+                    json!({ "type": "text", "text": "[/w/a]\nten", "metadata": { "eidnara-attachment": true } })
                 }
                 "x" => {
                     json!({ "type": "file", "mime": "text/plain", "url": "data:text/plain;base64,AAAA" })
