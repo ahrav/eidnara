@@ -883,7 +883,7 @@ pub(crate) fn measure_tail_hygiene<'a>(
             protected_block_ids,
             &protected_arc_ids,
         );
-        let measured = if block.transient {
+        let measured = if block.is_kept_in_part() {
             // The block's tag row holds the one count that is kept, and one without a row counts nothing.
             let row = rows.get(block.id.as_str());
             let count = row.map_or(0, |row| crate::transform::count_as_it_stands(block, row));

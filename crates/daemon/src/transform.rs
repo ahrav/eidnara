@@ -57,7 +57,7 @@ use crate::tail_hygiene::{
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
 use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
-use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
+use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools, is_a_word};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -332,7 +332,7 @@ impl ServedMessage {
             .collect::<Vec<_>>();
         drop(block_ranges);
         let holds_an_answer = projected.iter().any(|block| {
-            block.transient
+            block.is_kept_in_part()
                 && match block.wire.kind() {
                     wire::BlockKind::ToolResult { tool_name, .. } => {
                         message.role == "tool" && repeats_its_call(tool_name)
@@ -340,7 +340,7 @@ impl ServedMessage {
                     _ => true,
                 }
         });
-        let withheld = projected.iter().filter(|block| block.transient);
+        let withheld = projected.iter().filter(|block| block.is_kept_in_part());
         let withheld_results = withheld.filter_map(|block| match block.wire.kind() {
             wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
             _ => None,
@@ -1771,7 +1771,7 @@ fn record_token_cache_delta(
     timings.tokenize_cache_misses = now.misses.saturating_sub(start.misses) as usize;
     timings.tokenize_cache_bypassed = now.bypassed.saturating_sub(start.bypassed) as usize;
     timings.tokenize_bytes = now.tokenized_bytes.saturating_sub(start.tokenized_bytes) as usize;
-    if projection.blocks.iter().any(|block| block.transient) {
+    if projection.blocks.iter().any(FlatBlock::is_kept_in_part) {
         (timings.tokenize_bytes, timings.tag_mint_tokenized_bytes) = (0, 0);
     }
 }
@@ -5773,7 +5773,7 @@ fn apply_once(
     // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
     if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
         && let Some(vector) = projection.identity_by_mid.get(mid)
-        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        && vector.iter().any(is_a_word)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -7387,17 +7387,16 @@ fn show_no_change<'b>(
 
 /// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it.
 fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
-    let is_withheld = stored.byte_fingerprint == TRANSIENT_DIGEST;
+    let is_withheld = is_a_word(stored);
     stored.kind_tag == own.kind_tag
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
 /// `stored` with this pass's entry for each block that the user's list took up or let go since, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
-    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) != is_withheld(block) {
+        if is_a_word(stored) || is_a_word(block) {
             stored.clone_from(block);
         }
     }
@@ -7573,7 +7572,7 @@ fn enforce_block_identity(
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
     let mut edited_provisional = None;
     let withheld: HashMap<(&str, usize), &FlatBlock> = (projection.blocks.iter())
-        .filter(|block| block.transient)
+        .filter(|block| block.is_kept_in_part())
         .map(|block| ((block.mid.as_str(), block.block_index), block))
         .collect();
     for (mid, vector) in &projection.identity_by_mid {
@@ -7718,7 +7717,7 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
 /// Where `vector` or the `other` one that the log names beside it holds a transient block, no digest goes into the prefix.
 fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
     let mut vector = vector.to_vec();
-    if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+    if vector.iter().chain(other).any(is_a_word) {
         for block in &mut vector {
             TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
         }
@@ -7791,7 +7790,9 @@ fn new_answer_identities(
     if req.transient_answers.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    // So is a message that repeats a line of a transient result.
+    let answers = &req.transient_answers;
+    let mids: Vec<&str> = answers.mids().chain(answers.repeating_mids()).collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
@@ -7870,7 +7871,7 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
-        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+        if vector.iter().any(is_a_word) {
             identities.delta.shown.insert(mid.clone());
         }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
@@ -8443,7 +8444,7 @@ fn new_terse_text_compression_units(
         .iter()
         .filter_map(|block| {
             if block.synthetic
-                || block.transient
+                || block.is_kept_in_part()
                 || !is_tail(block.ordinal, coverage)
                 || frozen_red.contains(&block.id)
                 || !matches!(block.role.as_str(), "user" | "assistant")
@@ -8845,7 +8846,10 @@ fn covered_system_messages_for_coverage(
         .filter(|message| message.ck.role == "system" && covered(message.ordinal))
     {
         // A result that stays withheld under another list is one of a tool that this one does not name.
-        let every = (req.transient_answers.include(&message.mid)).then(TransientTools::every);
+        // So is one that repeats a line of a transient result.
+        let answers = &req.transient_answers;
+        let is_cut = answers.repeated_words(&message.mid).is_some();
+        let every = (is_cut || answers.include(&message.mid)).then(TransientTools::every);
         let tools = every.as_ref().unwrap_or(tools);
         let Some(content) = system_content_for_m0(&message.ck, tools) else {
             continue;
@@ -9238,7 +9242,11 @@ fn sel_item_from_flat<'a>(
     let kind = match block.wire.kind() {
         wire::BlockKind::ToolCall { name, input, .. } => SelKind::ToolCall {
             name: name.clone(),
-            input: Cow::Borrowed(block.kept_input(input)),
+            // What is made of it is stored and served, so a cut input is none: the model would read the mark of the cut.
+            input: Cow::Borrowed(match block.is_kept_in_part() {
+                true => &Value::Null,
+                false => input,
+            }),
         },
         wire::BlockKind::ToolResult { tool_name, .. } => SelKind::ToolResult {
             tool_name: tool_name.clone(),
@@ -9390,7 +9398,7 @@ fn absent_shape_fingerprint(live: &[&FlatBlock]) -> String {
         hasher.update([0]);
         hasher.update(block.kind_tag.as_bytes());
         hasher.update([0]);
-        hasher.update(block.kept(&block.bytes).as_bytes());
+        hasher.update(block.kept_bytes().as_bytes());
         hasher.update([0xff]);
     }
     let digest = hasher.finalize();
@@ -9540,7 +9548,7 @@ fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> b
     let newest = tail.find(|block| {
         matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
     });
-    newest.is_some_and(|block| block.transient)
+    newest.is_some_and(|block| block.is_kept_in_part())
 }
 
 fn advance_synthetic_todo(
@@ -9828,7 +9836,7 @@ fn tag_mint_inputs_from(
             work.candidate_count = work.candidate_count.saturating_add(1);
             continue;
         }
-        let Some((kind, source)) = taggable_source(block) else {
+        let Some((kind, source)) = taggable_text(block, block.kept_wire()) else {
             continue;
         };
         work.candidate_count = work.candidate_count.saturating_add(1);
@@ -9838,7 +9846,8 @@ fn tag_mint_inputs_from(
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
             source_bytes: match block.line_without_output() {
                 Some(line) if block.transient => line.into_bytes(),
-                _ => block.kept(source).as_bytes().to_vec(),
+                _ if block.transient => Vec::new(),
+                _ => source.as_bytes().to_vec(),
             },
         });
     }
@@ -9973,10 +9982,18 @@ pub(crate) fn count_as_it_stands(block: &FlatBlock, row: &TagRow) -> i64 {
 /// The returned span contains exactly what the overlay can prefix.
 /// Mint and overlay scope use the same predicate so every visible tag number has a renderable §N§ carrier.
 fn taggable_source(block: &FlatBlock) -> Option<(TaggableKind, &str)> {
+    taggable_text(block, &block.wire)
+}
+
+/// [`taggable_source`] of `wire`, which is `block` as the window has it or as its row keeps it.
+fn taggable_text<'b>(
+    block: &FlatBlock,
+    wire: &'b wire::WireBlock,
+) -> Option<(TaggableKind, &'b str)> {
     if block.synthetic || block.role == "system" {
         return None;
     }
-    match block.wire.kind() {
+    match wire.kind() {
         wire::BlockKind::Text { text } if block.role == "user" || block.role == "assistant" => {
             Some((TaggableKind::Message, text))
         }
@@ -10033,7 +10050,7 @@ fn newest_active_tag_block_ids(
             {
                 return false;
             }
-            let Some((kind, source)) = taggable_source(block) else {
+            let Some((kind, source)) = taggable_text(block, block.kept_wire()) else {
                 return false;
             };
             // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
@@ -13001,10 +13018,11 @@ fn new_frozen_strip_units(
                     let target = format!("{}#{block_index}", message.mid);
                     let key = format!("strip:system_injected_block:{target}");
                     // What an editor attached is the user's own file.
-                    // The cut of a transient answer would store what is left of it.
+                    // The cut of a transient answer, or of a text that repeats a line of a result, would store what is left of it.
                     if existing_keys.contains(key.as_str())
                         || crate::chunk_text::is_attached_by_an_editor(block)
                         || req.transient_answers.hold(&message.mid, block_index)
+                        || req.transient_answers.repeated_words(&message.mid).is_some()
                     {
                         continue;
                     }

@@ -60,6 +60,7 @@ use super::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
+use crate::repeated_lines;
 use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
 use crate::transient::TransientAnswers;
@@ -243,9 +244,13 @@ struct Candidate<'a> {
     called_at_ms: Option<i64>,
     /// The call stands in a transient answer, so its command is one of what that withholds, or the result itself is withheld.
     is_withheld: bool,
+    repeated: Repeated<'a>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
+
+/// The words that the command, and then the result, repeat of a transient result.
+type Repeated<'a> = [Option<&'a Arc<[String]>>; 2];
 
 /// A command result that is read, as its fields stand in the window.
 struct Readable<'a> {
@@ -255,6 +260,7 @@ struct Readable<'a> {
     command: &'a str,
     /// The text of a result the harness marked.
     marked: Option<&'a str>,
+    repeated: Repeated<'a>,
     called_at_ms: Option<i64>,
     at_ms: i64,
 }
@@ -1369,6 +1375,7 @@ struct Waiting<'a> {
     command: &'a str,
     called_at_ms: Option<i64>,
     is_withheld: bool,
+    repeated: Option<&'a Arc<[String]>>,
 }
 
 /// The tool turn under way while a window's results are paired.
@@ -1428,7 +1435,7 @@ impl<'a> Turn<'a> {
 fn command_results<'a>(
     messages: &'a [Arc<crate::wire::IngressMessage>],
     native: &'a [Arc<Value>],
-    answers: &TransientAnswers,
+    answers: &'a TransientAnswers,
 ) -> Option<VecDeque<Candidate<'a>>> {
     let mut entries = HashSet::with_capacity(messages.len());
     let derived = native.len() == messages.len()
@@ -1470,6 +1477,7 @@ fn command_results<'a>(
                             command,
                             called_at_ms: message.ck.meta.created_at_ms,
                             is_withheld: answers.include(&message.mid),
+                            repeated: answers.repeated_words(&message.mid),
                         };
                         turn.calls.insert(id, waiting);
                     }
@@ -1497,6 +1505,7 @@ fn command_results<'a>(
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
                             is_withheld: waiting.is_withheld || answers.hold(&message.mid, index),
+                            repeated: [waiting.repeated, answers.repeated_words(&message.mid)],
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1664,6 +1673,7 @@ impl<'a> Candidate<'a> {
             tool: self.tool,
             command: Some(self.command).filter(|command| command.len() <= MAX_OUTPUT_BYTES)?,
             marked: marked.then_some(text),
+            repeated: self.repeated,
             called_at_ms: self.called_at_ms,
             at_ms,
         })
@@ -1681,12 +1691,14 @@ impl Readable<'_> {
     }
 
     fn copied(&self) -> Input {
+        let [by_command, by_result] = self.repeated;
+        let kept = |words, text| repeated_lines::kept(words, ["", text, ""]).into_owned();
         Input {
             entry: self.entry.to_owned(),
             call: self.call.to_owned(),
             tool: self.tool.to_owned(),
-            command: self.command.to_owned(),
-            marked: self.marked.map(str::to_owned),
+            command: kept(by_command, self.command),
+            marked: self.marked.map(|text| kept(by_result, text)),
             called_at_ms: self.called_at_ms,
             at_ms: self.at_ms,
         }
@@ -2478,6 +2490,7 @@ mod tests {
             output: &output,
             called_at_ms: Some(900),
             is_withheld: false,
+            repeated: Repeated::default(),
             at_ms: Some(1_000),
         };
         let readable = candidate
@@ -3717,7 +3730,8 @@ mod tests {
     /// pairs: `None` for a window that names no executions.
     fn paired(rows: &[Arc<Value>]) -> Option<Vec<(String, String)>> {
         let messages = derived(rows);
-        let results = command_results(&messages, rows, &TransientAnswers::default())?;
+        let none = TransientAnswers::default();
+        let results = command_results(&messages, rows, &none)?;
         Some(
             results
                 .into_iter()
@@ -4356,6 +4370,7 @@ mod tests {
             output: &output,
             called_at_ms: Some(900),
             is_withheld: false,
+            repeated: Repeated::default(),
             at_ms,
         };
         let of = |at_ms| candidate("entry-1", "call-1", "bash", at_ms).readable(OBSERVED);
@@ -4421,6 +4436,7 @@ mod tests {
                 output: &output,
                 called_at_ms: Some(900),
                 is_withheld: false,
+                repeated: Repeated::default(),
                 at_ms: Some(1_000),
             };
             let readable = candidate.readable(OBSERVED).unwrap();
@@ -4459,6 +4475,7 @@ mod tests {
                 output,
                 called_at_ms: Some(900),
                 is_withheld: false,
+                repeated: Repeated::default(),
                 at_ms: Some(1_000),
             };
             assert_eq!(candidate.readable(OBSERVED).is_some(), read);

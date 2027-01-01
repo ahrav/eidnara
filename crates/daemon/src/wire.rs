@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
+use crate::transient::{REPEATS, TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 
 pub use memory_store::{
     BlockKind, HarnessMeta, MediaBlock, MediaKind, MessageOrigin, OpaqueBlock, OutputKind,
@@ -142,6 +142,9 @@ pub struct FlatBlock {
     /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
+    /// The block without the lines of such a result that it repeats, where it repeats one: what a reader keeps of it. Its stored identity is a word of its own.
+    #[serde(skip_serializing)]
+    pub(crate) cut: Option<Box<WireBlock>>,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -168,10 +171,7 @@ impl FlatBlock {
 
     /// The text of a text block, decoded; empty for each other kind.
     pub(crate) fn text(&self) -> &str {
-        match self.wire.kind() {
-            BlockKind::Text { text } => text,
-            _ => "",
-        }
+        text_of(&self.wire)
     }
 
     /// The reduction-accounting rendering, not the provider-wire bytes.
@@ -184,18 +184,32 @@ impl FlatBlock {
         self.synthetic
     }
 
-    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient one.
+    /// Whether a digest or a size of the block would tell of what is withheld of it.
+    pub(crate) fn is_kept_in_part(&self) -> bool {
+        self.transient || self.cut.is_some()
+    }
+
+    /// The block as a reader that keeps its words is given them.
+    pub(crate) fn kept_wire(&self) -> &WireBlock {
+        self.cut.as_deref().unwrap_or(&self.wire)
+    }
+
+    /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of one that is kept in part.
     pub(crate) fn kept_digest(&self) -> String {
-        if self.transient {
+        if self.is_kept_in_part() {
             TRANSIENT_DIGEST.to_owned()
         } else {
             fingerprint_digest(&self.content_hash)
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line, whose tag row keeps [`Self::line_without_output`].
-    pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
-        if self.transient { "" } else { text }
+    /// The block's canonical bytes, where a digest or a size that is kept can be of them, and nothing for one that is kept in part.
+    pub(crate) fn kept_bytes(&self) -> &str {
+        if self.is_kept_in_part() {
+            ""
+        } else {
+            &self.bytes
+        }
     }
 
     /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
@@ -211,9 +225,12 @@ impl FlatBlock {
         })
     }
 
-    /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
-    pub(crate) fn kept_input<'t>(&self, input: &'t Value) -> &'t Value {
-        if self.transient { &Value::Null } else { input }
+    /// What the summarizer is given of the arguments of a call that is the block: nothing where the call stands in a transient answer.
+    pub(crate) fn kept_input(&self) -> &Value {
+        match self.kept_wire().kind() {
+            BlockKind::ToolCall { input, .. } if !self.transient => input,
+            _ => &Value::Null,
+        }
     }
 
     /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer stands for all of them, by their size alone.
@@ -222,7 +239,7 @@ impl FlatBlock {
         message: impl IntoIterator<Item = &'t FlatBlock>,
     ) -> Cow<'t, str> {
         if !self.transient || self.text().is_empty() {
-            return Cow::Borrowed(self.text());
+            return Cow::Borrowed(text_of(self.kept_wire()));
         }
         if let Some(line) = self.line_without_output() {
             return Cow::Owned(line);
@@ -240,6 +257,13 @@ impl FlatBlock {
     /// the forced cuts and the answer validator end no history segment on it.
     pub fn is_host_summary(&self) -> bool {
         self.wire.message.ck.meta.summary
+    }
+}
+
+fn text_of(block: &WireBlock) -> &str {
+    match block.kind() {
+        BlockKind::Text { text } => text,
+        _ => "",
     }
 }
 
@@ -468,10 +492,15 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+            let cut = (ingress.answers).without_repeats(&msg.mid, index, &flat.wire);
+            flat.cut = cut.map(Box::new);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
-                    byte_fingerprint: flat.kept_digest(),
+                    byte_fingerprint: match flat.cut {
+                        Some(_) => REPEATS.to_owned(),
+                        None => flat.kept_digest(),
+                    },
                 });
             }
             builder.blocks.push(flat);
@@ -665,6 +694,7 @@ fn flatten_block(
         bytes,
         content_hash,
         transient: false,
+        cut: None,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,

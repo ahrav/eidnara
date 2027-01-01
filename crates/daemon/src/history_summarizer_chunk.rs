@@ -667,7 +667,7 @@ fn build_chunk<'a>(
         .map(|block| ChunkSnapshotOwnedItem {
             id: block.id.clone(),
             kind: block.kind_tag.clone(),
-            byte_len: block.kept(&block.bytes).len(),
+            byte_len: block.kept_bytes().len(),
         })
         .collect();
     let built = HistorySummarizerBuiltChunk {
@@ -1512,12 +1512,12 @@ fn tool_parts(
 ) -> Vec<(String, bool)> {
     let mut parts = Vec::new();
     for block in &message.blocks {
-        match block.wire.kind() {
-            BlockKind::ToolCall { name, input, .. }
+        match block.kept_wire().kind() {
+            BlockKind::ToolCall { name, .. }
                 if block.transient
                     || (bare_calls && !pairs.answered_in_message.contains(block.id.as_str())) =>
             {
-                parts.push((format_tool_summary(name, block.kept_input(input)), false));
+                parts.push((format_tool_summary(name, block.kept_input()), false));
             }
             BlockKind::ToolResult {
                 tool_name, output, ..
@@ -1545,9 +1545,9 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
                 .filter(|block| !block.synthetic)
                 .map(|block| {
                     let part = match block.wire.kind() {
-                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call {
+                        BlockKind::ToolCall { name, .. } => ToolBlock::Call {
                             name,
-                            input: block.kept_input(input),
+                            input: block.kept_input(),
                         },
                         BlockKind::ToolResult { .. } => ToolBlock::Result,
                         _ => ToolBlock::Other,

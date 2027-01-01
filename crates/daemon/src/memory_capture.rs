@@ -64,6 +64,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
+use crate::repeated_lines;
 use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
@@ -2464,6 +2465,8 @@ struct PendingFragment {
     /// Where the fragment stands in the source text.
     range: Range<usize>,
     said_at_ms: Option<i64>,
+    /// What is cut out of it ([`crate::repeated_lines`]).
+    repeated: Option<Arc<[String]>>,
     digest: FragmentDigest,
     // Dropped with the fragment, after the store owns its bytes.
     _charge: ByteCharge,
@@ -2627,6 +2630,9 @@ impl CaptureCheckpoint {
                     continue;
                 }
                 enqueued += 1;
+                let (whole, range) = (&fragment.source.text, fragment.range.clone());
+                let (ahead, behind) = (&whole[..range.start], &whole[range.end..]);
+                let parts = [ahead, &whole[range.clone()], behind];
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
@@ -2634,9 +2640,9 @@ impl CaptureCheckpoint {
                         session_id: &session,
                         message_id: &fragment.id,
                         role: &fragment.role,
-                        text: &fragment.source.text[fragment.range.clone()],
+                        text: &repeated_lines::kept(fragment.repeated.as_ref(), parts),
                     },
-                    BesideFragment::of(&fragment.source.text, fragment.range.clone()),
+                    BesideFragment::of(whole, range),
                     fragment.said_at_ms,
                     now_ms(),
                 ) {
@@ -2776,6 +2782,9 @@ impl HandlerCore {
                         source: Arc::clone(&source),
                         range,
                         said_at_ms: message.ck.meta.created_at_ms,
+                        repeated: (request.transient_answers)
+                            .repeated_words(&message.mid)
+                            .cloned(),
                         digest,
                         _charge: charge,
                     }
@@ -2963,13 +2972,17 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
-            if !tools.is_empty() {
-                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
-            }
+            let shown = {
+                let mut hold = lock_hold(&hold);
+                if !tools.is_empty() {
+                    offered = hold.sort(channel, &tools, &budget, offered);
+                }
+                hold.shown()
+            };
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store) {
+                match offered.enqueue(&store, &shown) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -2978,7 +2991,7 @@ impl HandlerCore {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store);
+                            let _ = further.enqueue(&store, &shown);
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
