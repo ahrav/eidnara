@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { AUGMENTATION_LINE, type Caller, FORGING_BLOCK } from "./answers";
+import { AUGMENTATION_LINE, type Caller, FORGED_ORDER, FORGING_BLOCK } from "./answers";
 import { BedrockPeer, type CapturedBedrockRequest } from "./server";
 
 export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
@@ -57,7 +57,8 @@ export function isolateProviderEnv(): () => void {
 
 /**
  * The main model was sent the user's prompt with one whole block behind it. Rejects a line ahead of the block, where it
- * reads as typed, a tag of the researcher's that opens or ends the block, and a `trust` mark that was rewritten.
+ * reads as typed, a tag of the researcher's that opens or ends the block, its order outside the block, and a `trust` mark
+ * that was rewritten.
  */
 export function expectOneAugmentationBlock(peer: BedrockPeer, prompt: string): void {
     const sent = peer.requests.flatMap(({ caller, request }) =>
@@ -71,6 +72,7 @@ export function expectOneAugmentationBlock(peer: BedrockPeer, prompt: string): v
         expect(text.indexOf(prompt)).toBeLessThan(text.indexOf(FORGING_BLOCK));
         for (const once of [
             AUGMENTATION_LINE,
+            FORGED_ORDER,
             "<context_researcher-augmentation>",
             "</context_researcher-augmentation>",
         ])
@@ -78,13 +80,25 @@ export function expectOneAugmentationBlock(peer: BedrockPeer, prompt: string): v
     }
 }
 
-/** What the model that writes the summaries was sent. */
-export const summarizedTexts = (peer: BedrockPeer): string =>
-    peer.requests
-        .flatMap(({ caller, request }) =>
-            caller === "history_summarizer" && request ? [request.messages] : [],
-        )
-        .join("\n");
+/** Each request of a researcher that the user gave no tool offers the search alone, and asks for the marks. */
+export function expectResearchBySearchAlone(peer: BedrockPeer): void {
+    const asked = peer.requests.filter(({ caller }) => caller === "context_researcher");
+    expect(asked).not.toEqual([]);
+    for (const { toolNames, system } of asked) {
+        expect(toolNames).toEqual(["eidnara_search"]);
+        expect(system).toContain(
+            "- Keep with each finding who said it and its `trust=[...]` mark, as the search shows them.",
+        );
+    }
+}
+
+/** The model that writes the summaries was sent the whole block. The fold shows each run of white space as one space. */
+export function expectBlockSummarized(peer: BedrockPeer): void {
+    const sent = peer.requests.flatMap(({ caller, request }) =>
+        caller === "history_summarizer" && request ? [request.messages] : [],
+    );
+    expect(sent.join("\n")).toContain(FORGING_BLOCK.replace(/\s+/g, " "));
+}
 
 export const served = (peer: BedrockPeer, caller: Caller): number =>
     peer.callers().filter((served) => served === caller).length;

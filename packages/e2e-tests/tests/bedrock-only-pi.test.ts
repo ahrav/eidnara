@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUGMENTATION_LINE, CAPTURED_FACT, FORGING_RESEARCH } from "../src/bedrock-peer/answers";
+import { CAPTURED_FACT, FORGING_RESEARCH } from "../src/bedrock-peer/answers";
 import { classifyMemories } from "../src/bedrock-peer/classify";
 import {
     detectHarnessRuntimeSources,
@@ -14,7 +14,9 @@ import {
     auditPeers,
     CREDENTIALS,
     completedWrapupRounds,
+    expectBlockSummarized,
     expectOneAugmentationBlock,
+    expectResearchBySearchAlone,
     isolateProviderEnv,
     isWrapupResult,
     MODEL,
@@ -25,7 +27,6 @@ import {
     served,
     startPeers,
     stopPeers,
-    summarizedTexts,
     waitFor,
 } from "../src/bedrock-peer/scenario";
 import { PiRpcClient, type PiRpcEvent } from "../src/pi-runner/rpc-client";
@@ -194,10 +195,7 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
         );
         peers.live.says = undefined;
         expectOneAugmentationBlock(peers.live, question);
-        const offered = peers.live.requests.flatMap(({ caller, toolNames }) =>
-            caller === "context_researcher" ? toolNames : [],
-        );
-        expect([...new Set(offered)]).toEqual(["eidnara_search"]);
+        expectResearchBySearchAlone(peers.live);
     }, 180_000);
 
     it("classifies the captured memory through the Pi ModelExecution closure", async () => {
@@ -230,7 +228,7 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
                 null,
         ).toBeNull();
         expect(served(peers.closure, "history_summarizer")).toBeGreaterThanOrEqual(1);
-        expect(summarizedTexts(peers.closure)).toContain(AUGMENTATION_LINE);
+        expectBlockSummarized(peers.closure);
     }, 600_000);
 
     it("wraps up the session through the same closure", async () => {
