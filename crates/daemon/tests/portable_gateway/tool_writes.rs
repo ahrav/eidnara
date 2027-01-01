@@ -356,8 +356,8 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
 }
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
-/// first sentence, and of `unavailable` less the
-/// new request id, which the mode makes for each call.
+/// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and
+/// of `unavailable` less the new request id, which the mode makes for each call.
 fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
@@ -376,10 +376,47 @@ fn sentence(word: &str) -> String {
         "denied" => {
             let opening = "Do not resend; the binding does not allow the request. ";
             assert!(row.starts_with(opening), "{row}");
-            format!("{opening}{kept}")
+            let (cause, rest) = kept
+                .split_once(" For a `write`, a Find or a Read of `host_references`")
+                .expect("what a build without the source answers");
+            let (_, again) = rest.split_once(" Where the same write").expect("its end");
+            let of_a_host = [
+                (
+                    " or was made while memory was off, the host has ended the source, the binding's workspace is archived, or the \
+                     `refer` is one that the section on references has the provider refuse;",
+                    ", was made while memory was off, or its workspace is archived;",
+                ),
+                (
+                    "neither lifts an archive nor has the provider take such a `refer`.",
+                    "does not lift an archive.",
+                ),
+                (
+                    "this row's first words, the last `refer`, `correct` or `retire` of a key that the host still wants",
+                    "these first words, the last `correct` or `retire` of a key that is still wanted",
+                ),
+                (
+                    "of this contract names that cause or tells that it has ended, so the host sends it again, under a new request id \
+                     and with the same `write_id`, form, pair and content, order or fields, on a later binding",
+                    "names that cause or tells that it has ended, so tell the person, and send it again with the same `write_id`, \
+                     form, pair and content, on a binding",
+                ),
+                (
+                    "when it learns of the end in another way or at times of its own choosing.",
+                    "once the workspace is restored or, where memory was off, once memory is on and this server is launched anew.",
+                ),
+            ];
+            let cause = of_a_host
+                .iter()
+                .fold(cause.to_owned(), |cause, (row, tool)| {
+                    assert!(cause.contains(row), "{cause}");
+                    cause.replace(row, tool)
+                });
+            format!("{opening}{cause} Where the same write{again}")
         }
         "unavailable" => {
             let without = kept.replace("each under a new request id but with", "each with");
+            let without =
+                without.replace("pair, content, `order` and `fields`,", "pair and content,");
             assert_ne!(kept, without);
             without
         }

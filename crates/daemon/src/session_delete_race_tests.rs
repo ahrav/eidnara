@@ -2,7 +2,7 @@
 //! person on the same root or a second one, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
-use super::super::question_and_act_tests::{ASKED, a_runtime, leave_at};
+use super::super::question_and_act_tests::{AHEAD_OF_THE_PROOF, ASKED, a_runtime, leave_at};
 use super::super::source_capture_tests::{live, pi_request, settle};
 use super::*;
 use kernel::source_identity::OccurrenceClass::Messages;
@@ -1144,18 +1144,22 @@ fn holds_a_root(handler: &Handler) -> bool {
 /// the session's lane as a pass would, begins a session of the id. It ends behind them, and the process holds no root of its
 /// project then: that project's next status and delete are refused, and the rows and the message that waits stand. It is so
 /// too where the process held the root ahead of the pass, by an earlier one: the delete was of that session. A pass that
-/// commits nothing is held behind its last lineage question. There it is refused, also on a route that names a person,
-/// whose mark such a pass writes by itself; and where no other session has begun, it is accepted and leaves no root. It
-/// rejects a root that is written with no look at the count of deletes, by which that delete takes both, a count of deletes
-/// that is read behind the question, and a proof held ahead of the pass that is written back behind it.
+/// commits is held behind its commit, and also directly ahead of its hold of the process's map, behind everything else
+/// that it does with the count of deletes. A pass that commits nothing is held behind its last lineage question. There it
+/// is refused, also on a route that names a person, whose mark such a pass writes by itself; and where no other session
+/// has begun, it is accepted and leaves no root. It rejects a root that is written with no look at the count of deletes,
+/// by which that delete takes both, a count of deletes that is read behind the question, one that is read ahead of the
+/// hold of the map, and a proof held ahead of the pass that is written back behind it.
 #[test]
 fn a_pass_that_a_delete_overtook_leaves_no_proof() {
-    for (is_held, commits, begins, person) in [
-        (false, true, true, None),
-        (true, true, true, None),
-        (false, false, true, None),
-        (false, false, true, Some("alice")),
-        (false, false, false, None),
+    let (behind_its_commit, ahead_of_the_map) = (false, true);
+    for (is_held, commits, begins, person, held_at) in [
+        (false, true, true, None, behind_its_commit),
+        (true, true, true, None, behind_its_commit),
+        (false, true, true, None, ahead_of_the_map),
+        (false, false, true, None, behind_its_commit),
+        (false, false, true, Some("alice"), behind_its_commit),
+        (false, false, false, None, behind_its_commit),
     ] {
         let runtime = a_runtime();
         let (handler, store, _dir, project) =
@@ -1184,7 +1188,9 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
             a_message_waits(&stored, &waits_in);
         });
         let beside = on_its_own_thread(&handler, beside);
-        if commits {
+        if held_at == ahead_of_the_map {
+            leave_at(&handler, AHEAD_OF_THE_PROOF, beside);
+        } else if commits {
             *handler.after_transform_commit.lock().unwrap() = Some(beside);
         } else {
             window["lineage_switched"] = json!(true);
@@ -1203,7 +1209,7 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
         }
         assert!(
             !holds_a_root(&handler),
-            "held: {is_held}, commits: {commits}, begins: {begins}, {person:?}"
+            "held: {is_held}, commits: {commits}, begins: {begins}, {person:?}, ahead of the map: {held_at}"
         );
         if !begins {
             continue;

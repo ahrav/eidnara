@@ -15,7 +15,11 @@ import {
     ONE_RESTS,
     severalRest,
 } from "@eidnara/opencode/testing/capture-queue-block";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    sharedFolderSentence,
+} from "@eidnara/opencode/testing/checkout-tree";
 import { ALICE, ALICE_LINE, evenBlanks } from "@eidnara/opencode/testing/named-person";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
@@ -415,12 +419,15 @@ describe("Pi /eidnara-status", () => {
             return entry?.text ?? "";
         };
         try {
-            // Of the two directories Pi reads the root of the checkout alone.
-            expect(await textAt(tree.below)).toEndWith(
+            // Of the two directories Pi reads the checkout's root alone, and in the other one it says so.
+            expect(await textAt(tree.first)).toEndWith(
                 `\n\n### Memory Project\n- ${tree.first}\n- Memories: 0`,
             );
+            expect(await textAt(tree.below)).toEndWith(
+                `\n\n### Memory Project\n- ${tree.first}\n- Memories: 0\n${sharedFolderSentence(tree.first)}`,
+            );
             expect(await textAt(tree.belowLinked)).toEndWith(
-                `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${OWN_PROJECT_SENTENCE}`,
+                `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${sharedFolderSentence(tree.linked)}\n${OWN_PROJECT_SENTENCE}`,
             );
             const section = `\n\n### Memory Project\n- ${tree.linked}\n- Memories: 0\n${OWN_PROJECT_SENTENCE}`;
             const withProject = await textAt(tree.linked);
@@ -459,7 +466,10 @@ describe("Pi /eidnara-status", () => {
                 const [during] = await run("eidnara-status", "", { cwd });
                 expect(during?.text).toContain("\nName: the root's (from ");
                 expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
-                expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}\n- Memories: 0`);
+                const shared = root === cwd ? "" : `\n${sharedFolderSentence(root)}`;
+                expect(during?.text).toEndWith(
+                    `\n\n### Memory Project\n- ${root}\n- Memories: 0${shared}`,
+                );
             }
         } finally {
             tree.remove();

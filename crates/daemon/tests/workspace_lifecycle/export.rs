@@ -23,12 +23,12 @@ use serde_json::{Value, json};
 
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
-use super::import::{because, import_in};
+use super::import::{because, headed, import_in};
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
-use super::support::gateway_process::{ended, workspace_command};
+use super::support::gateway_process::{ended, private_dir, workspace_command};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_kind,
 };
@@ -38,6 +38,10 @@ use super::support::memory_reviewer_publish::{
 };
 
 pub const SUBJECT: &str = "workspace-a";
+/// The term of the subject as `sha256sum` gives it, over the bytes of its root, whose last digest is that of
+/// `printf 'eidnara.portable.workspace.v1\0workspace-a'`.
+const SUBJECT_TERM: &str =
+    "project:d75c684cf50052de4bc73c4a5ce46d3463deb053f1a95850fc649a89b53da738";
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 const BOUND: usize = 8192;
@@ -166,6 +170,16 @@ pub fn root_of(state: &tempfile::TempDir) -> PathBuf {
     std::fs::canonicalize(state.path()).expect("the root resolves")
 }
 
+/// The term of the workspace or the project at `root`, in the form of a scope id of the stores.
+pub fn term_of(root: &Path) -> String {
+    "project:".to_owned() + &sha256_hex(root.as_os_str().as_encoded_bytes())
+}
+
+/// The first line of a file that was written from the workspace of the term `term`.
+pub fn head(term: &str) -> String {
+    format!(r#"{{"form":"eidnara-workspace-memory","version":1,"workspace":"{term}"}}"#)
+}
+
 /// The file's line for a revision whose words [`insert`] or [`supersede`] made of its own id: the members in the order of
 /// the file's form, `replaces` and the two terms only where they are given.
 pub fn line(id: &str, revision: u64, replaces: &str, state: &str, person: &str) -> String {
@@ -263,7 +277,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let told = r#"{"records":15,"revisions":17,"retired":1,"kept_for_one_person":8,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
 
-    let mut lines = vec![r#"{"form":"eidnara-workspace-memory","version":1}"#.to_owned()];
+    let mut lines = Vec::new();
     for (at, id) in ids("shared", 7).iter().enumerate() {
         let state = if at < 2 { "corrected" } else { "live" };
         lines.push(line(id, 1, "", state, ""));
@@ -273,11 +287,8 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     }
     lines.push(line("corrected", 2, "shared0", "live", ""));
     lines.push(line("retired", 2, "shared1", "retired", ""));
-    let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
-    let digest = sha256_hex(body.as_bytes());
-    let whole = format!("{body}{{\"lines\":17,\"sha256\":\"{digest}\"}}\n");
     let file = std::fs::read_to_string(&to).unwrap();
-    assert_eq!(file, whole);
+    assert_eq!(file, headed(&head(SUBJECT_TERM), &lines));
     assert!(!file.contains("zebrine"), "{file}");
     let mode = std::fs::metadata(&to).unwrap().permissions().mode();
     assert_eq!(mode & 0o7777, 0o600);
@@ -325,9 +336,7 @@ async fn an_export_of_an_open_workspace_is_refused() {
     let (status, stdout, _) = export_of(&root, &nothing, &empty);
     let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
-    let head = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
-    let digest = sha256_hex(head.as_bytes());
-    let whole = format!("{head}{{\"lines\":0,\"sha256\":\"{digest}\"}}\n");
+    let whole = headed(&head(&term_of(&unmapped_root(nothing[1]))), &[]);
     assert_eq!(std::fs::read_to_string(&empty).unwrap(), whole);
     std::fs::remove_file(&empty).unwrap();
     set(&root, "restore", &["--workspace", SUBJECT]);
@@ -894,8 +903,15 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     daemon.shutdown();
 }
 
-/// Has `person` type [`CAPTURED`], which becomes a memory of theirs, and [`WAITING`], which stays in the queue.
-pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
+/// Has `person` type `text`, which becomes a memory of theirs in the place of the one that says `replaced`, and
+/// [`WAITING`], which stays in the queue.
+pub async fn capture_one_and_leave_one(
+    daemon: &FixtureProcess,
+    project: &Path,
+    person: &str,
+    text: &str,
+    replaced: Option<&str>,
+) {
     let client = daemon.client().await;
     let target = RouteTarget {
         module_id: "context".to_owned(),
@@ -917,12 +933,14 @@ pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, 
     };
     let typed =
         |id: &str, text: &str| json!({"messages": [{"id": id, "role": "user", "text": text}]});
-    call("memory.capture", "accepted", typed("m-1", CAPTURED)).await;
+    call("memory.capture", "accepted", typed("m-1", text)).await;
     let work = call("memory.capture.next", "work", json!({})).await;
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let mut offered = prompt["existing_memories"].as_array().unwrap().iter();
+    let replaced = offered.find(|memory| memory["content"].as_str() == replaced);
     let memory = json!({
-        "category": "CONFIG_VALUES", "content": CAPTURED, "quote": CAPTURED,
-        "speaker": "user", "lifetime": "lasting",
+        "category": "CONFIG_VALUES", "content": text, "quote": text,
+        "speaker": "user", "lifetime": "lasting", "replaces": replaced.map(|memory| &memory["id"]),
     });
     let message = &prompt["messages"][0]["id"];
     let decisions = json!([{"message_id": message, "memories": [memory]}]);
@@ -937,12 +955,13 @@ pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
 pub const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that
-/// waits or of another workspace. Less the texts of its lines, it is searched for the daemon's key, the ids of another
+/// waits or of another workspace. Its first line names the workspace by a digest. Behind that line,
+/// less the texts of its lines, it is searched for the daemon's key, the ids of another
 /// workspace, the root's path, the workspace's id and digest and a person's name in any case. The store holds the waiting
 /// message, the name and the secret. A captured memory's text stands whole, with its session and its message, and a secret
 /// that an earlier build stored stands masked.
 ///
-/// Rejects a head that says where the file came from, a name in the place of a term, a line that takes a row's scope or
+/// Rejects a head that says more of where the file came from, a name in the place of a term, a line that takes a row's scope or
 /// commit along, an export of the statement records or of the queue, and a text given out past the running build's scan.
 #[tokio::test]
 async fn the_file_never_holds_what_it_must_not() {
@@ -952,7 +971,7 @@ async fn the_file_never_holds_what_it_must_not() {
     let to = scratch.path().join("memories");
     let daemon = FixtureProcess::start_folding_at(root.clone());
     let project = unmapped_root(SUBJECT);
-    capture_one_and_leave_one(&daemon, &project, "Zelda Quill").await;
+    capture_one_and_leave_one(&daemon, &project, "Zelda Quill", CAPTURED, None).await;
     let notes = ["note", "older", "rejected"].map(|id| insert(id, id));
     put(&daemon, &project, "notes", notes.to_vec()).await;
     put(
@@ -1035,7 +1054,9 @@ async fn the_file_never_holds_what_it_must_not() {
     for never in ["8765zq", "zebrine", "rejected0"] {
         assert!(!file.contains(never), "{never} in {file}");
     }
-    let mut left: Vec<Value> = (file.lines())
+    let (first, others) = file.split_once('\n').unwrap();
+    assert_eq!(first, head(SUBJECT_TERM));
+    let mut left: Vec<Value> = (others.lines())
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     for line in &mut left {
@@ -1370,7 +1391,7 @@ async fn an_export_is_read_while_eidnara_is_disabled() {
 /// erase.
 #[test]
 fn a_wrong_argument_of_export_is_a_usage_error() {
-    let state = tempfile::tempdir().expect("a data root");
+    let state = private_dir();
     let root = root_of(&state);
     let whole = ["--workspace", "zebrine", "--operator", "zebrine"];
     for (args, reason) in [
