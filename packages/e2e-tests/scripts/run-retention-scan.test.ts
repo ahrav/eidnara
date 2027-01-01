@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -10,7 +10,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { requireTrustedAncestors } from "../src/atomic-publish";
@@ -18,22 +18,40 @@ import { requireNothingAbove } from "../src/rust-runner/data-root";
 
 /** What a session's data root adds to `TMPDIR`: `/rs-` and 6, `/opencode-e2e-` and 12, `/data`. */
 const ADDED = 41;
-/** Not below `/tmp`, closed to other users, and short enough for a data root of 82 bytes. */
-const OUTSIDE = [tmpdir(), homedir()]
-    .map((dir) => realpathSync(dir))
-    .find((dir) => {
-        try {
-            requireTrustedAncestors(dir, false);
-            requireNothingAbove(dir);
-        } catch {
-            return false;
-        }
-        return dir.length <= 30 && !`${dir}/`.startsWith("/tmp/");
-    });
-if (!OUTSIDE)
-    throw new Error("these tests need TMPDIR or the home to be a short, closed directory");
 
-describe("the retention scan's refusals", () => {
+/** Why `dir` is none for the cases below, which want what a run would take and short enough for a data root of 82 bytes. */
+function unfit(dir: string): string | undefined {
+    try {
+        const real = realpathSync(dir);
+        requireTrustedAncestors(real, false);
+        requireNothingAbove(real);
+        if (`${real}/`.startsWith("/tmp/")) return `${real} lies below /tmp`;
+        return real.length > 30 ? `${real} has more than 30 bytes` : undefined;
+    } catch (error) {
+        return (error as Error).message;
+    }
+}
+
+/**
+ * The directories that a machine gives a run for what it leaves behind, a hosted runner's among them. A person's home is
+ * none: the cases make directories that others can write, and a run that is killed leaves them.
+ */
+const ROOMS = [tmpdir(), process.env.RUNNER_TEMP, process.env.XDG_RUNTIME_DIR].filter(
+    (dir, at, all): dir is string => Boolean(dir) && all.indexOf(dir) === at,
+);
+/** Not below `/tmp`, closed to other users, and short enough for a data root of 82 bytes. */
+const FOUND = ROOMS.find((dir) => unfit(dir) === undefined);
+const OUTSIDE = FOUND === undefined ? "" : realpathSync(FOUND);
+const CAUSE = ROOMS.map(unfit).join("; ");
+
+describe.skipIf(OUTSIDE !== "")("the retention scan's refusals: skip visibility", () => {
+    it("prints why it skips, and fails where the run is a gate's own", () => {
+        console.log(`[run-retention-scan] SKIPPED: no directory for the cases: ${CAUSE}`);
+        expect(process.env.CI ? CAUSE : "").toBe("");
+    });
+});
+
+describe.skipIf(OUTSIDE === "")("the retention scan's refusals", () => {
     /**
      * Runs the script with programs on its path that only leave a mark. `room` names its `TMPDIR`, below a directory of the
      * test's own.
@@ -69,7 +87,10 @@ describe("the retention scan's refusals", () => {
         }
     }
     const ofLength = (bytes: number) => (own: string) => `${own}/`.padEnd(bytes, "d");
-    const target = mkdtempSync("/tmp/retention-scan-");
+    let target = "";
+    beforeAll(() => {
+        target = mkdtempSync("/tmp/retention-scan-");
+    });
     afterAll(() => rmSync(target, { recursive: true, force: true }));
     const throughALink = (own: string) => {
         symlinkSync(target, join(own, "link"));
