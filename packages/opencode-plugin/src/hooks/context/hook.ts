@@ -370,6 +370,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.sessionMetadataReadStateBySession ?? new Map();
     const internalChildSessions = deps.liveSessionState?.internalChildSessions ?? new Set<string>();
     const subagentSessions = deps.liveSessionState?.subagentSessions ?? new Set<string>();
+    // What each session's last pass sent as `tool_present`: that pass showed the tags or showed none.
+    const sentToolPresent = new BoundedSessionMap<boolean>(MAX_TRACKED_SESSIONS);
     const sessionOrigins =
         deps.liveSessionState?.sessionOrigins ??
         new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS);
@@ -1547,7 +1549,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         reduce: async ({ sessionId, drop, commandId }) => {
             // Eidnara shows no tag while it takes the tool as absent in a session of the user's own, so it queues no number
             // that comes then. A subagent goes by the rules of its agent, which OpenCode offers the tool by.
-            if (!subagentSessions.has(sessionId) && reduceAbsent(sessionId, isReduceTakenAway())) {
+            // It goes by what the session's last pass sent, since an answer can have become final behind it.
+            const shown =
+                sentToolPresent.get(sessionId) ?? !reduceAbsent(sessionId, isReduceTakenAway());
+            if (!subagentSessions.has(sessionId) && !shown) {
                 throw new Error(`eidnara_reduce drop request has no valid tags: ${drop} not found`);
             }
             const projectRoot = await projectRootForLiveSession(sessionId);
@@ -1989,6 +1994,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             compactionOff,
             reduceOff,
             isReduceTakenAway,
+            onToolPresent: (sessionId, present) => sentToolPresent.set(sessionId, present),
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),

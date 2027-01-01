@@ -126,6 +126,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     reduceOff: boolean;
     /** Whether OpenCode's configuration takes the tool from every agent of this instance. */
     isReduceTakenAway?: () => boolean;
+    /** Called with what a pass of the session sends as `tool_present`. */
+    onToolPresent?: (sessionId: string, present: boolean) => void;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     /**
@@ -974,6 +976,7 @@ export function createRustModeTransform(
                     );
                 }
                 const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
+                deps.onToolPresent?.(sessionId, toolPresent);
                 // Pass the module one bool combining the frozen map verdict and OpenCode's live permission decision.
                 // Synthesis fails closed when host evidence is provisional or missing.
                 const todoToolPresent = await resolveCombinedTodowriteVerdict(
