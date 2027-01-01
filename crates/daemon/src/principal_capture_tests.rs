@@ -1978,7 +1978,7 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
     }
 }
 
-/// The first to-do list of another route lands behind a pass's lineage question: the session is the other's. It stands ahead
+/// Another route's first to-do list or note lands behind a pass's lineage question: the session is the other's. It stands ahead
 /// of the pass's first read of the session, which finds that row, or behind it, where the pass's commit meets the row. The
 /// pass is asked about again in both and refused. Nothing of it is stored, and the owner is served; a pass of her own beside
 /// her list commits. Fails for a pass that goes on from the row it finds at either place: the session then has two owners.
@@ -1986,6 +1986,8 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
 async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
     // The hook stands under the session's name for the whole process.
     for (session, passes, is_read) in [
+        ("overtaken-by-a-note", "another person, a note", true),
+        ("a-note-ahead-of-the-read", "another person, a note", false),
         ("overtaken-by-another-project", "another project", true),
         ("overtaken-by-another-person", "another person", true),
         ("overtaken-by-her-own-list", "her own", true),
@@ -2000,7 +2002,7 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
         let rig = Rig::new().await;
         let hers = (41, session, ALICE.2);
         rig.open(hers);
-        let person = if passes == "another person" {
+        let person = if passes.starts_with("another person") {
             BOB.2
         } else {
             ALICE.2
@@ -2011,18 +2013,47 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
             _ => rig.open(passing),
         }
         let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
-        let first_list = move || {
+        let (is_a_note, root) = (passes.ends_with("a note"), rig.project.clone());
+        let first_row = move || {
+            let root = root.to_str().unwrap();
+            let note = memory_store::NoteInput {
+                project_path: root,
+                route_project_root: Some(root),
+                session_id: session,
+                content: RULE,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: now_ms(),
+            };
+            // The tool refuses a note while a pass of another route runs, so this is one whose question stood ahead of it.
+            if is_a_note {
+                let noted = store.with_facade_command(
+                    root,
+                    root,
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    None,
+                    |tx| {
+                        tx.insert_note_once(note, route_lineage(&reader))
+                            .map(|_| b"{}".to_vec())
+                    },
+                );
+                noted.unwrap();
+                return;
+            }
             let route = route_lineage(&reader);
             let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
             set.unwrap();
         };
         if is_read {
             let behind_the_read = format!("fold_authority:{session}");
-            crate::transform::install_transform_attempt_hook(&behind_the_read, first_list);
+            crate::transform::install_transform_attempt_hook(&behind_the_read, first_row);
         } else {
             let ahead_of_it = format!("transform_run:{session}");
             let mut hooks = rig.handler.step_hooks.lock().unwrap();
-            hooks.insert(ahead_of_it, Box::new(first_list));
+            hooks.insert(ahead_of_it, Box::new(first_row));
         }
         let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
         pass["session_id"] = json!(session);

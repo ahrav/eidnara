@@ -15823,10 +15823,16 @@ impl HandlerCore {
                         "notes",
                     )
                 } else {
-                    // Of a session that the resolver names the lineage rule was not asked, so its note gives it none.
+                    // Of a session that the resolver names the lineage rule was not asked, so its note gives it none. Nor does
+                    // one where another directory has taken the bound root's name: the row would refuse the route itself.
                     let reader = facade_scope.binding.reader();
                     let route = route_lineage(&reader);
                     let route = route.filter(|_| session == facade_scope.binding.session);
+                    let bound = reader.root().to_path_buf();
+                    let named = kernel_routes::blocking(move || lineage_root(bound))
+                        .await
+                        .ok();
+                    let route = route.filter(|route| named == Some(route.root.into()));
                     facade_command_outcome(
                         store.with_facade_command(
                             facade_scope.route_project_root.as_str(),

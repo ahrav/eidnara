@@ -645,7 +645,14 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
         } else {
             mark_another_session
         };
-        overtake_the_copy(core, &store, &root, &attempts, (overtaken, step, write));
+        overtake(
+            AHEAD_OF_THE_COPY,
+            core,
+            &store,
+            &root,
+            &attempts,
+            (overtaken, step, write),
+        );
         let answer = answer_on(&handler, channel, descent_from_ses()).await;
         tokio::time::resume();
         let copied = rows_of(&store, "fork");
@@ -669,8 +676,9 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
     }
 }
 
-/// Writes for a further session ahead of each of the first `overtaken` copies onto `fork`, and moves the clock by `step`.
-fn overtake_the_copy(
+/// Writes for a further session at each of the first `overtaken` runs that come to the step `at`, and moves the clock by `step`.
+fn overtake(
+    at: &'static str,
     core: Arc<HandlerCore>,
     store: &Arc<MemoryStore>,
     root: &Path,
@@ -679,13 +687,13 @@ fn overtake_the_copy(
 ) {
     let (store, root, attempts) = (Arc::clone(store), root.to_owned(), Arc::clone(attempts));
     let handler = Arc::clone(&core);
-    leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+    leave_at(&handler, at, move || {
         let attempt = attempts.fetch_add(1, Ordering::SeqCst);
         write(&store, &root, attempt);
         let advance = tokio::time::advance(step);
         tokio::runtime::Handle::current().block_on(advance);
         if attempt + 1 < overtaken {
-            overtake_the_copy(core, &store, &root, &attempts, (overtaken, step, write));
+            overtake(at, core, &store, &root, &attempts, (overtaken, step, write));
         }
     });
 }
@@ -1057,6 +1065,117 @@ async fn a_note_ahead_of_any_pass_gives_the_session_to_who_wrote_it() {
     let read = on(HERS, json!({"action": "read"})).await;
     assert!(read.contains(HER_NOTE), "{read}");
     accepted_pass(&handler, HERS, request(vec![ck("m1", 1, "a")])).await;
+}
+
+/// Only a stored note of the session gives it its owner: not words that an earlier build's note holds already, nor a note
+/// with a condition. The row is of the bound root, also where the opened link leads elsewhere since. Where another directory
+/// has taken that root's name there is none, as of a typed message: it would refuse the route itself. Fails for lineage by
+/// any write of the tool, for the opened path resolved anew, and for a row ahead of a look at the bound root.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_gives_the_session_its_routes_bound_root_and_person() {
+    for person in [None, Some("alice")] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir, root) = handler_with_store(producer, default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other"));
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        let mut binding = binding_with_harness(link.to_str().unwrap(), PI_HARNESS, "ses");
+        binding.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(21), binding);
+        activate_notes_module_authority_via_finish_prepare(&store, link.to_str().unwrap());
+        register_note_evaluator(&handler, 21, "eval-a", false).await;
+        let write = async |content: &str, condition: &str| {
+            let note =
+                json!({"action": "write", "content": content, "surface_condition": condition});
+            let answer = answer_on(&handler, 21, facade_call("eidnara_note", note)).await;
+            assert!(answer.contains("\"isError\":false"), "{content}: {answer}");
+            rows_of(&store, "ses").2
+        };
+        let term = person.map(|_| ALICES_TERM);
+        let own = root_values(&root, term.as_slice());
+        assert_eq!(write("older", "").await, own, "a blank condition");
+        forget_owners(&handler);
+        assert_eq!(write("older", "").await, [""; 0], "nothing was stored");
+        assert_eq!(write("the project's", "once it rains").await, [""; 0]);
+        assert_eq!(write("newer", "").await, own);
+
+        forget_owners(&handler);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        assert_eq!(write("through the link", "").await, own);
+        forget_owners(&handler);
+        std::fs::rename(&root, dir.path().join("moved")).unwrap();
+        std::os::unix::fs::symlink(&other, &root).unwrap();
+        assert_eq!(write("at a replaced root", "").await, [""; 0]);
+        let status = answer_on(&handler, 21, status_of("session.status", json!("ses"))).await;
+        assert!(status.contains("\"ok\":true"), "{status}");
+    }
+}
+
+/// A pass with no descent asks again where first rows of other sessions overtake it, and is served once they stop. Else it
+/// ends in `store_unavailable`, with nothing of the session stored. It rejects a loop with no end, and one attempt alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_first_rows_overtake_is_tried_again_and_ends() {
+    for (overtaken, is_served) in [(1, true), (LINEAGE_QUESTIONS + 2, false)] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        tokio::time::pause();
+        let writes = (
+            overtaken,
+            LINEAGE_WAIT,
+            row_of_another_session as fn(&MemoryStore, &Path, usize),
+        );
+        overtake(
+            "transform_run:ses",
+            Arc::clone(&handler.core),
+            &store,
+            &root,
+            &Arc::default(),
+            writes,
+        );
+        let answer = answer_on(&handler, OTHER, request(vec![ck("m1", 1, "a")])).await;
+        tokio::time::resume();
+        passes_settled(&handler).await;
+        assert_eq!(answer.contains("\"committed\":true"), is_served, "{answer}");
+        assert_eq!(
+            answer.starts_with("store_unavailable: "),
+            !is_served,
+            "{answer}"
+        );
+        let (version, _, roots) = rows_of(&store, "ses");
+        let trace = store.load_pass_trace("ses").unwrap();
+        let stored = (version.is_some(), !roots.is_empty(), trace.is_some());
+        assert_eq!(stored, (is_served, is_served, is_served));
+    }
+}
+
+/// Ahead of the commit behind his descent's copy, her first pass marks the prior and another write moves the fork's row: the
+/// next attempt asks again and he is refused. The copy stands, with nothing of the pass behind it. It rejects an attempt
+/// that goes on by the answer of the first.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_refused_behind_its_copy_leaves_the_copy_and_nothing_of_the_pass() {
+    const FORK: &str = "refused-behind-its-copy";
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let mut his = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, FORK);
+    his.principal = Some("bob".to_owned());
+    handler.bind_route(test_route(22), his);
+    let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+    let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+    transform::install_transform_attempt_hook(FORK, move || {
+        pass();
+        first_row_by(&stored, FORK, Path::new("/unused"), None);
+        let trace = stored.load_pass_trace(FORK).unwrap();
+        *saw.lock().unwrap() = Some((rows_of(&stored, FORK), trace));
+    });
+    let descent = descent_from_ses()
+        .to_string()
+        .replace("\"fork\"", &format!("\"{FORK}\""));
+    let answer = answer_on(&handler, 22, serde_json::from_str(&descent).unwrap()).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+    passes_settled(&handler).await;
+    let (rows, trace) = behind.lock().unwrap().take().expect("the hook ran");
+    assert_eq!((rows.1, &rows.2), (3, &root_values(&root, &[])), "the copy");
+    assert_eq!(rows_of(&store, FORK), rows);
+    assert_eq!(store.load_pass_trace(FORK).unwrap(), trace);
 }
 
 /// A pass that commits nothing: a subagent's pass that names a switched lineage goes through as it came.
