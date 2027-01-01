@@ -229,8 +229,10 @@ sessions, and a long session keeps working inside its context window where the h
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
   `§12§`, into the request. It still makes its own cuts of old tool output. With a model of provider `anthropic` it
   then also takes a large image of yours out of the request once the model has answered it, at the next rewrite of
-  the request's front, where with the tool such an image stays far longer. OpenCode has no such switch: turning the
-  tool off there leaves the tags in the requests of your own session.
+  the request's front, where with the tool such an image stays far longer. In OpenCode turn the tool off in its own
+  configuration (`"tools": { "eidnara_reduce": false }`): Eidnara then summarizes as before, and neither the tool nor
+  its tags stand in a request. Where an agent of yours allows the tool again in its own entry, the tags stay in every
+  session.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
   some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
