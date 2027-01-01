@@ -131,8 +131,7 @@ impl WorkspaceImport {
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
-    /// The connection is as a [`seed`](crate::seed) call's. `most` is the longest file in bytes,
-    /// [`MOST_BYTES`](crate::MOST_BYTES) for an operator.
+    /// The connection is as a [`seed`](crate::seed) call's. A file of more than `most` bytes is read as not whole.
     ///
     /// # Panics
     ///

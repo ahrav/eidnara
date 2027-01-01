@@ -220,12 +220,10 @@ async fn a_page_ends_ahead_of_the_row_that_brings_it_past_8_mib() {
     let roots = roots();
     let daemons = [start(&roots.from), opened(start(&roots.to)).await];
     let wide = "\" ".repeat(150_000);
-    let (mut ids, mut lines) = (Vec::new(), Vec::new());
+    let mut lines = Vec::new();
     for (workspace, further) in [("workspace-exact", 0), (SUBJECT, 1)] {
         let project = unmapped_root(workspace);
-        ids = (0..19)
-            .map(|at| format!("wide{further}{at:02}"))
-            .collect::<Vec<_>>();
+        let ids: Vec<String> = (0..19).map(|at| format!("wide{further}{at:02}")).collect();
         lines = ids.iter().map(|id| plain(id, &wide)).collect::<Vec<_>>();
         let held = lines[..18].iter().map(|line| line.len() + 1).sum::<usize>() + 1;
         let room = (8 << 20) - held - 1 - plain(&ids[18], "").len();
