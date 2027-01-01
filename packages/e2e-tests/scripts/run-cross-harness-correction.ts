@@ -29,6 +29,7 @@
  */
 
 import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { dataRootFitsSetupSocket } from "@eidnara/opencode/shared/host-lifecycle/paths";
@@ -579,13 +580,23 @@ async function openPlugin(
         hostLog: () => host.hostLog(),
         stop: async () => undefined,
     };
-    // A home and a state directory of the run's own, so that no session touches those of whoever runs this.
+    // A home and a state directory of the run's own, so that no session touches those of whoever runs this. The harness
+    // starts OpenCode with this process's variables, so the three stand here while it starts. It asks `cargo` about the
+    // workspace first, which finds its two homes by `HOME` and is told them.
     const home = dirname(env.dataDir);
     const own = { HOME: home, OPENCODE_TEST_HOME: home, XDG_STATE_HOME: join(home, "state") };
+    const outside = { ...process.env };
+    const { CARGO_HOME = join(homedir(), ".cargo"), RUSTUP_HOME = join(homedir(), ".rustup") } =
+        outside;
+    Object.assign(process.env, { CARGO_HOME, RUSTUP_HOME }, own);
     const opencode = await RustTestHarness.createWithHost(
-        { env, eidnaraConfig: { memory }, openCodeEnv: own },
+        { env, eidnaraConfig: { memory } },
         async () => kept,
-    );
+    ).finally(() => {
+        for (const name of Object.keys(own))
+            if (outside[name] === undefined) delete process.env[name];
+            else process.env[name] = outside[name];
+    });
     let session: string;
     try {
         // What the process was started with, as the kernel holds it.
