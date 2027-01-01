@@ -1387,3 +1387,51 @@ fn h568_guards() {
         theirs(&mut other),
     );
 }
+
+/// Where one commit no longer carries the end of a pass: over the stores of a fresh copy that stage `build` of
+/// [`h568_copies`] left under `H568_ROOTS`, a pass names the upper half of the records, and its end has the lower
+/// half to retire. The row holds what the end answered, how long it took, and the references that stand then and
+/// behind a restart.
+#[test]
+#[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
+fn h568_pass_limit() {
+    for size in sizes() {
+        let root = root_of(size, History::Fresh).expect("H568_ROOTS names the copy");
+        let mut rig = Rig::new();
+        rig.down();
+        let kept = root.join("data/eidnara/context");
+        let stores = rig.data_root().join("eidnara/context");
+        shell(
+            "rm -rf \"${1:?}\" && cp -a \"${2:?}\" \"$1\"",
+            &[&stores, &kept],
+        );
+        rig.restart();
+        let host = Host::behind(size, History::Fresh);
+        let mut gateway = Gateway::bound(&rig.data_root());
+        let pass = host.order + 1;
+        let (begun, _) = gateway.retire("eidnara.pass/begin", 0, pass);
+        let handing = Instant::now();
+        for number in size / 2 + 1..=size {
+            let (revision, order) = host.standing[number - 1];
+            let (told, _) = gateway.refer(&key_of(number), revision, order, &final_fields(number));
+            assert_eq!(told, "written");
+        }
+        let handed = handing.elapsed();
+        let (ended, took) = gateway.retire("eidnara.pass/end", 0, pass);
+        let (_, at_once, _) = rig.rows();
+        // The end again, as a host sends it that was told `unavailable`.
+        let (again, _) = gateway.retire("eidnara.pass/end", 0, pass);
+        std::thread::sleep(Duration::from_secs(10));
+        let (_, later, _) = rig.rows();
+        drop(gateway);
+        rig.restart();
+        let (_, behind, _) = rig.rows();
+        println!(
+            "H568\tpass-limit\t{size}\tnamed={}\tgone={}\thand_in_ms={}\tbegin={begun}\tend={ended}\tend_ms={}\trows_live at once={at_once}\tthe end again={again}\trows_live 10 s later={later}\tbehind a restart={behind}",
+            size - size / 2,
+            size / 2,
+            handed.as_millis(),
+            took.as_millis(),
+        );
+    }
+}

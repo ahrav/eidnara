@@ -1,0 +1,8 @@
+
+running 1 test
+test outside_h568::h568_pass_limit ... H568	pass-limit	10000	named=5000	gone=5000	hand_in_ms=1598	begin=written	end=written	end_ms=467	rows_live at once=5000	the end again=missing	rows_live 10 s later=5000	behind a restart=5000
+H568	pass-limit	100000	named=50000	gone=50000	hand_in_ms=16472	begin=written	end=unavailable	end_ms=5001	rows_live at once=50000	the end again=missing	rows_live 10 s later=50000	behind a restart=50000
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 85.61s
+
