@@ -735,7 +735,17 @@ paragraph gives.
 A `reference` source reports `stale` wherever a term was searched: the provider is not told what the host's records
 are. No request of this contract lists all the references that stand, and no answer says whether they agree with the
 host's records. While the store stands as the host left it, the host keeps them level from its own list of the keys it
-handed in and from its own access to the records, after a restart as at any other time. For a query in which the
+handed in and from its own access to the records, after a restart as at any other time. No answer says whether the
+store stands so: behind a store put back from a copy, and behind an operator's delete of the workspace's memory, the
+host's list names references that the store no longer holds, and a Find answers with the same words as before. A host
+that has to know hands in, behind the last `refer` or `retire` of each round of its hand-ins, one reference more under
+a key that none of its records has: its `revision` is the host's own count of its system's changes up to that round,
+and its one field is a run of letters that no term of a reader's question matches. A Find for that field answers the
+revision that stands. Where it is the host's count, the store holds the round; where it is another, the references
+stand as of the round that it names, the difference says how far they are behind, and the host hands in again from
+there; where the Find answers no result, no hand-in of the host's can be taken to stand, and what the host hands in
+again goes at an order above each key's last, since a key that a delete took stands retired at its order. For a query
+in which the
 provider finds no term it reports
 `complete` and `current`, as the rule "No term" gives.
 `complete` for it speaks of the references that stand for the binding's principal; a Find on a binding that reaches no
