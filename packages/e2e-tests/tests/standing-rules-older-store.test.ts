@@ -16,6 +16,7 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -74,6 +75,7 @@ describe.skipIf(!active)("a rule in a store that an earlier release filled", () 
         // The plugin and the daemon are of one release each time, as an install has them.
         symlinkSync(releasePlugin, env.pluginDir, "dir");
         release = await product.startHost(releaseDir, releaseFixture);
+        await awaitStore(release, env.workdir);
         talk = piTalk(product.peers, env, release);
         const stored = await state(talk, [RULE, ASKED]);
         ofRelease = { stored, request: await firstRequest(talk, "What did the release keep?") };
@@ -91,6 +93,7 @@ describe.skipIf(!active)("a rule in a store that an earlier release filled", () 
         });
         rmSync(env.pluginDir);
         host = await product.startHost(updatedDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
         talk = piTalk(product.peers, env, host);
         const request = await firstRequest(talk, "What did the update keep?");
         const identity = talk.identity(await talk.open());

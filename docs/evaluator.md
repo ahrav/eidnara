@@ -4680,6 +4680,8 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 (`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
 (`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
 `aged`), and means are compared inside one cell alone.
+`bun run --cwd packages/e2e-tests eval:compare` makes such a run;
+`packages/e2e-tests/README.md` describes it under "A comparison of record".
 
 ### The record of a run
 
@@ -5093,6 +5095,11 @@ cause. The line holds `report` and, with an object, `gate`, each a `path` and a
 `sha256`; with none, `no_gate` lists every cause, the directory of records that
 were set aside among them. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
+
+A run of record needs a host with a second system user: probe 5.17 of the isolation
+target runs only where `PORTABLE_ISOLATION_OTHER_USER` names one that the run's user
+reaches by `sudo -n -u`, and without it both records report the probe as not run, the
+case `revoked-membership` is short, and no object is written.
 
 ### A harness as a file
 

@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
-    DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest, LeasedWork, MAX_LINE_BYTES,
-    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
-    decode_request,
+    CaptureBody, CaptureOutcome, DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest,
+    LeasedWork, MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request,
+    WriteAnswer, WriteRequest, decode_request,
 };
 use serde::Serialize;
 
@@ -62,7 +62,8 @@ fn failed(what: &str, cause: std::io::Error) -> ProviderError {
 }
 
 /// A directory of the form's own inside the caller's, which holds one relay's pair of named pipes and goes with
-/// them. A relay that starts late finds no directory to open a pipe in, so it makes no file.
+/// them, unless another entry stands in it. A relay that starts late finds no directory to open a pipe in, so it makes
+/// no file.
 struct Pipes(PathBuf);
 
 impl Pipes {
@@ -77,7 +78,9 @@ impl Pipes {
 
 impl Drop for Pipes {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_file(self.requests());
+        let _ = std::fs::remove_file(self.answers());
+        let _ = std::fs::remove_dir(&self.0);
     }
 }
 
@@ -194,7 +197,11 @@ impl Drop for Running {
 /// A failure names its party. A step whose answer line holds a member or an entry that its decoding does not keep
 /// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
-/// `open` or [`ThroughProgram::into_inner`], fails with the same opening. A failure of the wrapped provider opens
+/// `open` or [`ThroughProgram::into_inner`], fails with the same opening. So does a `work` that the program hands on
+/// under a `work_id` that its gateway did not send, and one whose `system`, `prompt` or `max_output_tokens` is not
+/// that of the `work` sent under its `work_id`, or whose `lease_ms` is more than that one's or less by more than the
+/// step's wait, since a client may take off the time for which it held the line: the text names the first such
+/// member, `work_id` first. A failure of the wrapped provider opens
 /// "the provider failed: " in the suite's report, as it does with no program between, also where the program ended
 /// behind it and where the provider has had a Bind, a `reach` or an `end` for nine tenths of its own
 /// [`Provider::bind_wait`] or longer and no answer came. One that the program hands on later than that, or not at all,
@@ -214,7 +221,9 @@ impl Drop for Running {
 ///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
-///   such lines of a client it holds.
+///   such lines of a client it holds. No case and no [`Variation`](crate::Variation) is written to show a Bind bound
+///   at a version that it did not offer, an answer later than the deadline and the grace, or a last line with no line
+///   feed, so a program that breaks one of these client rules can pass here too.
 /// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each request's deadline from
 ///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
 ///   the deadline.
@@ -531,6 +540,22 @@ fn with_margin(deadline_ms: u32) -> Duration {
     Duration::from_millis(deadline + u64::from(CLIENT_GRACE_MS) + 2_000)
 }
 
+/// The first member of `handed`, a `work` of the program's, that is not as its gateway sent it in `sent`: `lease_ms`
+/// may be less by up to `wait`.
+fn changed(handed: &LeasedWork, sent: &LeasedWork, wait: Duration) -> Option<&'static str> {
+    let taken_off = Duration::from_millis(sent.lease_ms.saturating_sub(handed.lease_ms));
+    let is_leased = handed.lease_ms <= sent.lease_ms && taken_off <= wait;
+    let is_bounded = handed.max_output_tokens == sent.max_output_tokens;
+    let kept = [
+        ("system", handed.system == sent.system),
+        ("prompt", handed.prompt == sent.prompt),
+        ("max_output_tokens", is_bounded),
+        ("lease_ms", is_leased),
+    ];
+    kept.into_iter()
+        .find_map(|(member, is_kept)| (!is_kept).then_some(member))
+}
+
 /// Ends `running`'s program as a `close` asks: it has not ended with its input open, and once that closes it exits
 /// with status 0 within [`CLOSE_WAIT`] and its output ends behind its last answer.
 fn ended(running: &mut Running) -> Result<(), String> {
@@ -646,7 +671,21 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
         let wait = with_margin(request.deadline_ms);
-        self.exchange(gateway, &request.line(), wait, None)
+        let answer: CaptureAnswer = self.exchange(gateway, &request.line(), wait, None)?;
+        let CaptureBody::Answered(CaptureOutcome::Work(handed)) = &answer.body else {
+            return Ok(answer);
+        };
+        let sent = held(&self.running[gateway].seen.work)
+            .get(&handed.work_id)
+            .cloned();
+        let member = sent.map_or(Some("work_id"), |sent| changed(handed, &sent, wait));
+        let Some(member) = member else {
+            return Ok(answer);
+        };
+        self.running.remove(gateway);
+        Err(by_program(format!(
+            "the client's program handed on a `work` whose `{member}` is not what its gateway sent"
+        )))
     }
 
     /// Asks the wrapped provider directly: the question is the suite's own and no request of the contract.

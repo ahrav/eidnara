@@ -21,6 +21,7 @@ import {
     realpathSync,
     renameSync,
     rmSync,
+    symlinkSync,
     truncateSync,
     writeFileSync,
 } from "node:fs";
@@ -67,7 +68,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
-import { noteOpened, toldFile } from "./opened-sessions";
+import { noteGoneTold, noteOpened, toldFile } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -777,6 +778,31 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ].filter(asks),
             };
         };
+        const isForgettingHeld = async (registrations: ReturnType<typeof createCountingPi>) => {
+            const texts: string[] = [];
+            const appendEntry = (_type: string, data: { text: string }) => texts.push(data.text);
+            Object.assign(registrations.pi, { appendEntry });
+            const ctx = { ...captureContext({}), cwd: projectDirectory() };
+            await registrations.commandHandlers.get("eidnara-forget")?.("", ctx);
+            return texts.map((text) => text.includes("could not be read when Pi started"));
+        };
+        /** Whether the first prompt at a new root tells of the session that is gone there. */
+        const isToldOfGone = async (registrations: ReturnType<typeof createCountingPi>) => {
+            write(undefined);
+            const cwd = projectDirectory();
+            const sessionFile = join(cwd, "2027-01-01_gone.jsonl");
+            writeFileSync(sessionFile, "{}\n");
+            noteOpened({ sessionId: cwd, projectRoot: cwd, sessionFile, name: undefined });
+            rmSync(sessionFile);
+            const own = captureContext({});
+            // What a session was told of is kept by its id, and the visits are of another one.
+            const sessionManager = { ...own.sessionManager, getSessionId: () => "opened-behind" };
+            const ctx = { ...own, cwd, modelRegistry, sessionManager };
+            const prompt = registrations.handlers.get("before_agent_start") as SessionHandler;
+            await prompt({ systemPromptOptions: {} } as never, ctx);
+            await __test.settleMemoryCapture();
+            return `${ctx.ui.notify.mock.calls}`.includes("Pi has no file any more");
+        };
         const end = async (registrations: ReturnType<typeof createCountingPi>) => {
             const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
             await shutdown({ reason: "reload" }, captureContext({}));
@@ -810,9 +836,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(await visit(unread, cwd, "bob")).toEqual(held);
             const atStart = resolveProjectRootDirectory(process.cwd());
             expect(await visit(unread, atStart, undefined)).toEqual(held);
+            expect(await isForgettingHeld(unread)).toEqual([true]);
+            // Nor does an opening send the user to the command that deletes nothing there.
+            expect(await isToldOfGone(unread)).toBe(false);
             expect(await end(unread)).toEqual([undefined]);
             const reading = await start();
             expect(await visit(reading, cwd, "bob")).toEqual(on);
+            expect(await isForgettingHeld(reading)).toEqual([false]);
+            expect(await isToldOfGone(reading)).toBe(true);
             const off = projectDirectory();
             // The daemon says for itself whether memory is on where a file that was read says no.
             writeFileSync(
@@ -1312,6 +1343,9 @@ describe("Pi daemon transport across runtime teardown", () => {
     const goneNotice = (which: string, them: string) =>
         `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message lets a model read them where one is named for it. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
 
+    /** With `notedBy`, that name noted the sessions, and each that is opened goes by `mira`, where `ada` is configured. */
+    type Behind = { named?: boolean; stay?: boolean; modelLater?: boolean; notedBy?: string };
+
     /**
      * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
      * `stay`. `open` starts a session there and lets both of its opening times pass, or none where it is `early`. `quit`
@@ -1325,16 +1359,21 @@ describe("Pi daemon transport across runtime teardown", () => {
             runtime: Awaited<ReturnType<typeof openingRuntime>> & {
                 fileOf: (id: string) => string;
                 open: (id: string, hasUI?: boolean, early?: boolean) => Promise<Opened>;
+                projectRoot: string;
                 quit: () => Promise<void>;
             },
         ) => Promise<void>,
-        { named = false, stay = false, modelLater = false } = {},
+        { named = false, stay = false, modelLater = false, notedBy }: Behind = {},
     ): Promise<void> {
         const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
         tempRoots.push(folder);
         const host = { connection_file: join(folder, "host.json") };
         if (named) writeFileSync(host.connection_file, "{}");
-        const config = named ? { ...SUMMARIZER, host } : SUMMARIZER;
+        const config = {
+            ...SUMMARIZER,
+            ...(named ? { host } : {}),
+            ...(notedBy ? { principal: "ada" } : {}),
+        };
         const runtime = await openingRuntime(modelLater ? undefined : config, ({ method }) =>
             method === "session.delete"
                 ? { ok: true }
@@ -1346,15 +1385,30 @@ describe("Pi daemon transport across runtime teardown", () => {
         for (const sessionId of ids) {
             const sessionFile = fileOf(sessionId);
             writeFileSync(sessionFile, "{}\n");
-            noteOpened({ sessionId, projectRoot, sessionFile });
+            noteOpened({ sessionId, projectRoot, sessionFile, name: notedBy });
             if (!stay) rmSync(sessionFile);
+        }
+        const person = spyOn(moduleTransport.HostModuleTransport.prototype, "personOf");
+        person.mockImplementation((id, root) => {
+            const name = id !== "" && root === projectRoot ? "mira" : "ada";
+            return notedBy === undefined ? undefined : { name, file: "", readAtMs: 0 };
+        });
+        // Where names are in use, Pi runs each session in a folder that a link leads to. Rejects a look for the session's
+        // name at the folder as Pi spells it, which the made `personOf` above tells from the root by its spelling. The
+        // transport itself follows a link to the root, so there the case that misses a route is a folder below the root
+        // of a checkout: `turn-end.test.ts` runs its turns in one.
+        let cwd = folder;
+        if (notedBy !== undefined) {
+            cwd = join(mkdtempSync(join(tmpdir(), "eidnara-pi-link-")), "project");
+            tempRoots.push(join(cwd, ".."));
+            symlinkSync(folder, cwd);
         }
         let last: unknown;
         const open = async (sessionId: string, hasUI = true, early = false) => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
             const own = { getSessionId: () => sessionId, getSessionFile: () => fileOf(sessionId) };
             const sessionManager = { ...ctx.sessionManager, ...own };
-            const opened = { ...ctx, cwd: folder, mode: "tui", hasUI, sessionManager };
+            const opened = { ...ctx, cwd, mode: "tui", hasUI, sessionManager };
             last = opened;
             await runtime.handler("session_start")({ reason: "startup" }, opened);
             if (early) return opened;
@@ -1372,13 +1426,15 @@ describe("Pi daemon transport across runtime teardown", () => {
         };
         jest.useFakeTimers();
         try {
-            await walk({ ...runtime, fileOf, handler: (on) => runtime.handler(on), open, quit });
+            const handler = (on: string) => runtime.handler(on);
+            await walk({ ...runtime, fileOf, handler, open, projectRoot, quit });
         } finally {
             jest.useRealTimers();
             try {
                 await runtime.shutdown({ reason: "quit" }, last);
             } finally {
                 runtime.call.mockRestore();
+                person.mockRestore();
             }
         }
     }
@@ -1509,7 +1565,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
             const first = await open("first-behind-it", true, true);
             const told = () => `${first.ui.notify.mock.calls}`.split("Pi has no file").length - 1;
-            const state = () => [drains(), existsSync(toldFile("deleted-in-pi")), told()];
+            const state = () => [
+                drains(),
+                existsSync(toldFile("deleted-in-pi", undefined)),
+                told(),
+            ];
             await handler(on)({ messageType, reason: "manual", systemPromptOptions: {} }, first);
             await advanceCapture(2_500);
             // It claimed nothing and left no mark, and no timer behind it claims or tells again.
@@ -1533,7 +1593,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     await __test.settleMemoryCapture();
                     expect(drains()).toBe(sent);
                 }
-                expect(existsSync(toldFile("deleted-in-pi"))).toBe(false);
+                expect(existsSync(toldFile("deleted-in-pi", undefined))).toBe(false);
                 expect(first.ui.notify).toHaveBeenCalledTimes(1);
                 await quit();
                 const second = await open("second-behind-it");
@@ -1603,12 +1663,51 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
     });
 
+    // Rejects a count with another name's session in it, and a mark that is one for every name: once he was told of a
+    // session with a note under none, or of his own of an equal id, she would hear nothing, and hers would be read.
+    it("tells a named person of what the command shows her, whatever another name was told of", async () => {
+        await behindDeletion(
+            ["his"],
+            async ({ drains, fileOf, handler, open, projectRoot, quit }) => {
+                for (const name of ["mira", "otto"]) {
+                    const sessionFile = fileOf(name === "mira" ? "standup" : "standup-otto");
+                    writeFileSync(sessionFile, "{}\n");
+                    noteOpened({ sessionId: "standup", projectRoot, sessionFile, name });
+                    rmSync(sessionFile);
+                }
+                noteGoneTold(projectRoot, "his-open", "otto", ["standup"]);
+                expect(existsSync(toldFile("standup", "otto"))).toBe(true);
+                const first = await open("first-behind-it");
+                expect(first.ui.notify.mock.calls).toEqual([
+                    [goneNotice("a session", "it"), "warning"],
+                ]);
+                expect(drains()).toBe(0);
+                // His file of the id is back, and holds neither her mark nor her hold.
+                writeFileSync(fileOf("standup-otto"), "{}\n");
+                await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+                await __test.settleMemoryCapture();
+                expect(drains()).toBe(1);
+                expect((await open("later")).ui.notify).not.toHaveBeenCalled();
+                // Her own is back, opened with no turn and deleted again: that opening took her mark.
+                writeFileSync(fileOf("standup"), "{}\n");
+                await open("standup");
+                rmSync(fileOf("standup"));
+                await quit();
+                const claimed = drains();
+                expect((await open("last")).ui.notify).toHaveBeenCalledTimes(1);
+                expect(drains()).toBe(claimed);
+            },
+            { notedBy: "otto" },
+        );
+    });
+
     // Each row rejects a hold that helps nobody: one that nobody is told of, one behind which the command deletes
     // nothing, and one for a session whose file is there.
-    const AS_BEFORE: [string, { hasUI?: boolean; named?: boolean; stay?: boolean }][] = [
+    const AS_BEFORE: [string, { hasUI?: boolean } & Behind][] = [
         ["without a screen", { hasUI: false }],
         ["with a daemon that the configuration names", { named: true }],
         ["with no session gone", { stay: true }],
+        ["with a gone session that another name noted", { notedBy: "otto" }],
     ];
     it.each(AS_BEFORE)("reads the queue at both opening times %s", async (_name, row) => {
         await behindDeletion(
@@ -7591,8 +7690,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
         // Another extension's event comes ahead of each send's own and begins with the prompt, and
         // a second send waits behind the first, so only the sent text tells the first send's event.
-        // The prompt and the answer each quote a block, so no tag line in the sent text tells the
-        // prompt.
+        // The prompt quotes a block too, so the first tag line in the sent text does not end it.
         const given =
             "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
         const { registrations, branch, ctx, aug, records, runner, world } = await augExtension(

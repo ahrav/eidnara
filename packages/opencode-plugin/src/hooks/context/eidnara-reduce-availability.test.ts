@@ -14,6 +14,7 @@ import {
     peekToolPermissionDeniedForTest,
     permissionDisabled,
     readSubagentReduceAvailability,
+    reduceTakenAwayBy,
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
     resolveToolPermissionDenied,
@@ -71,13 +72,14 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         const sessionId = "ses-db-missing-then-present";
         clearEidnaraReduceAvailability(sessionId);
 
-        const beforeDb = resolveEidnaraReduceAvailability(sessionId, true);
+        // Without a database the first prompt's tools cannot be read, so the tool stays also behind OpenCode's switch.
+        const beforeDb = resolveEidnaraReduceAvailability(sessionId, true, true);
         expect(beforeDb).toEqual({ callable: true, frozen: true });
 
         writeOpenCodeDbWithFirstUserTools(sessionId, { eidnara_reduce: false });
 
         // The frozen verdict survives even though the first user message now denies the tool.
-        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true, true)).toEqual({
             callable: true,
             frozen: true,
         });
@@ -96,7 +98,26 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         const sessionId = "ses-db-two-tools";
         clearEidnaraReduceAvailability(sessionId);
         clearTodowriteAvailability(sessionId);
-        writeOpenCodeDbWithFirstUserTools(sessionId, { eidnara_reduce: true, todowrite: false });
+        writeOpenCodeDb([
+            {
+                id: "msg-1",
+                sessionId,
+                timeCreated: 1,
+                tools: { eidnara_reduce: true, todowrite: false },
+            },
+            {
+                id: "msg-2",
+                sessionId: "ses-todo-family",
+                timeCreated: 1,
+                tools: { "todo*": false },
+            },
+            {
+                id: "msg-3",
+                sessionId: "ses-todo-named",
+                timeCreated: 1,
+                tools: { todowrite: true, "*": false },
+            },
+        ]);
 
         // The allow resolves first, so a verdict cache shared across tools would allow todowrite too.
         expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
@@ -104,6 +125,13 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             frozen: true,
         });
         expect(resolveTodowriteAvailability(sessionId)).toEqual({ callable: false, frozen: true });
+
+        // A wildcard in the first prompt's tools is read for eidnara_reduce behind OpenCode's switch alone: todowrite
+        // keeps its reading, in which its live permission decides what a family of names takes.
+        for (const id of ["ses-todo-family", "ses-todo-named"]) {
+            clearTodowriteAvailability(id);
+            expect(resolveTodowriteAvailability(id)).toEqual({ callable: true, frozen: true });
+        }
     });
 
     it("breaks a time_created tie by id so the canonical first user message decides", () => {
@@ -146,6 +174,109 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             callable: false,
             frozen: true,
         });
+    });
+
+    it("is absent from the first prompt on where the configuration takes it away, unless that prompt's tools allow it", () => {
+        dataHome = mkdtempSync(join(tmpdir(), "eidnara-eidnara-reduce-db-"));
+        process.env.XDG_DATA_HOME = dataHome;
+        // By the tools of the first prompt: whether OpenCode 1.19.6 offered the tool under such a configuration from
+        // that prompt on, and what a session whose configuration says nothing is told, which is as it was.
+        const prompts: [string, unknown, boolean, boolean][] = [
+            ["ses-unsaid", undefined, false, true],
+            ["ses-named", { eidnara_reduce: true }, true, true],
+            ["ses-every", { "*": true }, true, true],
+            ["ses-family", { "eidnara_*": true }, true, true],
+            ["ses-every-then-not", { "*": true, "eidnara_*": false }, false, true],
+            ["ses-none-then-family", { "*": false, "eidnara_*": true }, true, false],
+            ["ses-named-then-none", { eidnara_reduce: true, "*": false }, false, true],
+            // OpenCode leaves the tool out of the prompt that carries the exact false and offers it behind that one.
+            // The verdict stays with the first prompt: a ruled limit.
+            ["ses-not-then-every", { eidnara_reduce: false, "*": true }, false, false],
+            // A run of stars reads as one star. Without that, the first key below is not read within the case's time.
+            ["ses-stars", { [`${"*".repeat(40)}x`]: true }, false, true],
+            ["ses-two-stars", { "eidnara_**": true }, true, true],
+        ];
+        writeOpenCodeDb(
+            prompts.map(([sessionId, tools]) => ({
+                id: `msg-${sessionId}`,
+                sessionId,
+                timeCreated: 1,
+                tools,
+            })),
+        );
+        for (const [sessionId, , switched, plain] of prompts) {
+            clearEidnaraReduceAvailability(sessionId);
+            // The two are kept apart, so another instance of the process gets its own for the same session.
+            const asked = [false, true, false].map((takenAway) =>
+                resolveEidnaraReduceAvailability(sessionId, true, takenAway),
+            );
+            const callables = [plain, switched, plain];
+            expect([sessionId, ...asked]).toEqual([
+                sessionId,
+                ...callables.map((callable) => ({ callable, frozen: true })),
+            ]);
+        }
+    });
+});
+
+// Each configuration but the last as OpenCode 1.19.6 hands it to the `config` hook: a `tools` entry stands in
+// `permission` as well, for the configuration and for an agent. The last row is one that cannot be read.
+describe("eidnara_reduce under the configuration that OpenCode hands the plugin", () => {
+    const off = { tools: { eidnara_reduce: false }, permission: { eidnara_reduce: "deny" } };
+    const again = { tools: { eidnara_reduce: true }, permission: { eidnara_reduce: "allow" } };
+    it.each([
+        ["no entry", {}, false],
+        ["the entry true", again, false],
+        ["the entry false", off, true],
+        ["the permission alone", { permission: off.permission }, true],
+        ["a permission that denies every tool", { permission: { "*": "deny" } }, true],
+        [
+            "a permission behind the entry that allows every tool",
+            { ...off, permission: { ...off.permission, "*": "allow" } },
+            false,
+        ],
+        [
+            "a permission behind the entry that asks for every tool",
+            { ...off, permission: { ...off.permission, "*": "ask" } },
+            false,
+        ],
+        [
+            "a permission named rules beside the deny, in the configuration and in an agent",
+            {
+                permission: { rules: "allow", ...off.permission },
+                agent: { plan: { permission: { rules: { "*": "ask" } } } },
+            },
+            true,
+        ],
+        ["an agent that allows it again", { ...off, agent: { build: {}, plan: again } }, false],
+        [
+            "an agent that allows it again and is disabled",
+            { ...off, agent: { plan: { ...again, disable: true } } },
+            true,
+        ],
+        [
+            "Eidnara's own agent that allows it",
+            { ...off, agent: { own: { ...again, hidden: true } } },
+            true,
+        ],
+        [
+            "an agent in sight under that name that allows it",
+            { ...off, agent: { own: again } },
+            false,
+        ],
+        [
+            "a hidden agent under another name that allows it",
+            { ...off, agent: { other: { ...again, hidden: true } } },
+            false,
+        ],
+        [
+            "agents that say nothing of it",
+            { ...off, agent: { build: {}, plan: { permission: { bash: "ask" } } } },
+            true,
+        ],
+        ["a permission that cannot be read", { permission: "deny" }, false],
+    ])("is taken from every agent or not: %s", (_name, config, takenAway) => {
+        expect(reduceTakenAwayBy(config, ["own"])).toBe(takenAway);
     });
 });
 
