@@ -738,22 +738,26 @@ mod tests {
         assert_eq!(scripted_candidates(dir.path()), ["docs/Held.md"]);
     }
 
-    /// A `docs` that opens, and whose files do not open beneath the root, as
-    /// where each is a mount, pushes no document of the root out. Rejects a
-    /// ranking of what no sample could read.
+    /// Files that do not open beneath the root, as where each is a mount, push
+    /// no older document of the root out, whether they stand at the root or in a
+    /// `docs` that opens. Rejects a ranking of what no sample could read.
     #[test]
     fn files_that_do_not_open_beneath_the_root_take_no_place() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("Guide.md"), "Made up.\n").unwrap();
-        aged(&dir.path().join("Guide.md"), 1);
-        let docs = dir.path().join("docs");
-        std::fs::create_dir(&docs).unwrap();
-        for index in 0..=HISTORY_ASK_CAP {
-            std::fs::write(docs.join(format!("d{index}.md")), "Made up.\n").unwrap();
+        for refused_in in ["", "docs"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (root, docs) = (dir.path(), dir.path().join("docs"));
+            std::fs::create_dir(&docs).unwrap();
+            std::fs::write(root.join("Guide.md"), "Made up.\n").unwrap();
+            aged(&root.join("Guide.md"), 1);
+            for index in 0..57 {
+                let refused = root.join(refused_in).join(format!("d{index}.md"));
+                std::fs::write(refused, "Made up.\n").unwrap();
+            }
+            // Behind the 57 the script is at its end, and `Guide.md` has the fallback of a file at the root.
+            let refusals = (0..57).map(|_| Err(rustix::io::Errno::XDEV));
+            script(std::iter::once(Ok(open_dir(&docs).unwrap())).chain(refusals));
+            assert_eq!(scripted_candidates(root), ["Guide.md"], "{refused_in:?}");
         }
-        // Each file is refused; one at the root has a fallback for that, and one of `docs` has none.
-        script([Ok(open_dir(&docs).unwrap())]);
-        assert_eq!(scripted_candidates(dir.path()), ["Guide.md"]);
     }
 
     /// Of more documents than history is asked about, each changed at a time of
