@@ -1055,6 +1055,10 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
         refused_with_id(&line);
         faults(&line, what, member);
     }
+    // The derive refuses `null` by its JSON type, so that refusal does not rest on the check of the encoded form alone:
+    // a derive that read it as no source would pass the row above.
+    let null = serde_json::from_str::<Request>(&of_source("null"));
+    assert!(null.is_err(), "the derive reads `null` as no source");
 }
 
 /// No member of a `capture`, of its form or of a part names an authority or turns a word on: each of these, in each
