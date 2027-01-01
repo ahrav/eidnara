@@ -235,19 +235,19 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body. A 400 or 413 whose text or body names the
  * window is the model's all the same: OpenCode's own list of such texts lacks some.
  *
- * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
- * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413 and for
+ * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` counts toward the nine that give up
+ * a message that stays too large. OpenCode gives the name for a window's text or code, for a 413 and for
  * words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's,
  * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
  * one request that is larger than a quota.
  *
  * An `UnknownError` is the provider's where its text is an error event that the provider sent inside a stream, whatever
- * that says, and where the answer has no content, whatever the text says. OpenCode gives the name where it has none:
- * for a page in the place of Amazon Bedrock, a host with no route, a name that does not resolve and a fault of its own.
+ * that says, and where the answer has no content, a window's text too. OpenCode gives the name where it has none: for a
+ * page in the place of Amazon Bedrock, a host with no route, a name that does not resolve and a fault of its own.
  *
  * An error of any other name is the model's.
  */
-function isProviderUnavailable(error: unknown, parts: AnswerPart[] | undefined): boolean {
+function isProviderUnavailable(error: unknown, parts: unknown): boolean {
     const failure = error as {
         name?: unknown;
         data?: Record<string, unknown>;
@@ -255,7 +255,7 @@ function isProviderUnavailable(error: unknown, parts: AnswerPart[] | undefined):
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
     if (failure.name === "UnknownError")
-        return isStreamEvent(failure.data?.message) || !hasContent(parts);
+        return !hasContent(parts) || isStreamEvent(failure.data?.message);
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
     const isWindow = namesWindow(text) || namesWindow(body);
@@ -266,18 +266,12 @@ function isProviderUnavailable(error: unknown, parts: AnswerPart[] | undefined):
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
 }
 
-interface AnswerPart {
-    type?: string;
-    text?: string;
-}
-
 /** Whether the answer holds a text, a reasoning or a call of a tool. An empty one is none, nor is a mark of OpenCode's own. */
-function hasContent(parts: AnswerPart[] | undefined): boolean {
-    if (!Array.isArray(parts)) return false;
-    return parts.some(
-        ({ type, text }) =>
-            type === "tool" || ((type === "text" || type === "reasoning") && !!text),
-    );
+function hasContent(parts: unknown): boolean {
+    return (Array.isArray(parts) ? parts : []).filter(isRecord).some(({ type, text }) => {
+        const isWritten = type === "text" || type === "reasoning";
+        return type === "tool" || (isWritten && typeof text === "string" && text !== "");
+    });
 }
 
 /** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
@@ -654,7 +648,8 @@ function usageOf(tokens: AnswerTokens | undefined) {
  * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
  * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
  * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
- * take, or answered without a usable result. An answer cut at an output limit is `output_limit`, and one that
+ * take, or answered without a usable result. Of the leased model's answer an error that it does take is judged ahead of
+ * the finish reason and of what the answer lacks. An answer cut at an output limit is `output_limit`, and one that
  * the caller ended is `cancelled`. Any other status, also one of OpenCode's own server, a thrown error with no word of
  * its own and this executor's own time limit are `provider_unavailable`.
  */
@@ -776,7 +771,7 @@ export function openCodeMemoryCaptureExecutor(
                         finish?: string;
                         tokens?: AnswerTokens;
                     };
-                    parts?: AnswerPart[];
+                    parts?: Array<{ type?: string; text?: string }>;
                 } | null,
                 { preferResponseOnMissingData: true },
             );
@@ -786,12 +781,17 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
-            if (!isOther && isProviderUnavailable(error, result?.parts))
+            if (!isOther && isProviderUnavailable(error, result?.parts)) {
+                // The daemon counts a call that ends so by its tally alone.
+                const { modelID: model, providerID: provider, tokens } = result?.info ?? {};
+                const usage = model && provider ? usageOf(tokens) : undefined;
+                if (usage) reportUsage?.(usage);
                 throw new NativeCaptureError(
                     "provider_unavailable",
                     undefined,
                     isKeyRefused(error),
                 );
+            }
             if (
                 !result ||
                 result.info?.error ||
