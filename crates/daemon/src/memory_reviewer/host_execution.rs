@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use host_runtime::model_execution::backend::PLAIN_SYSTEM_DIRECTIVE;
+use host_runtime::model_execution::backend::is_content_doubt;
 use host_runtime::model_execution::subprocess::is_connection_lost;
 use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance};
 use sha2::{Digest, Sha256};
@@ -125,6 +126,8 @@ pub(crate) struct Waits {
     pub(crate) begun: tokio::sync::Notify,
     /// Whether a wait does not end by itself.
     pub(crate) endless: bool,
+    /// How far each wait moves the wall clock.
+    pub(crate) steps_ms: i64,
 }
 
 #[cfg(test)]
@@ -138,6 +141,7 @@ pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
     let endless = WAITS.try_with(|waits| {
         waits.asked.lock().unwrap().push(wait);
         waits.begun.notify_one();
+        kernel::test_clock::step(waits.steps_ms);
         waits.endless
     });
     #[cfg(test)]
@@ -436,6 +440,11 @@ impl HostExecution {
             let reached = !error.ran_no_model();
             let failure = sent(match error {
                 HistorySummarizerProducerError::TimedOut => SendError::Deadline,
+                HistorySummarizerProducerError::RunFailed { detail, .. }
+                    if is_content_doubt(&detail) =>
+                {
+                    SendError::ContentDoubt
+                }
                 _ if class == Some(ErrorClass::AuthRequired) => SendError::AuthRequired,
                 HistorySummarizerProducerError::RunFailed { detail, .. }
                     if is_connection_lost(&detail) =>

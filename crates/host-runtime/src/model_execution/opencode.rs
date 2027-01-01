@@ -410,7 +410,7 @@ async fn run_opencode(
     let gone = result.end != subprocess::SubprocessEnd::TeardownUnconfirmed;
     let held = if gone { held.take() } else { None };
 
-    // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output.
+    // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output, but for a run that had ended for its content.
     let parsed = subprocess::parse_clean_transcript(&result, &events, |stdout| {
         parse_opencode_transcript(stdout, false)
     });
@@ -558,10 +558,10 @@ fn parse_opencode_transcript(
             }
             "error" => {
                 let failure = error_terminal(&value);
-                // The same request meets the filter's stop again, so the stop is the run's end whatever error stands beside it: OpenCode writes one of its own behind the step, and a connection can be lost there.
-                let stop = content_filter_stop();
-                if failure == stop || terminal.as_ref() == Some(&stop) {
-                    terminal = Some(stop);
+                // An end for the content is the run's end whatever error stands beside it: OpenCode writes one of its own behind the filter's step, and a connection can be lost there.
+                let ended = terminal.as_ref().is_some_and(backend::ends_for_content);
+                if ended || backend::ends_for_content(&failure) {
+                    terminal = terminal.filter(|_| ended).or(Some(failure));
                     continue;
                 }
                 if before_exit_1 {
@@ -603,8 +603,14 @@ fn parse_opencode_transcript(
     Ok((events, terminal))
 }
 
+/// The end of a run whose answer the provider's content filter ended.
 fn content_filter_stop() -> BackendTerminal {
-    backend::content_filter_stop(Harness::OpenCode)
+    BackendTerminal::Failed(BackendError {
+        class: ErrorClass::Permanent,
+        message: backend::OPENCODE_CONTENT_FILTER_MESSAGE.to_owned(),
+        retry_after_secs: None,
+        provider_code: None,
+    })
 }
 
 /// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
@@ -659,10 +665,6 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let name = error
         .and_then(|error| error.get("name"))
         .and_then(serde_json::Value::as_str);
-    // OpenCode's name for it. Its text is not read for a class.
-    if name == Some("ContentFilterError") {
-        return content_filter_stop();
-    }
     let data = error.and_then(|error| error.get("data"));
     let message = data
         .and_then(|data| data.get("message"))
@@ -671,9 +673,11 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let status_code = data
         .and_then(|data| data.get("statusCode"))
         .and_then(serde_json::Value::as_u64);
-    // Ahead of the status and of `isRetryable`, but for the two statuses of a refused credential.
-    if !matches!(status_code, Some(401 | 403)) && subprocess::names_content_refusal(message) {
-        return content_filter_stop();
+    // Ahead of the status and of `isRetryable`. `ContentFilterError` is OpenCode's name for the stop.
+    match subprocess::content_end(name == Some("ContentFilterError"), status_code, message) {
+        Some(subprocess::ContentEnd::Stop) => return content_filter_stop(),
+        Some(subprocess::ContentEnd::Doubt) => return backend::content_doubt(Harness::OpenCode),
+        None => {}
     }
     let retryable = data
         .and_then(|data| data.get("isRetryable"))
@@ -722,6 +726,18 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         retry_after_secs,
         provider_code: event_type.or_else(|| name.and_then(subprocess::sanitized_provider_code)),
     })
+}
+
+/// How a run ends on an error of its provider, for a caller's test of what it makes of it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn provider_error_end(is_stop: bool, status: u16, text: &str) -> BackendTerminal {
+    let name = if is_stop {
+        "ContentFilterError"
+    } else {
+        "APIError"
+    };
+    let data = serde_json::json!({"message": text, "statusCode": status, "isRetryable": true});
+    error_terminal(&serde_json::json!({"error": {"name": name, "data": data}}))
 }
 
 #[cfg(test)]
@@ -928,6 +944,7 @@ mod tests {
             vec![text(), step("content-filter"), cause(refused)],
             vec![step("content-filter"), cause(refused)],
             vec![filtered(), cause(refused), cause(refused)],
+            vec![error("APIError", "blocked"), step("content-filter")],
             vec![cause(refused), filtered()],
             vec![step("content-filter"), error("APIError", "no")],
             vec![step("stop"), filtered()],
@@ -971,6 +988,20 @@ mod tests {
                 "a later step must not supply or replace the first step's tally"
             );
         }
+        // So does an error that can be about the content, which is no stop of the filter's.
+        let doubt = || error("APIError", "Made up: against the policy, try again");
+        for lines in [
+            vec![text(), doubt(), doubt()],
+            vec![doubt(), error("UnknownError", "prompt failed")],
+            vec![cause(refused), doubt()],
+            vec![doubt(), cause(refused)],
+        ] {
+            let told = ended(subprocess::SubprocessEnd::Exited(1), &lines).expect("it is told");
+            assert!(backend::is_content_doubt(&told.message), "{lines:?}");
+            assert!(!backend::is_provider_stop(&told.message), "{lines:?}");
+            assert!(backend::is_provider_answer(&told.message), "{lines:?}");
+            assert!(!backend::is_provider_reported_failure(&told.message));
+        }
         // The model wrote ahead of the lost connection, so it was reached whatever the cause says.
         let lost = [text(), cause(refused)];
         let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
@@ -979,41 +1010,6 @@ mod tests {
             "opencode connection to the provider failed or broke off before it exited with status 1"
         );
         assert!(ended(subprocess::SubprocessEnd::Exited(1), &[step("other")]).is_none());
-    }
-
-    /// An error that refuses the request for its content is the filter's stop, whatever its status, OpenCode's own word that
-    /// a retry can pass, and the words beside it say. Rejects a class that is taken from one of those ahead of the refusal,
-    /// and a stop for a refusal for load, for a refused credential or for a denied model.
-    #[test]
-    fn an_error_that_refuses_the_content_is_the_filters_stop() {
-        let ends = |text: &str, status: u16| {
-            let known =
-                serde_json::json!({"message": text, "statusCode": status, "isRetryable": true});
-            [
-                ("APIError", known),
-                ("UnknownError", serde_json::json!({"message": text})),
-            ]
-            .map(|(name, data)| failed_as(name, data))
-        };
-        let BackendTerminal::Failed(stop) = content_filter_stop() else {
-            unreachable!()
-        };
-        for (text, status) in subprocess::REFUSED_CONTENT {
-            assert_eq!(ends(text, status), [stop.clone(), stop.clone()], "{text}");
-        }
-        for (text, status) in subprocess::NO_REFUSED_CONTENT {
-            assert!(!ends(text, status).contains(&stop), "{text}");
-        }
-        let [load, credential, _] = subprocess::NO_REFUSED_CONTENT;
-        for ((text, status), class) in [
-            (load, ErrorClass::Transient),
-            (credential, ErrorClass::AuthRequired),
-        ] {
-            assert!(
-                ends(text, status).iter().all(|end| end.class == class),
-                "{text}"
-            );
-        }
     }
 
     /// Bedrock denies a model the account has no access to with a 403 as well; the credential is good for its other models.

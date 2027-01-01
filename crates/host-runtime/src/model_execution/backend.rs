@@ -154,24 +154,35 @@ pub fn plain_system(system: &str) -> (bool, &str) {
 
 /// `BackendError::message` of a Pi run whose provider completed the response under a stop outside end, length, and tool use, such as a content filter, and so returned no answer.
 pub const PI_PROVIDER_STOP_MESSAGE: &str = "pi provider ended the response without an answer";
-/// The same where the provider named the stop by a word that is known for its content filter, or where its error refused the request for its content.
+/// The same where the provider named the stop by a word that is known for its content filter.
 pub const PI_CONTENT_FILTER_MESSAGE: &str = "pi provider's content filter ended the response";
 /// The same of an OpenCode run, which exits with 1 behind it; `BEFORE_EXIT_1` follows then.
 pub const OPENCODE_CONTENT_FILTER_MESSAGE: &str =
     "opencode provider's content filter ended the response";
 
-/// The end of a run that the provider's content filter ended, or whose request the provider refused for its content.
-pub(crate) fn content_filter_stop(harness: Harness) -> BackendTerminal {
-    let message = match harness {
-        Harness::OpenCode => OPENCODE_CONTENT_FILTER_MESSAGE,
-        Harness::Pi => PI_CONTENT_FILTER_MESSAGE,
-    };
+/// What stands behind the harness's name in the message of a [`content_doubt`].
+const CONTENT_DOUBT_DETAIL: &str =
+    " provider reported an error that can be about the request's content";
+
+/// Whether a `BackendError::message` is of a provider's error that can be about the request's content. Nobody knows that it is, so it is no stop by a content filter; but the request is not sent again.
+pub fn is_content_doubt(message: &str) -> bool {
+    message.contains(CONTENT_DOUBT_DETAIL)
+}
+
+/// The end of a run on such an error.
+pub(crate) fn content_doubt(harness: Harness) -> BackendTerminal {
     BackendTerminal::Failed(BackendError {
         class: ErrorClass::Permanent,
-        message: message.to_owned(),
+        message: format!("{}{CONTENT_DOUBT_DETAIL}", harness.as_str()),
         retry_after_secs: None,
         provider_code: None,
     })
+}
+
+/// Whether a run ended by a stop of the provider's or by such an error, so that its request is not sent again.
+pub(crate) fn ends_for_content(terminal: &BackendTerminal) -> bool {
+    matches!(terminal, BackendTerminal::Failed(error)
+        if is_provider_stop(&error.message) || is_content_doubt(&error.message))
 }
 
 /// Whether a `BackendError::message` says the provider itself ended the response without an answer. The same request meets the same stop again, so a caller with a bounded number of requests settles on the first one. Pi 0.80.2 writes one text for every stop of a completed response outside end, length, tool use, and an Anthropic refusal, so this is also true of the few such stops a second request can pass.
@@ -200,6 +211,9 @@ fn ends_or_reports_cleanup(rest: &str) -> bool {
 
 /// Whether a `BackendError::message` says that the model provider answered the call with an error or a stop. `ErrorClass::Permanent` also covers what the host or the harness lost by itself, such as a killed child, output that does not parse, or a connection that never stood, where no provider spoke. A child's exit status alone does not tell the two apart, so it is no answer.
 pub fn is_provider_answer(message: &str) -> bool {
+    if is_content_doubt(message) {
+        return true;
+    }
     [
         OPENCODE_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_ERROR_MESSAGE,
@@ -257,7 +271,7 @@ fn behind_harness_name(message: &str) -> impl Iterator<Item = &str> {
 
 /// Whether a `BackendError::message` names a failure the model provider reported about the request's content, as opposed to one the host raised while preparing, launching, or supervising the harness, or one about the configuration.
 /// `ErrorClass::Permanent` covers all of these; a caller that reacts to the request's content needs the distinction, because a host or configuration failure recurs for any request until the environment changes.
-/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, and at the most the `type` of an error event, so neither separates a content refusal from an unknown model or an exhausted account. A text that names the refusal of the content ends as [`content_filter_stop`] instead.
+/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, and at the most the `type` of an error event, so neither separates a content refusal from an unknown model or an exhausted account.
 /// A message that names exit status 1 behind the error does not qualify. The pinned OpenCode ends every such run with that status, and a provider answers with 400 to an empty account or an unknown model identifier as well, so counting it would let a lasting fault of the configuration publish placeholders over history.
 pub fn is_provider_reported_failure(message: &str) -> bool {
     message

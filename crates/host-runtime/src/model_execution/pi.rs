@@ -988,8 +988,7 @@ fn is_content_filters_word(word: &str) -> bool {
 
 /// Whether the provider's content filter ended an answer that Pi has as an error. The stop's word stands under
 /// `rawStopReason`, behind `incomplete.` or ahead of a word of the provider behind a router, or in Pi's error text.
-/// The same request meets that stop again, so it is the run's end also where the connection was lost behind it. An error
-/// that refuses the request for its content is such a stop too.
+/// The same request meets that stop again, so it is the run's end also where the connection was lost behind it.
 fn names_content_filter(provider_text: &str, raw_stop_reason: Option<&str>) -> bool {
     let text = provider_text.trim();
     let raw = raw_stop_reason.map(|word| {
@@ -1014,7 +1013,6 @@ fn names_content_filter(provider_text: &str, raw_stop_reason: Option<&str>) -> b
             .into_iter()
             .flatten()
             .any(is_content_filters_word)
-        || subprocess::names_content_refusal(text)
 }
 
 /// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text, and [`names_content_filter`] knows it by its `rawStopReason`. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass, and so is Gemini's `MALFORMED_RESPONSE`. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
@@ -1107,6 +1105,7 @@ fn assistant_message_terminal(
                 .get("rawStopReason")
                 .and_then(serde_json::Value::as_str);
             let is_filtered = names_content_filter(provider_text, raw_stop_reason);
+            let content = subprocess::content_end(is_filtered, None, provider_text);
             let clock_is_wrong = names_refused_signing_time(provider_text);
             // A provider stop takes a fixed message of its own, whatever its text names.
             if reason == "error"
@@ -1138,6 +1137,9 @@ fn assistant_message_terminal(
                         provider_code: None,
                     }),
                 )));
+            }
+            if reason == "error" && content == Some(subprocess::ContentEnd::Doubt) {
+                return Ok(Some((Vec::new(), backend::content_doubt(Harness::Pi))));
             }
             Some((
                 Vec::new(),
@@ -1233,6 +1235,17 @@ fn message_requests_tools(message: &serde_json::Value) -> bool {
                 block.get("type").and_then(serde_json::Value::as_str) == Some("toolCall")
             })
         })
+}
+
+/// How a run ends on an error of its provider, for a caller's test of what it makes of it. Pi has the status in the text alone.
+#[cfg(any(test, feature = "test-support"))]
+pub fn provider_error_end(is_stop: bool, text: &str) -> BackendTerminal {
+    let message = serde_json::json!({
+        "role": "assistant", "stopReason": "error", "errorMessage": text, "content": [],
+        "rawStopReason": if is_stop { "content_filtered" } else { "error" }
+    });
+    let end = assistant_message_terminal(&message, 1).expect("a known stop reason");
+    end.expect("an error ends the run").1
 }
 
 #[cfg(test)]
@@ -1704,11 +1717,6 @@ mod tests {
             ("Provider finish_reason: content_filter", true),
             ("Response incomplete: content_filter", true),
             ("The model refused to complete the request", true),
-            (
-                "The model refused to complete the request for policy reasons",
-                true,
-            ),
-            ("upstream: Provider stopped with: content_filtered", true),
             ("Google prompt blocked: SAFETY", true),
             ("Google prompt blocked: BLOCKLIST. No credential.", true),
             // A second try can pass each of these.
@@ -1763,25 +1771,17 @@ mod tests {
                 "{raw}"
             );
         }
-        // An error that refuses the request for its content is the same stop, whatever words of a passing failure stand beside it.
-        for (text, _) in subprocess::REFUSED_CONTENT {
-            assert_eq!(
-                terminal(text),
-                terminal("Google prompt blocked: SAFETY"),
-                "{text}"
-            );
-        }
-        for ((text, _), class) in subprocess::NO_REFUSED_CONTENT.into_iter().zip([
-            ErrorClass::Transient,
-            ErrorClass::AuthRequired,
-            ErrorClass::Permanent,
-        ]) {
-            assert_eq!(terminal(text).class, class, "{text}");
-            assert_eq!(
-                terminal(text).message,
-                backend::PI_PROVIDER_ERROR_MESSAGE,
-                "{text}"
-            );
+        // These can be about the content, and no word of theirs is known for the filter's stop. A 401 or a 403 beside them changes nothing.
+        for doubted in [
+            "The model refused to complete the request for policy reasons",
+            "upstream: Provider stopped with: content_filtered",
+            "403: Made up: against the policy. Please try again with another prompt.",
+        ] {
+            let error = terminal(doubted);
+            assert_eq!(error.class, ErrorClass::Permanent, "{doubted}");
+            assert!(backend::is_content_doubt(&error.message), "{doubted}");
+            assert!(!backend::is_provider_stop(&error.message), "{doubted}");
+            assert!(backend::is_provider_answer(&error.message), "{doubted}");
         }
         // Pi writes the same prefixes for a failure a second request can pass, and other texts only resemble the fixed ones.
         for other in [

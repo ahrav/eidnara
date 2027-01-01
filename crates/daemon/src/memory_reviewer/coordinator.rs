@@ -1126,6 +1126,14 @@ impl Run<'_> {
                 | DisclosureRefusal::BrokerMismatch
                 | DisclosureRefusal::PolicyUnion,
             ) => return Err(InvestigationError::Kernel(RefusalCode::Unsupported)),
+            // The request is not sent again, to this decider or to another. The job ends as one whose attempts are spent, and the project's others wait as behind each failure.
+            Err(DisclosureRefusal::Send {
+                error: SendError::ContentDoubt,
+                ..
+            }) => {
+                stage.book.note_failure(&stage.project);
+                return Ok(Classified::Ended(RunResult::Exhausted));
+            }
             Err(refusal) => {
                 let moves = stage.unproven_default && !by_review_model && !by_classifier;
                 // A refused credential or an answer from another model ends review for the process, as on a proposal request. An unproven default is a guess at the host's catalog, so its failure of any kind moves the run to the review model instead.
@@ -1510,6 +1518,10 @@ impl Run<'_> {
                     self.resend_by = Some(deadline);
                     Attempt::Spent
                 }
+                DisclosureRefusal::Send {
+                    error: SendError::ContentDoubt,
+                    ..
+                } => Attempt::Exhausted,
                 // The request was charged and failed or was withheld; the disclosure recorded the attempt's terminal, and the remaining budget decides whether another is made.
                 DisclosureRefusal::Send { .. }
                 | DisclosureRefusal::ModelMismatch { .. }

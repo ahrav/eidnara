@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use host_runtime::model_execution::backend::{
     BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ErrorClass,
-    EventSink, FinishReason, LlmExecutionBackend, PI_CONTENT_FILTER_MESSAGE,
+    EventSink, FinishReason, LlmExecutionBackend,
 };
 
 use super::*;
@@ -268,57 +268,176 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
         let scripted = Arc::new(Scripted::default());
         let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
         assert_eq!(select_apart(&rig).await, 1);
-        // The review keeps the end that it took the job with, which has no room for the second wait of ten seconds, however
-        // slow the machine is. The ledger's end moves off at each send, so that it cuts no attempt.
+        // The review keeps the end that it took the job with. The first wait moves the clock to where eight seconds are left
+        // at the most, so the second wait of ten has no room, however slow the machine is. The ledger's end moves off at
+        // each send, so that it cuts no attempt.
         let ends_in = |store: &MemoryStore, room: i64| {
             let end = crate::now_ms() + room;
             let set = format!("UPDATE memory_reviewer_jobs SET queue_deadline_ms = {end}");
             store.execute_tag_sql_for_test(&set).unwrap();
         };
-        ends_in(&rig.store, 9_990);
+        ends_in(&rig.store, 28_000);
         let store = Arc::clone(&rig.store);
-        let move_off = move || ends_in(&store, 1_000_000);
-        *scripted.at_send.lock().unwrap() = Some(Box::new(move_off));
+        *scripted.at_send.lock().unwrap() = Some(Box::new(move || ends_in(&store, 1_000_000)));
+        let waits = Arc::new(Waits {
+            steps_ms: 20_000,
+            ..Waits::default()
+        });
         scripted.ends(&script);
-        let (settled, waits) = drained(&rig).await;
-        assert_eq!(settled, 1);
-        // A machine that took five seconds to the first refusal has no room for the first wait either.
-        assert!(waits.iter().all(|wait| *wait == 5), "{waits:?}");
+        assert_eq!(WAITS.scope(Arc::clone(&waits), rig.drain()).await, 1);
+        assert_eq!(*waits.asked.lock().unwrap(), [Duration::from_secs(5)]);
         assert_eq!(scripted.sends(), 4, "the next attempt follows at once");
         assert_eq!(rig.active_review_holds(), 1);
         host.end().await;
     }
 }
 
-/// A request that the provider refused for its content is sent once, as the host names such an end for Pi and for OpenCode:
-/// no wait, no further send and no counted failure, in a session review, in a memory review's first stage, and at its own
-/// model. Rejects a further send for the class that stands beside the stop, and a stop that is taken for a failed attempt.
+/// What a provider's error is to the two reviews and to the count of a session's chunk.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    /// A stop that the provider named: the request is settled.
+    Stop,
+    /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it.
+    Doubt,
+    /// It passes: the waits as for each refusal for load.
+    Passing,
+    /// It lasts, and each attempt asks again.
+    Lasting,
+}
+
+/// Each kind of a provider's error in both harnesses, in the host's own reading of it. Rejects a further send behind a
+/// stop or a doubt, a doubt that reads as a review that was declined or done or as a chunk that fails again for certain,
+/// one that closes review for its 403, and an ordinary fault that is given up for a word.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_request_refused_for_its_content_is_sent_once() {
-    let of_opencode =
-        "opencode provider's content filter ended the response before it exited with status 1";
-    for message in [PI_CONTENT_FILTER_MESSAGE, of_opencode] {
-        let stop = Some((ErrorClass::Transient, message));
-        let scripted = Arc::new(Scripted::default());
-        let (rig, host) = session_to_review(&scripted).await;
-        let (before, [passes, requests, given_up]) = (scripted.sends(), rig.session_counts());
-        scripted.ends(&[stop]);
-        assert_eq!(drained(&rig).await, (1, vec![]), "{message}");
-        rig.worker.end_detection_waits_for_test();
-        assert_eq!(drained(&rig).await, (0, vec![]), "{message}");
-        assert_eq!(scripted.sends(), before + 1, "{message}");
-        let counts = [passes + 1, requests + 1, given_up];
-        assert_eq!(rig.session_counts(), counts, "{message}");
-        host.end().await;
-        for script in [vec![stop], vec![None, stop]] {
+async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
+    use crate::history_summarizer::{ChunkFault, chunk_fault};
+    use host_runtime::model_execution::{backend::Harness, opencode, pi, subprocess};
+    use memory_store::memory_reviewer_ledger::AbstainReason::{BudgetExhausted, ModelDeclined};
+
+    let read = |is_stop, status: u16, text: &str| {
+        [
+            opencode::provider_error_end(is_stop, status, text),
+            pi::provider_error_end(is_stop, text),
+        ]
+    };
+    let crashed =
+        |stderr| [Harness::OpenCode, Harness::Pi].map(|of| subprocess::exit_end(of, stderr));
+    let quota =
+        r#"429: Made up: the quota is used up. {"violations": [{"quotaMetric": "made-up"}]}"#;
+    let denied = "AccessDeniedException: 403: Made up: not authorized to perform: a call, as no policy allows it";
+    for (kind, ends) in [
+        (Kind::Stop, read(true, 400, "Made up: blocked")),
+        (
+            Kind::Doubt,
+            read(
+                false,
+                400,
+                "Made up: against our usage policy. Please try again with another prompt.",
+            ),
+        ),
+        (
+            Kind::Doubt,
+            read(
+                false,
+                403,
+                "403: Made up: against our usage policy. Please try again.",
+            ),
+        ),
+        (Kind::Passing, read(false, 429, quota)),
+        (
+            Kind::Doubt,
+            read(
+                false,
+                404,
+                "404: Made up: no endpoint matches the organization's data policy",
+            ),
+        ),
+        (
+            Kind::Lasting,
+            crashed("TypeError: made up\n    at Array.filter (<anonymous>)"),
+        ),
+        (
+            Kind::Doubt,
+            read(false, 400, "Made up: a guardrail intervened"),
+        ),
+        (
+            Kind::Passing,
+            read(false, 429, "429: Made up: rate limit reached, try again"),
+        ),
+        (Kind::Lasting, read(false, 403, denied)),
+    ] {
+        for end in ends {
+            let BackendTerminal::Failed(error) = end else {
+                panic!("{kind:?}: {end:?}")
+            };
+            let of = format!("{kind:?} {error:?} {}", error.message);
+            let failure = Some((error.class, &*error.message.clone().leak()));
+
             let scripted = Arc::new(Scripted::default());
-            let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
-            scripted.ends(&script);
-            assert_eq!(drained(&rig).await, (1, vec![]), "{message}");
-            let sent = scripted.sent.lock().unwrap().clone();
-            assert_eq!(sent.len(), 2, "{message}");
-            assert_ne!(sent[0].1.prompt, sent[1].1.prompt, "{message}");
+            let (rig, host) = session_to_review(&scripted).await;
+            let before = scripted.sends();
+            scripted.ends(&[failure; 3]);
+            let given_up = rig.session_counts()[2];
+            let (covered, _) = drained(&rig).await;
+            let sends = if kind == Kind::Passing { 3 } else { 1 };
+            assert_eq!(scripted.sends() - before, sends, "{of}");
+            assert_eq!(
+                covered,
+                usize::from(matches!(kind, Kind::Stop | Kind::Doubt)),
+                "{of}"
+            );
+            assert_eq!(
+                rig.session_counts()[2] - given_up,
+                u64::from(kind == Kind::Doubt),
+                "{of}"
+            );
+            if covered == 1 {
+                scripted.script.lock().unwrap().clear();
+                rig.worker.end_detection_waits_for_test();
+                assert_eq!(drained(&rig).await, (0, vec![]), "{of}");
+                assert_eq!(scripted.sends() - before, 1, "{of}");
+            }
             host.end().await;
+
+            // The first stage's request, and the one of the review's own model.
+            for flagged in [false, true] {
+                let scripted = Arc::new(Scripted::default());
+                let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
+                scripted.ends(&vec![None; usize::from(flagged)]);
+                scripted.ends(&[failure; 4]);
+                assert_eq!(drained(&rig).await.0, 1, "{of}");
+                let sends = match kind {
+                    Kind::Stop | Kind::Doubt => 1 + usize::from(flagged),
+                    Kind::Passing | Kind::Lasting => 4,
+                };
+                let root = rig.project.to_string_lossy().to_string();
+                let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+                let (sends, reason) = match kind {
+                    // A stop of the first stage leaves the review to its own model, which gets a request of its own.
+                    Kind::Stop => (2, ModelDeclined),
+                    _ => (sends, BudgetExhausted),
+                };
+                assert_eq!(scripted.sends(), sends, "{of} {flagged}");
+                assert_eq!(outcomes.outcomes[0].abstained_reason, Some(reason), "{of}");
+                assert_eq!(rig.status.activation_state(), ActivationState::Open);
+                host.end().await;
+            }
+
+            let run = HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_owned(),
+                detail: error.message,
+                classification: Some(history_summarizer_producer::ErrorClassification {
+                    class: history_summarizer_producer::ErrorClass::from_wire(
+                        error.class.as_wire_str(),
+                    )
+                    .unwrap(),
+                    retry_after_secs: None,
+                    scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+                }),
+                class_field_present: true,
+            };
+            let counted = (kind == Kind::Stop).then_some(ChunkFault::Certain);
+            assert_eq!(chunk_fault(&run), counted, "{of}");
         }
     }
 }

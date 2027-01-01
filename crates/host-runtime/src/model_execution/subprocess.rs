@@ -2074,9 +2074,6 @@ pub(crate) fn abnormal_end_terminal(
         SubprocessEnd::Exited(0) | SubprocessEnd::DrainKilled => return None,
         SubprocessEnd::Exited(code) => {
             let stderr_text = String::from_utf8_lossy(stderr);
-            if names_content_refusal(&stderr_text) {
-                return Some(super::backend::content_filter_stop(harness));
-            }
             BackendError {
                 class: classify_failure_text(&stderr_text),
                 message: format!("{name}{EXIT_STATUS_DETAIL}{code}"),
@@ -2147,41 +2144,44 @@ pub(crate) fn parse_failure(harness: Harness, detail: &str) -> BackendTerminal {
     })
 }
 
-/// Whether an error's `text` refuses the request for its content: it names a policy, a filter, a flag or a violation, whatever else it says, as "try again" with another prompt. The same request meets the same refusal again, so each reader of a harness's words asks this ahead of [`classify_failure_text`] and ends the run as a stop of the provider's content filter. A refused credential and a denied model are told apart from it, since the text of either can name an access policy.
-pub(crate) fn names_content_refusal(text: &str) -> bool {
-    const REFUSAL: [&str; 8] = [
-        "polic", "filter", "flagged", "violat", "moderat", "safety", "harmful", "prohibit",
-    ];
-    let lower = text.to_ascii_lowercase();
-    REFUSAL.iter().any(|word| lower.contains(word))
-        && !lower.contains("accessdenied")
-        && !lower.contains("not authorized to perform")
-        && classify_failure_text(text) != ErrorClass::AuthRequired
+/// What a provider's error says of the content of its request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ContentEnd {
+    /// The provider named a stop by its content filter, in a field or by a fixed text. The same request meets it again.
+    Stop,
+    /// The error's text has a word of content or safety, and nothing says what it is about. So the request is not sent again, and nobody is told that its content was refused.
+    Doubt,
 }
 
-/// Made-up texts of errors that refuse a request for its content, each with a status: alone, and beside words of a failure that passes or of a lost connection. Each reader of a harness's words has to end on a stop for them.
-#[cfg(test)]
-pub(super) const REFUSED_CONTENT: [(&str, u16); 5] = [
-    ("Made up: this goes against our usage policy.", 400),
-    (
-        "Made up: against the policy. Please try again with another prompt.",
-        400,
-    ),
-    ("Made up: flagged, and temporarily unavailable.", 503),
-    ("Made up: rate limit of violations reached, try again", 429),
-    ("Made up: closed by a content filter: socket hang up", 400),
-];
+/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A doubt goes ahead of each class, a refused credential's too. A quota's error can list its `violations` and name its `policy`. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
+pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Option<ContentEnd> {
+    // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them.
+    const WORDS: [&str; 15] = [
+        "polic", "filter", "flagged", "violat", "moderat", "safety", "harmful", "prohibit",
+        "guardrai", "sensitiv", "blocklis", "recitat", "jailbrea", "blocked", "inapprop",
+    ];
+    const DENIED: [&str; 2] = ["accessdenied", "not authorized to perform"];
+    const OF_A_QUOTA: [&str; 4] = ["violations", "\"policy\"", "quota policy", "limit policy"];
+    if is_stop {
+        return Some(ContentEnd::Stop);
+    }
+    let mut lower = text.to_ascii_lowercase();
+    let of_a_quota = ["429", "rate limit", "rate_limit"];
+    if status == Some(429) || of_a_quota.iter().any(|word| lower.contains(word)) {
+        for word in OF_A_QUOTA {
+            lower = lower.replace(word, "");
+        }
+    }
+    let names = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    (names(&WORDS) && !names(&DENIED)).then_some(ContentEnd::Doubt)
+}
 
-/// Texts that are no such refusal: one for load, one of a credential, and one that denies a model.
-#[cfg(test)]
-pub(super) const NO_REFUSED_CONTENT: [(&str, u16); 3] = [
-    ("The model is overloaded, try again", 529),
-    ("401: the credential was refused under the policy", 401),
-    (
-        "Not authorized to perform: bedrock:InvokeModel, as no policy allows it",
-        400,
-    ),
-];
+/// How a run of `harness` ends that exits with `stderr` and no transcript, for a caller's test of what it makes of it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn exit_end(harness: Harness, stderr: &str) -> BackendTerminal {
+    let (end, limits) = (SubprocessEnd::Exited(2), SubprocessLimits::default());
+    abnormal_end_terminal(harness, end, stderr.as_bytes(), &limits).expect("an abnormal end")
+}
 
 /// Authentication and context-overflow classes are checked first because their phrasing can also mention retries.
 pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
@@ -2550,7 +2550,12 @@ pub(crate) fn parse_clean_transcript(
         result.end,
         SubprocessEnd::Exited(0) | SubprocessEnd::DrainKilled
     ) {
-        return Err("transcript unavailable".to_owned());
+        // The lines that the child wrote whole can still tell why the request must not be sent again.
+        let lines = result.stdout.rsplitn(2, |byte| *byte == b'\n').nth(1);
+        return match parse(lines.unwrap_or_default()) {
+            Ok((_, end)) if super::backend::ends_for_content(&end) => Ok(end),
+            _ => Err("transcript unavailable".to_owned()),
+        };
     }
     // Reject transcripts when stdin closes before the whole prompt is delivered; they may answer a truncated prompt.
     if !result.prompt_delivered {
@@ -2565,7 +2570,7 @@ pub(crate) fn parse_clean_transcript(
     Ok(terminal)
 }
 
-/// Abnormal ends take precedence over parsed terminals and parse failures.
+/// Abnormal ends take precedence over parsed terminals and parse failures. One where the run had already ended for its content does not, unless its teardown is not proven.
 pub(crate) fn finalize(
     harness: Harness,
     result: &SubprocessResult,
@@ -2573,12 +2578,11 @@ pub(crate) fn finalize(
     limits: &SubprocessLimits,
     cleanup: Result<(), CleanupFailure>,
 ) -> BackendTerminal {
-    let terminal = match abnormal_end_terminal(harness, result.end, &result.stderr, limits) {
-        Some(terminal) => terminal,
-        None => match parsed {
-            Ok(terminal) => terminal,
-            Err(detail) => parse_failure(harness, &detail),
-        },
+    let abnormal = abnormal_end_terminal(harness, result.end, &result.stderr, limits);
+    let terminal = match (abnormal, parsed) {
+        (None | Some(BackendTerminal::Failed(_)), Ok(terminal)) => terminal,
+        (Some(terminal), _) => terminal,
+        (None, Err(detail)) => parse_failure(harness, &detail),
     };
     settle(harness, result, terminal, cleanup)
 }
@@ -7292,23 +7296,53 @@ mod tests {
         }
     }
 
-    /// A harness that exits with a refusal of the request's content on its stderr ends as a stop by the content filter.
+    /// The three kinds of a provider's error. Rejects a doubt that is told as a stop, a word that is not in the list, a
+    /// quota's own words that are taken for a doubt, and a denied model that is.
     #[test]
-    fn a_harness_that_exits_with_a_refusal_of_the_content_ends_as_a_stop() {
-        use crate::model_execution::backend::{Harness, content_filter_stop};
-
-        let limits = super::SubprocessLimits::default();
-        for harness in [Harness::OpenCode, Harness::Pi] {
-            let end = |text: &str| {
-                let exited = super::SubprocessEnd::Exited(2);
-                super::abnormal_end_terminal(harness, exited, text.as_bytes(), &limits)
-            };
-            for (text, _) in super::REFUSED_CONTENT {
-                assert_eq!(end(text), Some(content_filter_stop(harness)), "{text}");
-            }
-            for (text, _) in super::NO_REFUSED_CONTENT {
-                assert_ne!(end(text), Some(content_filter_stop(harness)), "{text}");
-            }
+    fn a_word_of_content_in_a_providers_error_is_a_doubt_and_no_stop() {
+        use super::{ContentEnd, content_end};
+        let (stop, doubt) = (Some(ContentEnd::Stop), Some(ContentEnd::Doubt));
+        for word in [
+            "policy",
+            "policies",
+            "filtered",
+            "flagged",
+            "violates",
+            "moderation",
+            "safety",
+            "harmful",
+            "prohibited",
+            "guardrail",
+            "sensitive",
+            "blocklist",
+            "recitation",
+            "jailbreak",
+            "blocked",
+            "Inappropriate",
+        ] {
+            let text = format!("Made up: {word}, try again");
+            assert_eq!(content_end(false, Some(400), &text), doubt, "{word}");
+            assert_eq!(content_end(true, None, &text), stop, "{word}");
+        }
+        for (status, text, end) in [
+            (
+                Some(429),
+                r#"{"violations": [], "policy": "made up"}"#,
+                None,
+            ),
+            (None, "429: made up, violations of the quota policy", None),
+            (None, "rate_limit: see the rate limit policy", None),
+            (Some(429), "made up: it violates our usage policy", doubt),
+            (Some(400), "made up: two violations", doubt),
+            (None, "AccessDeniedException: no policy allows it", None),
+            (
+                Some(403),
+                "User x is not authorized to perform: y, as no policy allows it",
+                None,
+            ),
+            (None, "The model is overloaded, try again", None),
+        ] {
+            assert_eq!(content_end(false, status, text), end, "{status:?} {text}");
         }
     }
 

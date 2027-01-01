@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient, or that ended by a lost connection, is sent again inside its own wait (`HostExecution::complete_resending`). One that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection), the messages the pass considered are recorded covered without completing their review; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient, or that ended by a lost connection, is sent again inside its own wait (`HostExecution::complete_resending`). One that ends on a provider's error that can be about its content is not sent again, and its messages are recorded covered as behind the last attempt. Another one that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection), the messages the pass considered are recorded covered without completing their review; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -1914,6 +1914,7 @@ pub async fn pass(
     let mut unjudged = read.unjudged > 0;
     let mut complete = !unjudged;
     let mut sent_any = false;
+    let mut doubted = false;
     let readable = read.messages.iter().any(|message| !message.covered);
     let mut findings: Vec<Finding> = Vec::new();
     // A read that holds an unjudged message sends nothing: it is counted through `unjudged` and tried again.
@@ -2053,6 +2054,7 @@ pub async fn pass(
                         break;
                     }
                     sent_any |= failure.sent;
+                    doubted = failure.error == SendError::ContentDoubt;
                     let recheck = *locked(&gated);
                     match recheck {
                         Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
@@ -2170,7 +2172,8 @@ pub async fn pass(
     if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request left the daemon for a run or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
-        gave_up = counted >= MAX_ATTEMPTS;
+        // An error that can be about the content gives the session up at once, since the same request is not sent again.
+        gave_up = doubted || counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
     // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered without completing their review.

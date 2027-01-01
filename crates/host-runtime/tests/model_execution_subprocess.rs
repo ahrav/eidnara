@@ -282,6 +282,10 @@ fn main() {
             opencode_filter_passes_only_its_tally,
         ),
         (
+            "an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider",
+            an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider,
+        ),
+        (
             "opencode_oversized_inline_config_rejected_before_spawn",
             opencode_oversized_inline_config_rejected_before_spawn,
         ),
@@ -4217,12 +4221,64 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::AuthRequired);
     let (terminal, _) = run_pi_transcript(&pi_error_lines("upstream said 503, try later"));
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
-    let refused = "Made up: 503, against the policy. Please try again with another prompt.";
-    let (terminal, _) = run_pi_transcript(&pi_error_lines(refused));
-    assert_eq!(failed(&terminal).class, ErrorClass::Permanent);
-    assert!(host_runtime::model_execution::backend::is_content_filter(
-        &failed(&terminal).message
-    ));
+}
+
+/// What the transcript already holds of a stop or of an error that can be about the content is the run's end behind a
+/// child that exits with another status, also where its last line was cut. Pi's second provider gets no request then,
+/// though the text reads as a refused credential. Rejects the exit's own message and class, and a second send.
+fn an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider() {
+    use host_runtime::model_execution::backend::{is_content_doubt, is_content_filter};
+
+    let mut stopped = opencode_success_lines("unkept text");
+    stopped[2]["part"]["reason"] = serde_json::json!("content-filter");
+    let (terminal, events) = run_opencode_exiting(&stopped, "2");
+    assert!(
+        is_content_filter(&failed(&terminal).message),
+        "{terminal:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, BackendEvent::AssistantText { .. }))
+    );
+    let (terminal, _) = run_opencode_exiting(&opencode_success_lines("unkept text"), "2");
+    assert_eq!(
+        failed(&terminal).message,
+        "opencode backend exited with status 2"
+    );
+
+    for (text, exit, doubted) in [
+        ("403: Made up: against the policy, try again", "0", true),
+        ("403: Made up: against the policy, try again", "2", true),
+        ("403: Made up: the key was refused", "0", false),
+    ] {
+        let setup = RunSetup::new();
+        let transcript = write_transcript(setup.scratch.path(), "t.ndjson", &pi_error_lines(text));
+        if exit != "0" {
+            let whole = fs::read_to_string(&transcript).expect("transcript");
+            fs::write(&transcript, whole + r#"{"type": "mess"#).expect("a cut line");
+        }
+        let envelope = [
+            (TRANSCRIPT_FILE_ENV, &*transcript.to_string_lossy()),
+            (EXIT_ENV, exit),
+            (STDERR_ENV, "503 overloaded"),
+        ];
+        let (terminal, events) = execute(
+            &pi_backend(&setup, &envelope, Vec::new(), None),
+            request(setup.project.path(), Harness::Pi, "openai/gpt-5", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(
+            is_content_doubt(&error.message),
+            doubted,
+            "{text} {exit} {error:?}"
+        );
+        assert_eq!(
+            events.contains(&BackendEvent::AttemptReplaced),
+            !doubted,
+            "{text} {exit}"
+        );
+    }
 }
 
 fn opencode_filter_passes_only_its_tally() {
