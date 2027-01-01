@@ -217,8 +217,12 @@ impl Stage {
     }
 
     fn bind(&self) {
+        self.bind_to(listed(&[VAULT]));
+    }
+
+    fn bind_to(&self, tools: transient::TransientTools) {
         let mut bound = binding_with_harness(self.project.to_str().unwrap(), self.harness, MINE);
-        bound.config = keeping(listed(&[VAULT]));
+        bound.config = keeping(tools);
         self.handler.bind_route(test_route(7), bound);
     }
 
@@ -522,6 +526,7 @@ fn walked(
         looked,
         &waits,
         &|| history,
+        None,
         Default::default(),
     );
     let window = wire::MessageProjection::new(&messages).with_answers(&answers);
@@ -852,6 +857,69 @@ async fn a_line_stays_out_behind_a_restart_and_a_compaction() {
         let lost = "ALTER TABLE tags RENAME TO lost";
         stage.store.execute_tag_sql_for_test(lost).unwrap();
         assert!(look().is_err(), "{harness}");
+    }
+}
+
+/// A line stays out whatever the list names later, but where it was cut for want of a readable list alone. Then it comes back
+/// under a list that can be read, unless that leaves a result ahead withheld or the window has lost its front since.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
+    let (unread, none) = (transient::TransientTools::every, || listed(&[]));
+    let vault = || listed(&[VAULT]);
+    // What repeats the line answers no result, or such a list would withhold it whole.
+    let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." },
+        { "types": "say it" }, { "says": format!("It says {SAID}.\n{BESIDE_SAID}") }]);
+    for harness in ["pi", "opencode"] {
+        let rows = rows_of(harness, &turn).0;
+        // The whole session, what a compaction leaves, and the session once the harness has cleared the listed result.
+        let mut cleared = rows.clone();
+        let result = cleared
+            .iter_mut()
+            .find(|row| row.to_string().contains(SAID));
+        let result = result.unwrap();
+        *result = serde_json::from_str(&result.to_string().replace(SAID, "[cleared]")).unwrap();
+        let windows = [&rows[..], &rows[rows.len() - 2..], &cleared];
+        // The lists in their order, each with the window that is shown then.
+        for (case, lists, is_out) in [
+            ("repaired", vec![(unread(), 0), (none(), 0)], false),
+            ("then compacted", vec![(unread(), 0), (none(), 1)], true),
+            (
+                "compacted ahead",
+                vec![(unread(), 0), (unread(), 1), (vault(), 1)],
+                true,
+            ),
+            ("names the tool", vec![(unread(), 0), (vault(), 0)], true),
+            (
+                "its result is cleared",
+                vec![(unread(), 0), (vault(), 2)],
+                true,
+            ),
+            ("emptied", vec![(vault(), 0), (none(), 0)], true),
+            (
+                "unread behind it",
+                vec![(vault(), 0), (unread(), 0), (none(), 0)],
+                true,
+            ),
+        ] {
+            for is_restarted in [false, true] {
+                let mut stage = Stage::open(harness).await;
+                for (tools, shown) in &lists {
+                    if is_restarted {
+                        stage = stage.restarted().await;
+                    }
+                    stage.bind_to(tools.clone());
+                    stage.pass(windows[*shown], 1).await;
+                    stage.pass(windows[*shown], 1).await;
+                }
+                let stored = stage.store.all_block_identities_for_test(MINE);
+                let said = stored["m4"].iter().find(|block| block.kind_tag == "text");
+                let is_cut = said.unwrap().byte_fingerprint == transient::REPEATS;
+                assert_eq!(
+                    is_cut, is_out,
+                    "{harness}, {case}, {is_restarted}: {said:?}"
+                );
+            }
+        }
     }
 }
 

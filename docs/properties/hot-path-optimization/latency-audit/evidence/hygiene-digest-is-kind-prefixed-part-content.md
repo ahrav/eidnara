@@ -229,8 +229,8 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L714-L724
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2708-L2743
+[flatten]: ../../../../../crates/daemon/src/wire.rs#L719-L729
+[token-count]: ../../../../../crates/daemon/src/lib.rs#L2706-L2741
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626
 [th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L616
@@ -249,5 +249,5 @@ anchors above identify each branch.
 [t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6812-L6826
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2970-L3010
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6835-L6849
+[declaration]: ../../../../../crates/daemon/src/lib.rs#L2968-L3008

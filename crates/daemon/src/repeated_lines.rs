@@ -78,6 +78,11 @@ impl<'w> Look<'w> {
         }
     }
 
+    /// Whether no listed result stands ahead.
+    pub(crate) fn is_first(&self) -> bool {
+        self.ahead.0.is_empty()
+    }
+
     /// Takes in a listed result, which holds `texts`, for the blocks behind it.
     pub(crate) fn pass_by(&mut self, texts: Vec<&'w str>) {
         self.ahead.1 = KEYS.hash_one((self.ahead.1, &texts));

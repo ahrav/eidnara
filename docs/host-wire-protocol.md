@@ -1262,8 +1262,8 @@ or a comment of more than 16 KiB is split like any other message, and no stateme
 a fragment is approved as one of a whole message is.
 
 A `pi` transform also checkpoints the text of its window, and the daemon splits and scans a long message of it by the
-same rule. A transform's checkpoint ends at the first part that is refused, so the parts behind it leave no record by it. A transient answer (below) is no source, and on a route with a transient tool no other assistant message is
-one until a pass that holds it has committed. Pi gives the wire role `user` to bash executions, extension messages, and branch and compaction summaries,
+same rule. A transform's checkpoint ends at the first part that is refused, so the parts behind it leave no record by it. A transient answer (below) is no source, and on a route with a transient tool, or in a
+session in which a pass of this build has withheld something, no other assistant message is one until a pass that holds it has committed. Pi gives the wire role `user` to bash executions, extension messages, and branch and compaction summaries,
 and it stores the body of a prompt template or a skill as the user's message; a window message is a source only when its
 wire role and its own native row's role are both `assistant`. A transform of another serializer profile, one that
 carries no native rows, and one whose native rows and messages differ in number each yield no source. The native role
@@ -1717,8 +1717,11 @@ A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the
 host's own model execution, as a background run of the daemon. The run
-belongs to the daemon: it goes on after the calling harness exits, and
-daemon shutdown ends it. It
+belongs to the daemon: the call at work goes on after the calling harness
+exits, and daemon shutdown ends it. The run begins no further call while no
+route of the project is open, an observational route (Section 8.2) not
+counted; the memories that it has not asked about wait for the run of a later
+drain. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain; a call on a route with an empty
 chain starts none. The judgements decide only which lasting memories a block
@@ -1780,7 +1783,7 @@ is passed over; the other lines of the reply still count. The judgements of
 one reply are one Kernel commit, which waits up to five seconds for the
 Kernel's writer. A run continues with the next batch while its last call
 recorded a judgement, the attempt to delete its session counted as a
-deletion, and unjudged memories remain,
+deletion, a route of the project is open, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
 that names no judgement record nothing and end it, with one exception. A
 call whose model run started and that the provider then ended or rejected
@@ -1802,7 +1805,10 @@ among the twelve. A
 part's reply that names a judgement is one Kernel commit of its own. The
 halving ends early at a part's call that fails another way, at a reply that
 names no judgement, at a commit that fails, at a failed read of the
-project's memories, and at a part whose session's deletion did not count.
+project's memories, at a part whose session's deletion did not count, and
+at a project with no open route. Behind that last end the memories of the
+parts that were not asked about leave the set of asked memories, as they do
+behind a no of the user's file (below).
 The run starts no further batch after the halving. A memory refused in a
 call of its own holds no judgement and stays in the set of asked memories,
 as do the memories of parts the halving did not reach.
@@ -3176,8 +3182,9 @@ an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's obje
 artifact names the domain, the source kind `named_file_recorder`, or the verifier's source kind `verifier`; a path
 leaves the element a pass composes when its file does, and a pass that serves the m0 of an earlier pass serves that
 pass's element. The search projection publishes none of the records, so `eidnara_search` ranks none, and a `kernel.read`
-page returns them with `domain_id` `named-files`. A pass reads the newest records under the read's row and byte bounds,
-counts the ones the recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
+page returns them with `domain_id` `named-files`. A pass reads the newest records that are kept for its route's
+principal, or for the project on a route that names none, under the read's row and byte bounds, counts the ones the
+recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
 to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is
@@ -3353,13 +3360,13 @@ absent the list is empty. A tool that the list names is a transient tool of the 
 the result itself, not the name on the call it answers. On a route that lists any tool, the daemon also checks
 `nestedCalls` when a Pi result carries it. If `complete` is not `true`, `calls` is not an array, or any entry lacks a
 string `name`, has the name `""` or `"tool"`, or names a tool the list matches, the result is transient as if the list
-named the tool on this result. Where the `native_messages` row of a transient result in the window names an absolute path as that of the result's whole output, the result of a later call in that window is a transient result too if a string value at any depth of the call's arguments contains that path byte for byte. While the route lists any tool, a result of OpenCode's `task` of which the daemon holds no stored row is a transient result too if the session that the result names still waits for the first answer to a transient result, or if that session's stored state cannot be read. While the route lists any tool, a tool result of which the daemon holds no stored row is a transient result too if a string value at any depth of its call's arguments contains the whole path of a file to which the harness saves a long result, `<data>/opencode/tool-output/tool_<id>` for OpenCode and `<temporary directory>/pi-<kind>-<16 hexadecimal digits>.<extension>` with the kind `bash`, `powershell`, `mcp` or `codemode` for Pi, whatever directory stands for the first part, also where the tool whose result was saved is not listed, since the daemon cannot tell whose it is. It is none by this rule where another result or shell line of the same session that is not transient names that whole path as the one of its own whole output, by the harness's record or, for Pi's shell tool, its notice, in the window ahead of it, or where such a result has left the window and the last notice of the harness in the text that a pass has stored of it names the path. Where a result of `task` is transient, each such path in its text counts as one that a transient result's row names. While the route lists any tool, a tool result that a pass has stored as a transient result stays withheld at each later pass that recognizes it. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone; the result of that `question` call does not. A Pi `bashExecution` row for a shell line the
+named the tool on this result. Where the `native_messages` row of a transient result in the window names an absolute path as that of the result's whole output, the result of a later call in that window is a transient result too if a string value at any depth of the call's arguments contains that path byte for byte. While the route lists any tool, or once a pass of this build has withheld something in the session, a result of OpenCode's `task` of which the daemon holds no stored row is a transient result too if the session that the result names still waits for the first answer to a transient result, or if that session's stored state cannot be read. While the route lists any tool, a tool result of which the daemon holds no stored row is a transient result too if a string value at any depth of its call's arguments contains the whole path of a file to which the harness saves a long result, `<data>/opencode/tool-output/tool_<id>` for OpenCode and `<temporary directory>/pi-<kind>-<16 hexadecimal digits>.<extension>` with the kind `bash`, `powershell`, `mcp` or `codemode` for Pi, whatever directory stands for the first part, also where the tool whose result was saved is not listed, since the daemon cannot tell whose it is. It is none by this rule where another result or shell line of the same session that is not transient names that whole path as the one of its own whole output, by the harness's record or, for Pi's shell tool, its notice, in the window ahead of it, or where such a result has left the window and the last notice of the harness in the text that a pass has stored of it names the path. Where a result of `task` is transient, each such path in its text counts as one that a transient result's row names. A tool result that a pass has stored as a transient result stays withheld at each later pass that recognizes it, whatever the route's list names then, also where it names nothing. Under an empty list a pass recognizes such a result only if a pass of this build has withheld something under the same `session_id`, or under a `session_id` whose state an earlier pass of this session took over. The exception is a result that this build stored so only because the list could not be read; one that another rule of this paragraph withheld as well is no exception. A committed pass that shows it under a readable list takes it up again, unless it is a transient result under that list; then it is stored as any other is. Its answer is taken up with it where the same pass shows both and shows that the answer answers no other transient result. At a pass whose window does not show its result, an answer that was stored as withheld stays withheld. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone; the result of that `question` call does not. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
-summarize the output, and publishes neither a captured source nor a failed-command fact from it. While Eidnara
+summarize the output, and publishes neither a captured source nor a failed-command fact from it. Where a list cannot be read, a digest that an earlier pass has stored of an unchanged result or answer stays stored, unless a part of the list that could be read, or another rule, withholds it as well. While Eidnara
 holds the session's fold authority, it stores that the result stood in the session, its place and its kind, and can
 store its token count; in a session that the harness folds it stores at most its place and its kind.
 The History Summarizer is shown the call, the
@@ -3397,18 +3404,22 @@ everything behind them up to the end of that line of the later text. The line is
 with what is attached to it, in a command that the user ran and its output, and in the
 result of a tool named `question` that is not itself withheld. A repeat in any other form is kept as any text is, such as
 one in other words, in part or broken over two lines, and so is one that first reaches the daemon in a window that no
-longer holds the result. The messages of the window that the daemon answers a pass with hold the line as it came. While
-the route lists any tool, a block that a pass has stored as one that repeats a line does not get the line back at a later
-pass: where the daemon still knows the place of the line, or finds it again and the text that it has stored of the block is
+longer holds the result. The messages of the window that the daemon answers a pass with hold the line as it came. A
+block that a pass has stored as one that repeats a line does not get the line back at a later
+pass, whatever the list names then: where the daemon still knows the place of the line, or finds it again and the text that it has stored of the block is
 what this leaves, it withholds that line alone, and otherwise, as behind a restart, it withholds each text of the block of 24 bytes
 or more as a whole, the words around the line with it, from what it writes, summarizes, publishes and queues from then
-on. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
+on. The exception is a block that was cut only because the list could not be read: the first pass under a readable list
+keeps it again if no transient result stands ahead of it and the window has begun with the same message since it was cut. What was
+written of it until then is not rewritten. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
 withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call gave it. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
 message, but it does not itself cause another answer to be withheld unless that result is itself a transient result; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
-route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent
-to `memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
+route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, or a pass of this build has
+withheld something in the session, or the session has lineage on another root or for another person alone, an assistant
+fragment sent to `memory.capture` can enter the queue only after a committed pass on a route that names the same
+principal, or none where this one names none, classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes. The hold ends when its route ends or is bound
 again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart. When
 it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
@@ -3421,7 +3432,7 @@ assistant message is queued only when a later request of the session follows it.
 classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge durable queueing of a held
 or skipped fragment. Neither plugin's search returns a hit from content withheld under this rule or the next.
 
-On a route whose list names a tool, is invalid or cannot be read, the daemon withholds the text of the harness's own
+On a route whose list names a tool, is invalid or cannot be read, and on each route of a session that has withheld something, the daemon withholds the text of the harness's own
 summaries even where no listed tool ran. The daemon recognizes Pi's native `message.role` of `compactionSummary` or
 `branchSummary`, and OpenCode's native `summary: true` in the message's `info` envelope or in the message itself where
 there is no such envelope, whether or not the step finished with `stop`. The daemon writes neither the text nor the
@@ -5161,11 +5172,12 @@ it was applied. A result that no committed pass has shown the daemon refuses not
 window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool `todo_state.set` stores nothing
-and answers `ok` where it would have stored the list, since the list can be an argument of a transient answer that no
-pass has shown. When the route's tool list is nonempty, invalid or unreadable, `state_sync` uses the stored
-`last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears the anchor
-from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
+write in a later turn and without what the result said. On a route with a transient tool, or in a session in
+which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
+stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
+list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
+the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
+the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
 newest to-do call that stands behind the last rendered segment and in no transient answer, and takes no list from a call
 that repeats a line of a transient result (section 7.9).

@@ -2972,6 +2972,10 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
+        let is_served = self.process_serves(&queue.session, &binding.reader(), false);
+        let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
+        let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
+            && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
@@ -2986,6 +2990,17 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
+            // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
+            let is_own = || {
+                let lineage = crate::lineage_of(&store, &queue.session, &reader);
+                lineage.is_ok_and(|(proven, mut marks)| {
+                    marks.extend(held_marks);
+                    let person = reader.principal_term();
+                    proven.unwrap_or(!is_elsewhere)
+                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                })
+            };
+            let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -3020,9 +3035,15 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            let withholds = !tools.is_empty()
+                || is_anothers
+                || match store.load_meta(&queue.session) {
+                    Ok(meta) => meta.has_withheld,
+                    Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
+                };
             let shown = {
                 let mut hold = lock_hold(&hold);
-                if !tools.is_empty() {
+                if withholds {
                     offered = hold.sort(channel, &tools, &budget, offered);
                 }
                 hold.shown()

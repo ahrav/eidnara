@@ -31,7 +31,7 @@
 //! that its tool called, and one of
 //! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
-//! and an unmarked one resolves none while the tool is listed. Nor is a
+//! and an unmarked one resolves none, also once the tool has left the list. Nor is a
 //! result that the route withholds under another tool's name, such as that
 //! of a command that names the saved copy of a transient result.
 //!
@@ -3750,6 +3750,7 @@ mod tests {
         let word = memory_store::BlockIdentity {
             kind_tag: "tool_call".to_owned(),
             byte_fingerprint: kernel::TRANSIENT_DIGEST.to_owned(),
+            ..Default::default()
         };
         let answers = TransientAnswers::of(
             &messages,

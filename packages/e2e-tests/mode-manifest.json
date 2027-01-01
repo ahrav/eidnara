@@ -649,7 +649,7 @@
         {
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one; a later session with eidnara_reduce turned off in OpenCode's configuration is summarized all the same, with the rule behind the fold, and no request of it holds the tool, a tag in a message, the tag that the guidance on the tool shows or the marker of a drop",
             "contract_refs": [
                 "U5-PORT"
             ]

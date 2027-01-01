@@ -1283,7 +1283,8 @@ span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
 decode, request checks, the lineage rule, session lane wait, the walk of the
-transient answers where the route lists a tool, and unit permit, less the
+transient answers where the route lists a tool or the session has withheld
+something, and unit permit, less the
 derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
@@ -4680,6 +4681,8 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 (`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
 (`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
 `aged`), and means are compared inside one cell alone.
+`bun run --cwd packages/e2e-tests eval:compare` makes such a run;
+`packages/e2e-tests/README.md` describes it under "A comparison of record".
 
 ### The record of a run
 

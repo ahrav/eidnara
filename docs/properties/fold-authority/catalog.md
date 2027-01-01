@@ -1420,23 +1420,25 @@ Update, 2026-12-29 (#2073): where the user lists a transient tool, a pass of a n
 session writes the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
 and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
-and of each withheld report of a subagent,
+and of each withheld report of a subagent, and, since #2423, of each result of a listed tool itself,
 and, since #2361, of each of the harness's own summaries among its messages (`crates/daemon/src/transient.rs#in_window`),
 and, since #2627, of each message that repeats a line of a transient result ahead of it
 (`crates/daemon/src/transient_answer_tests.rs#a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone`),
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
 `crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,
-`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`,
+`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`,
 `crates/daemon/src/transient_tests.rs#a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list`,
 `crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on. A block
+answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on, and since #2423 a listed tool's result once the list names that tool no more or is empty. The session's metadata then says that a pass has withheld something (`has_withheld`), which a reset keeps. A block
 that lost a line has the word `transient-line`, by which a later pass withholds it again and takes nothing behind it for an answer. Whether a shell line is
 withheld goes by the list alone, not by the word in its row
 (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
-These are the rows that a native pass writes: of the plain result of a listed tool it writes none. One that stands stays once the tool has left the list, or the list is empty, so the
-table is sure to be empty only in a session in which no pass, of either authority, had a transient block. A reset of the folds
-keeps the rows that hold either word, in a session of either authority, and deletes the others, so a session that Eidnara folded before can hold the row of such a result.
+These are the rows that a native pass writes. One that stands stays once the tool has left the list, or the list is empty, but for
+one whose words all stand for want of a readable list alone (`unread_list`, #2423): the first pass under a list that can be
+read and that withholds nothing of its message deletes it. So the table is sure to be empty only in a session in which no pass, of either authority,
+had a transient block for another reason (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`). A reset of the folds
+keeps the rows that hold either word or the mark, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.
@@ -1889,7 +1891,8 @@ All ran green again in #906's and #859 PR A's runs.
 Guarantee: Accepted identity changes are CAS-coupled upsert deltas; during
 ordinary folding-window updates omitted mids survive until reset, deletion,
 or native adoption, which clears legacy identity rows in the adopting
-transaction; descent preserves observations. CAS and replay checks precede
+transaction, but for those that tell of what was withheld (#2423,
+`crates/daemon/src/transient_tests.rs#the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption`); descent preserves observations. CAS and replay checks precede
 identity mutation, and a later scan, serialization, or write failure rolls
 back the transaction, preserving the previous durable state.
 Check: `always-or-unreached` - at `commit_transform` the delta is applied
@@ -1897,7 +1900,9 @@ after both checks that return `Replay` (row-version CAS and history-segment
 sequence, `crates/memory-store/src/lib.rs:11146-11176`) and after the
 `cache_state` write, inside the same transaction (`:11204-11206`); the only
 per-mid delete is the delta's `deletes` set (`:4973-4978`), which the
-transform fills only for the provisional tail
+transform fills only for the provisional tail and, since #2423 and in a
+session that the harness folds, for each message that the repair of an
+unreadable list takes up again
 (`crates/daemon/src/transform.rs:5620-5622`); requested-mid reads run inside
 the snapshot read (`crates/memory-store/src/lib.rs:8859`); publication
 refuses a selected mid whose row is absent or differs
