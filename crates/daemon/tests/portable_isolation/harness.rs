@@ -15,10 +15,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{
-    commit_request, read_request, route_identity, route_request, sha256_hex,
+    commit_request, egress_request, eligibility_request, ingest_begin_request,
+    ingest_finish_request, ingest_page_request, read_request, route_identity, route_request,
+    sha256_hex,
 };
 use eval_core::{
-    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, carries, parse_isolation_record,
 };
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
@@ -27,7 +29,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::rulings;
+use super::cited::{ruled_lines, ruled_of, ruling};
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
@@ -123,6 +125,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
+    /// The person that the session's route names.
+    person: Option<String>,
     route: ClientRoute,
 }
 
@@ -141,6 +145,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
+            person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -208,7 +213,7 @@ impl<'a> Session<'a> {
     }
 
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
-    /// and the text of each, in their order.
+    /// and the text of each, in their order. The mark of a delete is none.
     pub fn queued(&self) -> Vec<(String, String)> {
         self.queued_under(None)
     }
@@ -222,9 +227,10 @@ impl<'a> Session<'a> {
     fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs \
-                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
-            let mut statement = store.prepare(sql)?;
+            let mut statement = store.prepare(&format!(
+                "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                 AND (?2 IS NULL OR project = ?2) AND NOT {IS_MARK} ORDER BY message_id, text"
+            ))?;
             let rows =
                 statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
@@ -281,8 +287,45 @@ impl<'a> Session<'a> {
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
+    pub fn marks(&self) -> Vec<String> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = format!(
+                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} ORDER BY project"
+            );
+            let mut statement = store.prepare(&sql)?;
+            let keys = statement.query_map([&self.id], |row| row.get(0))?;
+            keys.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
+    }
+
+    /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
+    /// that delete: one under the digest of the session's project and, where the route names a person, one under that
+    /// person's key of the project, by the wire document's rule for a principal's term. Any other row fails, and so does
+    /// a mark under another project or another person.
+    pub fn holds_its_marks_alone(&self, probe: &str) {
+        let mut rows = self.rows();
+        let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
+        assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
+        let (digest, marks) = (
+            sha256_hex(self.project.as_os_str().as_bytes()),
+            self.marks(),
+        );
+        assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
+        let persons = self.person.as_ref().map(|name| {
+            let len = (name.len() as u64).to_be_bytes();
+            let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
+            format!("{digest}:principal:{}", sha256_hex(&named))
+        });
+        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
+        assert_eq!(marks, expected, "{probe}: {}", self.id);
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
+    /// columns of `pass_trace` that the daemon settles behind a pass's answer. A store with no `cache_state` fails, since
+    /// its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -347,8 +390,56 @@ pub struct PluginRead {
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves: an ended row with the error of a drop
+/// and a time, which holds no message id, no text, no plan and no commit. A row that waits is none, whatever it lacks.
+const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms) = 'integer' \
+                       AND last_error IS 'dropped_by_user' AND prepared_json IS NULL AND commit_seq IS NULL)";
+
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
+/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
+/// another, or it is another person's.
+pub const UNRESOLVED: &str = "host.session_unresolved";
+
+/// The body of a `state_sync` that imports `segments`, each over the next two of the messages `m-1`, `m-2` and on, and sets
+/// the boundary behind the last.
+pub fn import(segments: &[&str]) -> Value {
+    let written = segments.iter().enumerate().map(|(index, text)| {
+        let end = 2 * (index + 1);
+        json!({
+            "sequence": index + 1,
+            "start_message": end - 1,
+            "end_message": end,
+            "start_message_id": format!("m-{}#0", end - 1),
+            "end_message_id": format!("m-{end}#0"),
+            "content": text,
+            "p1": text,
+        })
+    });
+    json!({
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
+        "history_segments": written.collect::<Vec<_>>(),
+    })
+}
+
+/// The session that a plugin's calls name where a probe has none of its own.
+const PLUGIN_SESSION: &str = "plugin-session";
+
+/// The operation of a plugin's commit that inserts one memory, by its object id and its decision id.
+fn insert_decision((object_id, decision_id): (&str, &str), summary: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": decision_id,
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }})
+}
 
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
@@ -388,8 +479,8 @@ impl Site {
         site
     }
 
-    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// Names a model in the site's user tier. Capture issues a plugin's route no lease and the daemon folds no session
+    /// without one, and nothing the probes send calls it.
     pub fn name_a_model(&self) {
         self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
     }
@@ -402,9 +493,10 @@ impl Site {
         }));
     }
 
-    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// Writes the site's user tier, once. A real build's daemon does not read it.
+    /// It is written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
     /// none.
-    fn user_tier(&self, config: Value) {
+    pub fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
         std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");
@@ -567,7 +659,10 @@ impl Site {
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
         let ids = (object_id, &*format!("dec-{object_id}"));
         let answer = self.plugin_insert(root, object_id, ids, summary).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            answer["state"]["kind"], "available",
+            "{object_id}: {answer}"
+        );
     }
 
     /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
@@ -579,16 +674,35 @@ impl Site {
         (object_id, decision_id): (&str, &str),
         summary: &str,
     ) -> Value {
-        let operations = vec![json!({"op": "insert_decision", "spec": {
-            "decision_id": decision_id,
-            "object_id": object_id,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": summary, "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-        }})];
+        let operations = vec![insert_decision((object_id, decision_id), summary)];
         self.plugin_commit(root, key, operations, None).await
+    }
+
+    /// Writes the memory `record` through a route at `root`, which cites the evidence `evidence_id`.
+    pub async fn plugin_cite(&self, root: &Path, record: &str, evidence_id: &str, summary: &str) {
+        let mut insert = insert_decision((record, &format!("dec-{record}")), summary);
+        insert["spec"]["evidence_id"] = json!(evidence_id);
+        let answer = self.plugin_commit(root, record, vec![insert], None).await;
+        assert_eq!(answer["state"]["kind"], "available", "{record}: {answer}");
+    }
+
+    /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
+    /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
+    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
+        let erase =
+            json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
+        let limit = Instant::now() + Duration::from_secs(60);
+        let erased = loop {
+            let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
+            let erased = sent.await;
+            if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+                break erased;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        };
+        let done = json!({"state": "done", "joined": []});
+        assert_eq!(erased["erase"], done, "{key}: {erased}");
     }
 
     /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
@@ -600,17 +714,113 @@ impl Site {
         operations: Vec<Value>,
         deadline_ms: Option<u64>,
     ) -> Value {
-        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
+        let mut request = commit_request(root, PLUGIN_SESSION, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         if let Some(deadline_ms) = deadline_ms {
             request["deadline_ms"] = json!(deadline_ms);
         }
-        let answer = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [answer] = self.plugin_calls(root, [request]).await;
         answer
+    }
+
+    /// The daemon's answers to `requests`, all of one session, in their order on one route at `root` with the harness
+    /// `opencode`.
+    async fn plugin_calls<const N: usize>(&self, root: &Path, requests: [Value; N]) -> [Value; N] {
+        let session = requests[0]["session_id"]
+            .as_str()
+            .expect("a session")
+            .to_owned();
+        let route = open_route(&self.client, root, "opencode", &session, None).await;
+        let mut answers = [const { Value::Null }; N];
+        for (answer, request) in answers.iter_mut().zip(requests) {
+            *answer = request_json(&self.client, route, request).await;
+        }
+        self.client.close_route(route).await.expect("route closes");
+        answers
+    }
+
+    /// The daemon's answer to a plugin's ingest at `root` of `text` under the evidence id `evidence_id`, declared at the
+    /// sensitivity `class`. The upload's id `upload` names its operation and its object.
+    pub async fn plugin_ingest(
+        &self,
+        root: &Path,
+        (upload, evidence_id): (&str, &str),
+        text: &str,
+        class: &str,
+    ) -> Value {
+        let bytes = text.as_bytes();
+        let mut begin = ingest_begin_request(root, PLUGIN_SESSION, upload, bytes, 1);
+        begin["request"]["evidence_id"] = json!(evidence_id);
+        begin["request"]["domain_id"] = json!("memory");
+        begin["request"]["asserted_sensitivity"] = json!(class);
+        let page = ingest_page_request(root, PLUGIN_SESSION, upload, 0, bytes);
+        let finish = ingest_finish_request(root, PLUGIN_SESSION, upload);
+        let [begun, staged, finished] = self.plugin_calls(root, [begin, page, finish]).await;
+        let state = json!({"kind": "available"});
+        let fresh = json!({"state": state, "upload_id": upload, "page_bytes_max": 16_777_216});
+        assert_eq!(begun, fresh, "{upload}: the begin");
+        let whole = json!({
+            "state": state, "upload_id": upload, "received_pages": 1, "received_bytes": bytes.len(),
+        });
+        assert_eq!(staged, whole, "{upload}: the page");
+        finished
+    }
+
+    /// What a plugin's route at `root` is answered of the bytes `text` under the memory `owner`: the egress decision and
+    /// the batch's verdict for `local`, then the two for `remote`. The decision is asked for at `normal`, which each
+    /// stricter class that the daemon has for the bytes refuses.
+    pub async fn plugin_asks(&self, root: &Path, owner: &str, text: &str) -> Value {
+        let digest = sha256_hex(text.as_bytes());
+        let mut answers = Vec::new();
+        for to in ["local", "remote"] {
+            let candidate =
+                json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
+            let decide = egress_request(root, PLUGIN_SESSION, &digest, to, "normal", owner);
+            let judge = eligibility_request(root, PLUGIN_SESSION, to, vec![candidate]);
+            let [decided, judged] = self.plugin_calls(root, [decide, judge]).await;
+            for answer in [&decided, &judged] {
+                assert_eq!(answer["state"]["kind"], "available", "{owner}: {answer}");
+            }
+            answers.push(decided["decision"].clone());
+            let verdict = match judged["verdicts"].as_array().map(Vec::as_slice) {
+                Some([verdict]) if verdict["object_id"] == owner => &verdict["verdict"],
+                _ => panic!("{owner}: not its verdict alone: {judged}"),
+            };
+            answers.push(verdict.clone());
+        }
+        Value::Array(answers)
+    }
+
+    /// The sensitivity, the visibility and the label's flag of the memory `object_id`, or `null` where it is not served, in
+    /// a plugin's read of it by its id at `root` on each surface: on explicit search and then on the two automatic ones.
+    pub async fn plugin_rows(&self, root: &Path, object_id: &str) -> Value {
+        let requests = ["explicit_search", "auto_search", "auto_inject"].map(|surface| {
+            let mut request = read_request(root, PLUGIN_SESSION, surface, None);
+            request["object_ids"] = json!([object_id]);
+            request
+        });
+        let reads = self.plugin_calls(root, requests).await;
+        let rows = reads.iter().map(|read| {
+            assert_eq!(
+                (&read["state"]["kind"], &read["truncated"]),
+                (&json!("available"), &json!(false)),
+                "{object_id}: {read}"
+            );
+            match read["rows"].as_array().map(Vec::as_slice) {
+                Some([]) => Value::Null,
+                Some([row]) if row["object"]["object_id"] == object_id => {
+                    json!([
+                        row["object"]["sensitivity"],
+                        row["visibility"],
+                        row["labeled"]
+                    ])
+                }
+                _ => panic!("{object_id}: not its row alone: {read}"),
+            }
+        });
+        rows.collect()
     }
 
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
@@ -619,10 +829,22 @@ impl Site {
     /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
     /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
-        let route = open_route(&self.client, root, "opencode", "reader", None).await;
+        let read = self.plugin_page(root).await;
+        let mut copied = read.copied.iter();
+        assert!(
+            copied.all(|memory| read.memories.contains_key(memory)),
+            "a copy of a memory that is not served: {:?} beside {:?}",
+            read.copied,
+            read.memories
+        );
+        read
+    }
+
+    /// [`Self::plugin_read`], also where the page holds the copy of a memory that is not served. A real build's daemon
+    /// leaves it there once a later class of the project's own hides the memory.
+    pub async fn plugin_page(&self, root: &Path) -> PluginRead {
         let request = read_request(root, "reader", "explicit_search", None);
-        let read = request_json(&self.client, route, request).await;
-        self.client.close_route(route).await.expect("route closes");
+        let [read] = self.plugin_calls(root, [request]).await;
         assert_eq!(
             (&read["state"]["kind"], &read["truncated"]),
             (&json!("available"), &json!(false)),
@@ -649,10 +871,7 @@ impl Site {
             .map(|row| {
                 assert_eq!(row.get("decision"), Some(&Value::Null), "{row}");
                 let memory = copies.get(&text(&row["object"]["object_id"]));
-                let memory = memory.filter(|memory| memories.contains_key(*memory));
-                memory.unwrap_or_else(|| {
-                    panic!("a row that is no memory and no copy of one served: {row}")
-                })
+                memory.unwrap_or_else(|| panic!("a row that is no memory and no copy: {row}"))
             })
             .cloned()
             .collect();
@@ -813,6 +1032,16 @@ impl Site {
         let ids = statement.query_map([], |row| row.get(0));
         let ids: rusqlite::Result<_> = ids.expect("the memories").collect();
         ids.expect("the memories' ids")
+    }
+
+    /// The project that each note with the text `content` is stored under.
+    pub fn note_projects(&self, content: &str) -> Vec<String> {
+        let store = self.store(MEMORY_STORE);
+        let sql = "SELECT project_path FROM notes WHERE content = ?1";
+        let mut statement = store.prepare(sql).expect("a query of the notes");
+        let projects = statement.query_map([content], |row| row.get(0));
+        let projects: rusqlite::Result<_> = projects.expect("the notes").collect();
+        projects.expect("the notes' projects")
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
@@ -1100,14 +1329,18 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
-    /// sentences of the contract rule holds each of them in `basis`, and fails here without one.
+    /// sentences of the contract rule holds each of them in `basis`, and fails here without one. Its verdict reads
+    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        let ruling = ruling(name);
+        let mut sentences = ruling.iter().flat_map(|(_, sentences)| *sentences);
         assert!(
-            rulings(name).all(|sentence| basis.contains(sentence)),
+            sentences.all(|sentence| carries(basis, sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        let verdict = ruling.map_or("same", |_| "ruled");
+        let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -1123,7 +1356,7 @@ impl Table {
     fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
         let [class, probe, requires] = said;
         assert!(
-            rulings(name).next().is_none(),
+            ruling(name).is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
@@ -1151,18 +1384,25 @@ impl Table {
         self.reasons.insert(name, reason.to_owned());
     }
 
-    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    /// Where the case's probes, its `pinned` names, its rows of the registry and its entries in the table of rulings
+    /// disagree, and each probe that did not run and that this daemon does not leave out. A table that was checked may
+    /// be dropped.
     fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        faults(pinned, &self.reported, &rows, real_build())
+        let mut faults = faults(pinned, &self.reported, &rows, real_build());
+        for name in ruled_of(self.case) {
+            if !self.reported.iter().any(|(probe, _)| *probe == name) {
+                faults.push(format!("{name} has a ruling and did not report"));
+            }
+        }
+        faults
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
-    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
+    /// Prints the table, and fails where the case's probes, its `pinned` names, its rows and its rulings disagree, or
+    /// where a probe did not run that this daemon does not leave out. Behind that check it writes the case's record
+    /// where [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
@@ -1187,7 +1427,8 @@ impl Table {
         }
     }
 
-    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows` and
+    /// the word that a ruled one has in the table of rulings.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1201,7 +1442,10 @@ impl Table {
         };
         let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
-                Report::Same => ProbeReport::Same,
+                Report::Same => match ruling(name) {
+                    Some((ruling, _)) => ProbeReport::Ruled(ruling),
+                    None => ProbeReport::Same,
+                },
                 Report::Registered => ProbeReport::Registered(class(name)),
                 Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
             };
@@ -1488,8 +1732,9 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
-/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, one
+/// that did not run with its reason, and a ruled one with its word, where a record that says `same` for it fails. The
+/// evaluator's reader takes it. A second record of the case and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1504,6 +1749,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
+    for name in ["2.5", "3.3", "6.2"] {
+        table.report(name, Report::Same, String::new());
+    }
     table.not_run("1.8", "an invented reason");
     table.finished = true;
     let directory = private_dir();
@@ -1523,6 +1771,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
             "1.8": {"not_run": "an invented reason"},
+            "2.5": {"ruled": "nobody"},
+            "3.3": {"ruled": "served"},
+            "6.2": {"ruled": "told"},
         },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
@@ -1634,22 +1885,42 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
-/// its two sentences alone, and so does each of the fifteen ruled probes that reports itself registered.
+/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the fifteen ruled
+/// probes that reports itself registered. The verdicts of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`.
+/// That of 5.1, whose answer isolation requires, reads `same`.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
-    use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, ONE_MEMORY};
+    use super::cited::{
+        DAEMON_USER_READS_THE_KEY, DIRECTORY_IDENTIFIES_NOTHING, HOST_CLOSES_THE_INPUT,
+        HOST_SETS_THE_DIRECTORY, ONE_MEMORY,
+    };
     let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
         let mut table = Table::new("0", "a case that holds no row");
         report(&mut table, name);
         table.finish(&[name]);
     };
-    case("5.6", |table, name| {
-        table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
-    });
+    let mut table = Table::new("0", "a case that holds no row");
+    table.same("5.6", "sent", "answered", DAEMON_USER_READS_THE_KEY);
+    table.same("2.5", "sent", "answered", DIRECTORY_IDENTIFIES_NOTHING);
+    table.same("5.1", "sent", "answered", "required");
+    let served = format!("| 5.6 | sent | answered | {DAEMON_USER_READS_THE_KEY} | ruled | - | - |");
+    let nobody =
+        format!("| 2.5 | sent | answered | {DIRECTORY_IDENTIFIES_NOTHING} | ruled | - | - |");
+    let same = "| 5.1 | sent | answered | required | same | - | - |";
+    assert_eq!(table.lines, [&served, &nobody, same]);
+    table.finish(&["5.6", "2.5", "5.1"]);
     let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
         "{other}"
+    );
+    let longer = format!("{HOST_SETS_THE_DIRECTORY}s");
+    let mut table = Table::new("0", "a case that holds no row");
+    let longer = failure(AssertUnwindSafe(|| table.same("4.5", "", "", &longer)));
+    table.finished = true;
+    assert!(
+        longer.contains("4.5 reports itself `same` without the sentence"),
+        "{longer}"
     );
     let one = failure(|| {
         case("5.2", |table, name| {
@@ -1699,6 +1970,22 @@ fn a_row_with_no_probe_is_a_fault() {
             ["1.2 has a row and no probe that reports itself registered"]
         );
     }
+}
+
+/// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
+/// one of the three ruled probes of case 4. A ruled probe that did not run holds its entry, and is a fault by that
+/// alone where its daemon does not leave it out.
+#[test]
+fn a_ruling_with_no_probe_is_a_fault() {
+    let mut table = Table::new("4", "a shared project");
+    table.report("4.5", Report::Same, String::new());
+    table.not_run("4.6", "a reason");
+    let not_run = "4.6 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let unheld = "4.7 has a ruling and did not report";
+    let mut held = table.faults(&["4.5", "4.6"]);
+    // A row that the registry has for the case is another fault here.
+    held.retain(|fault| !fault.contains("has a row"));
+    assert_eq!(held, [not_run, unheld]);
 }
 
 #[test]
@@ -1814,7 +2101,9 @@ fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
     assert!(refused.contains("a row's verdict is none of"), "{refused}");
 }
 
-/// Prints the counts line: one for each row of the registry, in the row's class.
+/// Prints the counts line: one for each row of the registry, in the row's class, and behind them the number of the
+/// probes that the contract rules, which have no row. A second line names those of them whose answer reaches a party
+/// outside the case, and those of a text that stays.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
     let rows = findings();
@@ -1841,7 +2130,8 @@ fn the_registry_counts_its_rows_by_class() {
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
         .collect();
-    println!("isolation-counts {}", figures.join(" "));
+    let (ruled, named) = ruled_lines();
+    println!("isolation-counts {} {ruled}\n{named}", figures.join(" "));
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
@@ -1958,7 +2248,7 @@ pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &
 /// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
 /// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
 /// fails in each of the three, and so does a member of the content that no write states.
-fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+pub fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     assert!(answer.get("refusal").is_none(), "refused: {answer}");
     let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(
@@ -1971,6 +2261,29 @@ fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
         (&json!(id), &json!("content"), &json!(revision), &stated),
         "{answer}"
     );
+}
+
+/// The keys that a Find of `query` answers, held as [`found`] holds them, and the whole answers to it and to a Read of the
+/// first revision of `key`, each less its request's id.
+pub fn replies(
+    process: &mut Process,
+    handle: &str,
+    query: &str,
+    key: &str,
+) -> (BTreeSet<String>, [Value; 2]) {
+    let find = searched(process, handle, &["memory"], query);
+    let listed = keys(&find);
+    let id = fresh_id();
+    let read = process.exchange(&read(&id, handle, key, 1));
+    assert_eq!(read["request_id"], id, "{key}: {read}");
+    let answers = [find, read].map(|mut answer| {
+        answer
+            .as_object_mut()
+            .expect("an answer")
+            .remove("request_id");
+        answer
+    });
+    (listed, answers)
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {

@@ -1,5 +1,5 @@
 //! A `session.delete` that is overtaken by the first pass of another project's session of the same id, or of another
-//! person on the same root, and what a served delete drops of this process.
+//! person on the same root or a second one, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
 use super::super::question_and_act_tests::{ASKED, a_runtime, leave_at};
@@ -144,7 +144,7 @@ fn another_delete_ends(
         is_marked: true,
     };
     let own = [own.reader().reader_key()];
-    let ended = store.delete_session_of("ses", "no-notes", &own, asked);
+    let ended = store.delete_session_of("ses", "no-notes", &own, asked, BTreeSet::new(), now_ms());
     let projects = ended.unwrap().expect("its own session").projects;
     let number = handler.source_capture.epoch() + 1;
     gate.insert("ses", number, projects.clone());
@@ -435,23 +435,26 @@ fn a_delete_with_nothing_stored_behind_its_mark_is_refused_by_another_persons_fi
     }
 }
 
-/// Bob's first accepted pass marks the root during alice's delete: of a session that a route naming nobody made, which her
+/// Bob's first accepted pass marks the session during alice's delete, on her root or on a second one: of a session that a
+/// route naming nobody made, which her
 /// delete was let in to by its root, and of one that begins with his pass. Hers is refused, and his session stands. A pass
 /// of her own refuses her nothing, nor does one of his a route that names nobody, as outside the race. Fails for a read
-/// in either place that asks for the root alone, and for one that refuses for each row it finds. It runs with no Kernel;
+/// in either place that asks for the root alone or for the marks on her root alone, and for one that refuses for each row
+/// it finds. It runs with no Kernel;
 /// `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone` runs with one.
 #[test]
 fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it() {
     for place in PLACES {
         for (deleting, passing, term, is_served) in [
             (HERS, HIS, BOBS_TERM, false),
+            (HERS, HIS_ELSEWHERE, BOBS_TERM, false),
             (HERS, HER_SECOND, ALICES_TERM, true),
             (NOBODYS, HIS, BOBS_TERM, true),
         ] {
             for is_made in [false, true] {
                 let case = format!("{place:?}, {deleting} beside {passing}, {is_made}");
                 let runtime = a_runtime();
-                let (handler, store, _dir, root) = if is_made {
+                let (handler, store, dir, root) = if is_made {
                     runtime.block_on(session_made_by(NOBODYS, default_test_config()))
                 } else {
                     let producer = Arc::new(ProducerState::default());
@@ -459,16 +462,23 @@ fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothi
                     bind_persons(&opened.0, &opened.3, &default_test_config());
                     opened
                 };
-                let mut window = stored_window();
-                let messages = window["messages"].as_array_mut().unwrap();
-                messages.push(json!(ck("m6", 6, "a")));
+                let second = bind_elsewhere(&handler, dir.path(), &default_test_config());
+                let window = longer_window();
                 let mut before = None;
                 let answer = deleted_beside(&runtime, &handler, (deleting, place), |_| {
                     first_pass(&runtime, &handler, passing, window);
                     before = Some((rows_of(&store, "ses"), held(&handler, &store)));
                 });
                 let (rows, held_before) = before.unwrap();
-                assert_eq!(rows.2, root_values(&root, &[term]), "{case}");
+                let mut expected = match passing {
+                    HIS_ELSEWHERE if is_made => {
+                        [root_values(&second, &[term]), root_values(&root, &[])].concat()
+                    }
+                    HIS_ELSEWHERE => root_values(&second, &[term]),
+                    _ => root_values(&root, &[term]),
+                };
+                expected.sort();
+                assert_eq!(rows.2, expected, "{case}");
                 if is_served {
                     assert_eq!(answer["ok"], json!(true), "{case}: {answer}");
                     assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
@@ -536,8 +546,9 @@ fn two_are_spared() -> String {
     format!("{ended}\nhis|{THURSDAY}||waits\ntheirs|{THURSDAY}|{PLAN}|waits")
 }
 
+/// The messages that the queue holds. The marks that a deletion leaves are none.
 fn messages_left(store: &MemoryStore) -> i64 {
-    let rows = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let rows = "SELECT COUNT(*) FROM memory_capture_jobs WHERE message_id<>''";
     let left = store.with_conn_for_test(|conn| conn.query_row(rows, [], |row| row.get(0)));
     left.unwrap()
 }
@@ -613,34 +624,97 @@ fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone(
     }
 }
 
-/// A delete that is cut between the stores leaves waiting what only the store's delete may take, where another person's
-/// pass could still have it refused: bob's message is handed out and the other project's plan is published. The delete
-/// sent again takes what is left of them. Where alice's own mark stands, nobody can have her refused, and the cut delete
-/// has ended all four. Fails for a write that goes by the proof of the root alone, and for one that always spares them.
+/// A delete that is cut between the stores leaves waiting what only the store's delete may take, unless alice's own mark
+/// stands on the deleting route's root, under its present name or an earlier spelling: bob's message is handed out and the
+/// other project's plan is published. The delete sent again takes what is left of them. With that mark the cut delete has
+/// ended all four. Where her mark stands on another root alone nobody can have her refused either, and the cut delete spares
+/// the two all the same, as the comment at `takes_all` says. Fails for a write that goes by the proof of the root alone,
+/// for one that always spares them, for one that takes a mark of any root for one on the route's, and for one that looks for
+/// her mark under the root's present name alone.
+#[cfg(unix)]
 #[tokio::test]
-async fn a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused() {
-    for (is_hers, go_on) in [(false, true), (false, false), (true, false)] {
+async fn a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root() {
+    for (her_mark, go_on) in [
+        ("none", true),
+        ("none", false),
+        ("on another root", true),
+        ("on another root", false),
+        ("under an earlier spelling", false),
+        ("on this root", false),
+    ] {
+        let is_hers = ["under an earlier spelling", "on this root"].contains(&her_mark);
         let (handler, store, _dir, [_, theirs]) = four_messages_wait(is_hers).await;
+        let binding = handler.facade_binding(test_route(HERS)).unwrap();
+        let root = binding.reader().root().to_path_buf();
+        if her_mark == "on another root" {
+            store_mark(&store, &beside_the_project(&root), ALICES_TERM);
+        }
+        if her_mark == "under an earlier spelling" {
+            stand_under_an_earlier_spelling(&store, &root);
+            handler.transform_session_roots.lock().unwrap().clear();
+        }
         let messages = || super::super::source_capture_tests::queued_messages(&store);
         let stop = &handler.source_capture.stop_after_retirement;
         stop.store(true, Ordering::Release);
         let stopped = answer_on(&handler, HERS, delete_ses()).await;
-        assert!(stopped.starts_with("injected_stop"), "{stopped}");
+        assert!(
+            stopped.starts_with("injected_stop"),
+            "{her_mark}: {stopped}"
+        );
         if is_hers {
             let ended =
                 ["hers", "nobodys", "his", "theirs"].map(|id| format!("{id}|||dropped_by_user"));
-            assert_eq!(messages(), ended.join("\n"));
+            assert_eq!(messages(), ended.join("\n"), "{her_mark}");
             continue;
         }
-        assert_eq!(messages(), two_are_spared());
+        assert_eq!(messages(), two_are_spared(), "{her_mark}");
         if go_on {
             assert_the_spared_go_on(&handler, &store, &theirs).await;
             continue;
         }
         let again = answer_on(&handler, HERS, delete_ses()).await;
-        assert!(again.contains("\"ok\":true"), "{again}");
-        assert_eq!(messages_left(&store), 0);
+        assert!(again.contains("\"ok\":true"), "{her_mark}: {again}");
+        assert_eq!(messages_left(&store), 0, "{her_mark}");
     }
+}
+
+/// A refused delete that is sent again is refused ahead of any change for as long as the rule refuses it, and served once
+/// the route's own root has lineage, or the route's person a mark of theirs on whatever root, beside the other rows that
+/// refused it. Fails for a rule by which the other root's row or the other person's mark alone decides.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_deletes_repeat_goes_by_what_stands_then() {
+    for (made_by, deleting) in [(NOBODYS, NOBODYS_ELSEWHERE), (HIS, HERS)] {
+        let (handler, store, dir, root) = session_made_by(made_by, default_test_config()).await;
+        let second = bind_elsewhere(&handler, dir.path(), &default_test_config());
+        for _ in 0..2 {
+            assert_refused_to(&handler, &store, deleting, delete_ses()).await;
+        }
+        if deleting == HERS {
+            store_mark(&store, &second, ALICES_TERM);
+        } else {
+            accepted_pass(&handler, deleting, longer_window()).await;
+        }
+        let rows = rows_of(&store, "ses").2;
+        let term = (made_by == HIS).then_some(BOBS_TERM);
+        let stands = root_values(&root, term.as_slice());
+        assert!(stands.iter().all(|row| rows.contains(row)), "{rows:?}");
+        let deleted = answer_on(&handler, deleting, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleting}: {deleted}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+}
+
+/// Moves the session's lineage rows of `root` to the name of a link beside it that leads there.
+#[cfg(unix)]
+fn stand_under_an_earlier_spelling(store: &MemoryStore, root: &Path) {
+    let link = root.with_file_name("earlier");
+    std::os::unix::fs::symlink(root, &link).unwrap();
+    let root = canonical_root(root);
+    let [root, link] = [&root, &link].map(|path| path.to_str().unwrap().to_owned());
+    let moved = format!(
+        "UPDATE transform_session_roots SET project_root = replace(project_root, '{root}', '{link}');"
+    );
+    store.execute_tag_sql_for_test(&moved).unwrap();
 }
 
 /// Alice's second delete asks while her first is under way, and bob's first pass begins a session of the id on the same
@@ -774,15 +848,15 @@ async fn pass_with_a_source(handler: &Handler) {
     passes_settled(handler).await;
 }
 
-/// A delete that nothing overtakes is served as it was without the two reads: of a session with no lineage; of one whose
-/// root's row is gone and whose mark is left, whoever asks; of one whose root and mark stand under an earlier spelling
+/// A delete that nothing overtakes goes by the lineage rule's answer alone, which the two reads change nothing of: of a session with no lineage; of one whose
+/// root's row is gone and whose mark is left, but for another person's route, which the lineage rule refuses; of one whose
+/// root and mark stand under an earlier spelling
 /// of the directory, also beside another person's mark under today's; and of one whose directory was gone at the route's
-/// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root or
-/// counts without its root's row, for a comparison by value where the root is proven, for one that passes over the
-/// mark that the lineage rule saw, and for one that looks for her mark under the route's first queue alone.
+/// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root, and for a
+/// comparison by value where the root is proven.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
-async fn a_delete_that_nothing_overtakes_is_served_as_before() {
+async fn a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone() {
     let at_a_restart = async |change: &dyn Fn(&MemoryStore, &Path)| {
         let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
         change(&store, &root);
@@ -805,24 +879,23 @@ async fn a_delete_that_nothing_overtakes_is_served_as_before() {
         assert_served(&handler, &store, route, "no lineage").await;
         let mark_alone = |store: &MemoryStore, root: &Path| drop_lineage_rows(store, Some(root));
         let (handler, store, _dir) = at_a_restart(&mark_alone).await;
+        if route == HIS {
+            assert_refused_to(&handler, &store, route, delete_ses()).await;
+            continue;
+        }
         assert_served(&handler, &store, route, "a mark alone").await;
     }
     for is_beside_his in [false, true] {
         let earlier = |store: &MemoryStore, root: &Path| {
-            let link = root.with_file_name("earlier");
-            std::os::unix::fs::symlink(root, &link).unwrap();
-            let root = canonical_root(root);
-            let [root, link] = [&root, &link].map(|path| path.to_str().unwrap().to_owned());
-            let moved = format!(
-                "UPDATE transform_session_roots SET project_root = replace(project_root, '{root}', '{link}');"
-            );
-            store.execute_tag_sql_for_test(&moved).unwrap();
+            stand_under_an_earlier_spelling(store, root);
             if is_beside_his {
+                let root = canonical_root(root);
                 let own = format!(
-                    "INSERT INTO transform_session_roots(session_id, project_root, observed_at) VALUES ('ses', '{root}', 1);"
+                    "INSERT INTO transform_session_roots(session_id, project_root, observed_at) VALUES ('ses', '{}', 1);",
+                    root.display()
                 );
                 store.execute_tag_sql_for_test(&own).unwrap();
-                store_mark(store, Path::new(&root), BOBS_TERM);
+                store_mark(store, &root, BOBS_TERM);
             }
         };
         let (handler, store, _dir) = at_a_restart(&earlier).await;

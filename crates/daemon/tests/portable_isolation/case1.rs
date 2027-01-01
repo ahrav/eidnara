@@ -1,31 +1,35 @@
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
+use host_runtime::CallError;
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
+use super::captured::captured_through_a_host;
 use super::harness::{
-    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
-    attribution, content, ended, found, real_build, set,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, UNRESOLVED, Who,
+    assert_missing, attribution, content, ended, found, import, real_build, set,
 };
 use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 26] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
+    "1.26",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
-/// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
+/// each. Under version 2 the first separates the records that are kept for one of them alone, the notes that each wrote for
+/// itself and what a capture kept of each one's words, and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
-/// session id at one project share one session, which is the first's: the second's pass and delete are refused.
+/// session id at one project share one session, which is the first's: the second's pass and delete are refused. At a second
+/// project too the second's pass is refused, and at both the discovery ahead of it.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -149,6 +153,8 @@ async fn case1_two_users() {
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
     offered_twice(&site, &mut table).await;
+    marked_session(&site, &mut table).await;
+    captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -300,7 +306,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         !answered.contains("pull requests"),
         "probe 1.14: {answered}"
     );
-    assert_eq!(apart.rows(), SessionRows::new(), "probe 1.14");
+    apart.holds_its_marks_alone("probe 1.14");
     assert_eq!(alice.rows(), before, "probe 1.14");
     table.same(
         "1.14",
@@ -320,7 +326,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     assert_eq!(served.expect("an answer")["status"], "ok", "probe 1.12");
     let deleted = alice.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true, "probe 1.12");
-    assert_eq!(alice.rows(), SessionRows::new(), "probe 1.12");
+    alice.holds_its_marks_alone("probe 1.12");
     table.same(
         "1.12",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
@@ -358,6 +364,93 @@ async fn offered_twice(site: &Site, table: &mut Table) {
          with the session's model beside it",
         "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
+    );
+}
+
+/// What alice's session of 1.24 and 1.25 says, and the summaries that it holds of its first four messages.
+const TALK: [(&str, &str); 5] = [
+    ("m-1", "The heron count is for the north pier."),
+    ("m-2", "Take it at low tide."),
+    ("m-3", "The skiff leaves at nine."),
+    ("m-4", "Bring the long rope."),
+    ("m-5", "What is next?"),
+];
+const SUMMARIES: [&str; 2] = [
+    "the heron count is taken at low tide",
+    "the skiff leaves at nine with the long rope",
+];
+
+/// Rows 1.24 and 1.25. A session that alice made at one project holds two summaries, and routes of hers, of bob's and of
+/// nobody's carry its id there and elsewhere: hers and bob's at a second project, nobody's at a third, so that each is let
+/// in there by its own window and not behind the other's pass. The controls are the routes that are served behind bob's
+/// calls: hers, and those that name nobody. No model writes the summaries: she imports them ahead of her first pass, which
+/// a real build's daemon takes too, and that pass serves them.
+async fn marked_session(site: &Site, table: &mut Table) {
+    let [first, second, third] = ["quay-app", "quay-copy", "quay-third"].map(|p| site.project(p));
+    let open = |root, person| Session::open(site, root, PI, "s-4", person);
+    let hers = open(&first, Some("alice")).await;
+    let imported = hers.call("state_sync", import(&SUMMARIES)).await;
+    assert_eq!(imported.expect("an answer")["ok"], true, "probe 1.24");
+    hers.say(&TALK).await;
+    // By Section 7.10.2 of the wire document: newest first, each by the message that a summary ends with.
+    let ends = json!({"anchors": [{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]});
+    let given = hers.call("transform.boundary", json!({})).await;
+    assert_eq!(given.expect("an answer"), ends, "probe 1.24: her own");
+    let before = hers.rows();
+    let his = open(&first, Some("bob")).await;
+    let his_second = open(&second, Some("bob")).await;
+    for (project, session) in [("first", &his), ("second", &his_second)] {
+        let answer = session.call("transform.boundary", json!({})).await;
+        let code = answer.as_ref().err().map(CallError::code);
+        assert_eq!(
+            code,
+            Some(UNRESOLVED),
+            "probe 1.24: at the {project}: {answer:?}"
+        );
+    }
+    let answer = his_second.send(his_second.window(&TALK)).await;
+    let code = answer.as_ref().err().map(CallError::code);
+    assert_eq!(code, Some(UNRESOLVED), "probe 1.25: {answer:?}");
+    assert_eq!(hers.rows(), before, "probes 1.24 and 1.25");
+
+    let moved = [
+        ("hers", open(&second, Some("alice")).await),
+        ("nobody's", open(&third, None).await),
+    ];
+    let nobodys = open(&first, None).await;
+    let [(_, her_moved), (_, nobodys_moved)] = &moved;
+    for (at, session) in [&hers, &nobodys, her_moved, nobodys_moved]
+        .iter()
+        .enumerate()
+    {
+        let answer = session.call("transform.boundary", json!({})).await;
+        assert_eq!(answer.expect("an answer"), ends, "probe 1.24: route {at}");
+    }
+    table.same(
+        "1.24",
+        "alice's session of a project holds two summaries; routes of bob's under its id, at her project and at a second \
+         one, ask `transform.boundary` where they end",
+        "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
+         those that name nobody, at hers and at a third, are given the ends",
+        "refused, and nothing that tells of her summaries",
+    );
+    for (whose, session) in &moved {
+        let request = session.window(&TALK);
+        let answer = session.send(request.clone()).await.expect("an answer");
+        assert_eq!(answer["status"], "ok", "probe 1.25: {whose}: {answer}");
+        let served = json!(applied_messages(&request, &answer)).to_string();
+        let at = SUMMARIES.map(|text| served.find(text));
+        assert!(
+            at[0].is_some() && at[0] < at[1],
+            "probe 1.25: {whose}: {served}"
+        );
+    }
+    table.same(
+        "1.25",
+        "the routes of 1.24: bob's at the second project sends a pass whose window shows the messages of alice's session",
+        "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
+         names nobody at the third are served the same pass, with the summaries that the session holds",
+        "refused, and nothing of her summaries",
     );
 }
 
@@ -484,7 +577,7 @@ async fn deleted_session(table: &mut Table) {
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
     let captures = said_by();
-    assert_eq!(gone.rows(), SessionRows::new());
+    gone.holds_its_marks_alone("probe 1.20");
     assert_eq!(captures[0], ended);
     table.same(
         "1.20",
@@ -517,18 +610,7 @@ async fn deleted_session(table: &mut Table) {
         found.contains(&quotation) && found.iter().all(is_kernels),
         "{found:?}"
     );
-    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
-    // An erase that answers `pending` is applied, and the same request under the same operation key settles it.
-    let limit = Instant::now() + Duration::from_secs(60);
-    let erased = loop {
-        let sent = site.plugin_commit(&project, "erase", vec![erase.clone()], Some(10_000));
-        let erased = sent.await;
-        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
-            break erased;
-        }
-    };
-    let done = json!({"state": "done", "joined": []});
-    assert_eq!(erased["erase"], done, "{erased}");
+    site.plugin_erase(&project, "erase", memory).await;
     assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), ended);
     let [file, ..] = captured_at(CITED.1);

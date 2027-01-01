@@ -1966,19 +1966,10 @@ describe("eidnara_memory candidates", () => {
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = "/xdg";
         try {
-            const off = await h.execute({ action: "candidates", objectId: "m" });
-            expect(off).toStartWith(
-                "Contradiction candidates are off in the daemon for this project.",
+            // The whole answer. Rejects one that leaves out a condition of the daemon's: either key, a project that the review has taken up, and source capture, without which the first key brings nothing new. It rejects one that leaves out a project's own no as well.
+            expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
+                "Contradiction candidates are off for this project. The daemon serves them only while memory is on, contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names, and the memory review has taken up the project, which a pass of it does where memory_reviewer.enabled is true, a model is named for it or for the summarizer, and a session has opened. contradiction_candidates.enabled alone brings no new candidates: they are written only where source_capture.enabled is true as well, which memory_reviewer.enabled also sets, and served only for a project that the review has taken up. Only the user changes these settings, and a session opened after that goes by them: tell the user so and go on without candidates. A project's own file that says memory_reviewer.enabled: false takes away those that the review alone turned on.",
             );
-            // The daemon reports `disabled`, so the message presents possible causes for disabled contradiction candidates.
-            for (const cause of [
-                "only while memory is on",
-                "contradiction_candidates.enabled or memory_reviewer.enabled is true",
-                "most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names.",
-                "Only the user turns them on, and a session opened after that has them.",
-                "the daemon likely does not serve this project's memories",
-            ])
-                expect(off).toContain(cause);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
@@ -3092,5 +3083,203 @@ describe("eidnara_memory on an install whose user file names a person", () => {
                 expect(parseJson<CommitJson>(said).outcome).toBe("applied");
             }
         }
+    });
+});
+
+describe("eidnara_memory under a permission rule of OpenCode", () => {
+    /** The tool with every action admitted, in a context whose `ask` records each question and then answers it. */
+    function asking(
+        answer: () => void = () => {},
+        resolveSessionDirectory: (
+            sessionId: string,
+            directory?: string,
+            isRead?: boolean,
+        ) => Promise<string> = async () => ROOT,
+    ) {
+        const { kernel, kernelClient, transport } = harness();
+        const roots: string[] = [];
+        const asked: unknown[] = [];
+        /** The daemon calls made by the time that each question is answered. */
+        const sentWhileOpen: number[] = [];
+        const definition = createEidnaraMemoryTools({
+            kernelClient: (scope) => {
+                roots.push(scope.projectRoot);
+                return kernelClient(scope);
+            },
+            resolveProjectPath: () => PROJECT,
+            resolveSessionDirectory,
+            allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+        }).eidnara_memory;
+        const ask = async (question: unknown) => {
+            asked.push(question);
+            await Bun.sleep(1);
+            sentWhileOpen.push(transport.calls.length);
+            answer();
+        };
+        const execute = (args: Record<string, unknown>, callID?: string, abort?: AbortSignal) =>
+            definition.execute(args as never, {
+                ...({ sessionID: SESSION, directory: ROOT, callID, agent: "primary" } as never),
+                abort,
+                ask,
+            }) as Promise<string>;
+        return { execute, asked, sentWhileOpen, roots, transport, kernel };
+    }
+
+    function question(action: EidnaraMemoryAction, ids = {}) {
+        const metadata = { action, ...ids };
+        return { permission: "eidnara_memory", patterns: [action], always: [action], metadata };
+    }
+
+    test("a create is asked for once, ahead of every call to the daemon", async () => {
+        const tool = asking();
+        const text = await tool.execute(createArgs("Asked first."), "call-ask-create");
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.sentWhileOpen).toEqual([0]);
+        expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+    });
+
+    test("a rejected question leaves the tool as it came, and nothing reaches the daemon", async () => {
+        const rejection = new Error("The user rejected permission to use this specific tool call.");
+        const tool = asking(() => {
+            throw rejection;
+        });
+        // OpenCode ends the turn by the error's class, which an equal message does not show.
+        await expect(tool.execute(createArgs("Refused."), "call-ask-reject")).rejects.toBe(
+            rejection,
+        );
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a session deleted while its question stands open writes nothing", async () => {
+        let deleted = false;
+        const refusal = new Error("Session was deleted before the Rust tool could run.");
+        const tool = asking(
+            () => {
+                deleted = true;
+            },
+            async (_sessionId, _directory, isRead) => {
+                if (deleted && !isRead) throw refusal;
+                return ROOT;
+            },
+        );
+        await expect(
+            tool.execute(createArgs("Allowed too late."), "call-ask-deleted"),
+        ).rejects.toBe(refusal);
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a write goes to the project that stood when its question was put", async () => {
+        const outer = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-ask-")));
+        const inner = join(outer, "inner");
+        mkdirSync(join(inner, ".git"), { recursive: true });
+        mkdirSync(join(outer, ".git"));
+        try {
+            const tool = asking(
+                () => rmSync(join(inner, ".git"), { recursive: true }),
+                async () => inner,
+            );
+            await tool.execute(createArgs("Asked for inner."), "call-ask-root");
+            expect(resolveProjectRootDirectory(inner)).toBe(outer);
+            expect(tool.roots).toEqual([inner]);
+        } finally {
+            rmSync(outer, { recursive: true, force: true });
+        }
+    });
+
+    test("a write whose call was aborted ahead of its question is asked for nothing", async () => {
+        const tool = asking();
+        expect(
+            await tool.execute(createArgs("Aborted."), "call-ask-abort", AbortSignal.abort()),
+        ).toBe("Error: The memory request was cancelled before it completed.");
+        expect(tool.asked).toEqual([]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("each write is asked for under its own action, with the ids that it reads and no word of its text", async () => {
+        const objectId = "mem_a";
+        const objectIds = ["mem_a", "mem_b"];
+        for (const [args, expected] of [
+            [
+                {
+                    action: "create",
+                    objectId: "mem_stray",
+                    category: "REJECTED_APPROACH",
+                    antiMemory: {
+                        trigger: "Choosing a cache backend",
+                        rejectedStrategy: "Use Redis",
+                        rejectionReason: "The project must work offline",
+                    },
+                },
+                question("create"),
+            ],
+            [
+                {
+                    action: "revise",
+                    objectId,
+                    content: "A2.",
+                    reason: "Reworded.",
+                    evidence: "Run.",
+                },
+                question("revise", { objectId }),
+            ],
+            [reduced({ action: "archive", objectId }), question("archive", { objectId })],
+            [
+                { action: "merge", objectIds, objectId: "mem_stray", content: "A and B." },
+                question("merge", { objectIds }),
+            ],
+            [
+                { action: "dispute", objectId, event: "mark_disputed", evidenceId: "ev-1" },
+                question("dispute", { objectId }),
+            ],
+        ] as const) {
+            const tool = asking();
+            for (const object_id of objectIds) {
+                tool.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "ARCHITECTURE",
+                    summary: `${object_id}.`,
+                });
+            }
+            const text = await tool.execute(args, "call-ask-write");
+            expect(tool.asked).toEqual([expected]);
+            expect(tool.sentWhileOpen).toEqual([0]);
+            expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+        }
+    });
+
+    test("get and candidates are asked for nothing", async () => {
+        const tool = asking();
+        await tool.execute({ action: "get", objectIds: ["mem_a"] }, "call-ask-get");
+        await tool.execute({ action: "candidates", objectId: "mem_a" }, "call-ask-candidates");
+        expect(tool.transport.methods()).toEqual(["kernel.read", "review.candidates"]);
+        expect(tool.asked).toEqual([]);
+    });
+
+    test("a write that the tool itself refuses is asked for nothing", async () => {
+        const tool = asking();
+        for (const [args, callID, error] of [
+            [{ action: "approve" }, "call-ask-approve", "human-host-owned"],
+            [
+                { action: "create", category: "ARCHITECTURE" },
+                "call-ask-empty",
+                "create requires non-empty content",
+            ],
+            [createArgs("No call id."), undefined, "requires a stable tool-call identity"],
+        ] as const) {
+            expect(await tool.execute(args, callID)).toContain(error);
+        }
+        expect(tool.asked).toEqual([]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a second delivery of one call id is asked for again and takes effect once", async () => {
+        const tool = asking();
+        const args = createArgs("Delivered twice.");
+        const first = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        const second = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        expect(tool.asked).toEqual([question("create"), question("create")]);
+        expect([first.outcome, second.outcome]).toEqual(["applied", "already applied"]);
+        expect(tool.kernel.liveRows()).toHaveLength(1);
     });
 });
