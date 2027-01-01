@@ -138,6 +138,10 @@ impl Served {
             message["id"].as_str().or(message["info"]["id"].as_str())
         }
         let is_sent = |mid: &str| sent.iter().any(|sent| id(sent) == Some(mid));
+        // Each of the window's messages is sent once at most, and in the order in which it came.
+        let place = |mid| messages.iter().position(|came| came.mid == mid);
+        let places = sent.iter().filter_map(id).filter_map(place);
+        assert!(places.is_sorted_by(|a, b| a < b));
         let differs = |(message, came): &(&IngressMessage, &Value)| {
             is_sent(&message.mid) && !sent.contains(came)
         };
@@ -239,10 +243,30 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
                 for pass in 0..3 {
                     sent = daemon.pass(session, pass, 70_000, is_subagent).await;
                 }
-                let [cut, _] = daemon.cut_and_gone(&sent);
+                let [cut, gone] = daemon.cut_and_gone(&sent);
                 let told = format!("{profile} {session} {is_subagent} {edits:?}: {cut:?}");
-                assert_eq!(!cut.is_empty(), cuts, "{told}");
+                assert_eq!((!cut.is_empty(), gone), (cuts, named(&[])), "{told}");
             }
         }
+    }
+}
+
+/// The summaries go on with `false`: under the eviction's band a long window starts a run as it does without the key,
+/// and the next request holds the run's summary for what it covers. Rejects a build that makes no summary with `false`.
+#[tokio::test(flavor = "current_thread")]
+async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
+    for edits in [None, Some(false)] {
+        let mut config = default_test_config();
+        config.compaction_edits = edits;
+        let (handler, _store, _dir, project) = handler_with_store(Arc::default(), config.clone());
+        super::fold_authority_handler_tests::bind_with(&handler, &project, 7, config);
+        let request = || request_with_usage(big_messages(), 70_000, 100_000);
+        let first = call_transform_request(&handler, request()).await;
+        let fired = first["history_summarizer"]["fired"] == true;
+        join_transform_firing(&handler).await;
+        let next = call_transform_request(&handler, request()).await["messages"].to_string();
+        let texts = ["autonomous summary", "message 1 word", "message 80 word"];
+        let held = texts.map(|text| next.contains(text));
+        assert_eq!((fired, held), (true, [true, false, true]), "{edits:?}");
     }
 }

@@ -736,7 +736,7 @@ async fn a_capped_window_is_neither_summarized_nor_archived_where_the_harness_al
             handler_with_store(Arc::clone(&producer), default_test_config());
         let config = DaemonConfig {
             compaction_enabled: false,
-            compaction_edits: compaction_edits.then_some(true),
+            compaction_edits: Some(compaction_edits),
             ..default_test_config()
         };
         super::fold_authority_handler_tests::bind_with(&handler, &project, 7, config);

@@ -4486,7 +4486,7 @@ mod tests {
             assert_eq!(config.compaction_edits, Some(user));
             // No summarizer is named here: `true` leaves the agent's drops alone, and `false` serves no session.
             let states = (config.edits_alone(), config.cuts_at_the_limit_alone());
-            assert_eq!(states, (user, !user));
+            assert_eq!((states, config.serves_edits()), ((user, !user), user));
             assert_eq!(
                 warnings,
                 ["ignoring /compaction/edits from project tier; setting is user-tier only"]
@@ -4537,6 +4537,22 @@ mod tests {
         // A refused `false` behind it takes nothing from what the admitted key holds back.
         let refused = serde_json::json!({ "compaction": { "edits": false, "mistyped": 1 } });
         assert!(load(refused));
+
+        // Behind an admitted document that names a summarizer the refused file's key stands where that one holds no
+        // cut back: an admitted `false` stays behind a refused `true`, and a refused `false` stands for a `true`.
+        for (admitted, refused) in [(false, true), (true, false)] {
+            let mut cache = ConfigCache::default();
+            let summarized = serde_json::json!({ "model": "test/model" });
+            let standing = serde_json::json!({ "compaction": { "edits": admitted }, "history_summarizer": summarized });
+            let refused = serde_json::json!({ "compaction": { "edits": refused, "mistyped": 1 } });
+            let states = [standing, refused].map(|tier| {
+                std::fs::write(&file, tier.to_string()).unwrap();
+                let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+                let held = (config.0.edits_alone(), config.0.cuts_at_the_limit_alone());
+                (config.0.admission == ConfigAdmission::Admitted, held)
+            });
+            assert_eq!(states, [(true, (false, !admitted)), (false, (false, true))]);
+        }
     }
 
     #[test]

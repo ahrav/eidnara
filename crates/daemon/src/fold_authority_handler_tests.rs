@@ -352,7 +352,7 @@ async fn status_names_no_failed_run_on_a_route_with_edits_and_no_summaries() {
     for compaction_edits in [true, false] {
         let config = DaemonConfig {
             compaction_enabled: false,
-            compaction_edits: compaction_edits.then_some(true),
+            compaction_edits: Some(compaction_edits),
             ..default_test_config()
         };
         bind_with(&handler, &project, 8, config);
@@ -1321,7 +1321,7 @@ async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_withou
             7,
             DaemonConfig {
                 compaction_enabled: false,
-                compaction_edits: edits.then_some(true),
+                compaction_edits: Some(edits),
                 ..default_test_config()
             },
         );

@@ -280,6 +280,13 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
     assert_eq!(content_of(&passes[2], "marked"), left(marked));
     let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
     assert_eq!(content_of(&passes[2], "behind"), left(behind));
+    // With the user's `false` and under the eviction's band the same drop joins the two steps, and takes the same.
+    let dir = tempfile::tempdir().unwrap();
+    let limit_alone = self::store(dir.path());
+    (limit_alone.append_pending_agent_drops("ses", &drops, 1)).unwrap();
+    let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = true;
+    let joined = served_at(&limit_alone, &messages, &[(7, 70_000)], set);
+    assert_eq!(joined[0].messages, passes[2].messages);
 }
 
 /// A call and its output in the message of one step, as OpenCode keeps them.
@@ -357,18 +364,26 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
 /// holds the agent's drops back, and one that takes the reasoning of a step which no drop has joined to another.
 #[test]
 fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_other_cut() {
+    let threshold = std::cell::Cell::new(65);
     let cut = |store: &MemoryStore, passes: &[(i64, u64)], limit_alone: bool| {
-        let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = limit_alone;
+        let set = |ctx: &mut ProducerContext<'_>| {
+            ctx.cuts_at_the_limit_alone = limit_alone;
+            ctx.execute_threshold_percentage = threshold.get() as f64;
+        };
         let served = served_at(store, &window(), passes, set);
         let cut = served.iter().map(|pass| changed(pass, &window()));
         cut.collect::<Vec<_>>()
     };
     let under_pressure = [(0, 10_000), (7, 70_000), (14, 70_000)];
-    let (cutting, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let [cutting, kept, earlier] = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let every_kind: BTreeSet<String> = window().into_iter().map(|came| came.mid).collect();
     let short_end = named(&["prompt", "answer", "last"]);
     let own_cuts = cut(&store(cutting.path()), &under_pressure, false);
     assert_eq!(own_cuts[2], &every_kind - &short_end);
+    // A cut that a pass made without the key stays as it is behind the user's `false`, and none is added to it.
+    let earlier = store(earlier.path());
+    assert_eq!(cut(&earlier, &under_pressure[..2], false), own_cuts[..2]);
+    assert_eq!(cut(&earlier, &under_pressure[2..], true), own_cuts[1..2]);
     let kept = store(kept.path());
     assert_eq!(cut(&kept, &under_pressure, true), vec![named(&[]); 3]);
 
@@ -385,11 +400,13 @@ fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_oth
     assert_eq!(cut(&kept, &[(28, 70_000)], true), vec![&covered | &dropped]);
 
     // The eviction goes by tier and age, as without the key: the look at the notes, then the log of the build, which is
-    // enough. No text, image or reasoning goes with them.
+    // enough. No text, image or reasoning goes with them. Over a threshold of 90 it begins at 92 percent.
     let evicted = named(&["listed", "notes", "built", "log"]);
-    for nearly_full in [86_000, 96_000] {
+    for (over, nearly_full) in [(65, 86_000), (65, 96_000), (90, 92_000)] {
+        threshold.set(over);
+        let under = (over + 1) * 1_000;
         let dir = tempfile::tempdir().unwrap();
-        let cuts = cut(&store(dir.path()), &[(0, 10_000), (7, nearly_full)], true);
+        let cuts = cut(&store(dir.path()), &[(0, under), (7, nearly_full)], true);
         assert_eq!(cuts, vec![named(&[]), evicted.clone()], "{nearly_full}");
     }
 }
