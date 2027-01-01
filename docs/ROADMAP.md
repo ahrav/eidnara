@@ -408,7 +408,8 @@ What stands:
   own in the block that opens a session.
 - On `main`, on a version 2 binding that lists `capture`, `infer` and `memory`, through a gateway outside the tool mode:
   a host hands in what its session said, runs the model that reads it and hands the output back. What is kept is kept
-  for the binding's principal alone.
+  for the binding's principal alone. Where its model refused, was cancelled or failed, the host hands back the member
+  `outcome` with that word in the output's place, and the build stores no record from that piece of work (#2195).
 - On `main`, on a version 2 binding that lists `write`, `find` and `host_references`, through a gateway outside the tool
   mode: a host hands in a key, a revision and a few fields of a record of its own once, and a later Find under the same
   principal can name the record. The store is handed no more of the record than these.
@@ -425,8 +426,7 @@ What stands:
   sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
-What is in work: the member `outcome` of a `capture`'s `result`, which the document names and no build serves yet, and
-by which a host is to say that its model refused, was cancelled or failed (#2195); a `retire` of a host's reference that
+What is in work: a `retire` of a host's reference that
 names the order up to which it retires (#2662); the last roads by which two projects or two people of one data root can
 meet, #2582 among them; and the report of the first comparison of record, with a support matrix behind it, before which
 no further feature is turned on by default. The first run of that comparison took place on 2026-12-31, in Pi 1.10.0, and
