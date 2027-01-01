@@ -1705,6 +1705,8 @@ async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_s
         };
         assert_eq!(rows_of(&store, "ses").2, owned, "{made}, {is_hers}");
         assert_eq!(passed == ANOTHER_ROOTS_SESSION, is_taken, "{passed}");
+        let is_served = passed.contains("\"committed\":false");
+        assert_eq!(is_served, !is_taken, "{passed}");
         // One pass further the same holds, and the store has the one owner still.
         let next = answer_on(&handler, OTHER, request(vec![ck("m1", 1, "a")])).await;
         assert_eq!(next == ANOTHER_ROOTS_SESSION, is_taken, "{next}");
@@ -1725,9 +1727,13 @@ async fn a_pass_leaves_no_proof_of_a_session_that_was_taken_since_its_last_quest
         binding.principal = person.map(str::to_owned);
         handler.bind_route(test_route(OTHER), binding);
         let (stored, at) = (Arc::clone(&store), root.clone());
+        let ahead = Arc::new(Mutex::new(None));
+        let saw = Arc::clone(&ahead);
         leave_at(&handler, AHEAD_OF_THE_PROOF, move || {
             let lands = if is_typed { typed_first } else { first_row };
             lands(&stored, "ses", &at);
+            stored.trace_pass_received("ses", 1).unwrap();
+            *saw.lock().unwrap() = stored.load_pass_trace("ses").unwrap();
         });
         for window in [
             window_that_commits_nothing(),
@@ -1738,6 +1744,8 @@ async fn a_pass_leaves_no_proof_of_a_session_that_was_taken_since_its_last_quest
             passes_settled(&handler).await;
             let owned = root_values(&root, &[]);
             assert_eq!(rows_of(&store, "ses").2, owned, "{person:?}, {is_typed}");
+            let trace = store.load_pass_trace("ses").unwrap();
+            assert_eq!(trace, *ahead.lock().unwrap(), "{person:?}, {is_typed}");
         }
     }
 }

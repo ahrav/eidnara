@@ -12340,7 +12340,6 @@ impl HandlerCore {
             })?;
             *env.first_marks.lock().expect("first marks mutex") = asked;
         }
-        transform::record_stable_pass_trace(&env.store, &env.parsed, &result);
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
         // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
         // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
@@ -12416,6 +12415,8 @@ impl HandlerCore {
                     .filter(|_| deletes == self.source_capture.epoch()),
             );
         drop(roots);
+        // Nothing refuses the pass any more.
+        transform::record_stable_pass_trace(&env.store, &env.parsed, &result);
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
@@ -19492,13 +19493,13 @@ fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
     mcp_text_result(message.into(), true)
 }
 
+/// The roots and marks that this process holds of each session ([`HandlerCore::transform_session_roots`]).
+type SessionRoots = Mutex<HashMap<String, HashSet<PathBuf>>>;
+
 /// The lineage that a call of the route `reader` gives a session whose stored row it makes, and that capture's queue asks and
 /// gives for what the route hands in. The root is the one that the bind
 /// resolved, or the name that its directory had where that was gone by then, as for a person's separate mark. `None` for a
 /// root that is not UTF-8: the store holds roots as text, so the row would name another root and refuse the session its own.
-/// The roots and marks that this process holds of each session ([`HandlerCore::transform_session_roots`]).
-type SessionRoots = Mutex<HashMap<String, HashSet<PathBuf>>>;
-
 fn route_lineage(
     reader: &kernel_routes::ProjectBinding,
     asked: Option<Option<u64>>,

@@ -1082,7 +1082,8 @@ carried across the reload is `boundary_divergence_retry`, accumulated with `|=` 
 
 A request runs the loop once, once more for each rerun behind a summarizer's firing, and again
 where another write overtakes its last lineage question, ahead of one of its attempts or of its
-descent's copy: a person's first mark, a root's first lineage or
+descent's copy: a person's first mark, a root's first lineage, a source offered to capture for a
+session with no row of a root, also where it is refused, or
 another descent that writes, on any session and for a route that names a person or nobody
 (`crates/daemon/src/lib.rs#first_transform`, `crates/memory-store/src/lib.rs#first_marks`,
 #2454, #2528, #2582). A pass that stays overtaken has at least `LINEAGE_QUESTIONS` runs, and one more
