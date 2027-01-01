@@ -150,8 +150,8 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none. What stays of a call is its ids, its name, its input, its state and its times, and of a file that the user
-    /// gave its name and its size. Of a result of Pi's, the
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times. Of a file that the user gave
+    /// its name stays, its size in the place of its text, and a picture of Pi's whole, of which no source is made. Of a result of Pi's, the
     /// record of the calls that its tool made goes whole, since a script can hand a result on in them: what stands in its
     /// place cannot be read, by which the row is known for such a result still.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
@@ -693,7 +693,7 @@ fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -
     }
 }
 
-/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it, under any role: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A shell line and what was read of a given file go by the list, so their own word says nothing, and where the kinds do not line up with a message that holds one, no word does: it can be that one's.
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it, under any role: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A shell line and what was read of a given file go by the list, so their own word says nothing, and a message that holds one is an answer only where every word stored of it is an answer's: another can be that of the file, which an edit has moved.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
     let goes_by_the_list = |block: &WireBlock| block.result_place().is_some();
     let is_said = |index: usize| {
@@ -701,7 +701,9 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
             && !content.get(index).is_some_and(goes_by_the_list)
     };
     let lines_up = line_up(content, stored);
-    if !(0..stored.len()).any(is_said) || (!lines_up && content.iter().any(goes_by_the_list)) {
+    let is_all_said =
+        lines_up && (stored.iter()).all(|at| at.kind_tag == "tool_result" || is_of_an_answer(at));
+    if !(0..stored.len()).any(is_said) || (!is_all_said && content.iter().any(goes_by_the_list)) {
         return BTreeSet::new();
     }
     let mut is_behind = false;

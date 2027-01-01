@@ -2709,17 +2709,20 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     const PICTURE: &str = "dmVsdmV0b3JjaGFyZGNvdW50c25pbmU=";
     const SENT: &str = "Z3Jhbml0ZSB3aGlzdGxlIGJvcnJvd3MgYSBzbG93IHVtYnJlbGxhCg==";
     let typed = json!({ "type": "text", "text": TYPED });
-    let notes = &*format!("<file name=\"/w/notes.md\">\n{WHISTLE}\n</file>\n");
+    let notes = &*format!("<file name=\"/w/no\ntes.md\">\n{WHISTLE}\n</file>\n");
     let other = &*format!("<file name=\"/w/b.md\">\n{KETTLE}\n</file>\n");
     let picture = |hints: &str| format!("<file name=\"/w/p.png\">{hints}</file>\n");
     let (bare, sized) = (&*picture(""), &*picture(COMET));
-    let (named, pictured) = ("<file name=\"/w/notes.md\">\n", "<file name=\"/w/p.png\">");
+    let (named, pictured) = (
+        "<file name=\"/w/no\ntes.md\">\n",
+        "<file name=\"/w/p.png\">",
+    );
     let both = &[WHISTLE, KETTLE][..];
     let mut turns = Vec::new();
     for (given, name, bytes, lines, marked) in [
         ([notes, "", ""], named, 39, &both[..1], 2),
         ([notes, bare, other], named, 141, both, 3),
-        ([bare, notes, ""], pictured, 73, &both[..1], 3),
+        ([bare, notes, ""], pictured, 74, &both[..1], 3),
         ([sized, "", ""], pictured, 37, &[COMET], 3),
     ] {
         let text = given.concat() + TYPED;
@@ -2740,8 +2743,8 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     let file = |mime: &str, url: &str| json!({ "type": "file", "mime": mime, "filename": "given", "url": url });
     let [mut line, read] = read_parts("/w/a", &format!("1: {WHISTLE}\n2: {KETTLE}\n"));
     // Another plugin can take the line out of what the model is sent.
-    line["ignored"] = json!(true);
-    let [pictures, _] = read_parts("/w/p.png", "");
+    let [mut pictures, _] = read_parts("/w/p.png", "");
+    (line["ignored"], pictures["ignored"]) = (json!(true), json!(true));
     let (kept, sent) = (
         file("image/png", "file:///w/a"),
         file("image/png", &format!("data:image/png;base64,{PICTURE}")),
@@ -2865,34 +2868,32 @@ fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
     }
 }
 
-/// An answer that comes again under the user's role is known by its stored word, also where a file is given behind it, and
-/// whatever the list names. Where one of two given files has gone from a message, what was typed in it stays the person's.
+/// An answer that comes again under the user's role is known by its stored word, also with a file behind it, whatever the
+/// list names. Typed words stay the person's where a file has gone from their message or stands ahead of them now.
 #[test]
 fn a_stored_answer_stays_one_beside_a_given_file() {
-    let text = |text: &str| json!({ "type": "text", "text": text });
-    let file = || read_parts("/w/a", "ten").to_vec();
+    let [line, read] = read_parts("/w/a", "ten");
+    let said = json!({ "type": "text", "text": "I go on." });
     let word = |print: &str| memory_store::BlockIdentity {
         kind_tag: "text".to_owned(),
         byte_fingerprint: print.to_owned(),
     };
     let (typed, given) = (word("a digest"), word(TRANSIENT_DIGEST));
-    let two_files = vec![
-        typed.clone(),
-        typed.clone(),
-        given.clone(),
-        typed,
-        given.clone(),
-    ];
-    for (stored, is_one) in [(vec![given], true), (two_files, false)] {
-        let parts = [vec![text("I go on.")], file()].concat();
+    let one_file = vec![typed.clone(), typed.clone(), given.clone()];
+    let two_files = [one_file.clone(), vec![typed, given.clone()]].concat();
+    for (stored, parts, at, is_one) in [
+        (vec![given], [&said, &line, &read], 0, true),
+        (two_files, [&said, &line, &read], 0, false),
+        (one_file, [&line, &read, &said], 2, false),
+    ] {
         let rows = [opencode_row("u1", "user", AT_MS, json!(parts))];
-        let messages = codec::decode_opencode(&rows).messages;
-        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let messages = codec::decode_opencode(&rows).messages.into_iter();
+        let messages = Vec::from_iter(messages.map(Arc::new));
         let known = BTreeMap::from([("u1".to_owned(), stored)]);
         for name in ["read", "bash"] {
             let (tools, last) = (listed(&[name]), Default::default());
             let answers = TransientAnswers::of(&messages, &[], &tools, &known, last);
-            assert_eq!(answers.hold("u1", 0), is_one, "{name}");
+            assert_eq!(answers.hold("u1", at), is_one, "{name}");
         }
     }
 }
