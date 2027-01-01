@@ -52,6 +52,8 @@ mod masked;
 mod matching;
 #[path = "portable_gateway/memory_off.rs"]
 mod memory_off;
+#[path = "portable_gateway/moved.rs"]
+mod moved;
 #[path = "portable_gateway/own.rs"]
 mod own;
 #[path = "portable_gateway/pinned.rs"]
