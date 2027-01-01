@@ -7,17 +7,19 @@ use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use daemon::query_route::{
-    DenseLane, ExactAuthority, LaneStatus, Phase, QueryFailure, QueryRouteLimits, Terminal, execute,
+    DenseLane, ExactAuthority, ExhaustiveProducer, LaneStatus, Phase, QueryFailure,
+    QueryRouteLimits, Terminal, admit_lanes, execute, select,
 };
 use daemon::search_projection::SearchProjection;
 use kernel::{ArtifactDestination, ProjectScope};
-use retrieval::eligibility::Authority;
+use retrieval::dense::codec;
+use retrieval::eligibility::{Authority, live_candidates};
 use retrieval::fusion::Lane;
 use retrieval::install_identity;
 use serde_json::{Value, json};
 use support::query_route::{
-    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, insert, intent, limits,
-    projection_identity, request_budget,
+    ALL_PHASES, DIMENSION, FOREIGN, Fixture, GENERATION, NOW_MS, QUERY, entry_ids, insert, intent,
+    limits, projection_identity, query_vector, request_budget, unit,
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1424,4 +1426,170 @@ async fn h583_as_many_expired_records_as_the_lexical_lane_accepts_hide_no_live_o
         "{answer}"
     );
     fixture.daemon.shutdown().await;
+}
+
+/// `H583_DENSE_SWEEP` as a list of counts, or the seat's own list.
+fn h583_dense_sweep() -> Vec<usize> {
+    std::env::var("H583_DENSE_SWEEP").ok().map_or_else(
+        || vec![0, 40, 61, 62, 63, 64, 96, 124, 128, 160, 250],
+        |list| list.split(',').map(|n| n.parse().unwrap()).collect(),
+    )
+}
+
+/// The sweep of `h583_expired_sweep_prints_what_a_search_answers` at the instant of expiry with a dense lane beside the
+/// lexical one, at the production limits (k of 64), over vectors that the seat made up. A search a millisecond before
+/// the expiry, at wide limits, says which row of the projection belongs to which record. In the case `expired nearer`
+/// the row of every expired approach that says `zeta` holds the query's own vector and every other row one far from
+/// it; in the case `live nearer` the rows of the two live memories hold the query's vector and every other row the far
+/// one; in the case `third by the dense lane alone` the expired approaches' rows hold the query's vector and the rows
+/// of `third`, a live record that says no `zeta`, one between the two, so that no lane but the dense one can bring
+/// it. For each case it prints what one pass of the lanes answers, which is the tip's `execute`, and what the seat's
+/// prototype answers. It asserts nothing. It shows where the dense lane is cut, and says nothing of what a real
+/// embedding model would rank.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h583_expired_sweep_with_a_dense_lane() {
+    let production = QueryRouteLimits::production();
+    let producer = ExhaustiveProducer {
+        limits: production
+            .dense
+            .expect("the production limits declare a dense lane"),
+    };
+    let mut wide = QueryRouteLimits::production();
+    wide.lexical_accepted = NonZeroUsize::new(1024).unwrap();
+    wide.fused_union = NonZeroUsize::new(2048).unwrap();
+    wide.result_rows = NonZeroUsize::new(1024).unwrap();
+    wide.response_bytes = NonZeroUsize::new(1 << 24).unwrap();
+    wide.dense = None;
+    let query = query_vector();
+    let far = unit([0.1, 0.9, 0.1, 0.8, 0.7, 0.1, 0.9, 0.1]);
+    // Between the two: nearer to the query than `far`, and farther than the query itself.
+    let mid = unit([0.8, 0.2, 0.5, 0.3, 0.4, 0.6, 0.2, 0.4]);
+    for count in h583_dense_sweep() {
+        for case in [
+            "expired nearer",
+            "live nearer",
+            "third by the dense lane alone",
+        ] {
+            let fixture = h583_fixture(count).await;
+            let (_token, budget) = request_budget(10_000);
+            let named = fixture
+                .run_at(NOW_MS - 1, &wide, budget.shared(), "zeta", |_| {})
+                .unwrap()
+                .body;
+            // `third` ("Short names win.") says no `zeta`: a second search names its rows.
+            let (_token, budget) = request_budget(10_000);
+            let third = fixture
+                .run_at(NOW_MS - 1, &wide, budget.shared(), "names", |_| {})
+                .unwrap()
+                .body;
+            let record_of: std::collections::BTreeMap<String, String> = named["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .chain(third["entries"].as_array().unwrap())
+                .map(|entry| {
+                    (
+                        entry["occurrence_id"].as_str().unwrap().to_owned(),
+                        entry["canonical"]["decision_object_id"]
+                            .as_str()
+                            .unwrap()
+                            .to_owned(),
+                    )
+                })
+                .collect();
+            let rows = fixture
+                .projection
+                .read(|conn| live_candidates(conn, None, NonZeroUsize::new(4096).unwrap()))
+                .unwrap();
+            let (mut expired_rows, mut live_rows) = (0, 0);
+            fixture
+                .projection
+                .write(|conn| {
+                    for row in &rows {
+                        let record = record_of.get(&row.occurrence_id).map_or("", String::as_str);
+                        let (is_expired, is_live) =
+                            (record.starts_with("expired-"), record.starts_with("live-"));
+                        expired_rows += usize::from(is_expired);
+                        live_rows += usize::from(is_live);
+                        let vector = match case {
+                            "expired nearer" if is_expired => &query,
+                            "live nearer" if is_live => &query,
+                            "third by the dense lane alone" if is_expired => &query,
+                            "third by the dense lane alone" if record == "third" => &mid,
+                            _ => &far,
+                        };
+                        conn.execute(
+                            "INSERT OR REPLACE INTO occurrence_vectors(occurrence_id,generation_id,vector,vector_dimension,input_bytes,input_tokens,completed_at) VALUES (?1,?2,?3,?4,1,1,1)",
+                            rusqlite::params![row.occurrence_id, GENERATION, codec::encode(vector), DIMENSION],
+                        )?;
+                        conn.execute(
+                            "UPDATE embedding_jobs SET state='embedded' WHERE occurrence_id=?1",
+                            [&row.occurrence_id],
+                        )?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            let authority = Authority {
+                project: &fixture.project,
+                destination: ArtifactDestination::Local,
+            };
+            let lane = || DenseLane::Ready {
+                query: &query,
+                generation_id: GENERATION,
+                producer: &producer,
+            };
+            let (_token, budget) = request_budget(10_000);
+            let one_pass = admit_lanes(
+                &fixture.projection,
+                &fixture.store,
+                authority,
+                ExactAuthority::NOT_SOUGHT,
+                &production,
+                budget.shared(),
+                "zeta",
+                lane(),
+                NOW_MS,
+                |_| {},
+            )
+            .and_then(|admitted| select(admitted, |_| {}));
+            let (_token, budget) = request_budget(10_000);
+            let prototype = execute(
+                &fixture.projection,
+                &fixture.store,
+                authority,
+                ExactAuthority::NOT_SOUGHT,
+                &production,
+                budget.shared(),
+                "zeta",
+                lane(),
+                NOW_MS,
+                |_| {},
+            );
+            for (which, outcome) in [("one pass", one_pass), ("prototype", prototype)] {
+                match outcome {
+                    Ok(outcome) => {
+                        let named = decisions(&outcome.body);
+                        let live: Vec<&str> = ["live-1", "live-2", "third"]
+                            .into_iter()
+                            .filter(|object| named.contains(object))
+                            .collect();
+                        println!(
+                            "H583-DENSE E={count} {case}, {which}: rows={} (of expired approaches that say zeta {expired_rows}, of live memories {live_rows}) entries={} names={live:?} truncated={} degraded={} statuses={:?} expired_dropped={}",
+                            rows.len(),
+                            outcome.body["entries"].as_array().unwrap().len(),
+                            outcome.body["truncated"],
+                            outcome.body["degraded"],
+                            outcome.statuses,
+                            outcome.expired,
+                        );
+                    }
+                    Err(failure) => {
+                        println!("H583-DENSE E={count} {case}, {which}: failure={failure:?}");
+                    }
+                }
+            }
+            fixture.daemon.shutdown().await;
+        }
+    }
 }
