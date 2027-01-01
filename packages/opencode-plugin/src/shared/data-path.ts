@@ -63,23 +63,46 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
 }
 
 /**
- * Where this launch's log stands. A launch that names a data home of its own has a daemon and a store there, and its
- * lines stand in a directory for that data home, so two data homes of one login hold no line of each other. The
- * directory is named by the first 16 hexadecimal digits of the SHA-256 of the path as written, with a last slash and
- * each `.` folded out. A spelling that goes up with `..`, from which no data root is taken, has a directory of its own.
- * A link is not followed: a data home spelled once through a link and once without has two logs, and a link that is
- * turned to another directory keeps its log. A launch that names none, or names the one that it would have without,
- * writes into the harness's directory, where the log stood before a data home had one of its own; launches that differ
- * in `HOME` alone share it. The variable is read at each flush, as `EIDNARA_LOG_PATH` is.
+ * The data home of the login's own home, which the system's record of the login gives and no `HOME` of a launch: the
+ * entry of the user id in `/etc/passwd`, and where that file holds none, what the runtime says, which under Bun is `HOME`
+ * again. `null` where neither serves: no launch then has the harness's directory for its data home.
+ */
+function loginDataDir(): string | null {
+    let home: string | undefined;
+    try {
+        const uid = String(process.getuid?.());
+        const entries = readFileSync("/etc/passwd", "utf8").split("\n");
+        home = entries.map((entry) => entry.split(":")).find((fields) => fields[2] === uid)?.[5];
+    } catch {
+        // No such file, as on Windows: what the runtime says stands.
+    }
+    try {
+        return path.join(home || os.userInfo().homedir, ".local", "share");
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Where this launch's log stands. A launch whose data home is the login's own keeps the harness's directory, where the
+ * log stood before a data home had one of its own. Any other data home, named by `XDG_DATA_HOME` or taken from another
+ * `HOME`, has a daemon and a store of its own, and its lines stand in a directory for it, so two data homes of one
+ * login hold no line of each other. The directory is named by the first 16 hexadecimal digits of the SHA-256 of the
+ * path as written, with a last slash and each `.` folded out. A spelling of the variable that goes up with `..`, from
+ * which no data root is taken, has a directory of its own. A link is not followed: a data home spelled once through a
+ * link and once without has two logs, and a link that is turned to another directory keeps its log. A launch with no
+ * data home at all keeps the harness's directory. The variables are read at each flush, as `EIDNARA_LOG_PATH` is.
  */
 function getEidnaraLogDir(harness: HarnessId): string {
     const shared = getEidnaraTempDir(harness);
-    const dataHome = configuredDataHome();
+    const named = configuredDataHome();
+    const dataHome = named ?? homeDataDir();
     if (dataHome === null) return shared;
-    const named = hasParentPathComponent(dataHome) ? dataHome : path.resolve(dataHome);
-    const unnamed = homeDataDir();
-    if (unnamed !== null && named === path.resolve(unnamed)) return shared;
-    const digest = createHash("sha256").update(named).digest("hex");
+    const spelled =
+        named !== null && hasParentPathComponent(named) ? named : path.resolve(dataHome);
+    const ofLogin = loginDataDir();
+    if (ofLogin !== null && spelled === path.resolve(ofLogin)) return shared;
+    const digest = createHash("sha256").update(spelled).digest("hex");
     return path.join(shared, `data-home-${digest.slice(0, 16)}`);
 }
 

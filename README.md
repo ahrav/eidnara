@@ -563,10 +563,10 @@ alone. Leave `EIDNARA_LOG_PATH` unset for it, or give each launch a file of its 
 launch that has it, for the plugins, the doctor and the report, whatever the data home and the harness. A data home is
 told by its path as the launch writes it, with no symbolic link followed, so write it the same way for the harness
 and for the doctor. The log that they kept for the whole login before this release stays where it was, with the
-lines of both up to then: a launch that names a data home other than its own `~/.local/share` neither writes nor
-reads it any more, and one that names none, or that one, goes on in it. Two launches that name no data home share
-it also where their `HOME` differs. Delete it, and an `eidnara.log.1` beside it, where those lines are to go: the
-plugins begin a new one.
+lines of both up to then. From then on it is the log of the login's own home alone: a launch whose data home is the
+`.local/share` of the home that the system records for the login, named or not, goes on in it, and a launch with any
+other data home, named or taken from another `HOME`, neither writes nor reads it any more. Delete it, and an
+`eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one.
 
 ## Install
 
@@ -1944,13 +1944,14 @@ notes.
   that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
-  an `eidnara.log` and at most one full `eidnara.log.1` of the launches whose data home is `~/.local/share`, and beside
-  them a directory `data-home-` and 16 hexadecimal digits with the same two files for each other data home that a
-  launch named, the reports of `eidnara doctor --issue`, and what a run that was cut off left there.
+  an `eidnara.log` and at most one full `eidnara.log.1` of the launches whose data home is the `.local/share` of the
+  login's own home, and beside them a directory `data-home-` and 16 hexadecimal digits with the same two files for
+  each other data home of a launch, the reports of `eidnara doctor --issue`, and what a run that was cut off left there.
 
 Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
 `~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`; where `EIDNARA_LOG_PATH` is set, the
-plugins' log is the file that it names, which is never set aside. The settings are apart, in the
+plugins' log is the file that it names, which is set aside at 16 MiB only where it stands below your `eidnara-`
+directory of the temporary directory. The settings are apart, in the
 directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and

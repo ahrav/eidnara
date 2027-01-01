@@ -16,8 +16,8 @@ const MAX_FIELD_CHARS = 2048;
 /**
  * A managed log that has reached this size is set aside, in the place of the one before it, so a harness keeps two of
  * them for each data home that a launch named, and nothing takes away those of a data home that is gone. A log at a
- * path that the caller chose is never set aside. A temporary directory can be memory. By a pass's lines of some 1.4 KB
- * that is about twenty thousand passes.
+ * path that the caller chose is set aside only where it stands below the per-user root. A temporary directory can be
+ * memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
  */
 export const MAX_LOG_BYTES = 16 * 1024 * 1024;
 
