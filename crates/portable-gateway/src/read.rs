@@ -3,6 +3,7 @@
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use portable_contract::{
@@ -150,7 +151,12 @@ async fn resolve<D: Daemon>(
     key: &str,
 ) -> Option<Resolved> {
     let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
-    match chains.pop()? {
+    resolved(chains.pop()?)
+}
+
+/// What one entry of a chain lookup gives, as [`resolve`] reads it; `None` where Read answers `unavailable`.
+fn resolved(chain: Chain) -> Option<Resolved> {
+    match chain {
         Chain::Resolved {
             head_id,
             head_first_id,
@@ -224,4 +230,102 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
             applies_to,
         },
     }
+}
+
+/// What a Read of a pair that a binding was answered `content` for would answer now, less its text (prototype of the
+/// outside seat h572).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// `content`: the pair still names the record's current key and revision.
+    Current,
+    /// `changed`, with the pair that Read would name.
+    Changed { key: String, revision: u64 },
+    /// `missing`.
+    Missing,
+}
+
+impl Standing {
+    fn of(judged: Option<Judged>) -> Option<Self> {
+        match judged?.0 {
+            ReadOutcome::Content { .. } => Some(Self::Current),
+            ReadOutcome::Changed { key, revision } => Some(Self::Changed { key, revision }),
+            ReadOutcome::Missing => Some(Self::Missing),
+            _ => None,
+        }
+    }
+}
+
+/// The most pairs one lookup and one read of heads take, as `kernel.chain` and a read by id take ids.
+const STANDING_IDS: usize = 64;
+
+/// For each of `pairs`, what a Read of it would answer now, less its text; `None` where that Read would answer
+/// `unavailable`, or the budget ended first. Beside them, the oldest state that a read of the heads was answered at,
+/// `None` where no such read was used.
+///
+/// Each 64 pairs take one chain lookup of their keys and one read of the heads that it names, at the tip, and each
+/// head's row is then judged as [`judged`] judges it ([`at_revision`], [`compare`]). A pair is judged by a Read's own
+/// calls instead ([`judged`]) where that is not enough to answer as a Read does: its key's walk passed a bound of
+/// the shared lookup, its head is another pair's too, or the read of the heads holds no row for its head, which
+/// moved, is not served, or was left out of a truncated page.
+pub(crate) async fn standing<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    pairs: &[(&str, u64)],
+) -> (Vec<Option<Standing>>, Option<u64>) {
+    enum Interim {
+        Missing,
+        Head(Head),
+        Alone,
+    }
+    let mut standings = Vec::with_capacity(pairs.len());
+    let mut oldest: Option<u64> = None;
+    for chunk in pairs.chunks(STANDING_IDS) {
+        let keys: Vec<&str> = chunk.iter().map(|pair| pair.0).collect();
+        let Ok(Some(chains)) = lookup(daemon, source, budget, &keys).await else {
+            standings.extend(chunk.iter().map(|_| None));
+            continue;
+        };
+        let mut ids: Vec<String> = Vec::new();
+        let interims: Vec<Interim> = (chains.into_iter())
+            .map(|chain| match resolved(chain) {
+                None => Interim::Alone,
+                Some(Resolved::Missing) => Interim::Missing,
+                Some(Resolved::Head(head)) if ids.contains(&head.id) => Interim::Alone,
+                Some(Resolved::Head(head)) => {
+                    ids.push(head.id.clone());
+                    Interim::Head(head)
+                }
+            })
+            .collect();
+        let mut rows: HashMap<String, Row> = HashMap::new();
+        let mut is_read = ids.is_empty();
+        if !ids.is_empty() {
+            let heads: Vec<&str> = ids.iter().map(String::as_str).collect();
+            let asked = Rows::Objects {
+                ids: &heads,
+                as_of: None,
+            };
+            if let Ok(Some(page)) = page(daemon, source, budget, asked).await {
+                is_read = true;
+                oldest = Some(oldest.map_or(page.state(), |at| at.min(page.state())));
+                for row in page.rows {
+                    rows.insert(row.object.object_id.clone(), row);
+                }
+            }
+        }
+        for (pair, interim) in chunk.iter().zip(interims) {
+            let standing = match interim {
+                _ if !is_read => None,
+                Interim::Missing => Some(Standing::Missing),
+                Interim::Head(head) => match rows.remove(&head.id) {
+                    Some(row) => Standing::of(at_revision(*pair, source, head, row)),
+                    None => Standing::of(judged(daemon, source, budget, *pair).await),
+                },
+                Interim::Alone => Standing::of(judged(daemon, source, budget, *pair).await),
+            };
+            standings.push(standing.filter(|_| !budget.left().is_zero()));
+        }
+    }
+    (standings, oldest)
 }

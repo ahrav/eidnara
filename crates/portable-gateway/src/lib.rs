@@ -272,7 +272,7 @@ pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use show::{Shown, WorkspaceShow};
 pub use tools::{ToolLaunch, serve_tools};
 
-use find::{Clock, Met, Source};
+use find::{Budget, Clock, Met, Source};
 use identity::Identity;
 use route::NotOpened;
 
@@ -674,6 +674,39 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// The pairs that the binding was answered `content` for and that no later answer has named as moved, the oldest
+    /// first, at most [`HELD_MOST`] (prototype of the outside seat h572).
+    held: Vec<Held>,
+    /// The state of the store at which every pair of `held` was last seen to stand.
+    held_at: u64,
+}
+
+/// The most pairs a gateway remembers for its binding; the oldest is forgotten first, and is then told of by no answer.
+const HELD_MOST: usize = 256;
+
+/// A pair that the binding was answered `content` for.
+struct Held {
+    source: String,
+    key: String,
+    revision: u64,
+}
+
+/// One entry of an answer's `moved` member: a pair that the binding was answered `content` for, with what a Read of
+/// it would answer now, `changed` beside the pair that Read would name, or `missing`. It holds no text.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Moved {
+    source: String,
+    key: String,
+    revision: u64,
+    outcome: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current: Option<Pair>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct Pair {
+    key: String,
+    revision: u64,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -719,7 +752,116 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            held: Vec::new(),
+            held_at: 0,
         }
+    }
+
+    /// Remembers that the binding was answered `content` for the pair, in the place of an earlier pair of its key.
+    pub(crate) fn hold(&mut self, source: &str, key: &str, revision: u64) {
+        let was_empty = self.held.is_empty();
+        self.forget(source, key);
+        self.held.push(Held {
+            source: source.to_owned(),
+            key: key.to_owned(),
+            revision,
+        });
+        if self.held.len() > HELD_MOST {
+            self.held.remove(0);
+        }
+        if was_empty {
+            // The pair's head was read at the newest state a page has named.
+            self.held_at = self.met.tip.load(Ordering::Relaxed);
+        }
+    }
+
+    /// Forgets the pair of `key`, of which the answer to a Read of that key has just told.
+    pub(crate) fn forget(&mut self, source: &str, key: &str) {
+        self.held
+            .retain(|held| !(held.source == source && held.key == key));
+    }
+
+    /// The remembered pairs that a Read would now answer `changed` or `missing`, each of which is then forgotten, for
+    /// the answer to a request of the binding `handle` that was received at `received` with `deadline_ms`.
+    ///
+    /// Nothing is asked of the daemon while the newest commit that a page has named, which the request's own reads
+    /// have just brought up to date, is the one at which the pairs were last seen to stand. Where it is another, each
+    /// 64 remembered pairs of a source take one chain lookup and one read of their heads ([`read::standing`]), within
+    /// what is left of the request's own budget. A pair that got no verdict stays remembered and is judged again with
+    /// the next answer; a pair of a source that the binding no longer reads is forgotten and not named.
+    pub(crate) async fn moved(
+        &mut self,
+        handle: &str,
+        received: std::time::Instant,
+        deadline_ms: u32,
+    ) -> Vec<Moved> {
+        let tip = self.met.tip.load(Ordering::Relaxed);
+        if self.held.is_empty() || tip == self.held_at {
+            return Vec::new();
+        }
+        let Some(budget) = Budget::starting(received, deadline_ms, &self.clock, &self.met) else {
+            return Vec::new();
+        };
+        let Ok(binding) = self.binding(handle) else {
+            return Vec::new();
+        };
+        // One verdict for each remembered pair, in the order of `held`: `Err` where its source is no longer read.
+        let mut verdicts: Vec<Option<Result<read::Standing, ()>>> =
+            self.held.iter().map(|_| None).collect();
+        let mut oldest: Option<u64> = None;
+        let mut names: Vec<&str> = self.held.iter().map(|held| held.source.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            let places: Vec<usize> = (0..self.held.len())
+                .filter(|at| self.held[*at].source == name)
+                .collect();
+            let Some(source) = binding.source(name, Operation::Read) else {
+                for at in places {
+                    verdicts[at] = Some(Err(()));
+                }
+                continue;
+            };
+            let pairs: Vec<(&str, u64)> = (places.iter())
+                .map(|at| (self.held[*at].key.as_str(), self.held[*at].revision))
+                .collect();
+            let (standings, seen) =
+                read::standing(&self.daemon, &source, &budget, &pairs).await;
+            if let Some(seen) = seen {
+                oldest = Some(oldest.map_or(seen, |at| at.min(seen)));
+            }
+            for (at, standing) in places.into_iter().zip(standings) {
+                verdicts[at] = standing.map(Ok);
+            }
+        }
+        let is_whole = verdicts.iter().all(Option::is_some);
+        let mut moved = Vec::new();
+        let mut kept = Vec::with_capacity(self.held.len());
+        for (held, verdict) in std::mem::take(&mut self.held).into_iter().zip(verdicts) {
+            let (outcome, current) = match verdict {
+                None | Some(Ok(read::Standing::Current)) => {
+                    kept.push(held);
+                    continue;
+                }
+                Some(Err(())) => continue,
+                Some(Ok(read::Standing::Changed { key, revision })) => {
+                    ("changed", Some(Pair { key, revision }))
+                }
+                Some(Ok(read::Standing::Missing)) => ("missing", None),
+            };
+            moved.push(Moved {
+                source: held.source,
+                key: held.key,
+                revision: held.revision,
+                outcome,
+                current,
+            });
+        }
+        self.held = kept;
+        if is_whole {
+            self.held_at = oldest.unwrap_or(tip);
+        }
+        moved
     }
 
     /// An unbound gateway that reaches the daemon through `daemon`, so a test can script the daemon's answers.

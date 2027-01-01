@@ -438,6 +438,20 @@ impl Answered {
             mapped: None,
         })
     }
+
+    /// The same answer with the member `moved` behind its other members, where `moved` names a pair: the pairs that
+    /// the binding was answered `content` for and that a Read would now answer `changed` or `missing` (prototype of
+    /// the outside seat h572). An answer with no such pair keeps its line byte for byte.
+    fn with_moved(mut self, moved: &[crate::Moved]) -> io::Result<Self> {
+        if moved.is_empty() || self.line.last() != Some(&b'}') {
+            return Ok(self);
+        }
+        self.line.pop();
+        self.line.extend_from_slice(b",\"moved\":");
+        serde_json::to_writer(&mut self.line, moved)?;
+        self.line.push(b'}');
+        Ok(self)
+    }
 }
 
 /// The refusal of a line that version 1 does not define.
@@ -578,7 +592,9 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let taken = start(request.deadline_ms);
+            let at = taken.at;
+            let answer = gateway.find(&request, taken).await;
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
@@ -586,17 +602,45 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
-            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            let moved = match &answer.body {
+                FindBody::Found { .. } => {
+                    gateway
+                        .moved(&request.handle, at, request.deadline_ms)
+                        .await
+                }
+                FindBody::Refused { .. } => Vec::new(),
+            };
+            let answered =
+                Answered::of(&answer, answer.request_id.clone(), outcome)?.with_moved(&moved)?;
             Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {
-            let answer = gateway.read(&request, start(request.deadline_ms).at).await;
+            let at = start(request.deadline_ms).at;
+            let answer = gateway.read(&request, at).await;
             let outcome = match &answer.body {
                 ReadBody::Refused { refusal } => word(refusal),
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
                 ReadBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let moved = match &answer.body {
+                ReadBody::Refused { .. } => Vec::new(),
+                ReadBody::Answered(read) => {
+                    match read {
+                        ReadOutcome::Content { revision, .. } => {
+                            gateway.hold(&request.source, &request.key, *revision);
+                        }
+                        // The answer itself tells of the key.
+                        ReadOutcome::Changed { .. } | ReadOutcome::Missing => {
+                            gateway.forget(&request.source, &request.key);
+                        }
+                        _ => {}
+                    }
+                    gateway
+                        .moved(&request.handle, at, request.deadline_ms)
+                        .await
+                }
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)?.with_moved(&moved)
         }
     }
 }

@@ -16,7 +16,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use context_core::redaction::first_redaction_token;
@@ -204,6 +204,9 @@ pub(crate) struct Page {
     /// scan's own arithmetic, and no answer is made from it.
     #[serde(default)]
     ranked_at_most: Option<u64>,
+    /// The store's newest commit when the page was answered; 0 where the answer names none.
+    #[serde(default)]
+    tip: u64,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -329,6 +332,11 @@ impl Page {
     /// Whether the page is the whole answer: it is not truncated and names no position to read on from.
     pub(crate) fn is_whole(&self) -> bool {
         !self.truncated && self.next.is_none()
+    }
+
+    /// The state the page was read at.
+    pub(crate) fn state(&self) -> u64 {
+        self.known_as_of
     }
 
     /// Whether the page is whole, holds no row and stands at `seq`. At 0 it is the page of a route whose memory
@@ -896,6 +904,10 @@ pub(crate) struct Met {
     pub(crate) another_build: AtomicBool,
     /// A page above 0 was used, so the store has a commit: a first page at 0 is then of a route whose memory is off.
     has_commit: AtomicBool,
+    /// The newest commit of the store that a page has named, 0 ahead of the first page: the state a page was read at,
+    /// or the tip it names beside an older snapshot. The gateway reads it to tell whether anything was committed
+    /// since the pairs a binding holds were last seen to stand ([`crate::Gateway::moved`]).
+    pub(crate) tip: AtomicU64,
 }
 
 /// The time a Find, a Read, a `write` or a `capture` has left at the clock's present instant, and the gateway's marks of its
@@ -1615,6 +1627,10 @@ pub(crate) async fn page<D: Daemon>(
         budget.met.another_build.store(true, Ordering::Relaxed);
     }
     let mut page = answered?;
+    if let Some(page) = &page {
+        let newest = page.tip.max(page.known_as_of);
+        budget.met.tip.fetch_max(newest, Ordering::Relaxed);
+    }
     if ranked.is_none()
         && let Some(page) = &mut page
     {
