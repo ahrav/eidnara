@@ -176,7 +176,7 @@ pub struct GuidanceAsset {
     pub fallback: bool,
 }
 
-/// Frozen per-session prompt-surface inputs.
+/// The prompt-surface inputs that one reader of a session has frozen.
 ///
 /// `tool_descriptions` keys are tool IDs. `BTreeMap` ordering makes derived identities independent of insertion order.
 #[derive(Debug, Clone, PartialEq, Eq)]

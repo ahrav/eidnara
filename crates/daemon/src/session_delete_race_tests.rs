@@ -628,17 +628,20 @@ fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone(
 /// stands on the deleting route's root, under its present name or an earlier spelling: bob's message is handed out and the
 /// other project's plan is published. The delete sent again takes what is left of them. With that mark the cut delete has
 /// ended all four. Where her mark stands on another root alone nobody can have her refused either, and the cut delete spares
-/// the two all the same, as the comment at `takes_all` says. Fails for a write that goes by the proof of the root alone,
-/// for one that always spares them, for one that takes a mark of any root for one on the route's, and for one that looks for
-/// her mark under the root's present name alone.
+/// the two all the same, as the comment at `takes_all` says, also where bob's mark stands on the deleting route's root under
+/// an earlier spelling. Fails for a write that goes by the proof of the root alone,
+/// for one that always spares them, for one that takes a mark of any root for one on the route's, for one that looks for
+/// her mark under the root's present name alone, and for one that takes another person's mark on the root for hers.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root() {
+    let his_too = "on another root, and his under an earlier spelling";
     for (her_mark, go_on) in [
         ("none", true),
         ("none", false),
         ("on another root", true),
         ("on another root", false),
+        (his_too, false),
         ("under an earlier spelling", false),
         ("on this root", false),
     ] {
@@ -646,10 +649,13 @@ async fn a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root(
         let (handler, store, _dir, [_, theirs]) = four_messages_wait(is_hers).await;
         let binding = handler.facade_binding(test_route(HERS)).unwrap();
         let root = binding.reader().root().to_path_buf();
-        if her_mark == "on another root" {
+        if ["on another root", his_too].contains(&her_mark) {
             store_mark(&store, &beside_the_project(&root), ALICES_TERM);
         }
-        if her_mark == "under an earlier spelling" {
+        if her_mark == his_too {
+            store_mark(&store, &root, BOBS_TERM);
+        }
+        if ["under an earlier spelling", his_too].contains(&her_mark) {
             stand_under_an_earlier_spelling(&store, &root);
             handler.transform_session_roots.lock().unwrap().clear();
         }
