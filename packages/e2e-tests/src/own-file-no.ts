@@ -50,13 +50,17 @@ export const OWN_FILES = [
 /**
  * Waits until the daemon's stores are open and has it look at the person's file. Its first look is handed to a thread as
  * the memory store opens, ahead of the Kernel store that `awaitStore` waits for. One look runs at a time, so a first one
- * that has begun by then is over once this one is answered.
+ * that has begun by then is over once this one is answered. The daemon gives a look two seconds and says `unanswered`
+ * behind them, which a loaded host can bring with no fault. So this asks up to three times, as the daemon does for a
+ * hand-in of messages (`word_for_a_hand_in` under `HAND_IN_ASKS`, `crates/daemon/src/memory_capture.rs`).
  */
 export async function firstLookIsOver(stack: HermeticHostStack, root: string): Promise<void> {
     await awaitStore(stack, root);
     const identity = { project_root: root, harness: "pi", session: "first-look" };
     const question = { method: "session.status", session_id: identity.session, looks: true };
-    const status = await stack.contextRequest(identity, question);
+    let status = await stack.contextRequest(identity, question);
+    for (let asks = 1; asks < 3 && status.capture === "unanswered"; asks += 1)
+        status = await stack.contextRequest(identity, question);
     if (status.capture !== "on") throw new Error(`no look found a yes: ${JSON.stringify(status)}`);
 }
 
