@@ -1,0 +1,517 @@
+{
+  "release": {
+    "version": "1.19.6",
+    "binarySha256": "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173"
+  },
+  "figure": {
+    "cost": 1.25,
+    "tokens": {
+      "input": 12000,
+      "output": 5000,
+      "reasoning": 0,
+      "cache": {
+        "read": 30000,
+        "write": 2000
+      }
+    }
+  },
+  "turnUsage": {
+    "input_tokens": 100,
+    "output_tokens": 20,
+    "cache_creation_input_tokens": 100,
+    "cache_read_input_tokens": 0
+  },
+  "price": {
+    "input": 3,
+    "output": 15,
+    "cache_read": 0.3,
+    "cache_write": 3.75
+  },
+  "row1": {
+    "storeColumns": [
+      "cost",
+      "tokens_input",
+      "tokens_output",
+      "tokens_reasoning",
+      "tokens_cache_read",
+      "tokens_cache_write"
+    ],
+    "patchStatus": 200,
+    "before": {
+      "store": {
+        "cost": 0.00195,
+        "input": 200,
+        "output": 40,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 200
+      },
+      "api": {
+        "cost": 0.00195,
+        "input": 200,
+        "output": 40,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 200
+      },
+      "stats": {
+        "Total Cost": "$0.00",
+        "Input": "400",
+        "Output": "80",
+        "Cache Read": "0",
+        "Cache Write": "400",
+        "Model table costs": "$0.0039"
+      },
+      "terminal": [
+        "$0.00 spent",
+        "<run>/work 220 (0%) · $0.00 ctrl+p commands • OpenCode 1.19.6"
+      ]
+    },
+    "after": {
+      "store": {
+        "cost": 1.25195,
+        "input": 12200,
+        "output": 5040,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2200
+      },
+      "api": {
+        "cost": 1.25195,
+        "input": 12200,
+        "output": 5040,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2200
+      },
+      "stats": {
+        "Total Cost": "$1.25",
+        "Input": "12.4K",
+        "Output": "5.1K",
+        "Cache Read": "0",
+        "Cache Write": "400",
+        "Model table costs": "$0.0039"
+      },
+      "terminal": [
+        "$1.25 spent",
+        "<run>/work 220 (0%) · $1.25 ctrl+p commands • OpenCode 1.19.6"
+      ]
+    },
+    "rise": {
+      "store": {
+        "cost": 1.25,
+        "input": 12000,
+        "output": 5000,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2000
+      },
+      "api": {
+        "cost": 1.25,
+        "input": 12000,
+        "output": 5000,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2000
+      }
+    },
+    "riseIsTheFigure": {
+      "store": true,
+      "api": true
+    },
+    "answerOwnFigures": {
+      "before": {
+        "cost": 0.000975,
+        "tokens": {
+          "total": 220,
+          "input": 100,
+          "output": 20,
+          "reasoning": 0,
+          "cache": {
+            "read": 0,
+            "write": 100
+          }
+        },
+        "parts": 3
+      },
+      "after": {
+        "cost": 0.000975,
+        "tokens": {
+          "total": 220,
+          "input": 100,
+          "output": 20,
+          "reasoning": 0,
+          "cache": {
+            "read": 0,
+            "write": 100
+          }
+        },
+        "parts": 4
+      }
+    },
+    "afterTurnThree": {
+      "store": {
+        "cost": 1.2529249999999998,
+        "input": 12300,
+        "output": 5060,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2300
+      },
+      "api": {
+        "cost": 1.2529249999999998,
+        "input": 12300,
+        "output": 5060,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2300
+      }
+    },
+    "testMinusControl": {
+      "store": {
+        "cost": 1.25,
+        "input": 12000,
+        "output": 5000,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2000
+      },
+      "api": {
+        "cost": 1.25,
+        "input": 12000,
+        "output": 5000,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2000
+      }
+    },
+    "afterRestartOfOpenCode": {
+      "store": {
+        "cost": 1.2529249999999998,
+        "input": 12300,
+        "output": 5060,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2300
+      },
+      "api": {
+        "cost": 1.2529249999999998,
+        "input": 12300,
+        "output": 5060,
+        "reasoning": 0,
+        "cacheRead": 30000,
+        "cacheWrite": 2300
+      }
+    }
+  },
+  "row2": {
+    "requestsPerSession": {
+      "test": 3,
+      "control": 3
+    },
+    "turnTwoBeforeThePart": {
+      "equal": true,
+      "test": {
+        "bytes": 33138,
+        "sha256": "fbb585f7662f6d6bfce4931e5ad0d4b3e5c9b700747a66b24274e4e4eb86e5b3"
+      },
+      "control": {
+        "bytes": 33138,
+        "sha256": "fbb585f7662f6d6bfce4931e5ad0d4b3e5c9b700747a66b24274e4e4eb86e5b3"
+      }
+    },
+    "turnThreeBehindThePart": {
+      "equal": true,
+      "test": {
+        "bytes": 33284,
+        "sha256": "621dbacc81dee230949b5978ccf210a00073083af7c3e368096a69ad7423385a"
+      },
+      "control": {
+        "bytes": 33284,
+        "sha256": "621dbacc81dee230949b5978ccf210a00073083af7c3e368096a69ad7423385a"
+      }
+    },
+    "turnThreeBehindATextPart": {
+      "equal": false,
+      "test": {
+        "bytes": 33344,
+        "sha256": "56de22efdcf3821bec7d8c890c1b4ef0a523b05232368ed36be7498ed1301991"
+      },
+      "control": {
+        "bytes": 33284,
+        "sha256": "621dbacc81dee230949b5978ccf210a00073083af7c3e368096a69ad7423385a"
+      },
+      "firstDifference": {
+        "offset": 11028,
+        "test": "me a second colour\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"},{\"type\":\"text\",\"text\":\"a line written into the transcript\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn three",
+        "control": "me a second colour\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn three: name a third colour\",\"cache_control\":{\"type\":\"ephemeral\"}}"
+      }
+    }
+  },
+  "row4": {
+    "undo": {
+      "status": 200,
+      "before": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "afterTheUndo": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "afterTheNextTurn": {
+        "store": {
+          "cost": 0.001949999999999948,
+          "input": 200,
+          "output": 40,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 200
+        },
+        "api": {
+          "cost": 0.001949999999999948,
+          "input": 200,
+          "output": 40,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 200
+        },
+        "figureParts": 0
+      },
+      "changeByUndoAndTurn": {
+        "cost": -1.25,
+        "input": -12000,
+        "output": -5000,
+        "reasoning": 0,
+        "cacheRead": -30000,
+        "cacheWrite": -2000
+      }
+    },
+    "fork": {
+      "status": 200,
+      "original": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "fork": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      }
+    },
+    "compaction": {
+      "status": 200,
+      "before": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "afterTheCompaction": {
+        "store": {
+          "cost": 1.2529249999999998,
+          "input": 12300,
+          "output": 5060,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2300
+        },
+        "api": {
+          "cost": 1.2529249999999998,
+          "input": 12300,
+          "output": 5060,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2300
+        },
+        "figureParts": 1
+      },
+      "afterTheNextTurn": {
+        "store": {
+          "cost": 1.2538999999999998,
+          "input": 12400,
+          "output": 5080,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2400
+        },
+        "api": {
+          "cost": 1.2538999999999998,
+          "input": 12400,
+          "output": 5080,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2400
+        },
+        "figureParts": 1
+      },
+      "changeByCompaction": {
+        "cost": 0.000975,
+        "input": 100,
+        "output": 20,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 100
+      }
+    },
+    "export": {
+      "session": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "export": {
+        "status": 0,
+        "info": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      }
+    }
+  },
+  "row5OwnMessageInTheTerminal": {
+    "emptyText": {
+      "patchStatus": 200,
+      "total": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "transcriptOnScreenChanged": false,
+      "labelOnScreen": false,
+      "undoTakes": "the plugin's message",
+      "undoScreenLine": "1 message reverted"
+    },
+    "labelledText": {
+      "patchStatus": 200,
+      "total": {
+        "store": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "api": {
+          "cost": 1.25195,
+          "input": 12200,
+          "output": 5040,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 2200
+        },
+        "figureParts": 1
+      },
+      "transcriptOnScreenChanged": true,
+      "labelOnScreen": true,
+      "undoTakes": "the plugin's message",
+      "undoScreenLine": "1 message reverted"
+    }
+  }
+}

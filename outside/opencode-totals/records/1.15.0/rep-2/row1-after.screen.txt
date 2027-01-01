@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                                                             ok
+  ┃  turn one: name a colour
+  ┃                                                                                                                                                             Context
+                                                                                                                                                                220 tokens
+     ok                                                                                                                                                         0% used
+                                                                                                                                                                $1.25 spent
+     ▣  Build · Priced Sonnet · 789ms
+                                                                                                                                                                LSP
+  ┃                                                                                                                                                             LSPs are disabled
+  ┃  turn two: name a second colour
+  ┃
+
+     ok
+
+     ▣  Build · Priced Sonnet · 140ms
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃                                                                                                                                                             <path>
+  ┃  Build · Priced Sonnet Priced scripted provider                                                                                                             opencode-e2e-myd7xq3tsufb/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                                                           220 (0%) · $1.25  ctrl+p commands    • OpenCode 1.15.0
+

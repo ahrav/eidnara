@@ -1,0 +1,2760 @@
+{
+  "release": {
+    "version": "1.15.0",
+    "binarySha256": "76d70946a7c84cc84885e88598425698e99865ed95c6511d272f8f21c9e5c68f"
+  },
+  "figure": {
+    "cost": 1.25,
+    "tokens": {
+      "input": 12000,
+      "output": 5000,
+      "reasoning": 0,
+      "cache": {
+        "read": 30000,
+        "write": 2000
+      }
+    }
+  },
+  "turnUsage": {
+    "input_tokens": 100,
+    "output_tokens": 20,
+    "cache_creation_input_tokens": 100,
+    "cache_read_input_tokens": 0
+  },
+  "price": {
+    "input": 3,
+    "output": 15,
+    "cache_read": 0.3,
+    "cache_write": 3.75
+  },
+  "row3": {
+    "carrier": "newest",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "c8db4f6df1d2b154ddfe8f1e36a2ba0d20336f2a95f02fe36812e8aaf3569707"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "c8db4f6df1d2b154ddfe8f1e36a2ba0d20336f2a95f02fe36812e8aaf3569707"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": false
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "api": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 195217,
+          "sha256": "068af4d03224158017099097d3985a6a381ad6dd6c84d349f73ec44f06daf2e5"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "068af4d03224158017099097d3985a6a381ad6dd6c84d349f73ec44f06daf2e5"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        },
+        "control": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 175344,
+          "sha256": "303c1a97497856e58bcca8cf13fd27e43e71e506f2808bc597b289e5898dee38"
+        },
+        "control": {
+          "bytes": 175344,
+          "sha256": "303c1a97497856e58bcca8cf13fd27e43e71e506f2808bc597b289e5898dee38"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        }
+      }
+    }
+  },
+  "row3OnServedAnswer": {
+    "carrier": "served",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "a8fb4673e51a2987cfd8bced8fa4f238826e9602248e919ec145e60ce68da086"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "a8fb4673e51a2987cfd8bced8fa4f238826e9602248e919ec145e60ce68da086"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": true
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "api": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 195217,
+          "sha256": "f15694837673778528ca8a967e76f837b7333e7bd7690493b4ab504a00bb29b4"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "f15694837673778528ca8a967e76f837b7333e7bd7690493b4ab504a00bb29b4"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        },
+        "control": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 175344,
+          "sha256": "0fab47310545e02a247af1565bfdde783d2a32ef59831c2e1e14bbfab7f74f4b"
+        },
+        "control": {
+          "bytes": 175344,
+          "sha256": "0fab47310545e02a247af1565bfdde783d2a32ef59831c2e1e14bbfab7f74f4b"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        }
+      }
+    }
+  },
+  "sensitivityTextPart": {
+    "carrier": "text",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "498edf93ffb8a8957479777e07c058cbc4b0307265c25bd4b2f81d5e9ee662f2"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "498edf93ffb8a8957479777e07c058cbc4b0307265c25bd4b2f81d5e9ee662f2"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": true
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "riseIsTheFigure": false,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 1.0914000000000001,
+          "input": 317000,
+          "output": 360,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 1.0914000000000001,
+          "input": 317000,
+          "output": 360,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 36000
+        },
+        "figureParts": 0
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": 27,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 195284,
+          "sha256": "058cab06d0275a1e007fdd71206df2c16a8247a9839f3b0e1a6ddf9b54ecc1eb"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "b8e632b63c7c2840e1540e1471bedaef130d55e52a6b581ddeeac59a5b1c3150"
+        },
+        "firstDifference": {
+          "offset": 145946,
+          "test": "le\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"§32§ reply to calm turn 16\"},{\"type\":\"text\",\"text\":\"§34§ a line written into the transcript\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"§33§ calm turn 17: boundary. history_su",
+          "control": "le\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"§32§ reply to calm turn 16\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"§33§ calm turn 17: boundary. history_summarizer history_segment schedule pressure tokens window publish tr"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127664,
+          "prefixSha256": "3852585634b7ed761668d4e75b6e1f8ce6181e5d744d53d364a218b0611cfe8f"
+        },
+        "control": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 175411,
+          "sha256": "c92d9bd9348d0a66c19b4fb7fdf04b62a4cb343b279253bacac3d865b7a2e528"
+        },
+        "control": {
+          "bytes": 175344,
+          "sha256": "436d195cbebbd169266fd0713c81128fee29c50f4a485db159524425353a293c"
+        },
+        "firstDifference": {
+          "offset": 125484,
+          "test": "le\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"§32§ reply to calm turn 16\"},{\"type\":\"text\",\"text\":\"§34§ a line written into the transcript\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"§33§ calm turn 17: boundary. history_su",
+          "control": "le\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"§32§ reply to calm turn 16\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"§33§ calm turn 17: boundary. history_summarizer history_segment schedule pressure tokens window publish tr"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        }
+      }
+    }
+  },
+  "row3OnFrozenAnswer": {
+    "carrier": "frozen-answer",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 175970,
+          "sha256": "6bf849b64acd512d8154ec0106d45dac5495eedaa372db8fd4b35a2ddbf956ed"
+        },
+        "control": {
+          "bytes": 175970,
+          "sha256": "6bf849b64acd512d8154ec0106d45dac5495eedaa372db8fd4b35a2ddbf956ed"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=33 out=34 row_version=42",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=33 out=34 row_version=42",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 20,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 20,
+          "passesRejected": 0
+        }
+      }
+    },
+    "frozen": {
+      "text": "reply to calm turn 16",
+      "test": {
+        "tag": "32",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+      },
+      "control": {
+        "tag": "32",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": false
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.15125,
+          "input": 333000,
+          "output": 400,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 39000
+        },
+        "api": {
+          "cost": 1.15125,
+          "input": 333000,
+          "output": 400,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 39000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.40125,
+          "input": 345000,
+          "output": 5400,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 41000
+        },
+        "api": {
+          "cost": 2.40125,
+          "input": 345000,
+          "output": 5400,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 41000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "api": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "testAfter": null,
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 41,
+          "firstChangedMessage": 0,
+          "prefixBytes": 108350,
+          "prefixSha256": "935e63c25f77f941dd14a04dd2ec6978ac661310822fcb7a71898491873df7cd"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 33,
+          "firstChangedMessage": -1,
+          "prefixBytes": 108350,
+          "prefixSha256": "935e63c25f77f941dd14a04dd2ec6978ac661310822fcb7a71898491873df7cd"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 217045,
+          "sha256": "b75b67a28da68f650c1b04c4e39477e3f0c0bbc8876c6476fa598d69a1b1c819"
+        },
+        "control": {
+          "bytes": 176556,
+          "sha256": "a06876c9074be3b158652b0d9820bac8bfb50848d19702ca8d6fba6aa93c93bd"
+        },
+        "firstDifference": {
+          "offset": 20269,
+          "test": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"pressure turn 1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal",
+          "control": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history>\\n## 5-8 · messages 5 to 8\\nmessages 5 to 8\\n</session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"},{\"type\""
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=error reason=none served_from=raw applied=false in=33 out=40 row_version=0",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=33 out=34 row_version=45"
+      },
+      "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 21,
+          "passesRejected": 1
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 21,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": null,
+        "testAfter": null,
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 41,
+          "laterMessages": 43,
+          "firstChangedMessage": -1,
+          "prefixBytes": 149425,
+          "prefixSha256": "2f61f34aed17fa38293bf68ff53ae2ffc303ce542384f49e146b80c309ea0acf"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 33,
+          "laterMessages": 35,
+          "firstChangedMessage": -1,
+          "prefixBytes": 108936,
+          "prefixSha256": "03d4dff34d343f5132522046db1ec03d45a18e3836bff30365f3e4287f1a6fb2"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 217620,
+          "sha256": "0c1d6af3591350534cc936a9cf342dfe4a7ab120cc49f72c7fb3c62f6693b6c1"
+        },
+        "control": {
+          "bytes": 177145,
+          "sha256": "2267a272283c3ae24da029433d30cc684e5ce5aa45be464f5cefd43ce618ddb9"
+        },
+        "firstDifference": {
+          "offset": 20269,
+          "test": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"pressure turn 1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal",
+          "control": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history>\\n## 5-8 · messages 5 to 8\\nmessages 5 to 8\\n</session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"},{\"type\""
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=error reason=none served_from=raw applied=false in=35 out=42 row_version=0",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=36 row_version=47"
+      },
+      "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 2
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 0
+        }
+      }
+    },
+    "repair": {
+      "deleteStatus": 200,
+      "total": {
+        "store": {
+          "cost": 1.2148500000000002,
+          "input": 349000,
+          "output": 440,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 43000
+        },
+        "api": {
+          "cost": 1.2148500000000002,
+          "input": 349000,
+          "output": 440,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 43000
+        },
+        "figureParts": 0
+      },
+      "passBehindTheRemoval": {
+        "summary": {
+          "testBefore": null,
+          "testAfter": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          },
+          "controlBefore": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          },
+          "controlAfter": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          }
+        },
+        "summaryStands": false,
+        "prefixOfTheSameSession": {
+          "test": {
+            "held": false,
+            "systemSame": true,
+            "earlierMessages": 43,
+            "laterMessages": 37,
+            "firstChangedMessage": 0,
+            "prefixBytes": 150000,
+            "prefixSha256": "219931078192083975a0b0f0a7f2d3ad46ce726203348833e577ad79427a66ea"
+          },
+          "control": {
+            "held": true,
+            "systemSame": true,
+            "earlierMessages": 35,
+            "laterMessages": 37,
+            "firstChangedMessage": -1,
+            "prefixBytes": 109525,
+            "prefixSha256": "2b3aaa4a10e122319eab3fc393c5b81102de53b395ccec0dcd9dd8464672f577"
+          }
+        },
+        "requestAgainstControl": {
+          "equal": true,
+          "test": {
+            "bytes": 177737,
+            "sha256": "e297b242afa74322c0da3193a3526f3ffb418984c2fc6ed8971b32a75fa87ad4"
+          },
+          "control": {
+            "bytes": 177737,
+            "sha256": "e297b242afa74322c0da3193a3526f3ffb418984c2fc6ed8971b32a75fa87ad4"
+          }
+        },
+        "summarizerRunsStarted": {
+          "before": 0,
+          "after": 0
+        },
+        "passLine": {
+          "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=38 row_version=45",
+          "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=38 row_version=48"
+        },
+        "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+        "daemon": {
+          "test": {
+            "summariesPublished": 2,
+            "summariesInvalidated": 0,
+            "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+            "tailIdentityReAdoptions": 0,
+            "passesReceived": 23,
+            "passesRejected": 2
+          },
+          "control": {
+            "summariesPublished": 2,
+            "summariesInvalidated": 0,
+            "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+            "tailIdentityReAdoptions": 0,
+            "passesReceived": 23,
+            "passesRejected": 0
+          }
+        }
+      }
+    }
+  },
+  "row3FrozenBehindThePart": {
+    "carrier": "newest-then-frozen",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "747d08c42f8ea8fed757a5f4cef84079e0bd2a9c6eacb0cb7682da14daecef16"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "747d08c42f8ea8fed757a5f4cef84079e0bd2a9c6eacb0cb7682da14daecef16"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "frozenBehindThePart": {
+      "text": "reply to calm turn 17",
+      "test": {
+        "tag": "34",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=34 row_version=45"
+      },
+      "control": {
+        "tag": "34",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=34 row_version=45"
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": false,
+      "frozenLater": true
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "api": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 195217,
+          "sha256": "37c8e220e7fe601d9988e54317070ca29519a54cabc22f395f31f86bed006b22"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "37c8e220e7fe601d9988e54317070ca29519a54cabc22f395f31f86bed006b22"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 33,
+          "laterMessages": 35,
+          "firstChangedMessage": -1,
+          "prefixBytes": 108936,
+          "prefixSha256": "a401eb7180625a387a4643d2dc10a4b498318df2035623d16214bc40e605031b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 33,
+          "laterMessages": 35,
+          "firstChangedMessage": -1,
+          "prefixBytes": 108936,
+          "prefixSha256": "a401eb7180625a387a4643d2dc10a4b498318df2035623d16214bc40e605031b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 177145,
+          "sha256": "a2670501f42dee7d66de5512e2afc2a2ed8fe8e75ab5bfadbbe1ea94f538f12f"
+        },
+        "control": {
+          "bytes": 177145,
+          "sha256": "a2670501f42dee7d66de5512e2afc2a2ed8fe8e75ab5bfadbbe1ea94f538f12f"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=35 out=36 row_version=47",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=35 out=36 row_version=47"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 0
+        }
+      }
+    }
+  },
+  "row5PersonMessage": {
+    "carrier": "frozen-person",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 174763,
+          "sha256": "407cc54b2848589c6c5d4194a27e19f6f385d444cbba2faffb73e2edaa58a58a"
+        },
+        "control": {
+          "bytes": 174763,
+          "sha256": "407cc54b2848589c6c5d4194a27e19f6f385d444cbba2faffb73e2edaa58a58a"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=33 out=34 row_version=42",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=33 out=34 row_version=42",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 20,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 20,
+          "passesRejected": 0
+        }
+      }
+    },
+    "frozen": {
+      "text": "calm turn 16:",
+      "test": {
+        "tag": "31",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+      },
+      "control": {
+        "tag": "31",
+        "pendingAfterTheDrop": 1,
+        "pendingAfterTheRestartPass": 0,
+        "textStillServed": false,
+        "dropSentinelServed": true,
+        "passLine": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=43"
+      }
+    },
+    "partOn": {
+      "role": "user",
+      "textServed": false
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.15125,
+          "input": 333000,
+          "output": 400,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 39000
+        },
+        "api": {
+          "cost": 1.15125,
+          "input": 333000,
+          "output": 400,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 39000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.40125,
+          "input": 345000,
+          "output": 5400,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 41000
+        },
+        "api": {
+          "cost": 2.40125,
+          "input": 345000,
+          "output": 5400,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 41000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "api": {
+          "cost": 2.43305,
+          "input": 353000,
+          "output": 5420,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 43000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "testAfter": null,
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 41,
+          "firstChangedMessage": 0,
+          "prefixBytes": 107143,
+          "prefixSha256": "be42cd93e3001c02c1f6cd1167f126e97c0e7905ed4caa9bdf3794d037c62273"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 33,
+          "firstChangedMessage": -1,
+          "prefixBytes": 107143,
+          "prefixSha256": "be42cd93e3001c02c1f6cd1167f126e97c0e7905ed4caa9bdf3794d037c62273"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 217045,
+          "sha256": "0734e1e811ed906a40e0713c15dd75ab79bdb700d152ddc57d897404f95a8028"
+        },
+        "control": {
+          "bytes": 175349,
+          "sha256": "f17cbc98268a3c96d5bae9b5d0e6f3ba117f11b343f98a102ba5104ccda9a2cd"
+        },
+        "firstDifference": {
+          "offset": 20269,
+          "test": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"pressure turn 1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal",
+          "control": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history>\\n## 5-8 · messages 5 to 8\\nmessages 5 to 8\\n</session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"},{\"type\""
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=error reason=none served_from=raw applied=false in=33 out=40 row_version=0",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=33 out=34 row_version=45"
+      },
+      "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 21,
+          "passesRejected": 1
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 21,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": null,
+        "testAfter": null,
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 41,
+          "laterMessages": 43,
+          "firstChangedMessage": -1,
+          "prefixBytes": 149425,
+          "prefixSha256": "0ab922fa3a088f389ce44b43fb21566f6d8b86e0d7f6a68244b254d21770e039"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 33,
+          "laterMessages": 35,
+          "firstChangedMessage": -1,
+          "prefixBytes": 107729,
+          "prefixSha256": "1b529150cc03026d2363d2a5008d3a2f93b4ab00df22ab9418ca3a91abba2c10"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": false,
+        "test": {
+          "bytes": 217620,
+          "sha256": "4ad2776a7835e777153c483589b410e2893e4d3c00cd5fc796b007230063f128"
+        },
+        "control": {
+          "bytes": 175938,
+          "sha256": "b17c3318d596f4984c7fddee7d1ed80e2099edfd8797825571355822c8c35b2e"
+        },
+        "firstDifference": {
+          "offset": 20269,
+          "test": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"pressure turn 1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal",
+          "control": "pe\":\"ephemeral\"}}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history>\\n## 5-8 · messages 5 to 8\\nmessages 5 to 8\\n</session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"},{\"type\""
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=error reason=none served_from=raw applied=false in=35 out=42 row_version=0",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=36 row_version=47"
+      },
+      "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 2
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 22,
+          "passesRejected": 0
+        }
+      }
+    },
+    "repair": {
+      "deleteStatus": 200,
+      "total": {
+        "store": {
+          "cost": 1.2148500000000002,
+          "input": 349000,
+          "output": 440,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 43000
+        },
+        "api": {
+          "cost": 1.2148500000000002,
+          "input": 349000,
+          "output": 440,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 43000
+        },
+        "figureParts": 0
+      },
+      "passBehindTheRemoval": {
+        "summary": {
+          "testBefore": null,
+          "testAfter": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          },
+          "controlBefore": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          },
+          "controlAfter": {
+            "bytes": 63,
+            "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+          }
+        },
+        "summaryStands": false,
+        "prefixOfTheSameSession": {
+          "test": {
+            "held": false,
+            "systemSame": true,
+            "earlierMessages": 43,
+            "laterMessages": 37,
+            "firstChangedMessage": 0,
+            "prefixBytes": 150000,
+            "prefixSha256": "bf79a4e605f5800b31f01caeab41035f70e2b045c8b0c2dd00d7206b1eb93698"
+          },
+          "control": {
+            "held": true,
+            "systemSame": true,
+            "earlierMessages": 35,
+            "laterMessages": 37,
+            "firstChangedMessage": -1,
+            "prefixBytes": 108318,
+            "prefixSha256": "faf251e033414d462ddb6390ef157fea91f3dbb03868585d67596d3645ee2326"
+          }
+        },
+        "requestAgainstControl": {
+          "equal": true,
+          "test": {
+            "bytes": 176530,
+            "sha256": "2fc7e860e5fc4c0b38996a1ec3d9b8e306596b44d86347af31a63e5c778127c6"
+          },
+          "control": {
+            "bytes": 176530,
+            "sha256": "2fc7e860e5fc4c0b38996a1ec3d9b8e306596b44d86347af31a63e5c778127c6"
+          }
+        },
+        "summarizerRunsStarted": {
+          "before": 0,
+          "after": 0
+        },
+        "passLine": {
+          "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=38 row_version=45",
+          "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=37 out=38 row_version=48"
+        },
+        "failureLine": "rust transform failed; serving the input unchanged: block identity changed for mid <message>, which a frozen unit targets",
+        "daemon": {
+          "test": {
+            "summariesPublished": 2,
+            "summariesInvalidated": 0,
+            "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+            "tailIdentityReAdoptions": 0,
+            "passesReceived": 23,
+            "passesRejected": 2
+          },
+          "control": {
+            "summariesPublished": 2,
+            "summariesInvalidated": 0,
+            "summarizerLastNoFire": "trigger_false{eligible~15k,bar~15k,protected_n~2k,ctx_limit=22500}",
+            "tailIdentityReAdoptions": 0,
+            "passesReceived": 23,
+            "passesRejected": 0
+          }
+        }
+      }
+    }
+  },
+  "row5CoveredAnswer": {
+    "carrier": "covered",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "b0d1c7f69ecb289942c52dedab600ed795450c6aafbb6afda6bc6e1f0f37f7a4"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "b0d1c7f69ecb289942c52dedab600ed795450c6aafbb6afda6bc6e1f0f37f7a4"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "partOn": {
+      "role": "assistant",
+      "textServed": false
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "api": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 195217,
+          "sha256": "04cb36249a06bd316b92e9a6ad9217fcd7e0e770522d365089dfaf2a3ed2c568"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "04cb36249a06bd316b92e9a6ad9217fcd7e0e770522d365089dfaf2a3ed2c568"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 1,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        },
+        "control": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 175344,
+          "sha256": "e47958adc201455aae5d4e63c242c9329c9c05e1a994390d575ac4772edb6add"
+        },
+        "control": {
+          "bytes": 175344,
+          "sha256": "e47958adc201455aae5d4e63c242c9329c9c05e1a994390d575ac4772edb6add"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 1,
+          "passesReceived": 19,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        }
+      }
+    }
+  },
+  "row5OwnMessage": {
+    "carrier": "own-message",
+    "ready": {
+      "pressureTurns": 14,
+      "summary": {
+        "test": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "control": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 194639,
+          "sha256": "659f0b07918918768b196003dfc4eae1263c49b92d3e93ce13705201d036d518"
+        },
+        "control": {
+          "bytes": 194639,
+          "sha256": "659f0b07918918768b196003dfc4eae1263c49b92d3e93ce13705201d036d518"
+        }
+      },
+      "passLines": {
+        "test": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ],
+        "control": [
+          "decision=HARD reason=first_render served_from=transform applied=true in=1 out=3 row_version=1",
+          "decision=HARD reason=epoch_change served_from=transform applied=true in=3 out=5 row_version=3",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=5 out=7 row_version=4",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=7 out=9 row_version=6",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=9 out=11 row_version=8",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=11 out=11 row_version=10",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=13 out=13 row_version=12",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=15 out=15 row_version=14",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=17 out=17 row_version=16",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=19 out=19 row_version=18",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=21 out=21 row_version=20",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=23 out=23 row_version=22",
+          "decision=declined:invocation_budget reason=none served_from=raw applied=false in=25 out=25 row_version=24",
+          "decision=HARD reason=coverage_fold served_from=transform applied=true in=27 out=25 row_version=30",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=26 out=27 row_version=32",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=28 out=29 row_version=33",
+          "decision=SOFT+ reason=none served_from=transform applied=true in=30 out=31 row_version=39"
+        ]
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 17,
+          "passesRejected": 0
+        }
+      }
+    },
+    "partOn": {
+      "role": "user",
+      "textServed": false
+    },
+    "patchStatus": 200,
+    "total": {
+      "before": {
+        "store": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "api": {
+          "cost": 1.0596,
+          "input": 309000,
+          "output": 340,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 34000
+        },
+        "figureParts": 0
+      },
+      "after": {
+        "store": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "api": {
+          "cost": 2.3096,
+          "input": 321000,
+          "output": 5340,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 36000
+        },
+        "figureParts": 1
+      },
+      "riseIsTheFigure": true,
+      "afterRestartOfOpenCodeAndDaemon": {
+        "store": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "api": {
+          "cost": 2.3414,
+          "input": 329000,
+          "output": 5360,
+          "reasoning": 0,
+          "cacheRead": 30000,
+          "cacheWrite": 38000
+        },
+        "figureParts": 1
+      }
+    },
+    "passBehindThePart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        }
+      },
+      "summaryStands": true,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        },
+        "control": {
+          "held": true,
+          "systemSame": true,
+          "earlierMessages": 29,
+          "laterMessages": 31,
+          "firstChangedMessage": -1,
+          "prefixBytes": 127019,
+          "prefixSha256": "ed7e8246335032246a71df3a36589cab3a456e25adf76f7be95e6b2315cc463b"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 195217,
+          "sha256": "d25973037e5af45f1008b9671b96530a97cd630b3b54ddf721478125e3384b7a"
+        },
+        "control": {
+          "bytes": 195217,
+          "sha256": "d25973037e5af45f1008b9671b96530a97cd630b3b54ddf721478125e3384b7a"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 4,
+        "after": 4
+      },
+      "passLine": {
+        "test": "decision=SOFT+ reason=none served_from=transform applied=true in=33 out=34 row_version=41",
+        "control": "decision=SOFT+ reason=none served_from=transform applied=true in=32 out=33 row_version=41"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 18,
+          "passesRejected": 0
+        }
+      }
+    },
+    "passBehindTheRestart": {
+      "summary": {
+        "testBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "testAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        },
+        "controlBefore": {
+          "bytes": 63,
+          "sha256": "1142e658b86c0d0ef5936a7b555abd3d0c2bd22bedefb9e87514560a6ee92ba8"
+        },
+        "controlAfter": {
+          "bytes": 63,
+          "sha256": "4682660f000fd43c75d2eba7a078ff8d6743ed3e0509e34ccbf7e13371b1a351"
+        }
+      },
+      "summaryStands": false,
+      "prefixOfTheSameSession": {
+        "test": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        },
+        "control": {
+          "held": false,
+          "systemSame": true,
+          "earlierMessages": 31,
+          "laterMessages": 29,
+          "firstChangedMessage": 0,
+          "prefixBytes": 127597,
+          "prefixSha256": "2830e856616880bb0414d0361e6264fb40d64bccd9d02676a6de61c985b2f047"
+        }
+      },
+      "requestAgainstControl": {
+        "equal": true,
+        "test": {
+          "bytes": 175344,
+          "sha256": "dbf9a0c59962ec89a8b0be1a45d77eb8468f4963a1a82c78068731c504c40f44"
+        },
+        "control": {
+          "bytes": 175344,
+          "sha256": "dbf9a0c59962ec89a8b0be1a45d77eb8468f4963a1a82c78068731c504c40f44"
+        }
+      },
+      "summarizerRunsStarted": {
+        "before": 0,
+        "after": 0
+      },
+      "passLine": {
+        "test": "decision=HARD reason=epoch_change served_from=transform applied=true in=35 out=32 row_version=42",
+        "control": "decision=HARD reason=epoch_change served_from=transform applied=true in=34 out=31 row_version=42"
+      },
+      "daemon": {
+        "test": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~14k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        },
+        "control": {
+          "summariesPublished": 2,
+          "summariesInvalidated": 0,
+          "summarizerLastNoFire": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "tailIdentityReAdoptions": 0,
+          "passesReceived": 19,
+          "passesRejected": 0
+        }
+      }
+    }
+  }
+}

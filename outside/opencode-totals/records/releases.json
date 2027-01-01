@@ -1,0 +1,33 @@
+{
+  "source": "npm registry, package opencode-ai and its platform package opencode-linux-x64",
+  "releases": [
+    {
+      "version": "1.19.6",
+      "package": {
+        "name": "opencode-ai@1.19.6",
+        "shasum": "b28ce9cbeb2cfd7da464033cec062f2b545cf0c9",
+        "integrity": "sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA=="
+      },
+      "platformPackage": {
+        "name": "opencode-linux-x64@1.19.6",
+        "shasum": "167f49072a7af90684417ac1b7aab69d417e5cdc",
+        "integrity": "sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A=="
+      },
+      "binarySha256": "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173"
+    },
+    {
+      "version": "1.15.0",
+      "package": {
+        "name": "opencode-ai@1.15.0",
+        "shasum": "9bc635c97ecf00fa0523314af937b049350d4147",
+        "integrity": "sha512-JVHsZCVGa8ImCgnusWut1yYicu3zRshZWhJoQQzgDIbcHuUEvlUXSE9OxHCNfbW7Elr29LSbCXsrLN6ZPDx6Nw=="
+      },
+      "platformPackage": {
+        "name": "opencode-linux-x64@1.15.0",
+        "shasum": "d8e1bb2fc566161ebae839b002ee5728f768d2e4",
+        "integrity": "sha512-b/suH4cuboJoUxtuHu9tDntoZqmku7/Q4TE9yNp8HbQwyXSuKyJY9KUrNz9I8IWha83p5AWT1Nr7HX86hJfNNQ=="
+      },
+      "binarySha256": "76d70946a7c84cc84885e88598425698e99865ed95c6511d272f8f21c9e5c68f"
+    }
+  ]
+}

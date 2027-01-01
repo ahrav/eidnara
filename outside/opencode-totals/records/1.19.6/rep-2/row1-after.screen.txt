@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                                                             ok
+  ┃  turn one: name a colour
+  ┃                                                                                                                                                             Context
+                                                                                                                                                                220 tokens
+     ok                                                                                                                                                         0% used
+                                                                                                                                                                $1.25 spent
+     ▣  Build · Priced Sonnet · 1.2s
+                                                                                                                                                                LSP
+  ┃                                                                                                                                                             LSPs are disabled
+  ┃  turn two: name a second colour
+  ┃
+
+     ok
+
+     ▣  Build · Priced Sonnet · 32ms
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃                                                                                                                                                             <path>
+  ┃  Build · Priced Sonnet Priced scripted provider                                                                                                             opencode-e2e-myd7xq2b2ctp/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   <run>/work                                                      220 (0%) · $1.25  ctrl+p commands    • OpenCode 1.19.6
+
