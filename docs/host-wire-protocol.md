@@ -1189,8 +1189,9 @@ A part that comes without `lead` and `tail` is scanned alone, and a credential a
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.
 
-`created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
-other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
+`created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
+in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
+included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
 `timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
 message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
 earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
@@ -1889,7 +1890,7 @@ decisions whose `message_id` is a string that names no source of the batch, is j
 decisions alone; those further decisions count toward the document's byte bound but toward neither its
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
-and `store_failed`; mismatched models and malformed envelopes are errors.
+`store_failed`, and, on an observational route (Section 8.2), `unavailable`; mismatched models and malformed envelopes are errors.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue without a
@@ -2222,10 +2223,12 @@ A pasted block is a row
 of the first read, so in a project that holds more rows it can take the place
 of an older candidate. When that read holds all of the project's rows, a
 pasted block does not itself displace a reference. A canonical reference
-carries `created_commit_seq`: publishing claim descriptors for a pasted block
-can move the sequence of later memories and change their prompt bytes. This
-also applies to a request that falls back to canonical ids. A compact row
-omits the sequence and revision. In either form prompt text is determined
+carries `created_commit_seq`, except on an observational route (Section 8.2):
+publishing claim descriptors for a pasted block can move the sequence of later
+memories and change their prompt bytes. This also applies to a request that
+falls back to canonical ids. A compact row omits the sequence and revision, and
+so does a canonical reference on an observational route. In either form prompt
+text is determined
 by the messages and the fields serialized for the ordered rows after
 selection and trimming. Equal prompt text does not mean equal leases. The store
 can refuse a plan, for its size or by its secret scan, for these memories or
@@ -2465,9 +2468,11 @@ where a route binds, as a file that is there and gives no JSON object. A file th
 is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
 and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
 name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
-`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
-from such a key
-alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
+`disabled`, and a transform stores nothing for capture. On an observational route (Section 8.2), a `memory.capture`, a
+`next` or a `submit` that is refused because the file did not answer in time answers `unavailable` instead, and that
+refusal neither ends nor extends the lease that the `submit` names. Where the no comes from a file that gives no JSON
+object, or from such a key
+alone, the `disabled` of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
 for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not

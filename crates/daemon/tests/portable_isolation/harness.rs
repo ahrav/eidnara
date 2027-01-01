@@ -479,8 +479,8 @@ impl Site {
         site
     }
 
-    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// Names a model in the site's user tier. Capture issues a plugin's route no lease and the daemon folds no session
+    /// without one, and nothing the probes send calls it.
     pub fn name_a_model(&self) {
         self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
     }
@@ -493,9 +493,10 @@ impl Site {
         }));
     }
 
-    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// Writes the site's user tier, once. A real build's daemon does not read it.
+    /// It is written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
     /// none.
-    fn user_tier(&self, config: Value) {
+    pub fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
         std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");

@@ -1139,7 +1139,7 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
-  `end`, and the refusal word or the outcome word for a `write`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
@@ -1317,6 +1317,8 @@ The pinned build stands in the repository and not in the crates: `fixtures.ances
 cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
 a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+The conformance crate at the tag is for the pinned build: it refuses a Bind answer that holds a word it does not know,
+such as `capture`. For a later build take the crate of that build's commit.
 A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
 provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
 the report then lists, for each answer line that the suite does not read whole, the first member that its reading did
@@ -1363,7 +1365,7 @@ scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, but lists no source
 `host_references`, so its report names each case that needs that source as not served, and which leaves the cases that
-need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
+need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
 release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
 hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
@@ -2017,7 +2019,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
-| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type, and the messages wait for one |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
@@ -2135,7 +2137,8 @@ has waited 30 days, or seven within a day of the last session that captured ther
 then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. Any other change of your file counts the same way: what was typed
-before the last change of the settings file is not read into memory later. Where Eidnara did not see it off, no notice
+before the last change of the settings file is not read into memory later. A host on the portable contract gives no time
+for what was typed, so there the time at which the host handed it in counts. Where Eidnara did not see it off, no notice
 tells of that. A file that does not answer, as on a disk that hangs, costs nothing: what you said is offered again for
 48 hours, and is read unless you changed the file after that. If you set the clock back, what you say until it has
 caught up can be passed over too. What you said while it was off can be read then if the clock was set back before you

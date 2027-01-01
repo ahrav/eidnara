@@ -16,9 +16,10 @@
 //! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
 //! the workspace or for one of its own, a route with the harness
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
-//! paths, as a plugin's memory tool writes, or a route that captures what its user typed, as a plugin does: with the
-//! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22. Version 1 of the contract
-//! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
+//! paths, as a plugin's memory tool writes, a route that captures what its user typed, as a plugin does, with the
+//! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22, or, in 1.26, a gateway process
+//! whose binding of version 2 hands in what its user typed. No probe sends a `write` of the contract, so these are the
+//! ways a host writes a memory here. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
 //! 1.24, 1.25, 6.11 to 6.21, 6.26 to 6.29 and 6.30 to 6.32 also write, import and delete the state of sessions, and those of
 //! 1.23 and 6.26 to 6.29 hand in typed messages, which wait in capture's queue and become no memory here. Those of 6.40, 6.41
 //! and 6.48 write notes through the note tool and send authority methods. Those of 6.33 and 6.35 to 6.39 ingest bytes as
@@ -68,7 +69,7 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22, which do not run on a real build's daemon: it
-//! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
+//! gets no user configuration here, capture issues a plugin's route no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Outside case 1, ten probes
@@ -90,6 +91,8 @@
 
 mod support;
 
+#[path = "portable_isolation/captured.rs"]
+mod captured;
 #[path = "portable_isolation/case1.rs"]
 mod case1;
 #[path = "portable_isolation/case2.rs"]

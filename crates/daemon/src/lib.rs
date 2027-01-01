@@ -50706,11 +50706,12 @@ mod tests {
         assert!(dormant.0.is_empty() && dormant.1.is_empty() && dormant.3.is_empty());
         assert_eq!(dormant.2, None);
 
-        let observer = binding_with_harness(
+        let mut observer = binding_with_harness(
             &harness.route_root,
             OBSERVATIONAL_HARNESS,
             "eidnara-review:observer",
         );
+        observer.config.memory_reviewer.enabled = true;
         harness.handler.bind_route(test_route(21), observer.clone());
         assert_eq!(views(), dormant, "an observer alone enrolls nothing");
         // Route-local authorization and project lookup are unchanged for the observer's own route.
