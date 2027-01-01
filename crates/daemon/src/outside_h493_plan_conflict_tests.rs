@@ -317,6 +317,9 @@ enum Order {
     LaterFirst,
     /// The work of the message that arrived first.
     InOrder,
+    /// In the first round as `LaterFirst`. Behind it no two works are out together: the sessions are asked one
+    /// after the other, the later one first, and each is answered before the next is asked.
+    LaterFirstThenAlone,
 }
 
 /// A message of a session of its own: the harness, the role and the text.
@@ -377,8 +380,16 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
     assert_eq!(rows(&handler, &project).len(), 2 * seeded.len());
 
     let mut hosts = Vec::new();
+    // The sessions that hand their message in and never ask for work, as a harness that was closed: those whose
+    // harness stands behind a `-`.
+    let mut silent = Vec::new();
     for (at, (harness, role, text)) in typed.iter().enumerate() {
         let session = format!("ses-{at}");
+        let (harness, is_silent) = match harness.strip_prefix('-') {
+            Some(harness) => (harness, true),
+            None => (*harness, false),
+        };
+        silent.push(is_silent);
         let host = Host::bind(&handler, 30 + at as u16, &project, harness, &session);
         let texts: Vec<&str> = text.split(THEN).collect();
         host.hand_in_turn(&session, role, &texts).await;
@@ -389,21 +400,39 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
         status.completed
     };
     let (mut released, mut rounds) = (0, 0);
+    // In the order `LaterFirstThenAlone`, behind the first round: the session that is asked next, and how many
+    // sessions in a row found no work.
+    let (mut alone, mut idle) = (hosts.len(), 0);
     loop {
         end_waits(&store);
+        let one_by_one = order == Order::LaterFirstThenAlone && rounds > 0;
+        let asked = if one_by_one {
+            alone = (alone + hosts.len() - 1) % hosts.len();
+            alone..alone + 1
+        } else {
+            0..hosts.len()
+        };
         let mut out = Vec::new();
-        for (at, host) in hosts.iter().enumerate() {
-            let work = host.next().await;
+        for at in asked {
+            if silent[at] {
+                continue;
+            }
+            let work = hosts[at].next().await;
             if work["state"] == "work" {
                 out.push((at, work));
             }
         }
         if out.is_empty() {
-            break;
+            idle += 1;
+            if !one_by_one || idle == hosts.len() {
+                break;
+            }
+            continue;
         }
+        idle = 0;
         rounds += 1;
         assert!(rounds <= 12, "the queue does not drain");
-        if order == Order::LaterFirst {
+        if order != Order::InOrder {
             out.reverse();
         }
         for (at, work) in out {
@@ -412,10 +441,24 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
             let taken = hosts[at].submit(&work, &model(&work)).await;
             assert_eq!(taken["state"], "processed", "{taken}");
             released += usize::try_from(sources - (completed() - before)).unwrap();
+            if std::env::var_os("H493_TRACE").is_some() {
+                let (held, left) = (rows(&handler, &project), completed() - before);
+                let prompt = &work["prompt"];
+                println!("H493|trace|{arm:?}|round {rounds}|session {at}|{prompt}");
+                let answer = model(&work);
+                println!("H493|trace|{arm:?}|round {rounds}|session {at}|answer {answer}");
+                println!(
+                    "H493|trace|{arm:?}|round {rounds}|session {at}|left {left} of {sources}|{held:?}"
+                );
+            }
         }
     }
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-    assert_eq!((status.pending, status.failed), (0, 0));
+    let unread: i64 = (typed.iter().zip(&silent))
+        .filter(|(_, is_silent)| **is_silent)
+        .map(|((_, _, text), _)| text.split(THEN).count() as i64)
+        .sum();
+    assert_eq!((status.pending, status.failed), (unread, 0));
     Outcome {
         calls: hosts.iter().map(Host::calls).collect(),
         bytes: hosts.iter().map(Host::request_bytes).sum(),
@@ -827,4 +870,123 @@ async fn a_released_source_of_a_turn_is_planned_again_where_the_rows_that_its_pl
         "{:?}",
         tip.rows
     );
+}
+
+/// Table D: every ordered pair of twelve kinds of a checkpoint, in Pi's queue and in OpenCode's, answered in both
+/// orders, on the default branch's road and with the prototype's three steps. A kind is what the user types of the
+/// rule (a repeat, one of two corrections, or a rule of another matter), alone or as a turn with what the assistant
+/// writes behind it (a plain text, or a report against the rule). Where the two roads leave other rows, the default
+/// branch's road is run once more with the works behind the first round answered one by one, which is the order in
+/// which the prototype's commits fall.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h493, run by hand"]
+async fn h493_table_d_every_pair() {
+    let plain =
+        "The harbor test fails in its setup, where the fixture is read before it is written.";
+    let typed = [REPEATS, CORRECTS, CORRECTS_2, STATES_OTHER];
+    let mut kinds: Vec<String> = typed.iter().map(|text| (*text).to_owned()).collect();
+    for behind in [plain, REPORTS] {
+        kinds.extend(typed.iter().map(|text| format!("{text}{THEN}{behind}")));
+    }
+    let (mut scenarios, mut released, mut fewer, mut other_rows) = (0, 0, 0, 0);
+    let (mut as_one_by_one, mut more) = (0, 0);
+    let (mut works, mut bytes) = ([0, 0], [0, 0]);
+    for (first_kind, first) in kinds.iter().enumerate() {
+        for (second_kind, second) in kinds.iter().enumerate() {
+            for order in [Order::LaterFirst, Order::InOrder] {
+                let typed = [
+                    ("pi", "user", first.as_str()),
+                    ("opencode", "user", second.as_str()),
+                ];
+                let tip = run(&typed, order, Arm::Tip).await;
+                let step3 = run(&typed, order, Arm::Step3).await;
+                scenarios += 1;
+                released += usize::from(tip.released > 0);
+                let (tip_works, step3_works): (usize, usize) =
+                    (tip.calls.iter().sum(), step3.calls.iter().sum());
+                fewer += usize::from(step3_works < tip_works);
+                more += usize::from(step3_works > tip_works);
+                works = [works[0] + tip_works, works[1] + step3_works];
+                bytes = [bytes[0] + tip.bytes, bytes[1] + step3.bytes];
+                if step3.rows == tip.rows {
+                    continue;
+                }
+                other_rows += 1;
+                let alone = run(&typed, Order::LaterFirstThenAlone, Arm::Tip).await;
+                let same = order == Order::LaterFirst && alone.rows == step3.rows;
+                as_one_by_one += usize::from(same);
+                println!(
+                    "H493|D|other rows|{first_kind}|{second_kind}|{order:?}|tip {:?}|step3 {:?}|tip one by one {:?}|{same}|tip: {}|step3: {}",
+                    tip.calls,
+                    step3.calls,
+                    alone.calls,
+                    tip.texts(),
+                    step3.texts()
+                );
+            }
+        }
+    }
+    println!(
+        "H493|D|scenarios|with_a_released_source_on_the_tip|with_fewer_works_at_step_3|with_more_works_at_step_3|works_tip|works_step3|request_bytes_tip|request_bytes_step3|with_other_rows|of_those_the_rows_of_the_tip_answered_one_by_one"
+    );
+    println!(
+        "H493|D|{scenarios}|{released}|{fewer}|{more}|{}|{}|{}|{}|{other_rows}|{as_one_by_one}",
+        works[0], works[1], bytes[0], bytes[1]
+    );
+}
+
+/// One scenario of table D with each answered work printed, on two arms: set `H493_TRACE`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h493, run by hand"]
+async fn h493_trace_two_turns_with_a_report() {
+    let turn = format!("{REPEATS}{THEN}{REPORTS}");
+    let typed = [
+        ("pi", "user", turn.as_str()),
+        ("opencode", "user", turn.as_str()),
+    ];
+    for arm in [Arm::Tip, Arm::Step3] {
+        let outcome = run(&typed, Order::LaterFirst, arm).await;
+        println!(
+            "H493|trace|{arm:?}|end|{:?}|{}",
+            outcome.calls,
+            outcome.texts()
+        );
+    }
+}
+
+/// Table E: one session that works. An older message of another queue waits unread, as that of a harness which was
+/// closed before its message was read, or none does; then a turn arrives in Pi's queue.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h493, run by hand"]
+async fn h493_table_e_one_session_and_a_message_that_waits() {
+    println!("H493|E|{HEADER}");
+    let plain =
+        "The harbor test fails in its setup, where the fixture is read before it is written.";
+    let turns = [
+        ("turn(repeat,report)", format!("{REPEATS}{THEN}{REPORTS}")),
+        ("turn(repeat,plain)", format!("{REPEATS}{THEN}{plain}")),
+        ("turn(correct,report)", format!("{CORRECTS}{THEN}{REPORTS}")),
+        (
+            "turn(other,report)",
+            format!("{STATES_OTHER}{THEN}{REPORTS}"),
+        ),
+    ];
+    for (name, turn) in &turns {
+        for waits in [true, false] {
+            let unread = (
+                "-opencode",
+                "user",
+                "Now look at why the harbor test fails.",
+            );
+            let typed = [unread, ("pi", "user", turn.as_str())];
+            let (typed, name) = match waits {
+                true => (&typed[..], format!("unread+{name}")),
+                false => (&typed[1..], (*name).to_owned()),
+            };
+            for arm in ARMS {
+                let outcome = run(typed, Order::InOrder, arm).await;
+                println!("{}", outcome_row("E", &name, Order::InOrder, arm, &outcome));
+            }
+        }
+    }
 }
