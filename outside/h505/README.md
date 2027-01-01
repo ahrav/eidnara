@@ -38,6 +38,7 @@ tests and `docs/portable-contract.md`.
 | `runs/tip-1-read-back.txt`, `runs/tip-1-store-times.txt` | The two Reads of the first pair, and what the kernel store holds of the two records. |
 | `runs/times.tsv` | The times of the eight runs taken in turns. |
 | `checks/` | The logs of the checks that were run on the branch. |
+| `requests/` | The seat's requests to the lead as they stood when the branch's last commit was made, with the lead's answers. |
 
 The runs: `tip-1`, `tip-2` (the tip's build, twice, rows equal), `proto-1` (the prototype's build on the same store,
 ahead of `cargo fmt` and of its tests), `proto-2` (the build of the prototype's commit `dcbba93538`; rows equal to
