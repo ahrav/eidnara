@@ -1,0 +1,10 @@
+2027-01-01T03:44:31Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg4/eidnara/eidnara.jsonc was read whole and leaves memory on
+2027-01-01T03:44:31Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T03:44:31Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T03:45:50Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:45:50Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:46:26Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:46:26Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:01:43Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:01:43Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:45:59Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg4/eidnara/eidnara.jsonc was read whole and turns memory off

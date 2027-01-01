@@ -1,0 +1,142 @@
+2027-01-01T03:35:33Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T03:35:33Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T03:35:33Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T03:37:10Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:37:10Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:38:25Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:38:43Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:38:48Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:38:53Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:39:13Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:39:13Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:39:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:39:13Z daemon: native memory capture output rejected: capture output names an unknown or duplicate source
+2027-01-01T03:39:13Z daemon: native memory capture source rejected: capture memory must quote its source exactly in at most 2048 bytes
+2027-01-01T03:39:13Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:39:13Z daemon: native memory capture source rejected: capture category must be PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, or NAMING
+2027-01-01T03:39:14Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:39:14Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:41:57Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:41:57Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T03:54:23Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T03:54:23Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T03:54:24Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T03:54:26Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:54:28Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:54:31Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T03:54:31Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T03:54:31Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T03:54:33Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:54:34Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:54:38Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T03:54:38Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T03:54:38Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T03:54:42Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T03:57:52Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T03:57:52Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:00:28Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:00:28Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:05:21Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:05:42Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:05:42Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:00Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:10:01Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:11:58Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2027-01-01T04:11:58Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2027-01-01T04:13:53Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T04:13:53Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T04:13:53Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T04:13:55Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:14:05Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:14:45Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:19:56Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T04:19:56Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T04:19:56Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T04:19:59Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:21:09Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:22:09Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:23:19Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:23:19Z daemon: memory capture source abandoned: extraction_failed
+2027-01-01T04:24:19Z daemon: native memory capture output rejected: capture output does not match the JSON schema
+2027-01-01T04:24:19Z daemon: memory capture source abandoned: extraction_failed
+2027-01-01T04:26:00Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T04:26:00Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T04:26:00Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T04:32:30Z daemon: the user's configuration file /data/tsw/tmp/h501.VQAItW/cfg2/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T04:32:30Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T04:32:30Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T04:43:03Z daemon: native memory capture preparation failed: source_too_large

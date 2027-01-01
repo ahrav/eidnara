@@ -17,5 +17,6 @@ for f in $S/runs/*; do
   sed -E 's/"handle":"[0-9a-f]{64}"/"handle":"<handle>"/g' "$f" > "$D/runs/$(basename "$f")"
 done
 for r in /home/tsw/requests/OUTSIDE-use-*.md; do case "$r" in *.answer.md) continue;; esac; cp "$r" "$D/requests/"; done
+mkdir -p "$D/daemon-logs"; cp $S/daemon-logs/* "$D/daemon-logs/"
 cp $S/README.md "$D/README.md"
 du -sh "$D"; find "$D" -type f | wc -l

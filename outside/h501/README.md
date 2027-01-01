@@ -15,6 +15,7 @@ source's statement O1.6. Nothing here is part of the product, and no ticket land
 - `reports/`: the suite's reports (`v2-through.json`, `v2-interface.json`, `v1-through.json`, `capture-through.json`,
   `fault-<name>.json` and `wfault-<name>.json` for the planted faults, `rel-v2-through.json`, `rel-v2-interface.json`,
   `r1-interface.json`, `r1-through.json`).
+- `daemon-logs/`: the two daemons' own logs (`eidnara.log` of each data root), which hold the lines that the findings quote.
 - `requests/`: the seat's bet, findings, table and result as they were filed.
 - `env.sh`, `run.sh`, `run4.sh`, `run-filter.sh`, `run-suite.sh`: how each run was started. The paths in them are the
   seat's scratch directory.
