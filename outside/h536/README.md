@@ -17,7 +17,9 @@ and the records that both rest on.
 - `records/`: the runs on the release build of the tip (program sha256 `1798a6a1…`). `table.jsonl` holds each cell's
   row as the rig printed it, the ten-run loops among them; `late-retire-ten-runs.out` and
   `late-retire-another-revision-ten-runs.out` hold the loops of L2, L2b, L2c, L2d and L2e.
-- `records-prototype/`: the same cells on a release build of this branch's second commit, and the cells P1 and P2.
+- `records-second-pass/`: a second run on the tip of each cell that had one.
+- `records-prototype/`: the same cells on a release build of this branch's second commit (program sha256 `6edfe301…`),
+  and the cells P1 and P2.
 - `requests/`: the seat's requests to the lead as filed, with the answers.
 
 To run a cell: build the product by the README's Install block, start its daemon under a data root, a home and a
