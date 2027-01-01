@@ -1992,8 +1992,9 @@ says so.
   hours. The part can come back alone or beside other parts than before. A part that has waited more than seven
   days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the
   `outcome` that the section on Capture gives for the cause, or hand back no `result` and let the lease end. The build
-  knows a part that is handed in again for at least 30 days from the first
-  `offer` that queued it. The tool mode has no tool for a `capture`, whatever its launch lists. The pinned build
+  knows a part that is handed in again for at least 30 days from the first `offer` that queued it, unless a deletion of
+  its session in the daemon takes the record of it first. The tool mode has no tool for a `capture`, whatever its launch
+  lists. The pinned build
   refuses the line with `malformed_request` and the request id the line yields.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
