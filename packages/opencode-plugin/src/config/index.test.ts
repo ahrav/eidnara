@@ -1619,9 +1619,8 @@ describe("loadPluginConfig — user-only settings", () => {
                 const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
                 expect(loaded.principal).toBe(expected);
                 expect(loaded.enabled).toBe(true);
-                expect(loaded.configWarnings?.join("\n")).toContain(
-                    "Ignoring principal from project",
-                );
+                const said = expected ? "Ignoring principal from project" : 'writes a "principal"';
+                expect(loaded.configWarnings?.join("\n")).toContain(said);
             }
         }
         // 256 bytes in 128 letters is the longest name the daemon takes.

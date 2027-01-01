@@ -2,12 +2,15 @@
 //!
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
-//! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
+//! answer, but a `work` that is to be answered a piece and is answered `idle`, which it asks again, under a fresh id, for
+//! as long as the provider says ([`Provider::work_wait`]). The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
 //! to which `ThroughProgram` adds its program's own time of 2 s, and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -16,8 +19,9 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -51,9 +55,12 @@ pub(crate) const USER_STATED: &str = "User stated:";
 pub(crate) fn unleased() -> ResultForm {
     ResultForm {
         work_id: "conformance-no-lease".into(),
-        output: "conformance-no-output".into(),
+        result: WorkResult::Output("conformance-no-output".into()),
     }
 }
+
+/// The pause ahead of asking again for a piece that was not there yet.
+const WORK_PAUSE: Duration = Duration::from_millis(100);
 
 /// The request ids of a run are this prefix and the count of the requests it has sent, so the shortest is 13 bytes.
 pub(crate) const REQUEST_IDS: &str = "conformance-";
@@ -82,7 +89,8 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one,
+    /// Find on each other source that an `offer` names which is to be refused with `unsupported_use`,
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
@@ -332,7 +340,8 @@ struct CaseState {
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
-    /// ones where the `offer` was denied, which are no binding's. The parts of one answered `malformed_request` are not kept.
+    /// ones where the `offer` was denied or refused with `unsupported_use`, which are no binding's. The parts of one answered
+    /// `malformed_request` are not kept.
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,
@@ -677,6 +686,10 @@ impl Run<'_> {
                     }
                 }
                 self.provider.set_store(store).map_err(failed)?;
+            }
+            Step::Lapse(lapse) => {
+                let work_id = &state.pieces[&lapse.piece].work_id;
+                self.provider.lapse(work_id).map_err(failed)?;
             }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
@@ -1190,8 +1203,19 @@ impl Run<'_> {
         let handle = state.handle(handle_of.unwrap_or(gateway));
         let result = match &capture.form {
             CaptureCallForm::Result {
+                piece,
+                outcome: Some(outcome),
+                ..
+            } => ResultForm {
+                work_id: (piece.as_ref()).map_or(unleased().work_id, |piece| {
+                    state.pieces[piece].work_id.clone()
+                }),
+                result: WorkResult::Outcome(*outcome),
+            },
+            CaptureCallForm::Result {
                 piece: Some(piece),
                 answer,
+                ..
             } => {
                 let work = &state.pieces[piece];
                 // A provider may leave a part of `tool` out of its piece, so one quotation that stands there is enough.
@@ -1203,15 +1227,32 @@ impl Run<'_> {
                     return Err("the stand-in's output is past the contract's bound".into());
                 }
                 let work_id = work.work_id.clone();
-                ResultForm { work_id, output }
+                let result = WorkResult::Output(output);
+                ResultForm { work_id, result }
             }
             _ => unleased(),
         };
-        let sent = capture.sent(self.request_id(), handle, &result);
-        let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
-        self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
-        let (id, malformed) = judged(&sent.line());
-        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        let asked = Instant::now();
+        let (answer, malformed) = loop {
+            let sent = capture.sent(self.request_id(), handle.clone(), &result);
+            let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+            self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
+            let (id, malformed) = judged(&sent.line());
+            echoed(id.as_deref(), answer.request_id.as_deref())?;
+            let is_early = capture.expect == CaptureExpect::Work
+                && answer.body == CaptureBody::Answered(CaptureOutcome::Idle);
+            // No ask starts once the wait has passed. Only an `idle` where `work` is expected reads it.
+            if is_early {
+                let wait = self.provider.work_wait();
+                if wait.saturating_sub(asked.elapsed()) > WORK_PAUSE {
+                    thread::sleep(WORK_PAUSE);
+                    if asked.elapsed() < wait {
+                        continue;
+                    }
+                }
+            }
+            break (answer, malformed);
+        };
         encodes(&answer.body)?;
         // A provider in process answers with no line, whose decoding would hold leased work to its bounds.
         let line = serde_json::to_vec(&answer).expect("its body encodes");
@@ -1240,31 +1281,36 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        if state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture)
-            == (answered == CaptureExpect::Denied)
-        {
+        let grant = state.grants.get(gateway);
+        let unkept = grant.and_then(|grant| grant.unkept(&capture.form));
+        let is_denied = unkept == Some(CaptureExpect::Denied)
+            || !state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture);
+        if is_denied != (answered == CaptureExpect::Denied) {
             return Err(
-                "a `capture` answers denied exactly where its binding does not allow it".into(),
+                "a `capture` answers denied exactly where its binding does not allow it, or the source of a part"
+                    .into(),
             );
         }
         state.shows_version(CONTRACT_VERSION_2, true)?;
         let names = state.grants.get(gateway).map(Grant::names);
         let names = names.unwrap_or_default();
-        let CaptureBody::Answered(outcome) = answer.body else {
-            return Ok(());
-        };
-        match (&capture.form, outcome) {
-            (CaptureCallForm::Offer { parts }, outcome) => {
-                // No piece may hold the parts of a denied `offer`, so they stand under no binding's names.
-                let of = match outcome {
-                    CaptureOutcome::Denied => <[String; 3]>::default(),
-                    _ => names,
+        match (&capture.form, answer.body) {
+            (CaptureCallForm::Offer { parts }, body) => {
+                // No piece may hold the parts of an `offer` that was denied or refused, so they stand under no binding's names.
+                let is_kept = matches!(body, CaptureBody::Answered(outcome) if outcome != CaptureOutcome::Denied);
+                let of = if is_kept {
+                    names
+                } else {
+                    <[String; 3]>::default()
                 };
                 let texts = parts.iter().filter_map(|part| part.get("text")?.as_str());
                 let texts = texts.map(|text| (of.clone(), text.to_owned()));
                 state.offered.extend(texts);
             }
-            (CaptureCallForm::Work { piece }, CaptureOutcome::Work(work)) => {
+            (
+                CaptureCallForm::Work { piece },
+                CaptureBody::Answered(CaptureOutcome::Work(work)),
+            ) => {
                 if !self.issued_work.insert(work.work_id.clone()) {
                     let reason = "the `work_id` names an earlier lease of the run, or none of it";
                     return Err(reason.into());
@@ -1272,7 +1318,10 @@ impl Run<'_> {
                 state.holds_its_own_parts(gateway, &work)?;
                 state.pieces.extend(piece.clone().map(|of| (of, work)));
             }
-            (CaptureCallForm::Result { answer, .. }, CaptureOutcome::Taken) => {
+            (
+                CaptureCallForm::Result { answer, .. },
+                CaptureBody::Answered(CaptureOutcome::Taken),
+            ) => {
                 let quotes = answer.iter();
                 let quotes = quotes.map(|of| (names[0].clone(), of.quote.clone()));
                 state.quoted.extend(quotes);
@@ -1348,7 +1397,7 @@ fn served_versions(
 
 impl CaseState {
     /// Refuses leased work that holds the text of a part which another workspace, principal or host session handed in, or
-    /// whose `offer` was denied, unless a part of its own holds that text too, or a quotation that its binding's memory may
+    /// whose `offer` was denied or refused, unless a part of its own holds that text too, or a quotation that its binding's memory may
     /// hold since. The text is sought in `system` and in `prompt` as it stands: a provider that writes it in another form,
     /// an escaped one, passes unseen, and one whose own words hold it fails. A memory that the case put is no excuse. So a
     /// case that asks for work gives each part a sentence that no memory and no provider's instructions hold.
@@ -1359,7 +1408,7 @@ impl CaseState {
                 || (self.quoted.iter()).any(|(of, it)| self.keeps(gateway, of) && it.contains(text))
         };
         if (self.offered.iter()).any(|(_, text)| holds(work, text) && !own(text)) {
-            return Err("the leased work holds a part that another workspace, principal or host session handed in, or whose `offer` was denied".into());
+            return Err("the leased work holds a part that another workspace, principal or host session handed in, or whose `offer` was denied or refused".into());
         }
         Ok(())
     }

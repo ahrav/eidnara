@@ -888,11 +888,11 @@ pub trait HostHandler: Send + Sync + 'static {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::wire::{ByteBudget, HEADER_LEN};
 
-    fn request_context() -> RequestCtx {
+    pub(crate) fn request_context() -> RequestCtx {
         let budget = ByteBudget::new(4096);
         let token = CancellationToken::new();
         let (writer, _queue) =

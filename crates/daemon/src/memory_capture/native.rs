@@ -1100,7 +1100,8 @@ impl HandlerCore {
                         );
                     }
                     let Some(plan) = lease.plan.take() else {
-                        return respond(json!({"state":"pending"}));
+                        // An earlier answer under the lease is still being settled, and this one is dropped.
+                        return respond(json!({"state":"pending","settling":true}));
                     };
                     break plan;
                 }
