@@ -2569,8 +2569,8 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                 (member.info as Record<string, unknown>).model = GATED_MODEL;
                 return member;
             });
-        const ahead = (text: string) => ({
-            info: { role: "user" },
+        const ahead = (text: string, id = "eidnara_m0") => ({
+            info: { id, role: "user" },
             parts: [{ type: "text", text }],
         });
         const history = `<session-history>\n${"x".repeat(4_000)}\n</session-history>`;
@@ -2583,7 +2583,7 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                 profile: "opencode-heuristic",
             }).chargedTokens;
         const grown = gated(8);
-        const cut = [ahead(history), ...grown.slice(5)];
+        const cut = [ahead(history, "eidnara_m0:cut"), ...grown.slice(5)];
         // Enabling state: the retained form alone is under each limit, and its block puts it over one with what follows.
         expect(charged([whole])).toBeLessThan(charged(cut));
         expect(charged(cut)).toBeLessThan(charged([whole, ...grown.slice(5)]));

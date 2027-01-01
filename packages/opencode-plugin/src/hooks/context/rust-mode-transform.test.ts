@@ -1373,7 +1373,7 @@ describe("Rust mode transform request", () => {
             installAvailabilityDb(sessionId, {});
             installRawRows(sessionId, rawRows(5));
             const front = {
-                info: { role: "user", sessionID: sessionId },
+                info: { id: "eidnara_front", role: "user", sessionID: sessionId },
                 parts: [{ type: "text", text: "a fold", synthetic: true }],
             };
             const isFolded = answered !== LEFT_TO_OPENCODE;
@@ -1749,7 +1749,7 @@ describe("Rust mode transform request", () => {
             row("m-3", user, "go on"),
         ];
         const block = {
-            info: { role: "user" },
+            info: { id: "eidnara_m0", role: "user" },
             parts: [{ type: "text", text: "r".repeat(1_750) }],
         };
         const { client } = recordingClient((request) =>
@@ -3015,7 +3015,7 @@ describe("recipe application", () => {
                 request,
                 [
                     {
-                        info: { role: "user", sessionID: sessionId },
+                        info: { id: "eidnara_m0", role: "user", sessionID: sessionId },
                         parts: [{ type: "text", text: "not marked synthetic" }],
                     },
                 ],
@@ -4605,7 +4605,7 @@ describe("a text that another plugin puts into the first prompt", () => {
     const SKILLS = "Look for a skill ahead of each task.";
     const countIn = (value: unknown): number => JSON.stringify(value).split(SKILLS).length - 1;
     const m0 = (sessionId: string): MessageLike => ({
-        info: { role: "user", sessionID: sessionId },
+        info: { id: "eidnara_m0", role: "user", sessionID: sessionId },
         parts: [{ type: "text", text: "folded history", synthetic: true }],
     });
     type Row = MessageLike & { parts: { id: string; type: string; text: string }[] };
@@ -5121,7 +5121,10 @@ describe("fail-open after an applied pass", () => {
         });
     }
 
-    it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
+    it.each([
+        ["with their ids", { m0: "eidnara_m0", m1: "eidnara_m1" }],
+        ["as a daemon of an earlier build serves its messages, without an id", undefined],
+    ])("a_refusal_that_stays_serves_the_last_form_without_the_memory_block, %s", async (_name, ids) => {
         const [SUMMARY, RULE, LATER] = [
             "Tags ship.",
             "Deploy from main.",
@@ -5135,9 +5138,8 @@ describe("fail-open after an applied pass", () => {
         const SINCE = `## 3-3 · Another title\n${LATER}`;
         // The daemon escapes no document, so one can hold a placeholder.
         const DOCS = "<project-docs>\nThe key was <REDACTED:secret>.\n</project-docs>";
-        // The daemon gives the messages that it puts ahead no id.
-        const ahead = (text: string | readonly string[]) => ({
-            info: { role: "user", sessionID: "ses" },
+        const ahead = (text: string | readonly string[], id: string | undefined) => ({
+            info: { ...(id ? { id } : {}), role: "user", sessionID: "ses" },
             parts: [text].flat().map((part) => ({ type: "text", text: part, synthetic: true })),
         });
         const whole = `${HISTORY}\n\n${MEMORY}`;
@@ -5183,6 +5185,9 @@ describe("fail-open after an applied pass", () => {
             ],
             [`${QUOTED}mem_9: A${END}\n[masked]${END}`, "incompatible_daemon", "failed", undefined],
         ] as const) {
+            const [front, since] = [ahead(m0, ids?.m0), ahead(SINCE, ids?.m1)];
+            // Two texts never go out under one id: the cut one has another than the whole, and the same in each pass.
+            const id = ids && (served?.[0] === m0 ? ids.m0 : `${ids.m0}:cut`);
             const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
             const rows = rawRows(6);
             const refusal = Object.assign(new Error(code), { code });
@@ -5195,7 +5200,7 @@ describe("fail-open after an applied pass", () => {
             const { client, discoveries } = recordingClient(
                 (request, index) => {
                     if (fault) throw fault;
-                    if (index === 0) return recipeResponse(request, [ahead(m0), ahead(SINCE)]);
+                    if (index === 0) return recipeResponse(request, [front, since]);
                     const kept = { op: "keep", source: "previous", start: 0, count: 2 };
                     return {
                         ...recipeResponse(request, []),
@@ -5235,7 +5240,7 @@ describe("fail-open after an applied pass", () => {
                     fault = error;
                     for (const log of logs) log.mockClear();
                     const { own, sent } = await send(count);
-                    const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
+                    const expected = served ? [ahead(served[0], id), since, ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
                     expect(discoveries).toHaveLength(looks);
                     const lines = sessionLogs(warn, sessionId);
@@ -5263,10 +5268,10 @@ describe("fail-open after an applied pass", () => {
                     ).toEqual([]);
                     fault = tooLarge;
                     const { own: rest, sent: uncut } = await send(count);
-                    expect(uncut).toEqual([ahead(m0), ahead(SINCE), ...rest.slice(3)]);
+                    expect(uncut).toEqual([front, since, ...rest.slice(3)]);
                 }
                 fault = undefined;
-                expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
+                expect((await send(6)).sent).toEqual([front, since]);
             } finally {
                 for (const log of logs) log.mockRestore();
             }
@@ -5286,8 +5291,13 @@ describe("fail-open after an applied pass", () => {
             }
             return recipeResponse(request, [
                 {
-                    info: { role: "user" },
-                    parts: [{ type: "text", text: "<session-history></session-history>" }],
+                    info: { id: "eidnara_m0", role: "user" },
+                    parts: [
+                        {
+                            type: "text",
+                            text: "<session-history></session-history>\n\n<project-memory>\nmem_1: a\n</project-memory>",
+                        },
+                    ],
                 },
             ]);
         });
@@ -5929,7 +5939,7 @@ describe("a session that OpenCode compacted", () => {
             row("m-3", user, "word ".repeat(16_000)),
         ];
         const block = {
-            info: { role: "user" },
+            info: { id: "eidnara_m0", role: "user" },
             parts: [{ type: "text", text: "r".repeat(1_750) }],
         };
         const { client } = recordingClient((request) =>

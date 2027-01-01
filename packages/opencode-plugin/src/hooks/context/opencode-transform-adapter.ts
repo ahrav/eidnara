@@ -104,6 +104,9 @@ import { openCodeSlotSizes } from "./window-cap";
 
 export type { RustModeModuleClient, TransformBoundary };
 
+/** The start of the id of each message that the daemon writes, `RESERVED_ID_PREFIX` of its `transform.rs`. */
+const RESERVED_ID_PREFIX = "eidnara_";
+
 export interface RustModeTransformDeps extends SessionDirectoryDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     protectedTags?: number;
@@ -858,16 +861,24 @@ export function createRustModeTransform(
             // daemon's codec leaves out.
             measure: () => (deps.compactionOff === true ? undefined : openCodeSlotSizes(asRead())),
             idOf: messageId,
-            // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
+            // OpenCode gives each of its messages an id. Those that the daemon puts ahead of them have one with a prefix
+            // that is the daemon's alone, and a daemon of an earlier build gives them none.
             textAhead(value) {
                 const parts = readOwnDataProperty(value, "parts");
-                if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
+                const isOwn = messageId(value)?.startsWith(RESERVED_ID_PREFIX) ?? true;
+                if (!isOwn || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
+            // Another text goes out under another id, for a plugin that keeps messages by theirs, and the message itself
+            // where nothing is cut.
             withTextAhead(value, text) {
                 const message = value as MessageLike;
-                const [part, ...others] = message.parts as object[];
-                return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
+                const [part, ...others] = message.parts as { text?: unknown }[];
+                if (others.length > 0) return undefined;
+                if (part?.text === text) return value;
+                const id = messageId(value);
+                const info = id === undefined ? message.info : { ...message.info, id: `${id}:cut` };
+                return { ...message, info, parts: [{ ...part, text }] };
             },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
