@@ -17,7 +17,7 @@ import {
     type PromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
-import { deleteDaemonSession } from "../../shared/session-deletions";
+import { deleteDaemonSession, physical } from "../../shared/session-deletions";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -55,8 +55,13 @@ import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
+    answeredSessionRoot,
+    askRootAgain,
+    askRootOnceMore,
     knownSessionDirectory,
+    knownSessionRoot,
     resolveSessionDirectory,
+    rootOf,
     type SessionDirectoryDeps,
 } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
@@ -713,6 +718,8 @@ export function createRustModeTransform(
         const asRead = () => (added && slots(0, target.length)) ?? target;
         let model: PassModel | undefined;
         let preflightError: unknown;
+        /** Whether an earlier try of this pass had its say: a request that waits for the daemon asks again at each try. */
+        let isAgain = false;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
         /** Whose session it is, as far as OpenCode has said by now. `preflight` can be what learns of its parent. */
@@ -829,7 +836,12 @@ export function createRustModeTransform(
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.
+                const began = Date.now();
+                if (isAgain) askRootAgain(deps, sessionId);
+                isAgain = true;
                 const directory = await resolveSessionDirectory(deps, sessionId);
+                // The step's own five seconds, as the guidance call has them: see `askRootOnceMore`.
+                await askRootOnceMore(deps, sessionId, began);
                 if (deps.isSessionDeleted?.(sessionId)) {
                     deps.onSessionDeletedDuringPreflight?.(sessionId);
                     throw new PassDeclined(sessionId, "deleted");
@@ -842,7 +854,7 @@ export function createRustModeTransform(
                     throw new PassDeclined(sessionId, "subagent_summary");
                 beganAsSubagent ??= deps.isSubagentSession(sessionId);
                 assertRole();
-                return directory;
+                return answeredSessionRoot(deps, sessionId, directory);
             },
             assertCurrent: assertRole,
             // What went out while the session was taken for the user's own is not for a subagent.
@@ -1191,11 +1203,11 @@ export function createRustModeTransform(
             shown.set(sessionId, [messageId, ...others].slice(0, PROMPTS_KEPT));
         },
         clearSession(sessionId: string): void {
-            // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.
+            // The root that `run` used. Where none did, or another process went by the other one, the roots below take in both.
             const projectRoot =
-                client.clear(sessionId) ??
-                options.projectRoot ??
-                knownSessionDirectory(deps, sessionId);
+                client.clear(sessionId) ?? options.projectRoot ?? knownSessionRoot(deps, sessionId);
+            const named = deps.namedDirectoryBySession?.get(sessionId);
+            const at = knownSessionDirectory(deps, sessionId);
             turns.delete(sessionId);
             shown.delete(sessionId);
             summarizing.delete(sessionId);
@@ -1206,9 +1218,14 @@ export function createRustModeTransform(
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             const { moduleClient } = options;
             moduleClient.closeSession?.(sessionId);
-            void deleteDaemonSession(moduleClient, sessionId, projectRoot).catch((error) => {
-                sessionLog.warn(sessionId, "rust module session deletion failed:", error);
-            });
+            let earlier: Promise<void> | undefined;
+            const roots = [named ?? at, at, projectRoot, rootOf(deps, named ?? at)];
+            for (const root of new Set(roots.map(physical))) {
+                earlier = deleteDaemonSession(moduleClient, sessionId, root, earlier);
+                earlier.catch((error) => {
+                    sessionLog.warn(sessionId, "rust module session deletion failed:", error);
+                });
+            }
         },
         getState(sessionId: string): Readonly<RustSessionState> {
             return { ...client.state(sessionId), ...turnState(sessionId) };

@@ -12524,6 +12524,8 @@ impl HandlerCore {
         // in the store from the descent on, also where the attempt is rejected behind it. Behind a delete that overtook the
         // pass the root stays out, as its person's mark does: the delete can have been of this session, and a proof of one
         // that is gone would open another project's session of the same id to this root.
+        #[cfg(test)]
+        self.at_step(&format!("ahead_of_proof:{}", env.binding.session));
         self.transform_session_roots
             .lock()
             .expect("transform session roots mutex")
@@ -46230,6 +46232,107 @@ mod tests {
         assert_answered(HIS, another_model, "his fourth text", "his fourth text").await;
     }
 
+    /// The answer on `channel` to a `manifest.get` of `id` under one model and one configuration, with `members` beside
+    /// them.
+    async fn manifest_with(handler: &Handler, channel: u16, id: &str, members: Value) -> String {
+        let mut request = json!({
+            "method": "manifest.get",
+            "session_id": id,
+            "model_key": "one model",
+            "config_identity": "one configuration",
+        });
+        let members = members.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(members);
+        answer_on(handler, channel, request).await
+    }
+
+    /// The member that sends `text` as the note tool's description.
+    fn note(text: &str) -> Value {
+        json!({ "tool_descriptions": { "eidnara_note": text } })
+    }
+
+    /// What one reader of an id selected is answered to that reader alone. It rejects a freeze that lends a reader with no
+    /// entry another's where its request sends no text, and one that takes the reader from a member of the request. The
+    /// control: her second route, which is opened through a link to the project and sends no text either, is answered
+    /// hers. It rejects a key of the root as a route spells it.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_selection_is_answered_to_no_reader_but_its_own() {
+        let config = default_test_config();
+        let (handler, _store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        let hers = manifest_with(&handler, HERS, "ses", note("her text")).await;
+        assert!(hers.contains("her text"), "{hers}");
+        let unsent = manifest_with(&handler, HIS, "ses", json!({})).await;
+        let mut named = note("carol's text");
+        named["principal"] = json!("alice");
+        let named = manifest_with(&handler, CAROLS, "ses", named).await;
+        assert!(
+            unsent.contains("\"ok\":true") && !unsent.contains("her text"),
+            "{unsent}"
+        );
+        assert!(named.contains("carol's text"), "{named}");
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        let mut her_second = binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        her_second.principal = Some("alice".to_owned());
+        handler.bind_route(test_route(HER_SECOND), her_second);
+        let hers_again = manifest_with(&handler, HER_SECOND, "ses", json!({})).await;
+        assert_eq!(hers_again, hers);
+    }
+
+    /// Behind a `session.delete` of an id, at another root as well, and behind the rebinding of its last route to another
+    /// id, what each of its readers selected is gone, and what another id's readers selected stands. It rejects a delete
+    /// or a replaced route that keeps the entries or frees another id's, a delete that frees those of its route's
+    /// project alone, and a route that moves to another id while a second still carries the first and frees that id's
+    /// entries or its own reader's.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_delete_and_a_replaced_last_route_free_what_an_id_selected_for_each_reader() {
+        let config = default_test_config();
+        let (handler, _store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        bind_elsewhere(&handler, dir.path(), &config);
+        let assert_answered = async |channel: u16, sent: &str, answered: &str| {
+            let id = if [HER_FORK, HIS_FORK].contains(&channel) {
+                "fork"
+            } else {
+                "ses"
+            };
+            let answer = manifest_with(&handler, channel, id, note(sent)).await;
+            assert!(answer.contains(answered), "{channel}: {sent}: {answer}");
+        };
+        let of_ses = [HERS, HIS, NOBODYS_ELSEWHERE];
+        for channel in of_ses.into_iter().chain([HER_FORK, HIS_FORK]) {
+            assert_answered(channel, "the first text", "the first text").await;
+        }
+
+        let deleted = answer_on(&handler, HERS, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        for channel in of_ses {
+            assert_answered(channel, "the second text", "the second text").await;
+        }
+        assert_answered(HER_FORK, "the second text", "the first text").await;
+
+        let rebind_to_ses = |channel: u16| {
+            let binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            handler.bind_route(test_route(channel), binding);
+        };
+        rebind_to_ses(HER_FORK);
+        bind_persons(&handler, &root, &config);
+        assert_answered(HER_FORK, "the second text", "the first text").await;
+        rebind_to_ses(HER_FORK);
+        rebind_to_ses(HIS_FORK);
+        bind_persons(&handler, &root, &config);
+        for channel in [HER_FORK, HIS_FORK] {
+            assert_answered(channel, "the second text", "the second text").await;
+        }
+        for channel in of_ses {
+            assert_answered(channel, "the third text", "the second text").await;
+        }
+    }
+
     /// A pass on a person's own live route costs the guard no read of the store behind her first accepted one. The control:
     /// ahead of it, and for a person whom a stored mark refuses, the store is asked.
     #[tokio::test(flavor = "current_thread")]
@@ -48675,8 +48778,9 @@ mod tests {
     }
 
     /// A body with the user's profile is served as one without it, also where neither member has the type that an earlier
-    /// build took: the rest is applied, a row that such a build stored stays as it is, and the stored versions stay. Rejects
-    /// a refusal, and a kept write of either member.
+    /// build took: the rest is applied, a row that such a build stored stays as it is, the stored versions stay, and no
+    /// statement of the call names the table of such rows. Rejects a refusal, a kept write of either member, and a read
+    /// of the rows that is left in the call.
     #[tokio::test(flavor = "current_thread")]
     async fn a_state_sync_with_a_profile_is_served_as_one_without_it() {
         for (profile, version) in [
@@ -48721,8 +48825,13 @@ mod tests {
             assert_eq!(expected["ok"], json!(true), "{case}: {expected}");
             body["user_profile"] = profile;
             body["user_profile_version"] = version;
+            store.start_statement_work_ledger();
             let answer = call_dispatch_request(&handler, body).await;
+            let statements = store.take_statement_work();
             assert_eq!(answer, expected, "{case}");
+            let names = |table: &str| statements.iter().any(|run| run.sql.contains(table));
+            assert!(names("history_segments"), "{case}: {statements:?}");
+            assert!(!names("user_memories"), "{case}: {statements:?}");
             let segments = store.load_history_segments("ses").unwrap();
             let segments: Vec<&str> = segments.iter().map(|segment| &*segment.content).collect();
             assert_eq!(segments, ["Built the walls."], "{case}");
@@ -48741,7 +48850,11 @@ mod tests {
     }
 
     /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
-    /// stored. `workspace` stays required on the last batch and refused ahead of it.
+    /// stored. Each other name that the last batch alone may hold is refused ahead of it, `workspace` among them, and the
+    /// last batch is refused without each name that it must carry. Rejects lists left as they are, a list of what only the
+    /// last batch may hold that lost any name beside the profile's version, and a list of what it must carry that lost
+    /// `seed_boundary_id` or `workspace`. The other three names of that list are refused by their types as well where the
+    /// last batch lacks them, so the test does not tell their loss from the list.
     #[tokio::test(flavor = "current_thread")]
     async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
         let versioned = |index: usize, holds: bool| {
@@ -48786,16 +48899,52 @@ mod tests {
 
         let (handler, _store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-        let mut early = seed_batch(0, 2, 0, 0);
-        early["workspace"] = Value::Null;
-        let refused = handler.dispatch_value(test_route(7), early).await;
-        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
-        let first = call_dispatch_request(&handler, seed_batch(0, 2, 0, 0)).await;
-        assert_eq!(first["staged"], json!(true));
-        let mut last = seed_batch(1, 2, 0, 0);
-        last.as_object_mut().unwrap().remove("workspace");
-        let refused = handler.dispatch_value(test_route(7), last).await;
-        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
+        let count = json!(0);
+        for (name, value) in [
+            ("seed_boundary_id", &Value::Null),
+            ("workspace", &Value::Null),
+            ("last_todo_state", &Value::Null),
+            ("project_memory_epoch", &Value::Null),
+            ("acked_watermarks", &Value::Null),
+            ("drop_seed_skipped", &count),
+            ("pending_agent_drops_skipped", &count),
+            ("auto_search_hint_skipped", &count),
+            ("user_hints_replace_session", &json!(false)),
+            ("todo_synthetic_anchor", &Value::Null),
+            ("emergency_latches", &Value::Null),
+            ("pending_compaction_marker", &Value::Null),
+            ("deferred_execute_state", &Value::Null),
+            ("channel2_nudge_state", &Value::Null),
+            ("strip_seed_skipped", &count),
+            ("reasoning_cleared_through_tag", &Value::Null),
+        ] {
+            let mut early = seed_batch(0, 2, 0, 0);
+            early[name] = value.clone();
+            let refused = handler.dispatch_value(test_route(7), early).await;
+            assert_eq!(
+                error_code(refused),
+                "state_sync_seed_protocol_mismatch",
+                "{name}"
+            );
+        }
+        for name in [
+            "seed_boundary_id",
+            "workspace",
+            "last_todo_state",
+            "project_memory_epoch",
+            "acked_watermarks",
+        ] {
+            let first = call_dispatch_request(&handler, seed_batch(0, 2, 0, 0)).await;
+            assert_eq!(first["staged"], json!(true), "{name}: {first}");
+            let mut last = seed_batch(1, 2, 0, 0);
+            last.as_object_mut().unwrap().remove(name);
+            let refused = handler.dispatch_value(test_route(7), last).await;
+            assert_eq!(
+                error_code(refused),
+                "state_sync_seed_protocol_mismatch",
+                "{name}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -64030,7 +64179,11 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
         let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
-        let lengths = kept_until_full("opencode provider reported an error (status 400)", tries);
+        let lengths = kept_until_full(
+            "opencode provider reported an error (status 400)",
+            tries,
+            &["test/model"],
+        );
         assert_eq!(lengths.await.len(), tries + 1);
     }
 
@@ -64039,22 +64192,31 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_a_content_filter_stops_is_shortened_at_once_and_goes_on_as_every_other() {
         let filtered = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
-        let lengths = kept_until_full(filtered, 5).await;
+        let lengths = kept_until_full(filtered, 5, &["test/model"]).await;
         assert_eq!(lengths.len(), 6);
         assert!(
             lengths[..5].is_sorted_by(|one, next| next < one),
             "{lengths:?}"
         );
         assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+
+        // So does one behind an error that can be about the content, and no further model of the chain gets the same chunk.
+        let doubt = "pi provider reported an error that can be about the request's content";
+        assert!(host_runtime::model_execution::backend::is_content_doubt(
+            doubt
+        ));
+        let doubted = kept_until_full(doubt, 5, &["test/model", "other/model"]).await;
+        assert_eq!(doubted, lengths);
     }
 
     /// Fails the first chunk of a session `tries` times with `detail`, once more behind the longer wait, and then fills the
     /// request. It answers how long each prompt was.
-    async fn kept_until_full(detail: &'static str, tries: usize) -> Vec<usize> {
+    async fn kept_until_full(detail: &'static str, tries: usize, chain: &[&str]) -> Vec<usize> {
         let producer = Arc::new(ProducerState::default());
         *producer.refused_chunk.lock().unwrap() = Some((1, detail));
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
+        let mut config = default_test_config();
+        config.model_chain = chain.iter().map(|model| (*model).to_owned()).collect();
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
         let calls = || producer.prompts.lock().unwrap().len();
         for number in 1..=tries {
             fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;

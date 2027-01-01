@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -157,13 +157,24 @@ describe("the models that the daemon can be asked for", () => {
         later.mockRestore();
     });
 
-    // Rejects a read of the file at each look, one for each of the two that are told by it, and one for each start of a
-    // harness.
+    // Rejects a read of the file at each look, one for each of the two that are told by it, one for each start of a
+    // harness, and a mark that leaves out the file's time, its size or which file it is.
     it("and the name that the file holds are told by one read of each file", () => {
         const reads = spyOn(regularFile, "readRegularFileBytesSync");
         try {
-            for (const principal of ["alice", undefined, "bob"]) {
-                writeFileSync(file, JSON.stringify({ history_summarizer: CHAIN, principal }));
+            // Three saves differ from the one before in one of the three alone: "carol" is as long as "alice", no name is
+            // saved at the time of "carol", and "amy" is as long as "bob", of its time, and another file in its place.
+            for (const [principal, savedAt, isMovedThere] of [
+                ["alice", 1_000, false],
+                ["carol", 2_000, false],
+                [undefined, 2_000, false],
+                ["bob", 3_000, false],
+                ["amy", 3_000, true],
+            ] as const) {
+                const saved = isMovedThere ? `${file}.saved` : file;
+                writeFileSync(saved, JSON.stringify({ history_summarizer: CHAIN, principal }));
+                utimesSync(saved, savedAt, savedAt);
+                if (isMovedThere) renameSync(saved, file);
                 reads.mockClear();
                 for (let look = 0; look < 3; look += 1) {
                     expect(principalInUserFile()).toBe(principal ?? null);

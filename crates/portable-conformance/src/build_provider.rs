@@ -49,6 +49,9 @@ const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
+/// How long a case waits for a piece that the daemon leases again: it leaves a piece whose lease ended alone for one
+/// second behind the first dispatch, and for twice as long behind each further one.
+const WORK_WAIT: Duration = Duration::from_secs(10);
 /// How long behind its first run an operator's command is run again while it answers `pending`, as the daemon's isolation
 /// tests repeat an erase on a real build. [`COMMAND_WAIT`] bounds each run, the last among them.
 const PENDING_WINDOW: Duration = Duration::from_secs(60);
@@ -917,8 +920,8 @@ fn text(memory: &Memory) -> Value {
 /// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
 /// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
 /// source that the part it names became, whether or not that one holds the quotation. Where the id names two parts of the
-/// piece, it is the one that holds the quotation. `offered` holds the parts that the
-/// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
+/// piece, it is the one that holds the quotation. `offered` holds the parts of
+/// each `offer` of the case that was `accepted` or `unavailable`. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
 /// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
 /// configuration does not run the cases of `capture`.
 pub fn extraction(
@@ -1123,6 +1126,15 @@ impl Provider for BuildProvider {
         }
     }
 
+    /// A restart of the daemon, which ends every lease.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        self.set_store(&StoreState::Restarted)
+    }
+
+    fn work_wait(&self) -> Duration {
+        WORK_WAIT
+    }
+
     fn bind(
         &mut self,
         gateway: &str,
@@ -1272,7 +1284,6 @@ impl Provider for BuildProvider {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
-        self.store.offered.extend(request.parts());
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
@@ -1281,6 +1292,11 @@ impl Provider for BuildProvider {
             && answer.body == CaptureBody::Answered(CaptureOutcome::Unavailable);
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
+        // Nothing of a denied or a refused `offer` is queued. An `unavailable` leaves open which of its parts are.
+        use CaptureOutcome::{Accepted, Unavailable};
+        if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {
+            self.store.offered.extend(request.parts());
+        }
         Ok(answer)
     }
 

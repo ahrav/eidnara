@@ -117,6 +117,27 @@ describe("the user's file names another person while Pi runs", () => {
                 await commandHandlers.get("eidnara-status")?.("", ctx);
                 return [...notified.splice(0), ...entries.map(shownEntryText)].join("\n");
             },
+            /** Opens the status as Pi's terminal does, in a dialog, and gives its rows. */
+            dialog: async () => {
+                const rows: string[] = [];
+                type Dialog = { render(width: number): string[]; dispose(): void };
+                const custom = async (factory: (...parts: unknown[]) => Dialog) => {
+                    const theme = { fg: (_name: string, row: string) => row, bold: String };
+                    const tui = {
+                        requestRender: () => undefined,
+                        terminal: { columns: 400, rows: 400 },
+                    };
+                    const dialog = factory(tui, theme, undefined, () => undefined);
+                    // At this width a sentence is one row.
+                    rows.push(...dialog.render(400));
+                    dialog.dispose();
+                    return true;
+                };
+                Object.assign(ctx.ui, { custom });
+                await commandHandlers.get("eidnara-status")?.("", ctx);
+                Reflect.deleteProperty(ctx.ui, "custom");
+                return rows.join("\n");
+            },
             /** Gives `/eidnara-aug` a prompt, which goes out as the plugin's own message, and gives the count of those and what the
              * session was told of its name. */
             augments: async (text: string) => {
@@ -231,6 +252,29 @@ describe("the user's file names another person while Pi runs", () => {
         await session.end();
     });
 
+    // Rejects a dialog that stops saying that no name is in force where the file tells none, and a status that spends the
+    // notice, as a text and as the dialog.
+    it("the dialog of Pi's terminal goes on saying that no name is in force, and no status spends the notice", async () => {
+        // The dialog is for a session that Eidnara folds, which needs a model for its summaries.
+        const config = { history_summarizer: { model: "openai/test" } };
+        save(config);
+        const session = await open("ses-open");
+        session.ctx.mode = "tui";
+        const unnamed = "No name is in force, so it is kept for the project";
+        expect(await session.dialog()).toContain(unnamed);
+        // No harness starts with this file, so it tells no name.
+        save({ ...config, ...ALICE, no_such_key: 1 });
+        expect(await session.dialog()).toContain(unnamed);
+        session.ctx.mode = "rpc";
+        save({ ...config, ...ALICE });
+        expect(await session.status()).toContain(`\n\nName: none\n${SAYS}\n\n`);
+        session.ctx.mode = "tui";
+        const says = goesOn('"alice"', "under no name", "for the project", "Run /reload");
+        expect(await session.dialog()).toContain(says);
+        expect(await session.prompt("Always use tabs.")).toEqual([says]);
+        await session.end();
+    });
+
     // Rejects a notice that passes over what the user typed behind `/eidnara-aug`, and one at each such prompt.
     it("comes with a prompt that goes out by /eidnara-aug", async () => {
         const result = { ok: false, reason: "error", error: "no model answered", durationMs: 1 };
@@ -248,12 +292,15 @@ describe("the user's file names another person while Pi runs", () => {
         await session.end();
     });
 
-    // Rejects a notice that counts as shown where it failed, one whose failure writes the names to the log, and one in a
-    // project whose settings keep Eidnara off.
+    // Rejects a notice that counts as shown where it failed or where the file told no name, one whose failure writes the
+    // names to the log, and one in a project whose settings keep Eidnara off.
     it("is tried again behind a failure of which nothing is logged, and waits for a project that Eidnara serves", async () => {
         save({});
         const session = await open("ses-open");
         await session.type("Always run the linter.");
+        // No harness starts with this file, so it tells no name.
+        save({ ...ALICE, no_such_key: 1 });
+        expect(await session.prompt("Name each file by its rule.")).toEqual([]);
         save(ALICE);
         const log = everyLogCall(spyOn);
         restore.push(() => log.restore());
@@ -281,13 +328,16 @@ describe("the user's file names another person while Pi runs", () => {
         await session.end();
     });
 
-    // Rejects a comparison with the name that the process read last.
+    // Rejects a comparison with the name that the process read last, also where the route is looked for under the folder
+    // that Pi runs in and not under its project's.
     it("a session goes by its own route where a later start has read the new name", async () => {
         save({});
         const session = await open("ses-open");
         await session.type("Always run the linter.");
         save(ALICE);
         configurePrincipal({ name: "alice", file: join(root, "config"), readAtMs: Date.now() });
+        session.ctx.cwd = join(root, "project/src");
+        mkdirSync(session.ctx.cwd);
         expect(await session.type("Always use tabs.")).toEqual([SAYS]);
         expect(await session.status()).toContain(`\n\nName: none\n${SAYS}\n\n`);
         await session.end();
