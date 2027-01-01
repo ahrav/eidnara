@@ -1,0 +1,27 @@
+changed-h325-walk-writes	R1 line-decodes	instances 15	broken 0
+changed-h325-walk-writes	R2 request-id-once	instances 15	broken 0
+changed-h325-walk-writes	R3 id-holds-no-named-value	instances 15	broken 0
+changed-h325-walk-writes	R4 gated-operation	instances 2	broken 0
+changed-h325-walk-writes	R5 version-offered	instances 1	broken 0
+changed-h325-walk-writes	R6 changed-followed-at-most-thrice	instances 10	broken 0
+changed-h325-walk-writes	R7 write-again-unchanged	instances 0	broken 0
+changed-h325-walk-writes	R8 handle-of-its-own-gateway	instances 0	broken 0
+changed-h325-walk-writes	A1 bind-first	instances 14	broken 0
+changed-h325-walk-writes	A2 no-resend-behind-a-final-word	instances 0	broken 0
+changed-h325-walk-writes	A3 resend-waits-for-the-answer	instances 0	broken 0
+changed-h325-walk-writes	A4 one-reach	instances 0	broken 0
+changed-h325-walk-writes	A5 bind-behind-unsupported-version	instances 1	broken 0
+changed-h325-walk-writes	  count	Reads that follow a `changed`	6
+changed-h325-walk-writes	  count	answers: bind (an answer with no word)	1
+changed-h325-walk-writes	  count	answers: find (an answer with no word)	2
+changed-h325-walk-writes	  count	answers: read changed	10
+changed-h325-walk-writes	  count	answers: write written	2
+changed-h325-walk-writes	  count	gateway exits: 0	1
+changed-h325-walk-writes	  count	gateway processes	1
+changed-h325-walk-writes	  count	lines the client wrote	15
+changed-h325-walk-writes	  count	lines the gateway wrote	15
+changed-h325-walk-writes	  count	requests with no answer at the end of the trace	0
+changed-h325-walk-writes	  count	requests: bind	1
+changed-h325-walk-writes	  count	requests: find	2
+changed-h325-walk-writes	  count	requests: read	10
+changed-h325-walk-writes	  count	requests: write	2

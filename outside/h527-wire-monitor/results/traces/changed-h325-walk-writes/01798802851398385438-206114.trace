@@ -1,0 +1,34 @@
+1798802851398385438	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+1603557	C	L	169	u{"bind":{"versions":[2,1],"workspace":"ws-1","principal":"h325","host_session":"walk-1","sources":["memory"],"operations":["find","read","write"],"request_id":"h325-1"}}
+11765525	G	L	197	u{"request_id":"h325-1","version":2,"handle":"always-changed-handle-206115","capabilities":[{"source":"memory","operations":["find","read","write"]}],"scope":{"workspace":"ws-1","principal":"h325"}}
+14354655	C	L	139	u{"find":{"handle":"always-changed-handle-206115","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":2000,"request_id":"h325-2"}}
+16865945	G	L	155	u{"request_id":"h325-2","results":[{"source":"memory","key":"k-1","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+18122860	C	L	134	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-1","revision":1,"deadline_ms":2000,"request_id":"h325-3"}}
+23200379	G	L	68	u{"request_id":"h325-3","outcome":"changed","key":"k-1","revision":2}
+23899712	C	L	134	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-1","revision":2,"deadline_ms":2000,"request_id":"h325-4"}}
+28780660	G	L	68	u{"request_id":"h325-4","outcome":"changed","key":"k-1","revision":3}
+29307752	C	L	134	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-1","revision":3,"deadline_ms":2000,"request_id":"h325-5"}}
+34200521	G	L	68	u{"request_id":"h325-5","outcome":"changed","key":"k-1","revision":4}
+34656933	C	L	134	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-1","revision":4,"deadline_ms":2000,"request_id":"h325-6"}}
+39686023	G	L	68	u{"request_id":"h325-6","outcome":"changed","key":"k-1","revision":5}
+40385905	C	L	304	u{"write":{"handle":"always-changed-handle-206115","source":"memory","write_id":"h325-put-5ba8d84f-9df7-41ab-962f-223e8c45f391","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the ferry leaves at seven","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-7"}}
+43146176	G	L	68	u{"request_id":"h325-7","outcome":"written","key":"k-9","revision":1}
+43625248	C	L	134	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":1,"deadline_ms":2000,"request_id":"h325-8"}}
+48482187	G	L	68	u{"request_id":"h325-8","outcome":"changed","key":"k-9","revision":6}
+48961289	C	L	337	u{"write":{"handle":"always-changed-handle-206115","source":"memory","write_id":"h325-correct-261e733c-1d84-46b6-83a3-69e7232c0f14","deadline_ms":5000,"correct":{"key":"k-9","revision":1,"content":{"category":"FACT","summary":"the ferry leaves at eight","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-9"}}
+51497739	G	L	68	u{"request_id":"h325-9","outcome":"written","key":"k-9","revision":1}
+5300401794	C	L	135	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":1,"deadline_ms":2000,"request_id":"h325-10"}}
+5306452447	G	L	69	u{"request_id":"h325-10","outcome":"changed","key":"k-9","revision":7}
+5307062640	C	L	135	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":1,"deadline_ms":2000,"request_id":"h325-11"}}
+5312729862	G	L	69	u{"request_id":"h325-11","outcome":"changed","key":"k-9","revision":8}
+5313231564	C	L	135	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":8,"deadline_ms":2000,"request_id":"h325-12"}}
+5318708736	G	L	69	u{"request_id":"h325-12","outcome":"changed","key":"k-9","revision":9}
+5319308228	C	L	135	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":9,"deadline_ms":2000,"request_id":"h325-13"}}
+5324409529	G	L	70	u{"request_id":"h325-13","outcome":"changed","key":"k-9","revision":10}
+5324873460	C	L	136	u{"read":{"handle":"always-changed-handle-206115","source":"memory","key":"k-9","revision":10,"deadline_ms":2000,"request_id":"h325-14"}}
+5330159221	G	L	70	u{"request_id":"h325-14","outcome":"changed","key":"k-9","revision":11}
+5330660023	C	L	139	u{"find":{"handle":"always-changed-handle-206115","query":"eight","sources":["memory"],"limit":5,"deadline_ms":2000,"request_id":"h325-15"}}
+5333391623	G	L	156	u{"request_id":"h325-15","results":[{"source":"memory","key":"k-1","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+5334175316	C	E	0	u
+5334387747	G	E	0	u
+5334431417	X	S	0	u0

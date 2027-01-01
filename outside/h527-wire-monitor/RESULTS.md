@@ -107,7 +107,10 @@ rule that the wire decides, on a real gateway.
 `gateways/always-changed.sh` answers every Read `changed` at a new revision. Each of five hosts sent 4 Reads, the
 first and three follows, and stopped: `reference_client`, `reference_writer read`, `resumed_task` in its second half,
 the walk of h133 and the walk of h325 (R6 0/4 each). The planted host `follow-six` sent 7 Reads (R6 3/7: follows 4, 5
-and 6).
+and 6). These rows were recorded with the gateway script as it stood at `61ae3304d4`, whose capability listed no
+`write`. The script of the branch's tip lists it and answers a `write` `written`; against it the walk of h325 binds
+version 2, writes twice and sends 10 Reads in several chains, none longer than three follows (R6 0/10, R4 0/2;
+`results/tables/changed-h325-walk-writes.tsv`), and the other four hosts read as before.
 
 With `UNOFFERED_VERSION=7` the gateway binds a version that no Bind offered. `reference_client`, the walk of h133 and
 the walk of h325 each wrote no line behind that answer (R5 0/1 each); the walk of h133 said
