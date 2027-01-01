@@ -242,7 +242,7 @@ describe("what setup says at its end of a name that Pi alone has", () => {
         delete process.env.OPENAI_API_KEY;
         try {
             const file = { history_summarizer: { model: "openai-codex/gpt-6" } };
-            endSetup(prompts, file, "Done.", { harness, models: [] }, false);
+            endSetup(prompts, file, "Done.", { harness, models: [] }, load(file));
         } finally {
             if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
         }
@@ -274,8 +274,7 @@ describe("what setup says where no model is asked", () => {
                 last = text;
             },
         } as unknown as Parameters<typeof endSetup>[0];
-        const isWaiting = proposedWithoutModelWarning(load(file)) !== undefined;
-        endSetup(prompts, file, "Done.", { harness: "Pi", models: [] }, isWaiting);
+        endSetup(prompts, file, "Done.", { harness: "Pi", models: [] }, load(file));
         return last;
     };
 

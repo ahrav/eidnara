@@ -1009,6 +1009,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             [{ history_summarizer: { model: MODEL } }, ["keep"], false],
             [{}, ["model", MODEL], false],
             [{ memory: { enabled: false } }, ["remove"], false],
+            [{ memory: { auto_promote: false } }, ["remove"], false],
+            [{ memory: { auto_capture: false } }, ["remove"], false],
             [{ memory: { auto_capture: "false" } }, ["remove"], false],
             [{ enabled: false }, ["remove"], false],
         ] as const) {
@@ -1022,6 +1024,12 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             ]);
             expect(prompts.messages.at(-1)?.includes("until then waits")).toBe(warned);
         }
+        // To the daemon an `enabled` that is written as text is off, and it queues nothing. The loader takes it for on.
+        writeFileSync(eidnaraConfig, '{ "enabled": "false" }');
+        const written = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(true, { io: written })).toBe(0);
+        expect(written.messages.at(-1)).toStartWith("outro:No summarizer model is named: ");
+        expect(written.messages.at(-1)).not.toContain("until then waits");
 
         // A setup that a project file stops writes nothing, so the model that is configured stays.
         const configured = JSON.stringify({ history_summarizer: { model: MODEL } });

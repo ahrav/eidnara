@@ -1,4 +1,4 @@
-import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
+import type { ConfigAdmission, EidnaraPluginConfig, UserTierLoad } from "@eidnara/opencode/config";
 import {
     emptyChainCause,
     namesModel,
@@ -138,15 +138,16 @@ export function unlistedModelNotice(
 
 /**
  * Ends setup with `line`, behind what {@link keylessModelNotice}, {@link uncallableModelWarning} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
- * it, has no model that Eidnara asks, that is what is still missing, and it is the last line. `isWaiting` is whether
- * {@link proposedWithoutModelWarning} has something to say of that file.
+ * it, has no model that Eidnara asks, that is what is still missing, and it is the last line. What is said waits where
+ * `loaded`, the load of that file, has capture on. A file that no harness starts with has no `principal` there, and an
+ * `enabled` that is no boolean is on in the load and off to the daemon.
  */
 export function endSetup(
     prompts: PromptIO,
     document: Record<string, unknown>,
     line: string,
     listed: ListedModels,
-    isWaiting: boolean,
+    loaded: Pick<UserTierLoad, "config" | "principal">,
 ): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
@@ -173,9 +174,11 @@ export function endSetup(
         cause === SUMMARIZER_DISABLED
             ? [cause, `To have them, ${orAlone}${again}.`]
             : ["No summarizer model is named", `To name one, ${again}.`];
-    const waits = isWaiting
-        ? " What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false."
-        : "";
+    const isOn = document.enabled === undefined || document.enabled === true;
+    const waits =
+        isOn && loaded.principal !== undefined && memoryAutoCaptureEnabled(loaded.config)
+            ? " What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false."
+            : "";
     prompts.outro(`${why}: Eidnara makes no summaries and no memories.${waits} ${way}`);
 }
 

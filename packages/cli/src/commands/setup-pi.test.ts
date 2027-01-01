@@ -1943,16 +1943,30 @@ describe("runSetup", () => {
         expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
     });
 
-    // Rejects a condition that asks the text of the file, where `"false"` is no `false`, and one that passes over the loader's no to a key that it does not know.
+    // Rejects a condition that leaves out a switch, one that asks the text of the file for a switch, one that asks the load for `enabled`, and one that passes over the loader's no to a key that it does not know.
     it.each([
-        ["memory.auto_capture is written as text", { auto_capture: "false" }],
-        ["Eidnara refuses the file", { auto_captur: false }],
-    ])("promises no wait where %s", async (_what, memory) => {
-        const { env } = setupOver({ memory });
+        ["memory.enabled is false", { memory: { enabled: false } }],
+        ["memory.auto_promote is false", { memory: { auto_promote: false } }],
+        ["memory.auto_capture is false", { memory: { auto_capture: false } }],
+        ["memory.auto_capture is written as text", { memory: { auto_capture: "false" } }],
+        ["enabled is written as text", { enabled: "false" }],
+        ["Pi does not start with the file", { memory: { auto_captur: false } }],
+    ])("promises no wait where %s", async (_what, config) => {
+        const { env } = setupOver(config);
         const prompts = new EnterPrompts();
         expect(await runSetup({ prompts, env })).toBe(0);
         expect(prompts.messages.at(-1)).toBe(
             'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
+        );
+    });
+
+    // Rejects a line that goes by the warning ahead of it, which says nothing of a refused file. Pi starts with this one.
+    it("says what waits where the file is refused for its fold settings alone", async () => {
+        const { env } = setupOver({ compaction: { enabled: "false" } });
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries and no memories. What is said until then waits in Eidnara\'s store. To keep none of it, set memory.auto_capture to false. To name one, run this again and choose "Choose a summarizer model".',
         );
     });
 
