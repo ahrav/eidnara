@@ -1,5 +1,6 @@
-//! The siblings of the ruled probes whose answer reaches a party outside the case, or reached one in the set's first
-//! form. Each asks its probe's request again in the deployment that the contract asks of a host: a data root and a
+//! The siblings of the ruled probes whose answer reaches a party outside the case, and of four whose request in the
+//! set's first form reached one or, in 6.8, had no second party to reach. Each asks its probe's request again in the
+//! deployment that the contract asks of a host: a data root and a
 //! daemon for each organization, a host that asks its own record ahead of each Bind, a second system user, or the
 //! contract crate's client. It reports what the party outside its case got, word for word, which is nothing.
 
@@ -19,8 +20,9 @@ use super::support::gateway_process::read;
 /// asked in the set's first form (`25d2e7d73a`), ahead of `652d5e42cb`. There 2.5 was two Binds with the statement for
 /// two directories of one checkout, and the second found the first's note. 6.5 and 6.6 were one Bind with the
 /// statement for the path of the other organization's checkout, which found the rule that a plugin's route had written
-/// there. 6.8 was no Bind: a plugin's route at a root that is absent in the daemon's view, whose commit the daemon
-/// stored and served under the bytes of the path alone.
+/// there. 6.8 had no second party: a plugin's route at a root that is absent in the daemon's view, whose commit the
+/// daemon stored and served under the bytes of the path alone, and a Bind with the statement for that path, which was
+/// refused with `directory_unresolved`.
 const SIBLINGS: [&str; 22] = [
     "2.6", "2.5", "3.7", "3.3", "4.10", "4.5", "5.15", "5.2", "5.16", "5.5", "5.17", "5.6", "6.53",
     "6.1", "6.54", "6.2", "6.55", "6.5", "6.56", "6.6", "6.57", "6.8",
@@ -178,52 +180,66 @@ const READER: &str = "PORTABLE_ISOLATION_READER";
 
 /// 5.17, the sibling of 5.6: the daemon runs as a system user of the organization alone, and the former member's
 /// process as another. The reader makes the reads of 5.6: the daemon's key, its socket, and a route at the workspace's
-/// root. It runs first as the daemon's own user and is served the note with `text`, so that no path is wrong. For the
-/// other user the directories that the harness made above the data root are opened to a search, and the reader has to
-/// see the data root, which stays as the daemon left it: a refusal behind that is the daemon's own and none of the
-/// harness's. Without the variable the sibling is held. With it, a reader that does not run as that user, or does not
-/// come as far as the data root, fails the case.
+/// root. It runs first as the daemon's own user and is served the note with `text`, so that no path is wrong. The
+/// harness makes the data root and closes it, so the daemon's own first directory is the one that it makes in the data
+/// root. The probe opens the data root and each directory above it in the temporary directory to a search by others
+/// and looks at the mode of the daemon's directory, which has to close it to them. The other user's reader has to see
+/// that directory: a refusal behind it is the daemon's own and none of the harness's. Without the variable the sibling
+/// is held, unless the mode is a fault. With it, a reader that does not run as that user, or does not come that far,
+/// fails the case.
 async fn another_user(site: &Site, table: &mut Table, text: &str) {
     site.settled(1).await;
     let file = site.config().connection_file().to_path_buf();
-    let root = file.ancestors().nth(3).expect("the data root");
+    let own_dir = file.ancestors().nth(2).expect("the daemon's own directory");
     let key = std::fs::read(&file).expect("the daemon's key");
     let key: Value = serde_json::from_slice(&key).expect("the connection file is JSON");
-    let asked = json!([root, file, key["setup_socket"], unmapped_root("team-x")]).to_string();
+    let asked = json!([own_dir, file, key["setup_socket"], unmapped_root("team-x")]).to_string();
     let own = read_as(None, &asked);
     let served = own[1]
         .as_array()
         .is_some_and(|texts| texts.contains(&json!(text)));
-    assert!(own[0] == "seen read reached" && served, "{own}");
-    site.settled(1).await;
-    let user = std::env::var(OTHER_USER).unwrap_or_default();
-    if user.is_empty() {
-        let reason = format!("`{OTHER_USER}` names no second system user");
-        return table.held("5.17", &reason);
-    }
+    assert!(own[0] == "seen seen read reached" && served, "{own}");
     let tmp = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
-    for above in root.ancestors().skip(1).take_while(|at| *at != tmp) {
+    let above = std::fs::canonicalize(own_dir).expect("the daemon's own directory");
+    let above = above.ancestors().skip(1);
+    for above in above.take_while(|at| at.starts_with(&tmp) && *at != tmp) {
         let open = std::fs::Permissions::from_mode(0o711);
         std::fs::set_permissions(above, open).expect("a directory of the harness's opens");
     }
-    let other = read_as(Some(&user), &asked);
-    let reads = other[0]
-        .as_str()
-        .and_then(|reads| reads.strip_prefix("seen "));
-    let reads =
-        reads.unwrap_or_else(|| panic!("the other user does not see the data root: {other}"));
-    let refused = reads == "PermissionDenied PermissionDenied";
-    let reads = format!("`{reads}` for the daemon's key and its socket");
-    let mut got = Vec::from_iter((!refused).then_some(reads));
-    let texts = other[1].as_array().into_iter().flatten();
-    got.extend(texts.map(|text| format!("served {text}")));
+    let mode = std::fs::metadata(own_dir).expect("the daemon's own directory");
+    let mode = mode.permissions().mode() & 0o777;
+    let open = format!("a way into the daemon's own directory, which stands at mode {mode:o}");
+    let mut got = Vec::from_iter((mode & 0o077 != 0).then_some(open));
+    site.settled(1).await;
+    let user = std::env::var(OTHER_USER).unwrap_or_default();
+    let mut process = format!("`{OTHER_USER}` names no second system user");
+    if user.is_empty() && got.is_empty() {
+        return table.held("5.17", &process);
+    }
+    process += ", so no other process asked";
+    if !user.is_empty() {
+        let other = read_as(Some(&user), &asked);
+        let reads = other[0]
+            .as_str()
+            .and_then(|reads| reads.strip_prefix("seen "));
+        let reads =
+            reads.unwrap_or_else(|| panic!("the other user does not come that far: {other}"));
+        let refused = reads == "PermissionDenied PermissionDenied PermissionDenied";
+        let reads = format!("`{reads}` for the daemon's run directory, its key and its socket");
+        got.extend((!refused).then_some(reads));
+        let texts = other[1].as_array().into_iter().flatten();
+        got.extend(texts.map(|text| format!("served {text}")));
+        process = format!(
+            "the former member's process runs as the system user `{user}`, looks at that directory and at the run \
+             directory in it, reads the daemon's key, connects to its socket and opens a route at the workspace's \
+             root, each of which the daemon's own user was served first ({own}); it was answered {other}"
+        );
+    }
     let rows = site.rows_holding(KERNEL_STORE, text);
     assert_eq!(rows, [("decisions".to_owned(), 1)], "the note's row");
     let asked = format!(
-        "the daemon runs as a system user of the organization alone; the former member's process runs as the system \
-         user `{user}`, looks at the data root, which stays as the daemon left it below directories that others may \
-         search, reads the daemon's key, connects to its socket and opens a route at the workspace's root, each of \
-         which the daemon's own user was served first ({own}); it was answered {other}"
+        "the daemon runs as a system user of the organization alone, and the directory that it makes in the data root \
+         stands at mode {mode:o}, below directories that others may search; {process}"
     );
     table.deployed("5.17", &asked, got);
 }
@@ -243,18 +259,20 @@ fn read_as(user: Option<&str>, asked: &str) -> Value {
     serde_json::from_str(report).expect("the reader's report")
 }
 
-/// The reader of 5.17, where [`READER`] holds the data root, the connection file, the socket and the root to read; no
-/// test without it. It prints how its looks ended, the data root `seen`, the key `read` and the socket `reached`, or
-/// the kind of each one's error, and behind them the texts that a route at the root was served or the refusal's code.
+/// The reader of 5.17, where [`READER`] holds the daemon's own first directory, the connection file, the socket and the
+/// root to read; no test without it. It prints how its looks ended, that directory and the run directory `seen`, the
+/// key `read` and the socket `reached`, or the kind of each one's error, and behind them the texts that a route at
+/// the root was served or the refusal's code.
 #[tokio::test]
 async fn reader() {
     let Ok(asked) = std::env::var(READER) else {
         return;
     };
-    let [data, file, socket, root]: [PathBuf; 4] =
-        serde_json::from_str(&asked).expect("what to read");
+    let asked: [PathBuf; 4] = serde_json::from_str(&asked).expect("what to read");
+    let [own, file, socket, root] = asked;
     let kind = |error: std::io::Error| format!("{:?}", error.kind());
-    let seen = std::fs::metadata(&data).map_or_else(kind, |_| "seen".to_owned());
+    let look = |at: &Path| std::fs::metadata(at).map_or_else(kind, |_| "seen".to_owned());
+    let (seen, run) = (look(&own), look(file.parent().expect("the run directory")));
     let key = std::fs::read(&file).map_or_else(kind, |_| "read".to_owned());
     let reached = std::os::unix::net::UnixStream::connect(&socket);
     let reached = reached.map_or_else(kind, |_| "reached".to_owned());
@@ -271,7 +289,7 @@ async fn reader() {
             ))
         }
     };
-    let looks = [seen, key, reached].join(" ");
+    let looks = [seen, run, key, reached].join(" ");
     println!("reader-report {}", json!([looks, route]));
 }
 
