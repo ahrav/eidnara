@@ -5,21 +5,21 @@
 
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::route_request;
+use daemon::kernel_route_fixtures::{route_identity, route_request};
 use portable_gateway::{GatewayConfig, WorkspaceExport, unmapped_root};
 use serde_json::{Value, json};
 
 use super::command::Scripted;
 use super::delete::put;
 use super::export::*;
-use super::files::{send_as, start};
+use super::files::{commit, send_as, start};
 use super::import::{
     INTO, NAMED, RECEIVER, Roots, anew, done, exported, import_in, import_of, opened, roots, whole,
 };
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
-use super::support::direct_host::FixtureProcess;
+use super::support::direct_host::{FixtureProcess, request_json};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind,
 };
@@ -550,9 +550,24 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let first = vec![insert(&long[0], &long[0])];
     put(&daemons[0], &project, &long[0], first).await;
     let mut lines = vec![line(&long[0], 1, "", "corrected", "")];
+    // One route takes the chain, a commit for each revision.
+    let (client, identity) = (
+        daemons[0].client().await,
+        route_identity(&project, "cli", "operator"),
+    );
+    let target = host_runtime::RouteTarget {
+        module_id: "context".to_owned(),
+        kind: host_runtime::TargetKind::ToolProvider,
+    };
+    let chain = client
+        .open_route(target, identity)
+        .await
+        .expect("a route opens");
     for (pair, revision) in long.windows(2).zip(2..) {
         let corrected = supersede(&pair[0], &pair[1], revision, &prose(&pair[1], 12));
-        put(&daemons[0], &project, &pair[1], vec![corrected]).await;
+        let request = commit(&project, &pair[1], vec![corrected]);
+        let answer = request_json(&client, chain, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
         let state = if pair[1] == long[8_299] {
             "live"
         } else {
@@ -560,6 +575,7 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
         };
         lines.push(line(&pair[1], revision as u64, &pair[0], state, ""));
     }
+    client.close_route(chain).await.expect("the route closes");
     lay(&daemons[0], &project, &rest).await;
     lines.extend(rest.iter().map(|id| line(id, 1, "", "live", "")));
 
