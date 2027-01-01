@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
+import { MAX_NOTICE_WORDS, wordsIn } from "@eidnara/opencode/shared/notice-limit";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import {
     createCountingPi,
     fakeContext,
@@ -134,3 +136,51 @@ it("a miss in a session of Pi goes by the list that each checkout's own load rea
     expect(await isSaid(listed ?? "")).toBe(true);
     expect([await isSaid(repaired ?? ""), await isSaid(process.cwd())]).toEqual([false, true]);
 });
+
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep it out, list `read` and give the file with nothing piped, or give the piped text as a file too.";
+
+// Rejects a word under no list, one for a file at the start of a message, which the daemon knows, one for an opening with
+// no closing behind it, one in a session with an interface, where nothing is piped, a second one in a session, a mark of the
+// runtime in the place of the session's, a word on standard output, which carries the run's answer, and one that quotes the
+// message.
+for (const [when, transient_tools, told] of [
+    ["a tool is listed", ["vault"], 1],
+    ["the list cannot be read", "vault", 1],
+    ["none is listed", [], 0],
+] as const) {
+    it(`a run of Pi is told once in a session of a file beside piped input while ${when}`, async () => {
+        const file = join(root, "config", "eidnara", "eidnara.jsonc");
+        const model = { history_summarizer: { model: "fixture/made" } };
+        writeFileSync(file, JSON.stringify({ ...model, retention: { transient_tools } }));
+        const { pi, allHandlers } = createCountingPi();
+        await eidnaraPiExtension(pi);
+        const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';
+        const give = (text: string, session: string, hasUI = false) => {
+            const ctx = { ...fakeContext(session, process.cwd()), hasUI };
+            const event = { type: "input", text, source: "interactive" };
+            for (const handler of allHandlers.get("input") ?? [])
+                (handler as (event: object, ctx: object) => unknown)(event, ctx);
+        };
+        const errors = spyOn(console, "error");
+        const logs = everyLogCall(spyOn);
+        /** What any writer was given of the notice: the log, the console and the two standard streams. */
+        const said = () => logs.calls.filter(([text]) => String(text).includes("does not reach"));
+        try {
+            give(given, "ses-a");
+            give(`piped words${given}`, "ses-a", true);
+            give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
+            expect(said()).toEqual([]);
+            for (const session of ["ses-a", "ses-a", "ses-b"]) give(`piped words${given}`, session);
+            expect(errors.mock.calls).toEqual(
+                Array(2 * told).fill([`[eidnara] ${PIPED_FILE_KEPT}`]),
+            );
+            expect(said()).toEqual(errors.mock.calls);
+            for (const word of ["lantern", "notes.md", "piped words"])
+                expect(logs.text()).not.toContain(word);
+            expect(wordsIn(PIPED_FILE_KEPT)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        } finally {
+            logs.restore();
+        }
+    });
+}

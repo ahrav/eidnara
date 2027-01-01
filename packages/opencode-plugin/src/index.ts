@@ -17,6 +17,7 @@ import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-res
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
+    addBoundedSession,
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
 } from "./hooks/context/live-session-state";
@@ -201,6 +202,16 @@ function routeToast(message: string): TuiToast {
         duration: LONG_NOTICE_DURATION_MS,
     };
 }
+
+/** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
+const SHELL_LINE = /!`[^`]+`/;
+const READS_RESOURCE = "Reading MCP resource: ";
+/** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
+const KEPT_TITLE = "⚠️ Eidnara keeps this text";
+const SHELL_LINE_KEPT =
+    "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
+const RESOURCE_KEPT =
+    "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -494,6 +505,25 @@ const server: Plugin = async (ctx) => {
         const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
+    /** OpenCode's configuration as its `config` hook was handed it: a command's template is read there as it runs. */
+    let hostConfig: Parameters<NonNullable<Hooks["config"]>>[0] | undefined;
+    const toldKept = new Set<string>();
+    /** Says `message` once in a session where `isGiven`, while the list names a tool or cannot be read. It holds nothing of
+     * what was given, and a notice that fails holds no prompt back. */
+    const tellKept = (sessionId: string, message: string, isGiven: () => unknown): void => {
+        try {
+            const told = `${sessionId} ${message}`;
+            const isOff = !eidnara || !loadedPluginConfig.withholdsResults;
+            if (isOff || toldKept.has(told) || !isGiven()) return;
+            addBoundedSession(toldKept, told);
+            log.warn(`[eidnara] ${message}`);
+            const lasts = { variant: "warning", duration: LONG_NOTICE_DURATION_MS } as const;
+            void showHostToast(ctx.client, { title: KEPT_TITLE, message, ...lasts }, atItsTurn);
+        } catch (error) {
+            // The error's own message can quote what was given.
+            log.warn(`[eidnara] a notice was not shown: ${(error as Error)?.name}`);
+        }
+    };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
@@ -605,11 +635,17 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
+            const template = hostConfig?.command?.[input.command]?.template;
+            const ran = () => SHELL_LINE.test(`${template} ${input.arguments}`);
+            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
+            const isRead = (part: (typeof output.parts)[number]) =>
+                part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
+            tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
@@ -622,6 +658,7 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
         config: async (config) => {
+            hostConfig = config;
             try {
                 if (pluginConfig.enabled !== true) {
                     return;

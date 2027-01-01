@@ -358,6 +358,10 @@ const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-sh
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
+/** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep it out, list `read` and give the file with nothing piped, or give the piped text as a file too.";
+
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
@@ -1284,6 +1288,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
         } catch (error) {
             warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
+        }
+    });
+    const pipedFileNoticed = new Set<string>();
+    // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
+    // alone. Such a run has no interface, and its standard output carries the answer.
+    pi.on("input", ({ text }, ctx) => {
+        try {
+            const at = text.indexOf('<file name="/');
+            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
+            const sessionId = sessionIdFromContext(ctx) ?? "";
+            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string" || !deps.withholdsResults) return;
+            pipedFileNoticed.add(sessionId);
+            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "piped file notice not shown:", error);
         }
     });
 
@@ -2852,6 +2873,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
