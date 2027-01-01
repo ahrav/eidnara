@@ -17,7 +17,7 @@ use portable_conformance::{
 use portable_contract::{
     Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
     CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, LeasedWork,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
     MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
     RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
@@ -228,6 +228,8 @@ enum Fault {
     NamesTheFirstSource,
     /// Each source searched reports what the first of them does.
     ReportsOneCoverage,
+    /// A Find on this gateway reports the first source that it read whole `partial`, as cut at the scan bound.
+    CallsAWholeSourcePartial(&'static str),
     /// An entry's directory maps it with no statement, or never maps it.
     TakesADirectoryForAStatement,
     PassesOverTheStatement,
@@ -739,10 +741,12 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::DeniesAnEnd(4), "end-of-an-alias", 36),
         (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
         (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
+        (Fault::CallsAWholeSourcePartial("g"), "end-of-a-binding", 8),
         (Fault::EndsNothing, "end-of-a-binding", 13),
         (Fault::ReadsWhatItReadAheadOfTheEnd, "end-of-a-binding", 15),
         (Fault::BindsBehindAnEnd, "end-of-a-binding", 20),
         (Fault::EndsOnEveryGateway, "end-of-a-binding", 22),
+        (Fault::CallsAWholeSourcePartial("h"), "end-of-a-binding", 22),
         (Fault::PassesOverMembersOfAFind, "end-denied", 17),
         (Fault::PassesOverMembersOfARead, "end-denied", 18),
         (Fault::EndsThoughDenied(5), "end-denied", 19),
@@ -4386,6 +4390,13 @@ impl Provider for Faulty {
                     .iter_mut()
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
+            }
+            if let Some(Fault::CallsAWholeSourcePartial(on)) = self.fault
+                && on == gateway
+                && let Coverage::Complete { freshness } = sources[0].coverage
+            {
+                let gap = Gap::ScanBound;
+                sources[0].coverage = Coverage::Partial { gap, freshness };
             }
             if self.has(Fault::SendsNoProvenance) {
                 results.iter_mut().for_each(|r| r.provenance = None);
