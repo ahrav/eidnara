@@ -3002,10 +3002,9 @@ serve versions 1 and 2 already.
     minutes, and several print the seconds that a run took: each asserts what the product did, that no typed message and
     no answer of the model is lost or that the session ends as the fault asks.
     `crates/daemon/tests/fold_faults.rs#a_model_child_that_never_answers` also asserts that the run ends within 800
-    seconds. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is one of them; it prints how many
-    model calls there were and does not assert that one met the fault. One test stays by its name here:
-    `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that whoever runs it
-    names, prints times, and ends at once where no directory is named.
+    seconds. `passes_under_answers_of_no_text` of that file and `replay_module_request_dump` of
+    `crates/daemon/src/lib.rs` left with #1324: no check ran the first or gave the second its directory, nothing but
+    this entry named them, and the first asserted only what `an_answer_of_no_text` beside it asserts, the second nothing.
   - **What a person types under one name, in a session that is captured under another name or under none, is captured
     under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
     none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
