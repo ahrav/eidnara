@@ -5308,8 +5308,9 @@ async fn a_fork_keeps_out_a_read_of_the_saved_copy() {
     }
 }
 
-/// A pass that cannot ask what was withheld ahead of it is refused, since its window can hold such a result. A daemon that takes
-/// a failed question for an empty answer stores it.
+/// A pass that cannot ask what was withheld ahead of it is refused, since its window can hold such a result, and nothing of the
+/// window is queued for memory. A daemon that takes a failed question for an empty answer queues the model's words ahead of
+/// the pass, which the next read of the same table then ends with the same code.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pass_whose_question_fails_is_refused() {
     let turn = pi_turn();
@@ -5318,6 +5319,9 @@ async fn a_pass_whose_question_fails_is_refused() {
     beside
         .execute_batch("ALTER TABLE block_identities RENAME TO set_aside")
         .unwrap();
-    let asked = handler.handle_transform_for_test(test_route(7), turn.request(0, 1_000));
+    let asked = handler.handle_transform_for_test(test_route(7), turn.request(1, 1_000));
     assert_eq!(error_code(asked.await), "transform_failed");
+    settled(&handler).await;
+    let said = [("the answer".to_owned(), b"answer 1 word".to_vec())];
+    assert_eq!(found_below(dir.path(), &said), BTreeSet::new());
 }
