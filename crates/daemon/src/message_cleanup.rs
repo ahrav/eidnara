@@ -1,7 +1,7 @@
 //! Runs one bounded slice of message-index cleanup against the projection: candidate pages are read under the acknowledged kernel prefix, each page is reclaimed in one fenced write transaction that re-checks eligibility, and the cursor is carried across slices so an interrupted slice resumes where it stopped. One `EvalBudget` gates every admission, and its deadline bounds the wait for the projection connection before selection and for the write lock; cancellation leaves whatever committed, since each committed page is complete on its own.
 
 use std::num::NonZeroUsize;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
 use retrieval::ProjectionError;
@@ -10,6 +10,9 @@ use storage::{GuardedConn, StoreError};
 
 use crate::projection_gates::{Denial, EntryPoint, HookGate, ProjectionHook};
 use crate::search_projection::{SearchProjection, SearchProjectionError};
+
+/// How long the checkpoint behind a slice waits for the projection's connection where the slice's budget has no deadline.
+const UNBOUNDED_CHECKPOINT_WAIT: Duration = Duration::from_secs(1);
 
 /// Bounds one slice: how many tombstoned rows one page inspects, how many pages one slice may write, and how many rows one slice may reclaim in total.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +101,26 @@ impl<'a> MessageCleanup<'a> {
     ///
     /// Returns the projection's error when a read fails, a statement fails, or the projection is quarantined, before any read when the quarantine is already in force, so the caller can quarantine as every other projection writer does; a write whose reply the store lost ends the slice in the report as [`CleanupStop::Unresolved`], with the page reconciled from its rows.
     pub fn run_slice(
+        &mut self,
+        gate: &HookGate,
+        bounds: CleanupBounds,
+        budget: &EvalBudget,
+    ) -> Result<CleanupReport, SearchProjectionError> {
+        let report = self.run_pages(gate, bounds, budget)?;
+        if report.reclaimed.occurrences > 0 {
+            // The rows that the slice took are zeroed in the log alone: the main file holds them as they were until a
+            // checkpoint moves the log into it, and the log's older frames can hold them too. One truncating checkpoint
+            // behind the slice ends both. It is tried within the slice's own deadline and its failure changes nothing of
+            // the report: a reader that holds the log back leaves it to the next slice that takes a row.
+            let deadline = budget
+                .deadline()
+                .unwrap_or_else(|| Instant::now() + UNBOUNDED_CHECKPOINT_WAIT);
+            let _ = self.projection.checkpoint_truncate(deadline);
+        }
+        Ok(report)
+    }
+
+    fn run_pages(
         &mut self,
         gate: &HookGate,
         bounds: CleanupBounds,

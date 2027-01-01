@@ -1,0 +1,56 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 31s
+────────────
+ Nextest run ID 619b8984-5d1e-4c41-b335-02c4497f8f7c with nextest profile: ci
+...
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon memory_capture::switch::tests::no_order_of_events_reads_what_was_said_under_a_no_that_was_met
+        SLOW [> 60.000s] (─────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        SLOW [> 60.000s] (─────────) daemon tests::memory_reviewer_switch_tests::refused_review_tests::each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows
+        SLOW [> 60.000s] (─────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_open_sessions_behind_a_no_of_the_users_file
+        SLOW [> 60.000s] (─────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_sessions_that_start_behind_a_no_of_the_users_file
+        SLOW [> 60.000s] (─────────) daemon tests::source_capture_tests::no_file_is_lost_among_more_kept_ones_than_the_store_remembers
+        SLOW [>120.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [>120.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon::boundary_counter_durability competing_pass_counter_survives_direct_primary_lifecycle_and_reopen
+        SLOW [>120.000s] (─────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        SLOW [> 60.000s] (─────────) daemon::derived_state_crash_cut a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state
+        SLOW [> 60.000s] (─────────) daemon::direct_host a_daemon_under_a_home_that_was_not_decoded_serves_no_memory
+        SLOW [> 60.000s] (─────────) daemon::direct_host a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution
+        SLOW [> 60.000s] (─────────) daemon::direct_host a_finding_commits_through_the_route_and_is_read_back_with_its_evidence
+        SLOW [> 60.000s] (─────────) daemon::direct_host a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_refuses_the_line
+        SLOW [> 60.000s] (─────────) daemon::direct_host control_shutdown_cleans_state_and_redacts_all_fixture_surfaces
+        SLOW [> 60.000s] (─────────) daemon::direct_host direct_primary_replays_transform_state_across_fixture_restart
+        SLOW [> 60.000s] (─────────) daemon::direct_host malformed_unknown_duplicate_and_overcap_controls_do_not_mutate_backend
+        SLOW [> 60.000s] (─────────) daemon::direct_host one_unpaged_three_mb_transform_body_commits
+        SLOW [> 60.000s] (─────────) daemon::direct_host readiness_permissions_catalog_and_real_unary_transform
+        SLOW [> 60.000s] (─────────) daemon::direct_host refused_bodies_emit_one_terminal_and_leave_no_dispatch_state
+        SLOW [> 60.000s] (─────────) daemon::direct_host sigterm_releases_blocked_backend_and_cleans_runtime_state
+        SLOW [> 60.000s] (─────────) daemon::direct_host the_fixture_opens_its_store_below_a_permitted_root_link
+        SLOW [> 60.000s] (─────────) daemon::eval_fault the_fault_campaign_receipts_every_declared_cut
+        SLOW [> 60.000s] (─────────) daemon::fold_faults a_document_over_other_messages_than_the_child_was_shown_is_not_stored
+        SLOW [> 60.000s] (─────────) daemon::fold_faults a_fault_in_the_pass_that_sees_a_cut_or_behind_it_loses_no_prompt
+        SLOW [> 60.000s] (─────────) daemon::fold_faults a_return_by_the_tree_view_loses_no_prompt
+        SLOW [>120.000s] (─────────) daemon tests::memory_reviewer_switch_tests::refused_review_tests::each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows
+        SLOW [>180.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (─────────) daemon::host_power_cut_states the_states_a_power_cut_may_leave_start_and_serve_what_the_run_was_answered
+        SLOW [> 60.000s] (─────────) daemon::memory_reviewer_coordinator a_request_body_over_the_wire_bound_abstains_as_budget_exhausted
+        SLOW [> 60.000s] (─────────) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        SLOW [> 60.000s] (─────────) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        SLOW [> 60.000s] (─────────) daemon::portable_gateway draws::calls_across_restarts_answer_alike
+        SLOW [> 60.000s] (─────────) daemon::portable_gateway race::calls_that_writes_race_answer_from_one_state
+        SLOW [> 60.000s] (─────────) daemon::search_projection_soak a_grown_store_stays_caught_up_through_commits_clock_steps_and_searches
+        SLOW [> 60.000s] (─────────) daemon::search_projection_soak a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not
+        SLOW [> 60.000s] (─────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+        SLOW [>120.000s] (─────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+...
+        PASS [  13.597s] (8683/8687) daemon::workspace_lifecycle files::an_erase_leaves_no_file_with_the_text_of_any_revision
+        PASS [  13.726s] (8684/8687) daemon::workspace_lifecycle isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace
+        PASS [  19.081s] (8685/8687) daemon::workspace_lifecycle memory_log::an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound
+        PASS [  20.989s] (8686/8687) daemon::workspace_lifecycle evidence::a_deleted_message_over_the_models_limit_leaves_the_family_too
+        PASS [  21.477s] (8687/8687) daemon::workspace_lifecycle export::an_export_that_fails_leaves_no_file
+────────────
+     Summary [1614.612s] 8687 tests run: 8687 passed (35 slow), 110 skipped
+exit 0

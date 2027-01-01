@@ -1016,12 +1016,10 @@ fn h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file() {
         !rows(dir.path()).iter().any(|row| row.0 == ended),
         "the ended row is gone from the tables"
     );
-    projection
-        .checkpoint_truncate(Instant::now() + std::time::Duration::from_secs(30))
-        .unwrap();
+    // No checkpoint is asked for here: the slice that took the row truncates the log itself.
     let after = (count(text.as_bytes()), count(b"zorvexquill"));
     println!(
-        "h543: hits (main file, log) of the text and of the word: ahead of the cleanup {before:?}, behind it and a truncated log {after:?}"
+        "h543: hits (main file, log) of the text and of the word: ahead of the cleanup {before:?}, behind the slice alone {after:?}"
     );
     assert_eq!(
         after,
