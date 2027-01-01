@@ -14,7 +14,7 @@
  * behind that, and once more with the daemon stopped.
  *
  * It ends with 0 where nothing goes ahead of the `yes`; where behind it the deleted session has no summary, no row of the
- * memory store names it, and its words stand in the memories alone and in what other sessions were shown of these; where
+ * memory store names it but the mark of its delete, which holds no message, and its words stand in the memories alone and in what other sessions were shown of these; where
  * the rule of each session has as many memories at each count as at the first, and one at least, and the new session is
  * shown both rules; and where the session that stays is named by the same rows from the first count to the last.
  */
@@ -229,7 +229,14 @@ try {
         }
         judge("the deleted session has a summary", gone.summaries === 0);
         const isOfStore = (table: string) => table.includes("store.db ");
-        judge("the memory store names it", ![...gone.named.keys()].some(isOfStore));
+        // The delete leaves its marks in the queue: the session's id and the time, with no message. A release from before
+        // them leaves none. Each row that names the session in any column has to be one.
+        const isOfQueue = (table: string) => table.endsWith(" memory_capture_jobs");
+        const naming = [...gone.named].filter(([table]) => isOfStore(table));
+        const queued = naming.filter(([table]) => isOfQueue(table));
+        judge("the memory store names it", queued.length === naming.length);
+        const rows = queued.reduce((sum, [, count]) => sum + count, 0);
+        judge("a row of the queue that is no mark names it", rows === store.marks(sessions[0].id));
         const isOfMemory = (table: string) => / (?:decisions|cache_state)$/.test(table);
         judge("its words stand elsewhere", [...gone.typed.keys()].every(isOfMemory));
     };

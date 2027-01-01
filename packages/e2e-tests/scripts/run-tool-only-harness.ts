@@ -183,13 +183,16 @@ interface Block {
     text?: string;
 }
 
-function blocks(messages: unknown): Block[] {
+export function blocks(messages: unknown): Block[] {
     const list = (messages ?? []) as { content?: string | Block[] }[];
     return list.flatMap(({ content }) => (Array.isArray(content) ? content : []));
 }
 
 /** The result of the call `id`: its text, or the first text of a list, where a next-step sentence can follow it. */
-function resultOf(messages: unknown, id: string): { text: string; error: boolean } | undefined {
+export function resultOf(
+    messages: unknown,
+    id: string,
+): { text: string; error: boolean } | undefined {
     const result = blocks(messages).find(
         ({ type, tool_use_id }) => type === "tool_result" && tool_use_id === id,
     );
@@ -290,10 +293,14 @@ export function readRun(stream: string, find: Call, read: Call) {
     return { servers: first.mcp_servers, calls: calls ?? [], answers, problems };
 }
 
-/** The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error. */
-export function offeredRevision(log: string): string {
+/**
+ * The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error.
+ * `undefined` where no `initialize` line stands there: the harness can write its file ahead of that line. Throws where
+ * any such line names no revision.
+ */
+export function offeredRevision(log: string): string | undefined {
     const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
-    if (offered === undefined)
+    if (/\\"event\\":\\"initialize\\"(?!,\\"offered\\":\\"[\d-]+\\")/.test(log))
         throw new Error("the tool server logged no revision of the client's");
     return offered;
 }
@@ -402,7 +409,7 @@ function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: Ro
 }
 
 /** Installs the harness under `home`, which is its home and temporary directory too, and returns its environment. */
-async function install(home: string, version: string) {
+export async function install(home: string, version: string) {
     const prefix = join(home, "prefix");
     mkdirSync(join(home, "project"), { recursive: true });
     const env = {
@@ -454,7 +461,12 @@ async function harnessAnswers(
     const glob = new Bun.Glob(".cache/**/mcp-logs-eidnara/*.jsonl");
     const files = [...glob.scanSync({ cwd: env.HOME, dot: true, absolute: true })];
     const log = files.map((file) => readFileSync(file, "utf8")).join("");
-    console.log(`protocol revision the harness opened with: ${offeredRevision(log)}`);
+    const offered = offeredRevision(log);
+    console.log(
+        offered === undefined
+            ? "the harness's log holds no `initialize` line of the tool server's"
+            : `protocol revision the harness opened with: ${offered}`,
+    );
     return answers;
 }
 

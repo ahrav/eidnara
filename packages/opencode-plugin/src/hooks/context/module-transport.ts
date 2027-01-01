@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import {
@@ -56,6 +57,7 @@ import {
 } from "../../shared/host-lifecycle/contract";
 import {
     bedrockEndpointObservation,
+    memoryCaptureObservation,
     withStartedSettings,
 } from "../../shared/host-lifecycle/managed-policy";
 import {
@@ -239,6 +241,24 @@ function claimVersion(
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
 const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
+const QUEUE_QUESTION_MS = 500;
+
+/** The metrics of `host.status` over `client`, or `undefined` of a daemon that does not answer in `timeoutMs`. */
+async function hostMetrics(
+    client: HostClient,
+    timeoutMs: number,
+    expectedDaemonId: Uint8Array | undefined,
+): Promise<Record<string, unknown> | undefined> {
+    try {
+        const { metrics } = await client.hostStatus({
+            timeoutMs,
+            ...(expectedDaemonId ? { expectedDaemonId } : {}),
+        });
+        return metrics;
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * The address that the daemon behind `client` calls Bedrock at. `undefined` of one that does not answer, or has not
@@ -252,16 +272,10 @@ async function bedrockEndpointOf(
     const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
     let endpoint = bedrockEndpoints.get(daemon());
     if (endpoint === undefined) {
-        try {
-            const { metrics } = await client.hostStatus({
-                timeoutMs,
-                ...(expectedDaemonId ? { expectedDaemonId } : {}),
-            });
-            endpoint = bedrockEndpointObservation(metrics);
-            if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
-        } catch {
-            // The route that opens next meets the same daemon, and its failure has the words for it.
-        }
+        // Of one that does not answer, the route that opens next has the words: it meets the same daemon.
+        const metrics = await hostMetrics(client, timeoutMs, expectedDaemonId);
+        endpoint = metrics && bedrockEndpointObservation(metrics);
+        if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
     }
     return endpoint;
 }
@@ -1818,8 +1832,8 @@ export class HostModuleTransport {
         return resolution?.ok === true && !holdsFinishedCopy(resolution.root);
     }
 
-    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is not awaited: `HostClient.closeRoute` flushes under its own shutdown deadline, and the caller's deadline does not reach here, so waiting could hold a cancelled kernel call open for seconds. */
-    forgetRoute(sessionId: string, rawProjectRoot: string): void {
+    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is awaited through {@link closedSoon}, so for half a second at the most, and `folderUse` is the one caller that waits for it: the question of a folder closes the folder's route ahead of the session's first bind at the checkout's root, since the daemon changes who folds a session only where no other route of it stands. No kernel call waits for it: `HostClient.closeRoute` flushes under its own shutdown deadline, which the caller's deadline does not reach. */
+    async forgetRoute(sessionId: string, rawProjectRoot: string): Promise<void> {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
         const existing = this.routes.get(routeKey);
         this.routes.delete(routeKey);
@@ -1829,7 +1843,8 @@ export class HostModuleTransport {
         if (opening) opening.state.closed = true;
         this.routeOpenings.delete(routeKey);
         if (existing && this.client) {
-            this.closeRouteOf(this.connectionOver(this.client), existing.route);
+            const connection = this.connectionOver(this.client);
+            await closedSoon(Promise.resolve(this.closeRouteOf(connection, existing.route)));
         }
     }
 
@@ -1943,6 +1958,17 @@ export class HostModuleTransport {
     endBackoff(): void {
         this.nextProbeMs = 0;
         this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
+    }
+
+    /**
+     * The last sample that the daemon of the live connection has of its capture queue. A client that has lost its connection
+     * would dial for it, and can meet another daemon, so it is not asked.
+     */
+    async captureQueue(): Promise<CaptureQueue | undefined> {
+        if (!this.client?.authenticated) return undefined;
+        const daemonId = this.connectionCertification?.expectedDaemonId ?? this.metDaemonId;
+        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId);
+        return metrics && memoryCaptureObservation(metrics);
     }
 
     private async demandManagedReadiness(
@@ -2416,10 +2442,12 @@ export function createHostModuleClient(
         call: (args) => transport.call(args),
         deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),
+        forgetRoute: (...args) => transport.forgetRoute(...args),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
+        captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
         awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),
@@ -2435,6 +2463,7 @@ export interface HostModuleClient extends RustModeModuleClient {
      */
     deleteSession(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession(sessionId: string): void;
+    forgetRoute(sessionId: string, projectRoot: string): Promise<void>;
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;

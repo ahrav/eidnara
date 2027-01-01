@@ -26,12 +26,13 @@ use portable_contract::{
     Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm,
     REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, ResultForm,
-    Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WriteForm, WriteRequest,
-    decode_request, expired, has_host_prefix, query_terms,
+    Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm,
+    WriteRequest, decode_request, expired, has_host_prefix, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::provider::{
     BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
@@ -125,7 +126,7 @@ pub(crate) fn holds_alike(one: &[Unsupported], other: &[Unsupported]) -> bool {
 }
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
-/// both statements.
+/// both statements. A run by [`run_with_marks`](crate::run_with_marks) leaves this need out.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
@@ -208,11 +209,13 @@ pub struct Case {
     /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A `write` that
     /// its binding allows needs `write` on its source, a `capture` that its binding allows `capture` on `memory`, and any
-    /// other of the two adds no need. A Bind that expects `unsupported` needs each operation it names there on `memory`.
+    /// other of the two adds no need. An `offer` that expects `unsupported_use` needs Find on each source but `memory` that
+    /// its parts name too, without which that source is one that the build does not serve. A Bind that expects `unsupported`
+    /// needs each operation it names there on `memory`.
     /// A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
+    /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
     /// a case that needs another source binds version 1 first.
@@ -252,6 +255,7 @@ pub enum Step {
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
+    Lapse(LapseStatement),
     Bind(BindCall),
     Reach(ReachCall),
     End(EndCall),
@@ -330,12 +334,21 @@ pub struct EraseStatement {
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
 /// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
 /// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
-/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work` or a reference of
-/// `host_references`, or end a lease.
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
     pub workspace: String,
+}
+
+/// The end of the lease of a named piece with no `result`, as its time running out ends it, so that no case waits. A real
+/// build ends a lease by a restart, behind which the store stays lost to a gateway that was bound ahead of it, and another
+/// provider may end the lease alone: so no gateway is bound at the step, also behind an `end` of its binding, and the store
+/// is not lost. The leases of other pieces may end with it, so none stands beside it, named or not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LapseStatement {
+    pub piece: String,
 }
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
@@ -552,6 +565,9 @@ pub enum WriteCallForm {
     },
     Retire {
         key: KeyRef,
+        /// For `host_references` alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<u64>,
     },
     Refer {
         key: String,
@@ -611,14 +627,16 @@ pub struct CaptureCall {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum CaptureCallForm {
-    /// Each part goes on the line as the case writes it, so one out of the contract's form is sent to see it refused.
+    /// Each part goes on the line as the case writes it, its `source` too, so one out of the contract's form is sent to see
+    /// it refused.
     Offer { parts: Vec<Map<String, Value>> },
     Work {
         /// The name by which a later `result` speaks of the piece that this step is answered.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         piece: Option<String>,
     },
-    /// The output of a piece, which the provider's stand-in for the host's model writes ([`Provider::infer`]).
+    /// What came of a piece: an `outcome`, or the output which the provider's stand-in for the host's model writes
+    /// ([`Provider::infer`]).
     ///
     /// [`Provider::infer`]: crate::Provider::infer
     Result {
@@ -628,6 +646,9 @@ pub enum CaptureCallForm {
         /// What the host's model answers of the piece.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answer: Vec<Quotation>,
+        /// The word that the host hands back in the place of what its model answers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<WorkOutcome>,
     },
 }
 
@@ -656,9 +677,9 @@ pub enum CaptureExpect {
     Work,
     /// The lease of the `result`'s piece stands for the binding's workspace, principal and host session.
     Taken,
-    /// It does not: another binding's names, an earlier `taken`, a restart of the store, or no piece named.
+    /// It does not: another binding's names, an earlier `taken`, a `lapse`, a restart of the store, or no piece named.
     Expired,
-    /// The binding does not allow the `capture`, and the build defines it.
+    /// The binding does not allow the `capture`, or the source that a part of its `offer` names, and the build defines it.
     Denied,
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -904,6 +925,20 @@ impl fmt::Display for CaseError {
 
 impl std::error::Error for CaseError {}
 
+/// The case files of a directory whose cases ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CaseSet {
+    /// How many files there are.
+    pub count: usize,
+    /// One SHA-256 over them, in 64 lower-case hexadecimal digits: of one line for each file, in the order of the names'
+    /// bytes, which holds the SHA-256 of the bytes that were loaded, two spaces, the name and a line feed. A line feed inside
+    /// a name stands as a NUL byte there, which no name holds, so no two sets have the same lines. For ordinary names it is
+    /// the first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name
+    /// begins with a dot or a hyphen or holds a backslash or a line feed, that line of shell prints another digest, and in
+    /// some versions of `sha256sum` for one that holds a carriage return.
+    pub digest: String,
+}
+
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
 /// file or more than 1,024 entries, or holds a symbolic link or anything else but a regular `.json` file of at most
@@ -913,6 +948,11 @@ impl std::error::Error for CaseError {}
 /// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
 /// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
+    load_set(dir).map(|(cases, _)| cases)
+}
+
+/// The cases that [`load_cases`] reads, and what the files were that held them.
+pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
@@ -930,20 +970,27 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     }
     let mut names = HashSet::new();
     let mut cases = Vec::new();
+    let mut sums = Sha256::new();
     for entry in entries {
         let file = entry.path();
-        let case = load_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        let text = read_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        // The file's line, as the page of `CaseSet::digest` has it.
+        sums.update(format!("{:x}  ", Sha256::digest(&text)));
+        let name = entry.file_name().into_encoded_bytes();
+        let name: Vec<_> = name.split(|byte| *byte == b'\n').collect();
+        sums.update([&name.join(&0)[..], b"\n"].concat());
+        let case = load_case(text).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
         }
         cases.push(case);
     }
-    Ok(cases)
+    let (count, digest) = (cases.len(), format!("{:x}", sums.finalize()));
+    Ok((cases, CaseSet { count, digest }))
 }
 
-fn load_case(entry: &DirEntry) -> Result<Case, String> {
-    let text = read_case(entry)?;
+fn load_case(text: Vec<u8>) -> Result<Case, String> {
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
@@ -1123,11 +1170,15 @@ struct Declared {
     referred: Vec<([String; 3], HostPair)>,
     /// The workspace, the principal and the host session to which each named piece is leased, `None` once its lease ended.
     pieces: HashMap<String, Option<[String; 3]>>,
+    /// Whether a `work` that named no piece was answered one since the last restart: its lease may stand.
+    leases_unnamed: bool,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
+    /// hide unless `states_marks`, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
     /// `user_stated`, then those of its Finds and Reads.
     needed: Vec<Needed>,
+    /// Whether the provider is said to state a caution and a hide itself, so that neither adds a need.
+    states_marks: bool,
 }
 
 /// What a later `write` that names this one is held to.
@@ -1186,6 +1237,9 @@ impl Declared {
         }
         self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
+        if self.states_marks {
+            return Ok(());
+        }
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
             operation: Operation::Find,
@@ -2175,6 +2229,22 @@ impl Grant {
             && !lacks_inference(&self.operations, operation)
     }
 
+    /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
+    /// ahead of any of them being taken in: `None` where each is `memory`. A part names an alias, a source that this crate does
+    /// not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes are not `durable`.
+    pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
+        let mut named = form.named_sources();
+        let is_denied = |source: &str| {
+            let is_known = of_contract(source) || source == HOST_REFERENCES_SOURCE;
+            !is_known || !self.sources.iter().any(|listed| listed == source)
+        };
+        if named.clone().any(is_denied) {
+            return Some(CaptureExpect::Denied);
+        }
+        let is_refused = named.any(|source| source != MEMORY_SOURCE);
+        is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
+    }
+
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
     pub(crate) fn of_records(&self, source: &str) -> bool {
         source == MEMORY_SOURCE || self.maps(source)
@@ -2236,16 +2306,22 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
-        self.walk().map(|declared| declared.needed)
+        self.walk(false).map(|declared| declared.needed)
     }
 
     /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
     /// is empty.
     pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
-        self.walk().map(|declared| declared.needed_versions)
+        self.walk(false).map(|declared| declared.needed_versions)
     }
 
-    fn walk(&self) -> Result<Declared, String> {
+    /// Checks the case as [`Case::needs`] does and returns what [`run_with_marks`](crate::run_with_marks) asks.
+    pub(crate) fn needs_without_marks(&self) -> Result<Vec<Needed>, String> {
+        self.check()?;
+        self.walk(true).map(|declared| declared.needed)
+    }
+
+    fn walk(&self, states_marks: bool) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -2261,6 +2337,7 @@ impl Case {
             return Err(format!("{:?} is no source name", needed.source));
         }
         let mut declared = Declared {
+            states_marks,
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
             ..Declared::default()
@@ -2507,6 +2584,25 @@ impl Case {
                 declared.unavailable = false;
                 (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
                 declared.pieces.values_mut().for_each(|of| *of = None);
+                declared.leases_unnamed = false;
+            }
+            Step::Lapse(LapseStatement { piece }) => {
+                if declared.unavailable {
+                    return Err("no `lapse` follows the loss of the store".into());
+                }
+                if !declared.bound.is_empty() {
+                    return Err(
+                        "a `lapse` may restart the store, so a case closes each bound gateway ahead of it"
+                            .into(),
+                    );
+                }
+                let standing = declared.pieces.iter().filter(|(_, of)| of.is_some());
+                if declared.leases_unnamed || !standing.map(|(name, _)| name).eq([piece]) {
+                    return Err(format!(
+                        "a `lapse` names the one piece of the case whose lease stands, and {piece:?} is not it"
+                    ));
+                }
+                declared.pieces.insert(piece.clone(), None);
             }
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
@@ -2851,8 +2947,10 @@ impl BindCall {
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
             }
-            BindExpect::Refused(Refusal::WriteIdReused | Refusal::RecordProtected) => {
-                return Err("a Bind is refused with no word of a `write`".into());
+            BindExpect::Refused(
+                Refusal::WriteIdReused | Refusal::RecordProtected | Refusal::UnsupportedUse,
+            ) => {
+                return Err("a Bind is refused with no word of a `write` or a `capture`".into());
             }
             BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
                 return Err("reserved_path_present refuses an unmapped workspace alone".into());
@@ -3149,11 +3247,8 @@ impl WriteCall {
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
                 WriteExpect::Missing { .. } => true,
-                // A `retire` of the pair that stands is `written`, so none is `changed` to its own.
                 WriteExpect::ChangedReference(pair) => {
-                    self.form.host_key() == Some(&pair.key)
-                        && self.form.key() != Some(&KeyRef::Host(pair.clone()))
-                        && declared.handed_in(grant, pair)
+                    self.form.host_key() == Some(&pair.key) && declared.handed_in(grant, pair)
                 }
                 _ => false,
             },
@@ -3309,9 +3404,13 @@ impl WriteCall {
                     content,
                 })
             }
-            WriteCallForm::Retire { key } => {
-                let (key, revision) = pair(key);
-                WriteForm::Retire(RetireForm { key, revision })
+            WriteCallForm::Retire { key, order } => {
+                let ((key, revision), order) = (pair(key), *order);
+                WriteForm::Retire(RetireForm {
+                    key,
+                    revision,
+                    order,
+                })
             }
         };
         WriteRequest {
@@ -3359,6 +3458,17 @@ impl AgainCall {
     }
 }
 
+impl CaptureCallForm {
+    /// The sources that the parts of an `offer` name, in the order of its parts.
+    fn named_sources(&self) -> impl Iterator<Item = &str> + Clone {
+        let parts = match self {
+            Self::Offer { parts } => parts.as_slice(),
+            Self::Work { .. } | Self::Result { .. } => &[],
+        };
+        (parts.iter()).filter_map(|part| part.get("source")?.as_str())
+    }
+}
+
 impl CaptureCall {
     fn check(&self, declared: &mut Declared) -> Result<(), String> {
         declared.known_bound(self.handle_of.as_ref())?;
@@ -3368,6 +3478,15 @@ impl CaptureCall {
         let lease = match &self.form {
             CaptureCallForm::Work { piece: Some(piece) } if declared.pieces.contains_key(piece) => {
                 return Err(format!("{piece:?} is declared twice"));
+            }
+            CaptureCallForm::Result {
+                outcome: Some(_),
+                answer,
+                ..
+            } if !answer.is_empty() => {
+                return Err(
+                    "a `result` hands back an outcome or what the model answers, not both".into(),
+                );
             }
             CaptureCallForm::Result {
                 piece: Some(piece), ..
@@ -3389,7 +3508,10 @@ impl CaptureCall {
         let grant = declared.allowing(&self.gateway, handle_of, MEMORY_SOURCE, operation)?;
         let names = grant.map(Grant::names);
         let allowed = names.is_some();
+        let unkept = grant.and_then(|grant| grant.unkept(&self.form));
         let met = match (self.expect, &self.form) {
+            // Decided ahead of the store, and so also behind its loss.
+            (expect, _) if unkept.is_some() => unkept == Some(expect),
             (CaptureExpect::Denied, _) => !allowed,
             (CaptureExpect::Unavailable, _) => allowed,
             _ if !allowed || declared.unavailable => false,
@@ -3411,9 +3533,20 @@ impl CaptureCall {
         if let Some(names) = names {
             let source = MEMORY_SOURCE.into();
             union(&mut declared.needed, &[Needed { source, operation }]);
+            if self.expect == CaptureExpect::Refused(Refusal::UnsupportedUse) {
+                let refused = (self.form.named_sources()).filter(|source| *source != MEMORY_SOURCE);
+                let served = refused.map(|source| Needed {
+                    source: source.to_owned(),
+                    operation: Operation::Find,
+                });
+                union(&mut declared.needed, &served.collect::<Vec<_>>());
+            }
             match (&self.form, self.expect) {
                 (CaptureCallForm::Work { piece: Some(piece) }, CaptureExpect::Work) => {
                     declared.pieces.insert(piece.clone(), Some(names));
+                }
+                (CaptureCallForm::Work { piece: None }, CaptureExpect::Work) => {
+                    declared.leases_unnamed = true;
                 }
                 (CaptureCallForm::Result { piece, .. }, CaptureExpect::Taken) => {
                     (declared.pieces).extend(piece.clone().map(|piece| (piece, None)));
@@ -3445,7 +3578,7 @@ impl WriteCallForm {
     pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
             Self::Put(_) | Self::Refer { .. } => None,
-            Self::Correct { key, .. } | Self::Retire { key } => Some(key),
+            Self::Correct { key, .. } | Self::Retire { key, .. } => Some(key),
         }
     }
 
@@ -3455,6 +3588,7 @@ impl WriteCallForm {
             Self::Refer { key, .. }
             | Self::Retire {
                 key: KeyRef::Host(HostPair { key, .. }),
+                ..
             } => Some(key),
             _ => None,
         }
