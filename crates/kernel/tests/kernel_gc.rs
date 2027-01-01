@@ -8,6 +8,8 @@
 
 use std::fs::{self, File, FileTimes};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, UNIX_EPOCH};
 
 use kernel::{
@@ -480,6 +482,9 @@ fn a_fence_raised_before_the_unlink_leaves_the_bytes_in_place() {
         .ingest_artifact(request("fenced-out", b"fenced out"))
         .unwrap();
     invalidate(root.path(), &old.evidence_id, 0);
+    // The store owes a truncation of its log from its open on, which a pass whose own step met the lost fence must
+    // not run.
+    let tries = count_truncations(&store);
 
     // Between deciding the digest is reclaimable and unlinking it, another
     // opener raises the durable fence. A successor may restore a history that
@@ -491,10 +496,58 @@ fn a_fence_raised_before_the_unlink_leaves_the_bytes_in_place() {
         )
         .unwrap_err();
     assert_eq!(error, KernelError::FenceLost);
+    assert_eq!(tries.load(SeqCst), 0);
     assert!(
         object_path(root.path(), &old.digest).exists(),
         "a fenced-out pass unlinked the artifact"
     );
+}
+
+/// Counts the truncating checkpoints of `store`'s log from here on.
+fn count_truncations(store: &KernelStore) -> Arc<AtomicUsize> {
+    let tries = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&tries);
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::LogTruncate, move || {
+        counted.fetch_add(1, SeqCst);
+        None
+    });
+    tries
+}
+
+/// A reclaim row whose digest is no artifact digest names no object, and one whose digest does not decode fails the
+/// walk's read. Neither passes in silence: the first counts as a candidate that failed at each pass, the second fails
+/// the pass, and behind either the pass runs no truncation of the log, which the store owes from its open on. It stays
+/// owed: once the row is gone, a pass counts no failure and tries it. Rejects a walk that skips such a row, a pass that
+/// truncates behind it, and one that takes the truncation for paid behind the failure.
+#[test]
+fn a_reclaim_row_whose_digest_fails_holds_the_owed_truncation() {
+    let zs = format!("'{}'", "Z".repeat(64));
+    for (digest, failed) in [
+        (zs.as_str(), Ok(1)),
+        ("CAST(x'ff' AS TEXT)", Err(KernelError::Io)),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let connection = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let rows = format!(
+            "INSERT INTO artifact_purge_tombstones
+               (artifact_digest,artifact_reference,operator_id,reason,purged_at,commit_seq)
+               SELECT {digest},'objects/zz/z','operator','secret',1,MAX(commit_seq) FROM commit_log;
+             INSERT INTO artifact_pending_unlinks(artifact_digest,artifact_reference,created_at)
+               VALUES ({digest},'objects/zz/z',1);"
+        );
+        connection.execute_batch(&rows).unwrap();
+        let tries = count_truncations(&store);
+        let pass = store.run_staging_maintenance(1);
+        let counted = pass.map(|pass| pass.artifact_gc.failed_candidates);
+        assert_eq!((counted, tries.load(SeqCst)), (failed, 0), "{digest}");
+        let gone = "DELETE FROM artifact_pending_unlinks";
+        connection.execute_batch(gone).unwrap();
+        let pass = store.run_staging_maintenance(1).unwrap();
+        let counted = pass.artifact_gc.failed_candidates;
+        assert_eq!((counted, tries.load(SeqCst)), (0, 1), "{digest}");
+    }
 }
 
 #[test]

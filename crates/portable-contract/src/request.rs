@@ -21,9 +21,9 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
-    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
+    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
+    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
+    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
     MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
     NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
     WRITE_ID_BYTES,
@@ -278,12 +278,21 @@ pub struct CorrectForm {
     pub content: MemoryContent,
 }
 
-/// The retirement of the record of the pair the caller read, or of the reference that the host handed in under the pair.
+/// The retirement of the record of the pair the caller read, or of the reference that the host handed in under the
+/// key, at any revision, up to `order`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireForm {
     pub key: String,
     pub revision: u64,
+    /// Of `host_references` alone, where it is required: the order of the host's newest hand-in of the key when it decides
+    /// to retire it, in the range of a revision. One sent again keeps it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub order: Option<u64>,
 }
 
 /// A reference to a record that the host owns: the host's own pair of it and metadata of it, and nothing of its content.
@@ -338,8 +347,12 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
-    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is. It widens
-    /// nothing: a provider takes in no part of a source that it may not keep.
+    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
+    /// provider refuses one of `assistant` on a binding that has answered `reached`. Where a part of `assistant` or of `tool`
+    /// gives or restates text that the host session read through an alias, or the host cannot rule that out, the host names
+    /// that alias or leaves the part out, under every binding of that session and behind an `end` of the alias too. A
+    /// provider judges the source that a part names and not where its text came from: it takes in no part that names a
+    /// source it may not keep.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -682,7 +695,9 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone, a `result` that holds neither `output` nor `outcome`
+    /// more than one, a `write` whose `category` is white space alone, a `retire` of `host_references` with no `order` or of
+    /// another source with one,
+    /// a `result` that holds neither `output` nor `outcome`
     /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
@@ -1061,7 +1076,7 @@ impl WriteRequest {
             Some("write_id")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.form.in_range() {
+        } else if !self.form.in_range(&self.source) {
             Some(self.form.word())
         } else {
             None
@@ -1090,7 +1105,7 @@ impl WriteForm {
         }
     }
 
-    fn in_range(&self) -> bool {
+    fn in_range(&self, source: &str) -> bool {
         let pair_ok =
             |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
         match self {
@@ -1098,7 +1113,11 @@ impl WriteForm {
             Self::Correct(correct) => {
                 pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
             }
-            Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
+            Self::Retire(retire) => {
+                pair_ok(&retire.key, retire.revision)
+                    && retire.order.is_some() == (source == HOST_REFERENCES_SOURCE)
+                    && retire.order.is_none_or(|order| order <= MAX_REVISION)
+            }
             Self::Refer(refer) => {
                 pair_ok(&refer.key, refer.revision)
                     && refer.order <= MAX_REVISION

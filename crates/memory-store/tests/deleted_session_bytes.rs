@@ -285,19 +285,39 @@ fn a_dropped_text_leaves_the_files() {
     store.truncate_write_ahead_log().unwrap();
     let row = store.capture_row_for_test("/project", &job);
     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+/// The same of a frozen plan that is longer than a page and alone holds the marker. A commit that failed writes the row's
+/// pages again.
+#[test]
+fn a_dropped_plan_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "dropped-plan");
+    let job = queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let row = store.capture_row_for_test("/project", &job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    let plan = format!("[\"{}{DELETED}\"]", "walnut ".repeat(1_000));
+    let kept = store.prepare_memory_capture(row, &plan).unwrap();
+    assert_eq!(kept.as_deref(), Some(&*plan));
+    store.truncate_write_ahead_log().unwrap();
+    store
+        .retain_memory_capture_plan(row, (&plan, 1), "kernel_write_failed", 0)
+        .unwrap();
+    assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
     let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
     assert_eq!(dropped.unwrap().count, 1);
-    let (database, log, _) = family_counts(dir.path(), DELETED);
+    let (database, log, _) = family_counts(dir, DELETED);
     assert!(
         database > 0 && log > 0,
-        "the search finds the text in both files behind the drop: {database}, {log}"
+        "the search finds the marker in both files behind the drop: {database}, {log}"
     );
 
-    assert!(truncates(&store));
-    assert_text_gone(
-        dir.path(),
-        "behind the drop and the truncation that it asks for",
-    );
+    assert!(truncates(store));
+    assert_text_gone(dir, "behind the drop and the truncation that it asks for");
 }
 
 /// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of

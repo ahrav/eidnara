@@ -321,8 +321,10 @@ struct CaseState {
     /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
     /// accepted Bind answer of that version, which every later one of it lists alike.
     listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
-    /// Whether the store is unavailable, from the store state that says so to a restart.
+    /// Whether the store is unavailable, from the store state that says so to a restart, or paused, to its release.
     unavailable: bool,
+    /// Each named `write` that was sent to such a store. One that met a pause is open until it is sent again.
+    held: HashMap<String, WriteCall>,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
@@ -527,6 +529,7 @@ impl Run<'_> {
             grants: HashMap::new(),
             listings: BTreeMap::new(),
             unavailable: false,
+            held: HashMap::new(),
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
@@ -670,7 +673,8 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 match store {
-                    StoreState::Unavailable => state.unavailable = true,
+                    StoreState::Unavailable | StoreState::Paused => state.unavailable = true,
+                    StoreState::Resumed => state.unavailable = false,
                     StoreState::Restarted => {
                         state.unavailable = false;
                         (state.grants.values_mut()).for_each(|grant| grant.lost = true);
@@ -1103,7 +1107,7 @@ impl Run<'_> {
 
     /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it, and moves the memory of one
     /// that is `written`. A build that answers one `denied` serves version 2, which defines it. One that is sent again is held
-    /// to the first answer where it is `written`, and moves nothing.
+    /// to the first answer where it is `written`, and moves nothing, but behind a pause that the `write` met, which it settles.
     fn write(&mut self, state: &mut CaseState, write: &WriteStep) -> Result<(), String> {
         let request_id = self.request_id();
         let (gateway, handle_of, expect, request) = match write {
@@ -1161,7 +1165,7 @@ impl Run<'_> {
             ));
         }
         if let WriteBody::Answered(outcome) = &answer.body {
-            names_its_pair(&sent.request.form, outcome)?;
+            names_its_pair(&sent.request, outcome)?;
         }
         if malformed {
             return Ok(());
@@ -1181,10 +1185,28 @@ impl Run<'_> {
                     state.took_effect(write, outcome)?;
                 }
                 if let Some(name) = &write.name {
+                    if state.unavailable {
+                        state.held.insert(name.clone(), write.clone());
+                    }
                     (state.writes).insert(name.clone(), (sent.request, answer.body));
                 }
             }
             WriteStep::Again(again) => {
+                // The first send behind a release is the `write` that met the pause: its pair is the record's from here on.
+                if let Some(held) = state.held.remove(&again.again)
+                    && let WriteBody::Answered(outcome) = &answer.body
+                {
+                    let (gateway, expect) = (again.gateway.clone(), expect.clone());
+                    state.took_effect(
+                        &WriteCall {
+                            gateway,
+                            expect,
+                            ..held
+                        },
+                        outcome,
+                    )?;
+                    state.writes.get_mut(&again.again).expect("named").1 = answer.body.clone();
+                }
                 let is_written = matches!(expect, WriteExpect::Written { .. });
                 if is_written && answer.body != state.writes[&again.again].1 {
                     return Err(
@@ -1337,20 +1359,24 @@ fn holds(work: &LeasedWork, text: &str) -> bool {
     !text.is_empty() && (work.system.contains(text) || work.prompt.contains(text))
 }
 
-fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
+fn names_its_pair(request: &WriteRequest, outcome: &WriteOutcome) -> Result<(), String> {
     let (key, revision, is_written) = match outcome {
         WriteOutcome::Written { key, revision } => (key, *revision, true),
         WriteOutcome::Changed { key, revision } => (key, *revision, false),
         _ => return Ok(()),
     };
     pair_bounds(key, revision).map_err(|bound| format!("the `write`'s answer names {bound}"))?;
-    let is_its_own = match form {
+    let is_its_own = match &request.form {
         WriteForm::Put(_) => is_written,
         // A pair at the last revision has no next one, so its `correct` is refused.
         WriteForm::Correct(sent) if is_written => {
             *key == sent.key && ![revision, MAX_REVISION].contains(&sent.revision)
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
+        // Of `host_references` a `changed` can name the very pair sent, which then stands at a higher order.
+        WriteForm::Retire(sent) if request.source == HOST_REFERENCES_SOURCE => {
+            *key == sent.key && (!is_written || revision == sent.revision)
+        }
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
         WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
     };

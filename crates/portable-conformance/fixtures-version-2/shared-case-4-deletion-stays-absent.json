@@ -1,0 +1,38 @@
+{
+  "name": "shared case 4, a deletion that stays: a retire that meets a paused store answers unavailable; sent again once the store answers it is written, and the record is in no Find and reads as an unwritten key, at once and behind a stop, a start and a new binding, where the retire sent once more is answered as it was and brings nothing back",
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "ledger", "workspace": "authorized", "category": "DECISION", "summary": "The harbor ledger is closed on Fridays", "rationale": "the week's entries are in by then", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "kiln", "workspace": "authorized", "category": "DECISION", "summary": "The harbor kiln is fired on Tuesdays", "rationale": "the glaze has dried by then", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "task", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "run", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 5000, "expect": {"outcome": "missing"}}},
+    {"find": {"gateway": "run", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 2,
+      "includes": ["ledger", "kiln"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"store": "paused"},
+    {"write": {"gateway": "run", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "ledger"}}}, "name": "held", "expect": "unavailable"}},
+    {"store": "resumed"},
+    {"write": {"gateway": "run", "again": "held", "expect": {"written": {"memory": "ledger"}}}},
+    {"find": {"gateway": "run", "name": "without", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 1,
+      "includes": ["kiln"],
+      "excludes": ["ledger"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"latest": "ledger"}, "deadline_ms": 5000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"store": "unavailable"},
+    {"find": {"gateway": "run", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-task", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "fresh", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"equal_to": "without"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"first": "ledger"}, "deadline_ms": 5000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"write": {"gateway": "fresh", "again": "held", "expect": {"written": {"memory": "ledger"}}}},
+    {"find": {"gateway": "fresh", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"equal_to": "without"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "kiln"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kiln"}}}
+  ]
+}
