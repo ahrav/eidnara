@@ -1,0 +1,2 @@
+The zarnreef gateway	search.sqlite	no cell
+888826e1599d038c8bf4a6a0	search/search.sqlite	retirement_dispositions.artifact_digest	1 rows

@@ -1,0 +1,7 @@
+{"session":"ses_d2d8bd346ffe07tWSBUVhg36rS","typed":"Hello.","answered":"Noted."}
+{"requests":[{"at":"2027-01-01T18:12:40.640Z","bytes":52885,"docs":1}]}
+{"round":1,"session":"ses_d2d8aed53ffeSSqKbGUgIaHEko","typed":"Hello.","answered":"Noted."}
+{"requests":[{"at":"2027-01-01T18:13:37.654Z","bytes":52348,"docs":0}]}
+{"round":2,"session":"ses_d2d8add47fferdTVdRUZ9hF48u","typed":"Hello.","answered":"Noted."}
+{"requests":[{"at":"2027-01-01T18:13:41.753Z","bytes":52348,"docs":0}]}
+{"told":[]}

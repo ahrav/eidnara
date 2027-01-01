@@ -9,8 +9,8 @@ cd $HOME/work/shop 2>/dev/null || cd $HOME
 echo "[$(date -u +%T) host clock] eidnara daemon stop: $(eidnara daemon stop 2>&1 | head -1)"
 echo "[$(date -u +%T) host clock] eidnara daemon status: $(eidnara daemon status 2>&1 | head -1)"
 (
-export LD_PRELOAD=$S/rig/clockshim.so H573_CLOCK_OFFSET_SECONDS=$((days*86400))
-echo "the daemon's clock, $days days on: $(date -u '+%Y-%m-%d %T')"
+export LD_PRELOAD=$S/rig/clockshim.so H573_CLOCK_OFFSET_SECONDS=${OFFSET_S:-$((days*86400))}
+echo "the daemon's clock, ${OFFSET_S:-$((days*86400))} s on: $(date -u '+%Y-%m-%d %T')"
 echo "eidnara daemon start: $(eidnara daemon start 2>&1 | head -1)"
 )
 pid=$(ps -u $(id -u) -o pid=,args= | grep 'eidnara-host serve' | grep -v grep | while read q rest; do tr '\0' '\n' < /proc/$q/environ 2>/dev/null | grep -q "^HOME=$HOME$" && echo $q; done | head -1)

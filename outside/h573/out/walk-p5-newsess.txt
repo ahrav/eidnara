@@ -1,0 +1,8 @@
+{"session":"01a2d272-e340-72cd-9b29-8345074f8050","typed":"Hello.","answered":"Noted."}
+{"round":1,"new_session":"{\"id\":\"h573-4\",\"type\":\"response\",\"command\":\"new_session\",\"success\":true,\"data\":{\"cancelled\":false}}","session":"01a2d273-1260-72cd-9b29-83473be8d9a7"}
+{"typed":"Hello.","answered":"Noted."}
+{"requests":[{"bytes":18792,"docs":0}]}
+{"round":2,"new_session":"{\"id\":\"h573-7\",\"type\":\"response\",\"command\":\"new_session\",\"success\":true,\"data\":{\"cancelled\":false}}","session":"01a2d273-2cb8-72cd-9b29-834981ec2572"}
+{"typed":"Hello.","answered":"Noted."}
+{"requests":[{"bytes":18792,"docs":0}]}
+{"told":[]}

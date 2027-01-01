@@ -1,0 +1,4 @@
+{"opened":"/data/tsw/tmp/h573.Gg9KuU/o1/work/shop","session":"ses_d2d8ac6d0ffe2AIW5V5RUwSL0A"}
+{"typed":"Hello.","answered":"Noted."}
+{"requests":[{"bytes":52348,"marks":{"qvx":0,"summary":0,"native":0,"block":5,"doc":0,"docs":0,"eidnara":45,"toolUse":0,"toolResult":0}}]}
+{"told":[]}

@@ -1,0 +1,20 @@
+Daemon doctor: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 2 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 10, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: pass (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=4710ecbe23cd01597fc689f06b2518606b48d8358c33921c8e927f837bd16546 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+Proxy and certificate settings of the daemon's model calls: HTTPS_PROXY, NODE_EXTRA_CA_CERTS
+The two differ: the daemon has HTTPS_PROXY, NODE_EXTRA_CA_CERTS and this terminal has not. The daemon keeps what it was started with. To give it another setting: Close every harness, run `eidnara daemon stop`, and start again. Names are compared here, not values.

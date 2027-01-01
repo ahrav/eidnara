@@ -1,0 +1,2 @@
+srcev:79912d48 ended by commit 38 at 17:51:54.459 producer=eidnara-daemon/source-capture operation_key=source-document-retire:599717c42692c348f51bbaaad actor=repository cause=repository document left the list
+srcev:cdc93324 ended by commit 26 at 17:49:13.306 producer=eidnara-daemon/source-capture operation_key=source-document-retire:6b2c221b17852414c217ec3c0 actor=repository cause=repository document left the list
