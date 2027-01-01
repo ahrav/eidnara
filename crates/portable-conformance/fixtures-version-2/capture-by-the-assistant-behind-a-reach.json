@@ -1,0 +1,23 @@
+{
+  "name": "behind a reach that mapped its binding an offer with a part of the assistant that states no source is refused with unsupported_use, beside a part of the user too, and no part of it makes work; beside a part that names an alias it is denied, in either order; the user's part alone makes a piece that holds none of the others; the refusal stands behind the end of the alias, where the part that names memory is accepted; and a reach that was denied or refused refuses nothing",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "capture", "infer", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "h", "sources": [{"source": "south", "workspace": "b"}], "expect": "denied"}},
+    {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "a"}], "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-note", "by": "assistant", "text": "eta is the word for a paper note"}]}}, "expect": "accepted"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "capture", "infer", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite", "source": "memory"}, {"id": "a-map", "by": "assistant", "text": "epsilon is what a page of the north calls a paper map"}]}}, "expect": {"refused": "unsupported_use"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-map", "by": "assistant", "text": "epsilon is what a page of the north calls a paper map"}, {"id": "a-page", "by": "assistant", "text": "gamma was on a page of the north", "source": "north"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-page", "by": "assistant", "text": "gamma was on a page of the north", "source": "north"}, {"id": "a-map", "by": "assistant", "text": "epsilon is what a page of the north calls a paper map"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"end": {"gateway": "g", "source": "north", "expect": "ended"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-map", "by": "assistant", "text": "epsilon is what a page of the north calls a paper map"}, {"id": "a-sign", "by": "tool", "text": "zeta stood on a paper sign"}]}}, "expect": {"refused": "unsupported_use"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-map", "by": "assistant", "text": "epsilon is what a page of the north calls a paper map", "source": "memory"}, {"id": "a-sign", "by": "tool", "text": "zeta stood on a paper sign"}]}}, "expect": "accepted"}}
+  ]
+}

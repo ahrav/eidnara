@@ -17,6 +17,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
+use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
 use super::memory_off::{end, user_tier};
@@ -815,6 +816,33 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
         }
         kept.push(second);
     }
+}
+
+/// An `end` takes back nothing that was handed in or leased ahead of it. A part of `user` that waits at the `end` of the
+/// binding's one alias is the next piece of that binding, and the lease of that piece, which stands at the `end` of the
+/// whole binding, is settled by a `result` on a new binding of the same names.
+#[tokio::test]
+async fn an_end_takes_back_no_waiting_part_and_no_standing_lease() {
+    let daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let mut bind = bind_of(names);
+    bind.sources.push("notes".to_owned());
+    bind.operations.extend(["reach", "end"].map(str::to_owned));
+    let mut host = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
+    let reached = json!(host.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let ended = host.gateway.end(&end_request(&host.handle, Some("notes")));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    let ended = host.gateway.end(&end_request(&host.handle, None));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    host.gateway.close_ended().await;
+    let second = Host::bind(&daemon, names).await;
+    assert_eq!(second.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(second.summaries("delta").await, [stated(KITE)]);
 }
 
 /// The work of a binding shows the stored memories of its own workspace and holds no mark of what the binding may not read or

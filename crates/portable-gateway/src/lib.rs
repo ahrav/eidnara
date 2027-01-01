@@ -240,7 +240,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
     HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
@@ -570,7 +570,8 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// [`capture::unkept`] of the class that Bind's answer names for each source that a part of `form` states: none for one
-    /// that Bind's `sources` does not list and for one that no capability does, as an alias.
+    /// that Bind's `sources` does not list and for one that no capability does, as an alias. Once a `reach` has mapped the
+    /// binding, a part of `assistant` that states none refuses the `offer` too, since its text can be an alias's.
     fn unkept(&self, form: &CaptureForm) -> Option<CaptureBody> {
         let CaptureForm::Offer(OfferForm { parts }) = form else {
             return None;
@@ -581,7 +582,10 @@ impl<D: Daemon> Binding<D> {
             Some(own.retention_class())
         };
         let named = parts.iter().filter_map(|part| part.source.as_ref());
-        capture::unkept(named.map(class))
+        let is_refused = self.reached.is_some()
+            && (parts.iter()).any(|part| part.by == Author::Assistant && part.source.is_none());
+        let refusal = Refusal::UnsupportedUse;
+        capture::unkept(named.map(class)).or(is_refused.then_some(CaptureBody::Refused { refusal }))
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
@@ -1094,8 +1098,9 @@ impl<D: Daemon> Gateway<D> {
     /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not
     /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon. So is an `offer` with a
     /// part whose `source` is an alias, mapped or not, or one that Bind's `sources` does not list or the build does not serve.
-    /// Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer is refused with
-    /// `unsupported_use`, decided so too; no part of either is taken in.
+    /// Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or on a binding that a
+    /// `reach` has mapped, also behind an `end` of its aliases, with a part of `assistant` that states no `source`, is
+    /// refused with `unsupported_use`, decided so too; no part of either is taken in.
     ///
     /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages

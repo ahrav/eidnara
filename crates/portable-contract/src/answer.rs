@@ -778,7 +778,8 @@ pub enum Refusal {
     /// record that the earlier one wrote has been erased. This one takes no effect.
     WriteIdReused,
     RecordProtected,
-    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`. No part is taken in.
+    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`, or, on a binding that
+    /// has answered `reached`, a part of `assistant` states no `source`. No part is taken in.
     UnsupportedUse,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
     /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write` and the one of

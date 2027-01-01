@@ -347,8 +347,9 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
-    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is. It widens
-    /// nothing: a provider takes in no part of a source that it may not keep.
+    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
+    /// provider refuses one of `assistant` on a binding that has answered `reached`. It widens nothing: a provider takes
+    /// in no part of a source that it may not keep.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

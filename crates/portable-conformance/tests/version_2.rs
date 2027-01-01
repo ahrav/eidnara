@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 94);
+    assert_eq!(own, 95);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -68,6 +68,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-second-lease", capture),
         ("capture-of-a-transient-source", capture),
         ("capture-of-an-alias", capture),
+        (REACHED, capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -181,6 +182,8 @@ const SECOND: &str = "capture-second-lease";
 const TRANSIENT: &str = "capture-of-a-transient-source";
 
 const ALIAS: &str = "capture-of-an-alias";
+
+const REACHED: &str = "capture-by-the-assistant-behind-a-reach";
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1028,6 +1031,10 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::WeighsTheLastSourceAlone, ALIAS, 9),
         (Fault::TakesTheOtherParts, ALIAS, 13),
         (Fault::StoresTheParts(1, 0), ALIAS, 14),
+        // The assistant's part that names no source: behind the `reached`, with the user's part beside it, and behind the `end`.
+        (Fault::AcceptsARefusedOffer(2), REACHED, 8),
+        (Fault::TakesTheOtherParts, REACHED, 9),
+        (Fault::AcceptsARefusedOffer(8), REACHED, 15),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
