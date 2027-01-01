@@ -14646,11 +14646,12 @@ describe("eidnara hook", () => {
         ["reads as another session's", ["other"], []],
     ] as const)("/eidnara-aug asks a researcher in no directory but the one that OpenCode names, which it %s", async (_how, answers, researched) => {
         useTempDataHome("hook-aug-directory-");
+        __sessionDirectoryTest.setRetryDelayMs(0);
         const sessionID = "ses-aug-directory";
         const client = createClientMock();
         const left = [...answers];
         client.session.get = mock(async () => {
-            const answer = left.shift() ?? answers[answers.length - 1];
+            const answer = left.shift();
             if (answer === "fails") throw new Error("the read failed");
             return {
                 data:
@@ -14669,18 +14670,21 @@ describe("eidnara hook", () => {
         const hook = requireHook(
             createEidnaraHook(createDeps({ client, directory: "/launch", config })),
         );
-        await expectSentinel(
-            hook["command.execute.before"](
-                { command: "eidnara-aug", sessionID, arguments: "Which port?" },
-                { parts: [{ type: "text", text: "" }] },
-            ),
-            "eidnara-aug",
-        );
+        // One command for each read: the second one's read names the directory, behind the one that failed.
+        for (const _read of answers)
+            await expectSentinel(
+                hook["command.execute.before"](
+                    { command: "eidnara-aug", sessionID, arguments: "Which port?" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+                "eidnara-aug",
+            );
+        expect(client.session.get).toHaveBeenCalledTimes(answers.length);
         expect(create.mock.calls.map(([{ query }]) => query.directory)).toEqual([...researched]);
         const sent = (client.session.promptAsync as ReturnType<typeof mock>).mock.calls;
         expect(
             sent.map(([{ body }]) => body.parts.map((part: { text: string }) => part.text)),
-        ).toEqual([["Which port?"]]);
+        ).toEqual(answers.map(() => ["Which port?"]));
     });
 
     it.each([
