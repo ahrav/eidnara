@@ -57,7 +57,7 @@ pub(crate) struct Writer<'a, R> {
 
 /// What the daemon said of a write of `memory` that the contract's answer does not carry. It is for the gateway's log
 /// alone, and holds no key, no text and no `write_id`.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Default)]
 pub(crate) struct Said {
     /// Of a `written`: `true` where the receipt that answered was a replay, so this send took no new effect, and
     /// `false` where this send's commit made the effect. `None` for every other answer and for `host_references`.
