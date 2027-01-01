@@ -620,14 +620,30 @@ impl Arm {
             })
             .unwrap();
         install(&store);
-        if self == Self::ZeroingAndTerms {
-            store
-                .with_conn_fenced(|conn| {
+        // The arm states FTS5's option either way, so that a walk reads the same whatever a build sets at install.
+        store
+            .with_conn_fenced(|conn| {
+                if self == Self::ZeroingAndTerms {
                     retrieval::lexical::index::take_terms_out_at_delete(conn).unwrap();
-                    Ok(())
-                })
-                .unwrap();
-        }
+                } else {
+                    // Written only where the build's install set the option: the tip's own file holds no such row.
+                    let set: Option<i64> = conn
+                        .query_row(
+                            "SELECT v FROM lexical_config WHERE k='secure-delete'",
+                            [],
+                            |row| row.get(0),
+                        )
+                        .ok();
+                    if set.is_some_and(|value| value != 0) {
+                        conn.execute(
+                            "INSERT INTO lexical(lexical, rank) VALUES('secure-delete', 0)",
+                            [],
+                        )?;
+                    }
+                }
+                Ok(())
+            })
+            .unwrap();
         store
     }
 
@@ -694,7 +710,11 @@ fn walk(class: &'static str, arm: Arm, reason: TombstoneReason) -> Vec<(String, 
     let store = arm.open(dir.path());
     let (rows, ended) = walk_rows(class);
     let mut through = apply_rows(&store, &rows, 2, true);
-    let mut looks = vec![("live".to_string(), look(&store, dir.path(), &ended))];
+    truncate_log(&store);
+    let mut looks = vec![(
+        "live, log truncated".to_string(),
+        look(&store, dir.path(), &ended),
+    )];
 
     through += 1;
     end_rows(&store, &[&ended], through, reason);
@@ -956,4 +976,87 @@ fn the_standing_cleanup_takes_no_row_of_another_class() {
     assert_eq!(look(&store, dir.path(), &ended).payload, 1);
     assert_eq!(Arm::TipWide.cleanup(&store, through), 1);
     assert_eq!(look(&store, dir.path(), &ended).payload, 0);
+}
+
+/// How long the index of the tip keeps the terms of an ended row where it goes on being written: a family of `base`
+/// rows, one row ended, then windows of one new row each, as a daemon at rest applies them, until the reader no
+/// longer finds the ended word in a segment. Run by name:
+/// `cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture how_many`.
+/// `H543_BASES` changes the sizes (300,5000,20000) and `H543_WINDOWS` the most windows tried (3000).
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table"]
+fn how_many_one_row_windows_the_terms_of_an_ended_row_outlast() {
+    let cap = list("H543_WINDOWS", &[3_000])[0];
+    println!(
+        "| rows at the end | arm | segment entries of the ended word behind the end | windows until none | entries at the last look | text in `payloads` at the last look |\n| --- | --- | --- | --- | --- | --- |"
+    );
+    for base in list("H543_BASES", &[300, 5_000, 20_000]) {
+        for arm in [Arm::Tip, Arm::ZeroingAndTerms] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = arm.open(dir.path());
+            let mut rows = filler("canonical_claims", base, 0x5eed);
+            rows.push(Row::new("canonical_claims", "twin", twin_text()));
+            let ended = Row::new("canonical_claims", "ended", ended_text());
+            rows.push(ended.clone());
+            let mut through = apply_rows(&store, &rows, 2, true) + 1;
+            end_rows(&store, &[&ended], through, TombstoneReason::Purged);
+            let behind = in_segments(&segment_leaves(&store), ENDED_WORD).0;
+            let mut lcg = Lcg(0xfeed);
+            let (mut windows, mut left_at, mut last) = (0, None, behind);
+            while windows < cap && last > 0 {
+                let later = Row::new(
+                    "canonical_claims",
+                    &format!("later-{windows:05}"),
+                    lcg.sentence(12),
+                );
+                through = apply_rows(&store, &[later], through + 1, true);
+                windows += 1;
+                if windows % 5 == 0 || windows == cap {
+                    last = in_segments(&segment_leaves(&store), ENDED_WORD).0;
+                    if last == 0 {
+                        left_at = Some(windows);
+                    }
+                }
+            }
+            let seen = look(&store, dir.path(), &ended);
+            println!(
+                "| {base} | {} | {behind} | {} | {last} | {} |",
+                arm.name(),
+                left_at.map_or(format!("more than {windows}"), |at| format!(
+                    "{at} (to within 5)"
+                )),
+                seen.payload,
+            );
+        }
+    }
+}
+
+/// Prints what the exact-lookup table holds of an ended claim on the tip: its keys come from the row's identity, not
+/// from its text. Run by name with `--ignored --nocapture the_keys`.
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints the exact-lookup rows of an ended claim"]
+fn the_keys_that_exact_lookup_holds_of_an_ended_claim() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arm::Tip.open(dir.path());
+    let (rows, ended) = walk_rows("canonical_claims");
+    let through = apply_rows(&store, &rows, 2, true) + 1;
+    end_rows(&store, &[&ended], through, TombstoneReason::Purged);
+    let keys: Vec<(String, String, Vec<u8>)> = store
+        .with_conn(|conn| {
+            conn.prepare(
+                "SELECT family,namespace,key FROM exact_associations WHERE occurrence_id=?1",
+            )?
+            .query_map([ended.occurrence_id()], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap();
+    for (family, namespace, key) in &keys {
+        println!(
+            "exact_associations behind the end: family={family} namespace={namespace} key={}",
+            String::from_utf8_lossy(key)
+        );
+    }
+    println!("rows: {}", keys.len());
 }

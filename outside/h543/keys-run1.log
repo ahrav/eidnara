@@ -1,0 +1,11 @@
+    Finished `release` profile [optimized] target(s) in 0.13s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+exact_associations behind the end: family=id namespace=canonical_object key=obj-ended
+rows: 1
+test the_keys_that_exact_lookup_holds_of_an_ended_claim ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.06s
+
+exit 0

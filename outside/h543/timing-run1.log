@@ -1,0 +1,72 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 1.07s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows | arm | run | build ms | one end, median us | one end, 90th us | one end, slowest us | cleanup us a row | rows taken | log bytes an end | log bytes a cleaned row | checkpoint ms | file bytes as built |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | tip | 0 | 75.1 | 2627 | 2927 | 6901 | 83.2 | 100 | 62706 | 13142 | 9.15 | 2519040 |
+| 1000 | tip, cleanup of every class | 0 | 71.7 | 2634 | 2918 | 6767 | 85.5 | 100 | 62706 | 13142 | 9.76 | 2519040 |
+| 1000 | secure_delete, cleanup of every class | 0 | 72.6 | 2606 | 2902 | 6835 | 82.9 | 100 | 63365 | 13142 | 8.94 | 2519040 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 71.4 | 2908 | 3068 | 7085 | 81.8 | 100 | 76302 | 13101 | 8.60 | 2519040 |
+| 1000 | tip | 1 | 71.5 | 2618 | 2876 | 6699 | 83.5 | 100 | 63365 | 13225 | 9.95 | 2527232 |
+| 1000 | tip, cleanup of every class | 1 | 71.7 | 2620 | 2849 | 6723 | 81.9 | 100 | 63365 | 13225 | 9.90 | 2527232 |
+| 1000 | secure_delete, cleanup of every class | 1 | 71.8 | 2612 | 2885 | 6666 | 80.9 | 100 | 64025 | 13225 | 9.90 | 2527232 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 71.3 | 2901 | 3140 | 7208 | 79.5 | 100 | 76673 | 13184 | 8.66 | 2527232 |
+| 1000 | tip | 2 | 71.3 | 2602 | 2875 | 6784 | 82.2 | 100 | 63077 | 13225 | 9.98 | 2527232 |
+| 1000 | tip, cleanup of every class | 2 | 71.0 | 2609 | 2895 | 6676 | 81.5 | 100 | 63077 | 13225 | 10.03 | 2527232 |
+| 1000 | secure_delete, cleanup of every class | 2 | 71.5 | 2610 | 2882 | 6747 | 81.8 | 100 | 63736 | 13225 | 9.08 | 2527232 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 71.8 | 2892 | 3087 | 6979 | 83.2 | 100 | 75602 | 13184 | 8.71 | 2527232 |
+| 1000 | tip | 3 | 71.5 | 2637 | 2900 | 6864 | 83.9 | 100 | 64931 | 13307 | 9.81 | 2539520 |
+| 1000 | tip, cleanup of every class | 3 | 71.5 | 2636 | 2877 | 6640 | 82.8 | 100 | 64931 | 13307 | 9.79 | 2539520 |
+| 1000 | secure_delete, cleanup of every class | 3 | 71.6 | 2632 | 2909 | 6810 | 81.4 | 100 | 65508 | 13307 | 9.82 | 2539520 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 71.5 | 2893 | 3095 | 7133 | 81.7 | 100 | 76549 | 13266 | 8.57 | 2539520 |
+| 1000 | tip | 4 | 71.8 | 2639 | 2887 | 6677 | 84.0 | 100 | 64478 | 13225 | 9.77 | 2523136 |
+| 1000 | tip, cleanup of every class | 4 | 71.5 | 2619 | 2893 | 6842 | 83.4 | 100 | 64478 | 13225 | 9.88 | 2523136 |
+| 1000 | secure_delete, cleanup of every class | 4 | 71.6 | 2619 | 2872 | 6686 | 83.3 | 100 | 65137 | 13225 | 8.88 | 2523136 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 71.7 | 2905 | 3108 | 7275 | 81.7 | 100 | 75973 | 13184 | 8.29 | 2523136 |
+| 10000 | tip | 0 | 1505.5 | 2640 | 2783 | 4906 | 141.0 | 100 | 64643 | 36544 | 33.65 | 23097344 |
+| 10000 | tip, cleanup of every class | 0 | 1498.9 | 2639 | 2772 | 4829 | 139.0 | 100 | 64643 | 36544 | 33.58 | 23097344 |
+| 10000 | secure_delete, cleanup of every class | 0 | 1498.1 | 2645 | 2767 | 4765 | 141.2 | 100 | 64643 | 36544 | 33.58 | 23097344 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 1497.1 | 3085 | 3177 | 5581 | 140.9 | 100 | 95584 | 36544 | 35.12 | 23097344 |
+| 10000 | tip | 1 | 1500.4 | 2637 | 2781 | 5191 | 142.4 | 100 | 64643 | 36214 | 33.73 | 23064576 |
+| 10000 | tip, cleanup of every class | 1 | 1497.9 | 2642 | 2773 | 4928 | 139.9 | 100 | 64643 | 36214 | 33.68 | 23064576 |
+| 10000 | secure_delete, cleanup of every class | 1 | 1500.4 | 2639 | 2754 | 4726 | 140.0 | 100 | 64643 | 36214 | 32.62 | 23064576 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 1505.0 | 3096 | 3287 | 5461 | 139.4 | 100 | 96779 | 36214 | 35.82 | 23064576 |
+| 10000 | tip | 2 | 1506.8 | 2685 | 2838 | 4987 | 139.2 | 100 | 65961 | 36050 | 34.46 | 23117824 |
+| 10000 | tip, cleanup of every class | 2 | 1504.5 | 2667 | 2748 | 4966 | 137.7 | 100 | 65961 | 36050 | 34.05 | 23117824 |
+| 10000 | secure_delete, cleanup of every class | 2 | 1517.6 | 2663 | 2799 | 5173 | 139.1 | 100 | 65961 | 36050 | 32.81 | 23117824 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 1510.7 | 3080 | 3196 | 5509 | 138.6 | 100 | 96202 | 36050 | 34.96 | 23117824 |
+| 10000 | tip | 3 | 1496.4 | 2652 | 2750 | 4827 | 140.3 | 100 | 64643 | 36544 | 33.68 | 23080960 |
+| 10000 | tip, cleanup of every class | 3 | 1505.6 | 2653 | 2765 | 5028 | 139.0 | 100 | 64643 | 36544 | 32.91 | 23080960 |
+| 10000 | secure_delete, cleanup of every class | 3 | 1506.5 | 2655 | 2790 | 5019 | 141.4 | 100 | 64643 | 36544 | 33.24 | 23080960 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 1500.2 | 3064 | 3198 | 5878 | 139.8 | 100 | 96655 | 36544 | 36.12 | 23080960 |
+| 10000 | tip | 4 | 1498.7 | 2648 | 2775 | 4955 | 143.0 | 100 | 64643 | 36626 | 33.64 | 23097344 |
+| 10000 | tip, cleanup of every class | 4 | 1502.7 | 2644 | 2749 | 4959 | 141.0 | 100 | 64643 | 36626 | 34.18 | 23097344 |
+| 10000 | secure_delete, cleanup of every class | 4 | 1499.7 | 2653 | 2791 | 5343 | 139.1 | 100 | 64643 | 36626 | 34.44 | 23097344 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 1502.4 | 3101 | 3257 | 5670 | 140.0 | 100 | 97767 | 36626 | 35.60 | 23097344 |
+test the_cost_of_an_end_in_place_beside_a_family_built_anew has been running for over 60 seconds
+| 50000 | tip | 0 | 37037.7 | 2677 | 2841 | 4992 | 156.8 | 100 | 65673 | 40664 | 45.61 | 114479104 |
+| 50000 | tip, cleanup of every class | 0 | 37757.8 | 2662 | 2794 | 5362 | 155.9 | 100 | 65673 | 40664 | 42.78 | 114479104 |
+| 50000 | secure_delete, cleanup of every class | 0 | 37788.2 | 2703 | 2847 | 4895 | 157.4 | 100 | 65796 | 40664 | 43.16 | 114479104 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 37700.1 | 3323 | 3474 | 5930 | 162.6 | 100 | 102917 | 40664 | 58.69 | 114479104 |
+| 50000 | tip | 1 | 37381.5 | 2679 | 2795 | 5142 | 158.8 | 100 | 65302 | 40829 | 44.69 | 114520064 |
+| 50000 | tip, cleanup of every class | 1 | 37474.2 | 2660 | 2793 | 4898 | 157.9 | 100 | 65302 | 40829 | 44.37 | 114520064 |
+| 50000 | secure_delete, cleanup of every class | 1 | 37422.1 | 2663 | 2825 | 4925 | 156.8 | 100 | 65425 | 40829 | 44.13 | 114520064 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 37685.9 | 3354 | 3508 | 5719 | 163.9 | 100 | 104607 | 40829 | 58.86 | 114520064 |
+| 50000 | tip | 2 | 38218.6 | 2653 | 2836 | 4976 | 157.0 | 100 | 65631 | 40746 | 44.57 | 114638848 |
+| 50000 | tip, cleanup of every class | 2 | 37443.9 | 2665 | 2811 | 4881 | 156.1 | 100 | 65631 | 40746 | 43.91 | 114638848 |
+| 50000 | secure_delete, cleanup of every class | 2 | 37438.8 | 2670 | 2818 | 5127 | 153.7 | 100 | 65837 | 40746 | 44.11 | 114638848 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 37380.6 | 3376 | 3521 | 5853 | 166.2 | 100 | 102464 | 40746 | 56.90 | 114638848 |
+| 50000 | tip | 3 | 37756.1 | 2673 | 2838 | 5118 | 161.4 | 100 | 64807 | 40829 | 43.69 | 114528256 |
+| 50000 | tip, cleanup of every class | 3 | 37775.1 | 2690 | 2933 | 5009 | 159.2 | 100 | 64807 | 40829 | 45.04 | 114528256 |
+| 50000 | secure_delete, cleanup of every class | 3 | 37696.6 | 2701 | 2846 | 5027 | 156.9 | 100 | 64972 | 40829 | 44.60 | 114528256 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 37721.1 | 3358 | 3537 | 5962 | 177.1 | 100 | 103041 | 40829 | 58.82 | 114528256 |
+| 50000 | tip | 4 | 37854.2 | 2686 | 2878 | 5124 | 156.4 | 100 | 65549 | 40582 | 44.65 | 114515968 |
+| 50000 | tip, cleanup of every class | 4 | 37709.9 | 2666 | 2807 | 5070 | 154.7 | 100 | 65549 | 40582 | 43.91 | 114515968 |
+| 50000 | secure_delete, cleanup of every class | 4 | 37978.6 | 2665 | 2815 | 4844 | 156.4 | 100 | 65714 | 40582 | 44.61 | 114515968 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 37875.8 | 3329 | 3517 | 6197 | 163.9 | 100 | 104730 | 40582 | 59.26 | 114515968 |
+test the_cost_of_an_end_in_place_beside_a_family_built_anew ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 806.58s
+
