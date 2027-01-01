@@ -621,6 +621,14 @@
             ]
         },
         {
+            "path": "tests/transient-saved-copy-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed one does",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/two-people-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same two people in OpenCode, each on a server of her own with its own plugin",

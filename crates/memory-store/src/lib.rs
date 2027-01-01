@@ -10480,7 +10480,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself.
+    /// to fail on that row itself, but for the look at another session's wait.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -10513,6 +10513,13 @@ impl MemoryStore {
             }
             Some((true, _, field)) => decode(field),
         }
+    }
+
+    /// Whether `meta.transient_behind` holds a wait, without deserializing the row: absent and JSON `null` hold none.
+    pub fn load_transient_wait(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.load_meta_scalar(session_id, "$.transient_behind", |field| {
+            Ok(field.is_some_and(|(kind, _)| kind != "null"))
+        })
     }
 
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
@@ -21519,7 +21526,8 @@ mod tests {
     /// that is not an object fail. The
     /// recorded divergences: a corrupt `core_state` and a sibling field's corruption fail
     /// only the full load; a `history_summarizer` that is not an object reads as absent; an epoch
-    /// above `i64::MAX` fails only the scalar read.
+    /// above `i64::MAX` fails only the scalar read; a `transient_behind` that is no string and no `null`
+    /// reads as a wait.
     #[test]
     fn meta_scalar_reads_agree_with_the_full_deserialization() {
         let dir = tempfile::tempdir().unwrap();
@@ -21614,6 +21622,27 @@ mod tests {
                 }),
             ),
             (
+                "wait",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), "0a1b2c3d".into());
+                }),
+            ),
+            (
+                "wait-null",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), serde_json::Value::Null);
+                }),
+            ),
+            (
+                "wait-number",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), 5.into());
+                }),
+            ),
+            (
                 "history_summarizer-null",
                 empty_core.clone(),
                 meta_with(&|m| {
@@ -21672,6 +21701,7 @@ mod tests {
             let epoch = store.load_revert_epoch(session);
             let phase = store.load_history_summarizer_phase(session);
             let floor = store.load_publication_floor_ordinal(session);
+            let wait = store.load_transient_wait(session);
             // The meta-only load succeeds for `core-malformed` because it does not
             // deserialize `core_state`; every other row decides both loads alike.
             match (&full, &meta) {
@@ -21703,6 +21733,8 @@ mod tests {
                         loaded.meta.publication_floor_ordinal,
                         "{session}"
                     );
+                    let waits = loaded.meta.transient_behind.is_some();
+                    assert_eq!(wait.unwrap(), waits, "{session}");
                 }
                 Err(_) if session == "core-malformed" => {
                     assert_eq!(epoch.unwrap(), 3, "a scalar read does not touch core_state");
@@ -21726,8 +21758,12 @@ mod tests {
                             assert_eq!(phase.unwrap(), HistorySummarizerPhase::Idle, "{session}");
                             true
                         }
+                        // What is no wait's text counts as one, so that what it stands for is withheld.
+                        "wait-number" => wait.unwrap(),
                         "meta-json5" | "meta-malformed" | "meta-null" | "meta-array"
-                        | "meta-number" => epoch.is_err() && phase.is_err() && floor.is_err(),
+                        | "meta-number" => {
+                            wait.is_err() && epoch.is_err() && phase.is_err() && floor.is_err()
+                        }
                         other => panic!("unexpected full-load failure for {other}"),
                     };
                     assert!(
@@ -21750,6 +21786,7 @@ mod tests {
             store.load_publication_floor_ordinal("never-seen").unwrap(),
             never_seen.meta.publication_floor_ordinal
         );
+        assert!(!store.load_transient_wait("never-seen").unwrap());
     }
 
     /// A cache that fits its working set re-creates no full-select handle; a cache of one,
