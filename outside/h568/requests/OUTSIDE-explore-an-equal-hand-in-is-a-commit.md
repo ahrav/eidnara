@@ -43,3 +43,5 @@ Every hand-in of the four runs was answered `written`, and the Find of the word 
 - prototype: `equal-pass 100000 pass_ms=31508 each_us 312 255 32591 commits 100002 -> 100005 rows_live 100000 -> 100000 store_bytes 645660672 -> 645660672 bytes_each=0 keys=32:6c00fb0b`
 
 So a host of 100,000 records that hands each in again as it stands takes 247 s and leaves 162 MB on the tip, at each start, for a copy in which nothing changed; on the prototype 31.5 s and nothing.
+
+**Added 18:14 UTC: the route whose memory is off.** I have not run an equal hand-in there, and I read since why the prototype's read cannot be reached on that road: under a binding made while memory is off the gateway denies a `refer` and a `retire` "ahead of any commit, though the daemon takes both on such a route" (the landed test `a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing` in `crates/daemon/tests/portable_gateway/host_references.rs`, with a hand-in that is not equal). That test and `an_archived_workspace_names_no_reference_until_its_restore` are among the 21 that pass on the prototype.
