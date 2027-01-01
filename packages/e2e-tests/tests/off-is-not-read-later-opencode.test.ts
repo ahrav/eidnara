@@ -5,6 +5,7 @@ import { userEidnaraConfigPath } from "../src/opencode-runner/spawn";
 import {
     answerTo,
     FIRST,
+    firstLookIsOver,
     OWN_FILES,
     queueBehind,
     SECOND,
@@ -12,7 +13,6 @@ import {
     shareOwnFile,
     YES,
 } from "../src/own-file-no";
-import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
@@ -35,8 +35,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session and the person's own file", ()
                     startTimeoutMs: 120_000,
                     daemonConfig: YES,
                 });
-                // Its stores are open ahead of the harness's start, and the first look at the file has begun.
-                await awaitStore(stack, env.workdir).catch(async (error) => {
+                await firstLookIsOver(stack, env.workdir).catch(async (error) => {
                     await stack.stop().catch(() => undefined);
                     throw error;
                 });

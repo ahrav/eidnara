@@ -10,6 +10,7 @@ import { userEidnaraConfigPath } from "../src/opencode-runner/spawn";
 import {
     answerTo,
     FIRST,
+    firstLookIsOver,
     type Line,
     OWN_FILES,
     queueBehind,
@@ -19,7 +20,6 @@ import {
     YES,
 } from "../src/own-file-no";
 import { PiRpcClient, type PiState, requireSuccessfulResponse } from "../src/pi-runner/rpc-client";
-import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
@@ -87,7 +87,7 @@ describe.skipIf(!active)("a Pi session and the person's own file", () => {
                 return requireSuccessfulResponse(state).sessionFile;
             };
             try {
-                await awaitStore(stack, hostRoot);
+                await firstLookIsOver(stack, hostRoot);
                 shareOwnFile(env.configDir, dataDir);
                 const session = await say(own, FIRST);
                 const settings = await sayYes(userEidnaraConfigPath(env));

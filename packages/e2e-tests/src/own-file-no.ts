@@ -8,14 +8,16 @@ import { readFileSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "./harness-primitives";
 import type { MockProvider } from "./mock-provider/server";
+import { awaitStore } from "./pi-runner/rust-fixture";
 import { captureJobs } from "./rust-runner/capture-jobs";
+import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 import { writeUserFile } from "./user-file";
 
 /**
  * The settings of a file that says yes. It names no summarizer, so what is queued waits and keeps its text. The daemon
- * starts over it, and the start of the harness writes the no. The daemon's first look at the file begins as its store opens
- * and is over by then in practice, so it meets none, and behind `"enabled": false`, where no plugin runs, the time of the
- * file's change alone keeps the first line out.
+ * starts over it, the walk waits until its first look at the file is over (`firstLookIsOver`), and the start of the harness
+ * writes the no. So that look meets none, and behind `"enabled": false`, where no plugin runs, the time of the file's
+ * change alone keeps the first line out.
  */
 export const YES = {
     enabled: true,
@@ -44,6 +46,19 @@ export const OWN_FILES = [
         queued: withAnswers(SECOND),
     },
 ];
+
+/**
+ * Waits until the daemon's stores are open and has it look at the person's file. Its first look is handed to a thread as
+ * the memory store opens, ahead of the Kernel store that `awaitStore` waits for. One look runs at a time, so a first one
+ * that has begun by then is over once this one is answered.
+ */
+export async function firstLookIsOver(stack: HermeticHostStack, root: string): Promise<void> {
+    await awaitStore(stack, root);
+    const identity = { project_root: root, harness: "pi", session: "first-look" };
+    const question = { method: "session.status", session_id: identity.session, looks: true };
+    const status = await stack.contextRequest(identity, question);
+    if (status.capture !== "on") throw new Error(`no look found a yes: ${JSON.stringify(status)}`);
+}
 
 /**
  * Lets the harness under `configDir` read the file that the fixture's daemon reads, as one person's own file is one file.
