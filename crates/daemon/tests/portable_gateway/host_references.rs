@@ -258,7 +258,7 @@ async fn a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out() {
     let daemon = Daemon::start().await;
     let other = Host::bound(&daemon, "s-1").await;
     let first = refer("doc-1", 7, 1, &["delta"]);
-    other.write("a-lamp", first).await;
+    assert_eq!(other.write("a-lamp", first).await["outcome"], "written");
     let (sent, standing) = (retire("doc-1", 7, 1), pair("doc-1", 7));
     let seam = Paged::of(&daemon, usize::MAX, Loss::Commit);
     let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);

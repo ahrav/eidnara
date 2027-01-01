@@ -594,8 +594,12 @@ fn write_step(word: &str) -> &'static str {
         "denied" => {
             "Do not resend; the binding does not allow the request. For a `write`: the binding does \
              not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` \
-             makes the write allowed, and a new binding does not lift an archive. Where the same write was sent before \
-             and answered `unavailable`, this `denied` leaves open whether that send took effect."
+             makes the write allowed, and a new binding does not lift an archive. Against these first words, the last \
+             `correct` or `retire` of a key that is still wanted and that is `denied` because memory was off or the \
+             workspace was archived is still owed. No answer names that cause or tells that it has ended, so tell the \
+             person, and send it again with the same `write_id`, form, pair and content once the workspace is restored \
+             or, where memory was off, once memory is on and this server is launched anew. Where the same write was sent \
+             before and answered `unavailable`, this `denied` leaves open whether that send took effect."
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
