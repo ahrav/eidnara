@@ -2311,7 +2311,8 @@ session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statemen
 only to sessions of the same project that name the same principal. The list of files that your messages named is kept
 apart further: a session that names you lists the files that sessions under your name noted, and no others. A file
 that a session with no name noted, or that an earlier release noted in any session, is listed only in sessions that
-name nobody, so once you set a name your sessions no longer list those. In a session
+name nobody, so once you set a name your sessions no longer list those; a session that was given such a line before
+keeps it until its memory block is composed anew. In a session
 that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a

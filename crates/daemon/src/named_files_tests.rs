@@ -2828,6 +2828,38 @@ async fn two_people_and_a_session_with_no_name_each_list_their_own_file() {
     }
 }
 
+/// A named person's read holds her own records under its caps. A newer record with no person takes no place of them, by
+/// rows or by bytes, and cuts nothing short. Rejects a read that leaves the other reader's rows out behind its caps.
+#[tokio::test]
+async fn a_record_with_no_person_takes_no_place_in_a_named_persons_read() {
+    let files = ["docs/alice.md", "docs/nobody.md"];
+    let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1").reader();
+    let listed = || {
+        let wait = named_files::changes::PassWait::default();
+        let tip = store.tip().unwrap();
+        let (lines, _, cut_short) =
+            named_files::delivered(&store, &hers, "next", tip, &wait).unwrap();
+        let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
+        (paths_of(&lines), cut_short)
+    };
+    let by = || Instant::now() + Duration::from_secs(5);
+    let cap =
+        |caps| canonical_memory::cap_for_test(canonical_memory::Capped::NamedFiles, &hers, caps);
+    named_files::record(&store, &hers, "s1", files[0], USED_MS, by()).unwrap();
+    let her_bytes = decision_rows(&handler)[0].2.len();
+    cap((1, 1 << 20));
+    assert_eq!(listed(), (vec![files[0].to_owned()], false));
+    let nobody = session_binding(&project, "s2").kernel_project;
+    named_files::record(&store, &nobody, "s2", files[1], USED_MS + 1, by()).unwrap();
+    // One row, and then room for eight rows and for the bytes of her record alone.
+    for caps in [(1, 1 << 20), (8, her_bytes)] {
+        cap(caps);
+        assert_eq!(listed(), (vec![files[0].to_owned()], false), "{caps:?}");
+    }
+}
+
 /// Two people, and nobody, use one file under one session id: each has a record, and its commit, repeated as a restarted
 /// daemon repeats it, replays the first and stores nothing. Rejects an id without the person, whose second write is
 /// refused, and a memo that takes the file for recorded once anyone has used it.
@@ -2972,7 +3004,11 @@ async fn a_name_that_the_redaction_would_rewrite_records_no_file_for_anyone() {
 #[tokio::test]
 async fn a_record_from_before_stays_with_no_person_beside_a_named_persons_own() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    record_use(&handler, &project, "s1", NOTES);
+    // The earlier record has the later use, so the day of a line says which records it counts.
+    let earlier = session_binding(&project, "s1").kernel_project;
+    let store = handler.kernel.kernel_store().unwrap();
+    let by = Instant::now() + Duration::from_secs(5);
+    named_files::record(&store, &earlier, "s1", NOTES, USED_MS + 2 * 86_400_000, by).unwrap();
     let before = decision_rows(&handler);
     let hers = persons_binding(&project, "pi", Some("alice"), "s1");
     notes_are_read(&handler, &hers).await;
@@ -2980,11 +3016,11 @@ async fn a_record_from_before_stays_with_no_person_beside_a_named_persons_own() 
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert_eq!(rows[..1], before);
     assert!(rows[1].1.ends_with(ALICES_TERM), "{rows:?}");
-    let (old, new) = ("1970-01-02", "2023-11-14");
+    let (from_before, her_own) = ("2023-11-16", "2023-11-14");
     for (person, day, listed) in [
-        (None, old, 1),
-        (Some("bob"), old, 0),
-        (Some("alice"), new, 1),
+        (None, from_before, 1),
+        (Some("bob"), from_before, 0),
+        (Some("alice"), her_own, 1),
     ] {
         let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s2"));
         let used = format!("in 1 earlier session, last on {day};");

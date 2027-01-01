@@ -237,6 +237,9 @@ pub(crate) enum RowSelection<'a> {
     Objects(&'a [String]),
     /// Applied in the kernel query as well; `keeps` re-checks each returned row.
     DomainDecisions(&'a str),
+    /// The domain's decisions under the scope of this id alone, of those that the route reads. `keeps` holds a row to it
+    /// ahead of the caps, so a row under another scope takes no place of the read and cuts nothing short.
+    ScopedDomainDecisions(&'a str, &'a str),
     /// The named objects, applied in the kernel query, of which the decision objects of the domain are kept, with
     /// the walk's measure of each: a row whose payload and other stored texts pass the frame is not read. It
     /// fails the read where it would be the page's first row, as a plain page's first row does, and ends the
@@ -254,6 +257,10 @@ impl RowSelection<'_> {
             Self::Objects(_) => true,
             Self::DomainDecisions(domain_id) | Self::DomainObjects(_, domain_id, _) => {
                 row.object.object_kind == "decision" && row.object.domain_id == domain_id
+            }
+            Self::ScopedDomainDecisions(domain_id, scope_id) => {
+                Self::DomainDecisions(domain_id).keeps(row)
+                    && row.scope_id.as_deref() == Some(scope_id)
             }
         }
     }
@@ -1354,16 +1361,27 @@ fn selected_rows(
         (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), None) => {
             store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
         }
-        (RowSelection::DomainDecisions(domain_id), Some(budget)) => store
-            .visible_domain_decisions_as_of_in_scope_within_budget(
-                surface,
-                requested,
-                domain_id,
-                Some(scope),
-                budget,
-            )?,
-        (RowSelection::DomainDecisions(domain_id), None) => store
-            .visible_domain_decisions_as_of_in_scope(surface, requested, domain_id, Some(scope))?,
+        (
+            RowSelection::DomainDecisions(domain_id)
+            | RowSelection::ScopedDomainDecisions(domain_id, _),
+            Some(budget),
+        ) => store.visible_domain_decisions_as_of_in_scope_within_budget(
+            surface,
+            requested,
+            domain_id,
+            Some(scope),
+            budget,
+        )?,
+        (
+            RowSelection::DomainDecisions(domain_id)
+            | RowSelection::ScopedDomainDecisions(domain_id, _),
+            None,
+        ) => store.visible_domain_decisions_as_of_in_scope(
+            surface,
+            requested,
+            domain_id,
+            Some(scope),
+        )?,
     };
     // The rows are filtered where they stand: a read of a whole domain can hold any number of them.
     let mut failed = None;

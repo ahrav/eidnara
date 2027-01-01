@@ -1009,7 +1009,7 @@ fn day(at_ms: i64) -> String {
 /// more sessions used first, then the one used last, then the lesser path,
 /// at most [`MAX_DELIVERED`]. Each line holds the path, how many sessions
 /// used the file, the day of the last use, and when the file last changed
-/// ([`changes::last_changes`]). The read holds the newest
+/// ([`changes::last_changes`]). The read holds the newest of the reader's
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
 /// paths. It also returns the paths that pass those checks after the first
@@ -1031,19 +1031,18 @@ pub(crate) fn delivered(
         sessions: HashSet<String>,
         last_ms: i64,
     }
+    let readers_scope = project.reader_id();
     let read = kernel_routes::read::read_visible_within(
         store,
         project,
         Surface::ExplicitSearch,
         Some(tip),
-        RowSelection::DomainDecisions(DOMAIN_ID),
+        RowSelection::ScopedDomainDecisions(DOMAIN_ID, &readers_scope),
         read_caps(Capped::NamedFiles, project),
     )?;
     let mut files: HashMap<&str, File> = HashMap::new();
-    let readers_scope = project.reader_id();
     for row in &read.rows {
         if row.visibility == SurfaceVisibility::Hidden
-            || row.scope_id.as_deref() != Some(readers_scope.as_str())
             || row.object.sensitivity != kernel::Sensitivity::Normal
             || row.object.source_id != SOURCE_ID
             || row.object.source_kind != SOURCE_KIND
