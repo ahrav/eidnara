@@ -12,6 +12,7 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import {
     createPiIsolatedEnv,
     detectPiPrereqs,
@@ -100,6 +101,7 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         noteFixtureRoot(env.baseDir);
         writeFileSync(join(env.agentDir, "extensions", "reloader.ts"), RELOADER);
         host = await product.startHost(dataDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
     }, 600_000);
 
     afterAll(async () => {

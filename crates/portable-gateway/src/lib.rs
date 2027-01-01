@@ -72,8 +72,13 @@
 //! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
 //! `unavailable`; one whose record moves twice to another live head while one Read works can answer `unavailable`. A
 //! memory of the class `sensitive` is read as any other memory of the workspace, as the plugins' explicit search serves
-//! it: the provenance's label is the caution the lookup that resolved the key read for its head, the class adds none of
-//! its own, and the provenance holds no member for it. The surface hides the class `secret` and a memory the store
+//! it: the provenance's label is the caution the lookup that resolved the key read for its head, or `outdated` in the
+//! place of `inferred` where the head's row is labeled and its rationale is a capture's record (below) of work in
+//! progress that ended, one whose `lifetime` is `current_work` and whose `ended_by` is an object with a string
+//! `memory` and a string `session`, or of a statement that a later one changed, one whose `changed_by` is an object with
+//! the `effect` `replaced` or `moot`, a string `session` and a string `message`; Find labels a result by the same rule. The
+//! class adds no label of its own, and the
+//! provenance holds no member for it. The surface hides the class `secret` and a memory the store
 //! marks `rejected`, `contradicted` or `quarantined`.
 //!
 //! A rationale is answered as the daemon serves it, with the secrets masked that its build knows, but for one case: a
@@ -240,13 +245,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Coverage, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
-    SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
+    Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -567,6 +572,25 @@ impl<D: Daemon> Binding<D> {
     /// Whether the binding holds `name` among its `sources`.
     fn lists(&self, name: &str) -> bool {
         self.sources.iter().any(|source| source == name)
+    }
+
+    /// [`capture::unkept`] of the class that Bind's answer names for each source that a part of `form` states: none for one
+    /// that Bind's `sources` does not list and for one that no capability does, as an alias. Once a `reach` has mapped the
+    /// binding, a part of `assistant` that states none refuses the `offer` too, since its text can be an alias's.
+    fn unkept(&self, form: &CaptureForm) -> Option<CaptureBody> {
+        let CaptureForm::Offer(OfferForm { parts }) = form else {
+            return None;
+        };
+        let class = |name: &String| {
+            let mut served = capabilities(self.version).into_iter();
+            let own = served.find(|of| of.source == *name && self.lists(name))?;
+            Some(own.retention_class())
+        };
+        let named = parts.iter().filter_map(|part| part.source.as_ref());
+        let is_refused = self.reached.is_some()
+            && (parts.iter()).any(|part| part.by == Author::Assistant && part.source.is_none());
+        let refusal = Refusal::UnsupportedUse;
+        capture::unkept(named.map(class)).or(is_refused.then_some(CaptureBody::Refused { refusal }))
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
@@ -1011,7 +1035,7 @@ impl<D: Daemon> Gateway<D> {
     /// field, or whose principal's name, the store would mask answers `denied`, and so does one whose key holds a mark of the
     /// store's, which no Find could tell from a masked key. The daemon can work on behind a commit that
     /// overwrote an earlier text, past the deadline too: the answer is then `unavailable`, and the same `write` sent again
-    /// tells what stands. A `retire` sent again takes out a later hand-in of its revision too.
+    /// tells what stands.
     ///
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
     /// commit too. The gateway keeps
@@ -1077,19 +1101,25 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not
-    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon.
+    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon. So is an `offer` with a
+    /// part whose `source` is an alias, mapped or not, or one that Bind's `sources` does not list or the build does not serve.
+    /// Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or on a binding that a
+    /// `reach` has mapped, also behind an `end` of its aliases, with a part of `assistant` that states no `source`, is
+    /// refused with `unsupported_use`, decided so too; no part of either is taken in.
     ///
     /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
     /// of that role, dated at `received`, and keeps nothing of a part of `tool` or of white space alone; one with no other
     /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
-    /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, and `expired`
+    /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
+    /// output or an outcome back, and `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
     /// whatever the form. Such a `denied` stores nothing of an
     /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
-    /// spent budget, a look at the user's file that got no answer in time, a full queue, a store that failed, a host session that the daemon still knows under another root of the
+    /// spent budget, a look at the user's file that got no answer in time, a `result` under a lease whose earlier `result` is
+    /// still being settled, a full queue, a store that failed, a host session that the daemon still knows under another root of the
     /// workspace, a call that failed and an answer that says none of the above are
     /// `unavailable`.
     ///
@@ -1098,10 +1128,14 @@ impl<D: Daemon> Gateway<D> {
     /// As [`Gateway::read`] does.
     #[must_use = "the answer is the only output of a `capture`"]
     pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
-        let source = (self.binding(&request.handle).ok())
-            .and_then(|binding| binding.source(MEMORY_SOURCE, Operation::Capture));
-        let outcome = match source {
-            Some(source) => {
+        let served = self.binding(&request.handle).ok().and_then(|binding| {
+            let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
+            Some((source, binding.unkept(&request.form)))
+        });
+        let body = match served {
+            None => CaptureBody::Answered(CaptureOutcome::Denied),
+            Some((_, Some(unkept))) => unkept,
+            Some((source, None)) => CaptureBody::Answered(
                 capture::capture(
                     &self.daemon,
                     source.route,
@@ -1110,13 +1144,12 @@ impl<D: Daemon> Gateway<D> {
                     request,
                     received,
                 )
-                .await
-            }
-            None => CaptureOutcome::Denied,
+                .await,
+            ),
         };
         CaptureAnswer {
             request_id: Some(request.request_id.clone()),
-            body: CaptureBody::Answered(outcome),
+            body,
         }
     }
 
@@ -1205,14 +1238,16 @@ impl<D: Daemon> Gateway<D> {
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, which on version 2 also names the equal memories of the last one's source just
+    /// key and its head's caution from a chain lookup, which on version 2 also names the equal memories of the last
+    /// one's source just
     /// behind the limit, so that their keys tell which are within it, asking again for the ids of the results alone that a
     /// lookup leaves `unresolved` behind its first id,
     /// leaves out on version 2 every one of those equal memories where their keys do not tell which are within the limit,
     /// and leaves out a result whose stored author or applicability is out of an answer's bounds on version 2, whose chain
     /// names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
-    /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
+    /// the first read by id is returned and none is answered with no label for want of a word. The row that read serves
+    /// gives the result its label by that caution, as the section "What Read serves" states. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
     /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, a source whose own route
     /// alone ended answers `unavailable` beside the others, and a Find whose budget
@@ -1300,8 +1335,8 @@ impl<D: Daemon> Gateway<D> {
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
     /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
-    /// read, with the label the lookup that resolved the key gave
-    /// the head. The Read has one budget, `deadline_ms` from
+    /// read, with the label by that section's rule, from the caution of the lookup that
+    /// resolved the key. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, the end of the source's own route,
     /// a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another

@@ -259,17 +259,6 @@ async fn a_refusal_that_lasts_spends_one_job_and_the_rest_wait() {
     host.end().await;
 }
 
-/// Puts the clock back by what the waits have moved it.
-struct PutBack(Arc<Waits>);
-
-impl Drop for PutBack {
-    fn drop(&mut self) {
-        for _ in self.0.asked.lock().unwrap().iter() {
-            kernel::test_clock::step(-self.0.steps_ms);
-        }
-    }
-}
-
 /// No wait passes the end of the job's queue time, at which the ledger ends an attempt too. Behind a refusal
 /// that leaves no room, in either stage, the next attempt follows at once. Rejects a wait that is held to the attempt's
 /// thirty seconds alone.
@@ -279,8 +268,8 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
         let scripted = Arc::new(Scripted::default());
         let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
         assert_eq!(select_apart(&rig).await, 1);
-        // The review keeps the end that it took the job with. The first wait moves the clock to where eight seconds are left
-        // at the most, so the second wait of ten has no room, however slow the machine is. The ledger's end moves off at
+        // The review keeps the end that it took the job with. The first wait moves the review's clock to where eight seconds are
+        // left at the most, so the second wait of ten has no room, however slow the machine is. The ledger's end moves off at
         // each send, so that it cuts no attempt.
         let ends_in = |store: &MemoryStore, room: i64| {
             let end = crate::now_ms() + room;
@@ -294,7 +283,6 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
             steps_ms: 20_000,
             ..Waits::default()
         });
-        let _put_back = PutBack(Arc::clone(&waits));
         scripted.ends(&script);
         assert_eq!(WAITS.scope(Arc::clone(&waits), rig.drain()).await, 1);
         assert_eq!(*waits.asked.lock().unwrap(), [Duration::from_secs(5)]);

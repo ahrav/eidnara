@@ -18,15 +18,15 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent,
-    SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, Variation,
-    comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    CaptureExpect, Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider,
+    Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram,
+    Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CaptureAnswer, Client, EndAnswer, EndRequest, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReachSource, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request, WriteAnswer, WriteRequest,
-    decode_answer,
+    BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, Client,
+    EndAnswer, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, MAX_LINE_BYTES,
+    ReachAnswer, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Reply, Request, WriteAnswer, WriteRequest, decode_answer,
 };
 use serde_json::json;
 
@@ -171,6 +171,161 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_prov
         assert_eq!(through.bound_versions, direct.bound_versions);
         assert_eq!(through.passed_over, direct.passed_over);
     }
+}
+
+/// A program that changes one member of a leased piece on its way to its host fails the step that asked for the piece,
+/// in a text that opens "the program failed: " and names the member, and is ended there. `sh` stands in the client's
+/// place with `sed -u` behind the gateway's command, over the scripted provider, in nine of version 2's files that
+/// expect `work`: it puts a `0` ahead of the `work_id`, cuts `system` to its first 20 characters, replaces it or puts
+/// a letter ahead of it or behind it, puts a space ahead of `prompt` or a letter behind it, writes 16 or 4097 for the
+/// 4096 of `max_output_tokens`, and 1, 176749 or 180001 for the 180000 of `lease_ms`; where it changes `prompt` and
+/// `lease_ms`, `prompt` is named. With 176750 for `lease_ms`, less by the step's wait, each file passes. Rejects a
+/// form that takes the program's `work` as it comes; one that takes a `work_id` which its gateway did not send; one
+/// that leaves a member out, holds a text to a part of the one sent or the tokens to a least or a most, or names
+/// another member than the first; one that holds `lease_ms` to no least, to no most, to the value that was sent alone
+/// or to twice the wait; and one that leaves the program running behind the step.
+#[test]
+fn a_program_that_changes_a_member_of_a_leased_piece_fails_the_step_that_asked_for_it() {
+    let files = [
+        "capture-answered",
+        "capture-by-tool-and-assistant",
+        "capture-by-user",
+        "capture-of-a-transient-source",
+        "capture-offer-twice",
+        "capture-quoting-another-part",
+        "capture-result-twice",
+        "capture-work-behind-a-reach",
+        "capture-work-of-another-binding",
+    ];
+    let case = |file: &&str| -> Case {
+        let text = std::fs::read(fixtures_version_2_dir().join(format!("{file}.json")));
+        serde_json::from_slice(&text.expect("the case file")).expect("a case")
+    };
+    let cases: Vec<Case> = files.iter().map(case).collect();
+    // Each case's result through `sed -u` with `script` behind the gateway's command, and how many programs' pipes
+    // stand in the caller's directory behind the run: the last file leaves its four gateways open.
+    let through = |script: &str| -> (Vec<CaseResult>, usize) {
+        let scratch = scratch("through-program-leased-piece");
+        let program = ["sh", "-c", r#""$@" | sed -u "$0""#, script].map(OsString::from);
+        let inner = ScriptedProvider::optional_operations().with_write();
+        let mut provider =
+            ThroughProgram::new(inner, program.to_vec(), Vec::new(), scratch.clone());
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let left = entries(&scratch).len();
+        drop(provider);
+        std::fs::remove_dir(&scratch).expect("the scratch directory is empty and goes");
+        let results = report.cases.into_iter().map(|case| case.result);
+        (results.collect(), left)
+    };
+    // Each script names first the member that its failure has to name. Each step that asks for work waits 3,250 ms:
+    // its deadline of 1,000 ms, the client grace of 250 ms and 2 s.
+    let planted = [
+        r#"s/"work_id":"/&0/"#,
+        r#"s/"system":"\(.\{20\}\)[^"]*"/"system":"\1"/"#,
+        r#"s/"system":"[^"]*"/"system":"You are a helpful assistant."/"#,
+        r#"s/"system":"/&x/"#,
+        r#"s/"system":"[^"]*/&x/"#,
+        r#"s/"prompt":"/"prompt":" /"#,
+        r#"s/\("prompt":".*\)","max_output_tokens"/\1x","max_output_tokens"/"#,
+        r#"s/"prompt":"/"prompt":" /;s/"lease_ms":180000/"lease_ms":1/"#,
+        r#"s/"max_output_tokens":4096/"max_output_tokens":16/"#,
+        r#"s/"max_output_tokens":4096/"max_output_tokens":4097/"#,
+        r#"s/"lease_ms":180000/"lease_ms":1/"#,
+        r#"s/"lease_ms":180000/"lease_ms":176749/"#,
+        r#"s/"lease_ms":180000/"lease_ms":180001/"#,
+    ];
+    let asks = |step: &Step| match step {
+        Step::Capture(call) => call.expect == CaptureExpect::Work,
+        _ => false,
+    };
+    let mut untold = Vec::new();
+    for fault in planted {
+        let member = fault.split('"').nth(1).expect("a member's name");
+        let said = format!("whose `{member}` is not what its gateway sent");
+        let (results, left) = through(fault);
+        for ((file, case), result) in files.iter().zip(&cases).zip(results) {
+            let asked = case.steps.iter().position(asks);
+            let is_told = match &result {
+                CaseResult::Fail { step, reason } => {
+                    *step == asked
+                        && reason.starts_with("the program failed: ")
+                        && reason.ends_with(&said)
+                }
+                _ => false,
+            };
+            if !is_told {
+                untold.push(format!("{fault}: {file}: {result:?}"));
+            }
+        }
+        // The last file's step on its first gateway failed, so the programs of the three others stand.
+        if left != 3 {
+            untold.push(format!("{fault}: the pipes of {left} programs stand"));
+        }
+    }
+    assert!(untold.is_empty(), "{untold:#?}");
+    let within = through(r#"s/"lease_ms":180000/"lease_ms":176750/"#);
+    let passed = (vec![CaseResult::Pass; files.len()], 4);
+    assert_eq!(within, passed, "less by the step's wait");
+}
+
+/// A piece that a program hands on behind a later one is held to the `work` that its gateway sent under its own
+/// `work_id`, and its `lease_ms` by the wait of its own step. The program asks its gateway twice for each `work`, hands
+/// the first piece on once the second has come, and takes 3,000 ms off its lease of 90,000 ms. At a deadline of
+/// 1,000 ms, whose wait is 3,250 ms, the piece passes; at 500 ms, whose wait is 2,750 ms, the step fails with
+/// `lease_ms` named. Rejects a far end that keeps the last `work` alone, which knows no first piece at either
+/// deadline, a wait that is not the step's own, and a least that does not follow the lease that was sent.
+#[test]
+fn a_piece_handed_on_behind_a_later_one_is_held_to_its_own_and_to_the_wait_of_its_step() {
+    let twice = r#"sed -u '/"work":{/p' | "$0" "$@""#;
+    let first = r#"sed -u '/"outcome":"work"/{N;s/"lease_ms":90000/"lease_ms":87000/;P;d;}'"#;
+    let ahead = format!("{twice} | {first}");
+    let program = ["sh", "-c", &ahead].map(OsString::from);
+    let scratch = scratch("through-program-ahead");
+    let handed = |deadline_ms: u32| {
+        let inner = failing(Duration::from_secs(120));
+        let mut provider =
+            ThroughProgram::new(inner, program.to_vec(), Vec::new(), scratch.clone());
+        let form = json!({"work": {}}).as_object().expect("a form").clone();
+        let (request_id, handle) = ("c-1".to_owned(), "h".to_owned());
+        let work = SentCapture {
+            request_id,
+            handle,
+            deadline_ms,
+            form,
+        };
+        provider.capture(LEASING, &work).map(|answer| answer.body)
+    };
+    let (within, past) = (handed(1000), handed(500));
+    std::fs::remove_dir(&scratch).expect("the scratch directory is empty and goes");
+    let Ok(CaptureBody::Answered(CaptureOutcome::Work(work))) = within else {
+        panic!("{within:?}");
+    };
+    assert_eq!((&*work.work_id, work.lease_ms), ("1", 87_000));
+    let said =
+        "the client's program handed on a `work` whose `lease_ms` is not what its gateway sent";
+    let said = ProviderError(format!("the program failed: {said}"));
+    assert_eq!(past, Err(said));
+}
+
+/// The end of a program removes its two pipes and leaves what else stands in their directory: a file that the test put
+/// there stays behind the provider's drop, alone. Rejects an end that removes the directory with all that it holds.
+#[test]
+fn the_end_of_a_program_leaves_what_else_stands_in_its_pipes_directory() {
+    let scratch = scratch("through-program-kept");
+    let inner = failing(Duration::from_secs(120));
+    let mut provider = ThroughProgram::new(inner, vec!["env".into()], Vec::new(), scratch.clone());
+    provider.bind("g", &a_bind()).expect("a bind");
+    let [pipes] = entries(&scratch)
+        .try_into()
+        .expect("one program's directory");
+    let pipes = scratch.join(pipes);
+    assert_eq!(entries(&pipes), ["answers", "requests"]);
+    std::fs::write(pipes.join("kept"), b"kept").expect("a file beside the pipes");
+    drop(provider);
+    assert_eq!(entries(&pipes), ["kept"], "what stays behind the drop");
+    std::fs::remove_file(pipes.join("kept")).expect("the file goes");
+    std::fs::remove_dir(&pipes).expect("the pipes' directory is empty and goes");
+    std::fs::remove_dir(&scratch).expect("the scratch directory is empty and goes");
 }
 
 /// The release set gives every case the result of the run at the interface through the example client behind far
@@ -505,11 +660,12 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
-/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer,
-/// lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
+/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer
+/// and twice that for work, lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
 /// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
 /// it passed over too. What it answered in a gateway's place it counts from [`ANSWERED`] on, three for each entry of the list.
+/// On the gateway [`LEASING`] it answers each `capture` itself, with a piece whose `work_id` is the list's length.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -538,6 +694,7 @@ const UNBOUND: &str = "a gateway whose Bind the provider fails";
 const HELD: &str = "a gateway whose Bind the provider holds";
 const UNCLOSED: &str = "a gateway whose close the provider fails";
 const AT_3: &str = "a gateway whose Bind the provider binds at version 3";
+const LEASING: &str = "a gateway whose every `capture` the provider answers with a new piece";
 
 impl Provider for Failing {
     fn build_identity(&self) -> String {
@@ -631,7 +788,19 @@ impl Provider for Failing {
     ) -> Result<CaptureAnswer, ProviderError> {
         self.2.push("capture");
         std::thread::sleep(self.3);
-        self.0.capture(gateway, request)
+        if gateway != LEASING {
+            return self.0.capture(gateway, request);
+        }
+        let work = LeasedWork {
+            work_id: self.2.len().to_string(),
+            system: "a system".to_owned(),
+            prompt: "a prompt".to_owned(),
+            max_output_tokens: 1,
+            lease_ms: 90_000,
+        };
+        let body = CaptureBody::Answered(CaptureOutcome::Work(work));
+        let request_id = Some(request.request_id.clone());
+        Ok(CaptureAnswer { request_id, body })
     }
 
     fn find(&mut self, _: &str, _: &Sent<FindRequest>) -> Result<FindAnswer, ProviderError> {
@@ -656,6 +825,10 @@ impl Provider for Failing {
 
     fn bind_wait(&self) -> Duration {
         self.1
+    }
+
+    fn work_wait(&self) -> Duration {
+        2 * self.1
     }
 }
 
@@ -1107,8 +1280,8 @@ fn the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step() {
 /// A Bind waits the wrapped provider's `bind_wait` for the program's answer, here 3 s, behind a program that
 /// starts its relay and never answers: a form that waited a bound of its own, the 10 s start wait or the default
 /// 120 s, fails this. The program's shell holds its output open, also where `sh` runs its last command in its own
-/// place. The form names the same wait as its own `bind_wait`, to a client that stands around it; a form that kept
-/// the interface's default of 120 s fails that.
+/// place. The form names the same wait as its own `bind_wait`, to a client that stands around it, and the same `work_wait`; a form that kept
+/// the interface's defaults of 120 s and of none fails that.
 #[test]
 fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null; exit 0"#;
@@ -1133,6 +1306,7 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let failing = failing(wait);
     let form = ThroughProgram::new(failing, Vec::new(), Vec::new(), PathBuf::new());
     assert_eq!(form.bind_wait(), wait, "the form's own Bind wait");
+    assert_eq!(form.work_wait(), 2 * wait, "the form's own wait for work");
 }
 
 /// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`
