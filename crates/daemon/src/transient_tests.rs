@@ -2869,7 +2869,7 @@ fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
 }
 
 /// An answer that comes again under the user's role is known by its stored word, also with a file behind it, whatever the
-/// list names. Typed words stay the person's where a file has gone from their message or stands ahead of them now.
+/// list names. Typed words stay the person's where one of two files has gone from their message or stands ahead of them now.
 #[test]
 fn a_stored_answer_stays_one_beside_a_given_file() {
     let [line, read] = read_parts("/w/a", "ten");
