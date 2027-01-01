@@ -73,20 +73,23 @@ impl Session {
             cfg: "cfg",
             first: TransformResponse::session_busy(),
         };
-        session
-            .store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, ?1, 'active', 1)",
-                    [PROFILE],
-                )?;
-                Ok(())
-            })
-            .unwrap();
         session.first = session.pass(1_000);
         assert_eq!(outcome(&session.first).0, "HARD", "{profile}");
         session
+    }
+
+    /// Lays the user's profile in the stored units as an earlier build composed it: `PROFILE` in m0, and `NEWER_PROFILE`
+    /// as a delta ahead of m1's notes, where it has any.
+    fn lay_profile(&self) {
+        super::tests::lay_profile_in_stored_m0(&self.store, "epoch", PROFILE);
+        self.rewrite_core(|core| {
+            let mut units = core.frozen_units.iter_mut();
+            let m1 = units.find(|unit| unit.key == "m1").unwrap();
+            if let Some(at) = m1.frozen_payload.rfind("<new-notes>\n- #") {
+                let delta = format!("<new-user-profile>\n- {NEWER_PROFILE}\n</new-user-profile>\n");
+                m1.frozen_payload.insert_str(at, &delta);
+            }
+        });
     }
 
     /// A pass at `input_tokens` of 200,000: 1,000 defers, 150,000 passes the execute threshold.
@@ -138,11 +141,15 @@ impl Session {
 
     /// The in-session m1 digest of the store's inputs with `memory` as the memory revision.
     fn digest(&self, memory: Option<u64>) -> u64 {
+        self.digest_at(0, memory)
+    }
+
+    fn digest_at(&self, version: u64, memory: Option<u64>) -> u64 {
         crate::m1_compose::m1_revision_signal_timed(
             &self.store,
             "git:proj",
             "epoch",
-            0,
+            version,
             true,
             None,
             None,
@@ -197,8 +204,8 @@ impl Session {
             .unwrap();
     }
 
-    /// A folding session over `WINDOW` with memory in both units: m0 holds `FIRST`, `PROFILE` and
-    /// two summaries beside `DOCUMENT`, and m1 a third summary, a newer profile line and a note.
+    /// A folding session over `WINDOW` with memory in both units, as an earlier build stored it: m0 holds `FIRST`,
+    /// `PROFILE` and two summaries beside `DOCUMENT`, and m1 a third summary, a newer profile line and a note.
     fn folded(profile: &'static str) -> Self {
         Self::folded_on(profile, "2026-01-02")
     }
@@ -239,40 +246,20 @@ impl Session {
         s.store
             .append_history_segments("epoch", &[segment(3)])
             .unwrap();
-        let note = memory_store::NoteWriteInput {
-            project_path: "git:proj",
-            route_project_root: None,
-            session_id: Some("writer"),
-            content: NOTE,
-            surface_condition: Some("always"),
-            anchor_block_id: None,
-            anchor_ordinal: None,
-            compiled_provider: None,
-            compiled_config: None,
-            compiled_at: None,
-            compile_status: None,
-            now_ms: 1,
-        };
-        s.store.insert_project_note(note).unwrap();
-        s.store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute("UPDATE notes SET status = 'ready'", [])?;
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (2, ?1, 'active', 2)",
-                    [NEWER_PROFILE],
-                )
-            })
-            .unwrap();
+        super::deferred_notes::ready_note(&s.store, "git:proj", NOTE);
+        // A version other than 0, which the digest of the stored m1 holds, as the earlier build's state-sync left it.
         s.rewrite_meta(|meta| meta.user_profile_version += 1);
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
+        assert!(!served(&soft).contains(NOTE), "{profile}");
+        assert_eq!(s.meta().m1_user_profile_version, 1, "{profile}");
+        s.lay_profile();
+        let stored = s.stored_units().concat();
         let beside = [SHOWN_NOTE, DOCUMENT];
         for text in MEMORIES.iter().chain(&SUMMARIES).chain(&beside) {
-            assert!(served(&soft).contains(text), "{profile} {text}");
+            assert!(stored.contains(text), "{profile} {text}");
         }
-        assert!(!served(&soft).contains(NOTE), "{profile}");
         s
     }
 
@@ -935,7 +922,10 @@ fn a_disable_after_a_withheld_composition_rebuilds_m0_without_the_profile() {
         .flat_map(|profile| [(profile, false), (profile, true)])
     {
         let mut s = Session::first_read(profile, folds, withheld());
-        assert!(served(&s.first).contains(PROFILE), "{profile} {folds}");
+        s.lay_profile();
+        let stored = s.pass(1_000);
+        assert_ne!(stored.action, "HARD", "{profile} {folds}");
+        assert!(served(&stored).contains(PROFILE), "{profile} {folds}");
         s.ctx.memory_enabled = false;
         s.ctx.project_memory = None;
         let rebuilt = s.pass(1_000);
@@ -1584,6 +1574,328 @@ fn assert_steady(s: &Session, expected: &TransformResponse) {
     assert_eq!(served(&steady), served(expected), "{}", s.profile);
 }
 
+/// A line that an earlier build's `state_sync` left in the table `user_memories`.
+const ROW: &str = "Answers in French.";
+
+fn lay_row(store: &MemoryStore) {
+    let row = format!("INSERT INTO user_memories (content, promoted_at) VALUES ('{ROW}', 1)");
+    store.execute_tag_sql_for_test(&row).unwrap();
+}
+
+/// Rejects a removal of the table's writer alone.
+#[test]
+fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .chain(["owned-llmrunner"])
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        lay_row(&store);
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let mut request = req("new", "cfg", vec![item("u1", 1, "live prompt")]);
+        request.serializer_profile = profile.to_string();
+        let first = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(first.action, "HARD", "{case}");
+        let bytes = served(&first);
+        assert!(bytes.contains(FIRST.2), "{case}: {bytes}");
+        assert!(!bytes.contains(ROW), "{case}: {bytes}");
+        assert!(!bytes.contains("user-profile>"), "{case}: {bytes}");
+    }
+}
+
+/// A session goes on with what an earlier build stored of the profile, byte for byte, until the message that holds it is
+/// composed anew: m1 at its next `SOFT`, which a flush asks for here and a note gives a text, and m0 at its next `HARD`.
+#[test]
+fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        lay_row(&s.store);
+        let units = s.stored_units();
+        let steady = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(outcome(&steady), STEADY, "{profile}");
+        for text in [PROFILE, NEWER_PROFILE] {
+            assert!(served(&steady).contains(text), "{profile} {text}");
+        }
+        assert_eq!(m0_bytes(&steady), units[0], "{profile}");
+        assert_eq!(super::tests::m1_bytes(&steady), units[1], "{profile}");
+        assert_eq!(s.stored_units(), units, "{profile}");
+
+        // The versions differ, on which an earlier build's `SOFT` rendered a delta of the rows.
+        s.rewrite_meta(|meta| meta.m1_user_profile_version = 0);
+        add_ready_note(&s);
+        let soft = s.pass_over(&WINDOW, 150_000, false);
+        assert_eq!(soft.action, "SOFT", "{profile}");
+        assert_eq!(s.stored_units()[0], units[0], "{profile}");
+        let bytes = served(&soft);
+        assert!(bytes.contains(PROFILE) && bytes.contains(SHOWN_NOTE));
+        for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
+            assert!(!bytes.contains(text), "{profile} {text}");
+        }
+
+        s.cfg = "cfg-2";
+        let hard = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(hard.action, "HARD", "{profile}");
+        let bytes = served(&hard);
+        assert!(bytes.contains(FIRST.2), "{profile}");
+        for text in [PROFILE, ROW, "user-profile>"] {
+            assert!(!bytes.contains(text), "{profile} {text}");
+        }
+    }
+}
+
+/// The digests are those that commit `f33db02f65` stored for these sessions, whose profile version is 1. The versions of the
+/// second differ, as behind a delta that was empty. Rejects a digest that leaves the version out, or that takes another in
+/// its place: each stored session would render its m1 once more. The number also pins what std's `DefaultHasher` gives, which
+/// no Rust release promises to the next, so behind a new toolchain a failure can mean another hasher.
+#[test]
+fn a_stored_profile_version_renders_no_m1_anew() {
+    const EARLIER: u64 = 11_430_101_765_323_986_957;
+    for profile in NATIVE {
+        for rendered in [1, 0] {
+            let s = Session::folded(profile);
+            lay_row(&s.store);
+            s.rewrite_meta(|meta| meta.m1_user_profile_version = rendered);
+            let units = s.stored_units();
+            let versions = |s: &Session| {
+                let meta = s.meta();
+                (
+                    meta.m1_revision,
+                    meta.user_profile_version,
+                    meta.m1_user_profile_version,
+                )
+            };
+            assert_eq!(versions(&s), (EARLIER, 1, rendered), "{profile}");
+            // 150,000 tokens is a bust opportunity, which a moved digest takes for a `SOFT`.
+            let pass = s.pass_over(&WINDOW, 150_000, false);
+            assert_eq!(outcome(&pass), STEADY, "{profile} {rendered}");
+            assert_eq!(s.stored_units(), units, "{profile} {rendered}");
+            assert_eq!(versions(&s), (EARLIER, 1, rendered), "{profile}");
+        }
+    }
+}
+
+/// Each path that hashes the stored version, and each setting under which it hashes another. The stored digest is of the
+/// value that the third column names, as earlier builds chose it; the test above holds the hash itself. A `HARD` stores the
+/// same. Rejects a path or a setting that hashes another value.
+#[test]
+fn a_stored_digest_stands_on_either_path_whatever_the_memory_settings() {
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        for (memory, inject, hashed) in [
+            (true, true, 1),
+            (true, false, 0),
+            (false, true, 1),
+            (false, false, 1),
+        ] {
+            let case = format!("{profile}, folds {folds}, memory {memory}, inject {inject}");
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.memory_enabled = memory;
+            ctx.memory_auto_inject = inject;
+            ctx.project_memory = canonical_read(5, &[FIRST]).filter(|_| memory);
+            let mut s = behind_a_fold(Session::with_context(profile, ctx));
+            let digest = s.digest_at(hashed, s.frozen_revision());
+            s.rewrite_meta(|meta| {
+                meta.user_profile_version = 1;
+                meta.m1_revision = digest;
+            });
+            // 150,000 tokens is a bust opportunity, which a moved digest takes for a `SOFT`.
+            let pass = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&pass), STEADY, "{case}");
+            assert_eq!(s.meta().m1_revision, digest, "{case}");
+
+            s.rewrite_meta(|meta| meta.m1_revision = digest ^ 2);
+            s.cfg = "cfg-2";
+            let hard = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+            assert_eq!(hard.action, "HARD", "{case}");
+            assert_eq!(s.meta().m1_revision, digest, "{case}");
+            let behind = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&behind), STEADY, "{case}");
+        }
+    }
+}
+
+/// A version that an earlier build's `state_sync` raised behind the session's last pass: its m1 is rendered at the next
+/// bust, as that build did, and once, with rows in its table and with none, where that build rendered it at every bust.
+/// So is that of a digest behind a version that reads as settled. Rejects a digest that stays behind, by which each later
+/// bust renders m1 again.
+#[test]
+fn a_version_raised_behind_the_last_pass_renders_m1_once() {
+    for (profile, folds, rows, settled) in NATIVE.into_iter().flat_map(|profile| {
+        [
+            (false, true, 0),
+            (true, true, 0),
+            (true, false, 0),
+            (true, false, 1),
+        ]
+        .map(|(folds, rows, settled)| (profile, folds, rows, settled))
+    }) {
+        let case = format!("{profile}, folds {folds}, rows {rows}, settled {settled}");
+        let s = behind_a_fold(Session::new(profile, folds));
+        if rows {
+            lay_row(&s.store);
+        }
+        s.rewrite_meta(|meta| {
+            meta.user_profile_version = 1;
+            meta.m1_user_profile_version = settled;
+        });
+        let units = s.stored_units();
+        let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(outcome(&pass()).0, "SOFT", "{case}");
+        assert_eq!(s.stored_units(), units, "{case}");
+        assert!(
+            !folds || s.meta().m1_user_profile_version == 1,
+            "{case}: the version is settled"
+        );
+        assert_eq!(outcome(&pass()), STEADY, "{case}");
+    }
+}
+
+/// With memory on, automatic injection switched off calls for a rebuild of m0. Where a failed anchor defers the pass, the
+/// stored m0 is served as it stands, the profile in it, and the first pass that can compose m0 takes the profile out. With
+/// memory off already, the switch alone rebuilds nothing. Rejects an m0 that is rebuilt on the deferred pass, and a switch
+/// that rebuilds under memory that is off.
+#[test]
+fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.ctx.memory_auto_inject = false;
+        let units = s.stored_units();
+        for pass in 1..=2 {
+            let answer = s.pass_over(&WINDOW, 1_000, false);
+            let deferred = ("SOFT+", Some("lineage_anchor_mismatch"), None);
+            assert_eq!(outcome(&answer), deferred, "{profile} {pass}");
+            assert_eq!(m0_bytes(&answer), units[0], "{profile} {pass}");
+            assert!(served(&answer).contains(PROFILE), "{profile} {pass}");
+            assert_eq!(s.stored_units(), units, "{profile} {pass}");
+        }
+        s.rewrite_meta(|meta| meta.descent_completed = false);
+        let rebuilt = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
+        for memory in MEMORIES {
+            assert!(!served(&rebuilt).contains(memory), "{profile} {memory}");
+        }
+
+        for folds in [false, true] {
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.memory_enabled = false;
+            ctx.project_memory = None;
+            let mut off = behind_a_fold(Session::with_context(profile, ctx));
+            let units = off.stored_units();
+            off.ctx.memory_auto_inject = false;
+            let pass = off.pass_over(&FOLDED_WINDOW, 1_000, false);
+            assert_eq!(outcome(&pass), STEADY, "{profile} {folds}");
+            assert_eq!(off.stored_units(), units, "{profile} {folds}");
+        }
+    }
+}
+
+/// Automatic injection was off before, and an earlier build left a row, a delta in m1 and a version that no m1 rendered. A
+/// `SOFT` that a flush asks for, with a new note ready, composes m1 with that note and without the delta.
+#[test]
+fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
+    const LATER_NOTE: &str = "Call Grace.";
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_auto_inject = false;
+        let s = behind_a_fold(Session::with_context(profile, ctx));
+        lay_row(&s.store);
+        add_ready_note(&s);
+        let soft = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(soft().action, "SOFT", "{case}");
+        s.lay_profile();
+        s.rewrite_meta(|meta| meta.user_profile_version = 1);
+        let m1 = s.stored_units().remove(1);
+        assert!(
+            m1.contains(NEWER_PROFILE) && m1.contains(SHOWN_NOTE),
+            "{case}"
+        );
+
+        super::deferred_notes::ready_note(&s.store, "git:proj", LATER_NOTE);
+        assert!(s.store.arm_soft_refresh("epoch").unwrap(), "{case}");
+        let answer = soft();
+        assert_eq!(answer.action, "SOFT", "{case}");
+        let m1 = s.stored_units().remove(1);
+        assert_eq!(super::tests::m1_bytes(&answer), m1, "{case}");
+        assert!(m1.contains(LATER_NOTE), "{case}: {m1}");
+        for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
+            assert!(!m1.contains(text), "{case} {text}: {m1}");
+        }
+    }
+}
+
+/// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
+/// the note with no flush. Rejects a digest read behind the claim, which counts the note as shown.
+#[test]
+fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
+    const ID: &str = "ready-behind-the-claim";
+    for profile in NATIVE {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(store(dir.path()));
+        store
+            .replace_history_segments(ID, &[comp(1, 1, 1, "u1", SUMMARIES[0])])
+            .unwrap();
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let pass = |input_tokens: u64| {
+            let window = (1..).zip(FOLDED_WINDOW);
+            let window = window.map(|(ordinal, id)| item(id, ordinal, "live prompt"));
+            let request = req(ID, "cfg", window.collect());
+            let mut request = with_usage(request, input_tokens, 200_000);
+            request.serializer_profile = profile.to_string();
+            transform(&store, &request, &ctx).unwrap()
+        };
+        assert_eq!(pass(1_000).action, "HARD", "{profile}");
+        super::deferred_notes::ready_note(&store, "git:proj", NOTE);
+        store
+            .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
+            .unwrap();
+        assert!(store.arm_soft_refresh(ID).unwrap(), "{profile}");
+        let turns_ready = std::sync::Arc::clone(&store);
+        install_transform_attempt_hook(&format!("m1_composed:{ID}"), move || {
+            turns_ready
+                .execute_tag_sql_for_test(
+                    "UPDATE notes SET status = 'ready', status_version = status_version + 1",
+                )
+                .unwrap();
+        });
+        let empty = pass(150_000);
+        assert_eq!(empty.action, "SOFT", "{profile}");
+        assert!(!served(&empty).contains(SHOWN_NOTE), "{profile}");
+        let meta = store.load(ID).unwrap().meta;
+        assert!(!meta.soft_refresh_pending, "{profile}");
+        let next = pass(150_000);
+        assert_eq!(next.action, "SOFT", "{profile}");
+        assert!(served(&next).contains(SHOWN_NOTE), "{profile}");
+    }
+}
+
+/// `s` with a summary of its first message, which a folding session has in m0: such a session refreshes m1 only behind a
+/// fold.
+fn behind_a_fold(s: Session) -> Session {
+    s.store
+        .replace_history_segments("epoch", &[comp(1, 1, 1, "u1", SUMMARIES[0])])
+        .unwrap();
+    let pass = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+    let folds = s.ctx.fold_authority.eidnara_folds;
+    assert_eq!(pass.action == "HARD", folds, "{}", s.profile);
+    s
+}
+
 #[test]
 fn the_folding_path_holds_m0_while_each_line_shows_and_rebuilds_it_for_a_withdrawn_one() {
     for profile in NATIVE {
@@ -1777,7 +2089,9 @@ fn a_folding_subagent_is_never_held_and_another_profile_rebuilds_the_m0_a_native
         }
 
         // A held session that turns out to be a subagent's gets the block of its own read.
-        let known_late = held(profile).pass_over(&["u1"], 1_000, true);
+        let known_late = held(profile);
+        known_late.lay_profile();
+        let known_late = known_late.pass_over(&["u1"], 1_000, true);
         assert_eq!(known_late.project_memory_epoch, None, "{profile}");
         let bytes = served(&known_late);
         for memory in [FIRST.2, SECOND.2] {
@@ -1816,7 +2130,6 @@ fn a_folding_withheld_read_a_disable_and_another_project_rebuild_a_held_m0() {
         s.ctx.project_memory = withheld();
         let without = s.pass(1_000);
         assert_eq!(outcome(&without), HARD_EPOCH, "{profile}");
-        assert!(served(&without).contains(PROFILE), "{profile}");
         assert!(!served(&without).contains(FIRST.2), "{profile}");
         assert_steady(&s, &without);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
@@ -1935,10 +2248,10 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
             let own = s.ctx.project_memory_composition();
             assert_eq!(answer.project_memory, own, "{case} {pass}");
             let bytes = served(&answer);
-            for text in [FIRST.2, DOCUMENT, NOTE, SHOWN_NOTE] {
+            for text in MEMORIES.iter().chain(&[DOCUMENT, NOTE, SHOWN_NOTE]) {
                 assert!(!bytes.contains(text), "{case} {pass}: {text}");
             }
-            let kept = [SECOND.2, "Layout of B.", PROFILE, NEWER_PROFILE];
+            let kept = [SECOND.2, "Layout of B."];
             for text in SUMMARIES.iter().chain(&kept) {
                 assert_eq!(bytes.matches(text).count(), 1, "{case} {pass}: {text}");
             }
