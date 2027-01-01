@@ -172,10 +172,7 @@ pub fn root_of(state: &tempfile::TempDir) -> PathBuf {
 
 /// The term of the workspace or the project at `root`, in the form of a scope id of the stores.
 pub fn term_of(root: &Path) -> String {
-    format!(
-        "project:{}",
-        sha256_hex(root.as_os_str().as_encoded_bytes())
-    )
+    "project:".to_owned() + &sha256_hex(root.as_os_str().as_encoded_bytes())
 }
 
 /// The first line of a file that was written from the workspace of the term `term`.
@@ -958,14 +955,14 @@ pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
 pub const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that
-/// waits or of another workspace. Its first line names the workspace by a digest. That line apart, and less the texts of
-/// the others, it is searched for the daemon's key, the ids of another workspace, the root's path, the workspace's id and
-/// digest and a person's name in any case. The store holds the waiting message, the name and the secret. A captured
-/// memory's text stands whole, with its session and its message, and a secret that an earlier build stored stands masked.
+/// waits or of another workspace. Its first line names the workspace by a digest. Behind that line,
+/// less the texts of its lines, it is searched for the daemon's key, the ids of another
+/// workspace, the root's path, the workspace's id and digest and a person's name in any case. The store holds the waiting
+/// message, the name and the secret. A captured memory's text stands whole, with its session and its message, and a secret
+/// that an earlier build stored stands masked.
 ///
-/// Rejects a head that says more of where the file came from, a name in the place of a term, a line that takes a row's
-/// scope or commit along, an export of the statement records or of the queue, and a text given out past the running
-/// build's scan.
+/// Rejects a head that says more of where the file came from, a name in the place of a term, a line that takes a row's scope or
+/// commit along, an export of the statement records or of the queue, and a text given out past the running build's scan.
 #[tokio::test]
 async fn the_file_never_holds_what_it_must_not() {
     let state = tempfile::tempdir().expect("a state root");

@@ -11,8 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::export::{EXPORT_BOUNDS, MOST_BYTES};
 
-/// The first line around its term: the word by which a reader knows the file, and a version, of which a reader refuses any
-/// other.
+/// The first line around its term: the word by which a reader knows the file, and a version, the one that a reader takes.
 const HEAD: [&str; 2] = [
     "{\"form\":\"eidnara-workspace-memory\",\"version\":1,\"workspace\":\"",
     "\"}\n",

@@ -1964,7 +1964,7 @@ erase can still hold the value; delete it yourself. Where that file was imported
 another workspace of this one, erase the memory there too: by the same key where it was read in under the workspace that
 it came from, and else by the key that it has there. A search for its text in that workspace shows the key of a
 memory that it finds; a file that `workspace export` writes of that workspace shows the key of each that it carries, a retired one and an earlier text
-among them. Delete that file as well. Where neither shows the memory, as one that was rejected there, [delete that workspace's memory](#deleting-one-projects-memory), all of it. Then set `memory.auto_capture` to `true` again
+among them. Delete that file as well. Where neither shows the memory, as one that was rejected there, its key still erases it; only where you cannot learn the key, [delete that workspace's memory](#deleting-one-projects-memory), which takes every other memory there too. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in

@@ -37,11 +37,12 @@ const IMPORT_TAG: &[u8] = b"eidnara.import.v1";
 /// never changes.
 const KEY_TAG: &[u8] = b"eidnara.import.key.v1";
 
-/// The longest object id and the longest lineage that a decision's commit takes, in bytes, as the Kernel's
-/// `MAX_DECISION_OBJECT_ID_BYTES` and `MAX_DECISION_LINEAGE_BYTES` give them. A store of an earlier build can hold longer
-/// ones, and an export carries them.
+/// The longest object id, lineage and rationale that a decision's commit takes, in bytes, as the Kernel's
+/// `MAX_DECISION_OBJECT_ID_BYTES`, `MAX_DECISION_LINEAGE_BYTES` and `MAX_REDACTABLE_BYTES` give them. A store of an earlier
+/// build can hold a longer id or lineage, and a rationale can grow by the ids that [`anew`] gives.
 const ID_BYTES: usize = 512;
 const LINEAGE_BYTES: usize = 8_192;
+const RATIONALE_BYTES: usize = 512 << 10;
 
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
@@ -166,11 +167,14 @@ impl WorkspaceImport {
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
-        let is_long =
-            |row: &Revision| row.object_id.len() > ID_BYTES || row.lineage.len() > LINEAGE_BYTES;
+        let is_long = |row: &Revision| {
+            row.object_id.len() > ID_BYTES
+                || row.lineage.len() > LINEAGE_BYTES
+                || row.rationale.len() > RATIONALE_BYTES
+        };
         if (missing.iter()).any(|line| !line.retires && is_long(line.row)) {
             return Err(because(
-                "a memory of the file has a longer key or lineage than this build stores",
+                "a memory of the file has a longer key, lineage or rationale than this build stores",
             ));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
@@ -235,20 +239,15 @@ fn anew(row: &mut Revision, here: &str) {
     row.object_id = id("mem", &row.object_id);
     row.decision_id = id("dec", &row.decision_id);
     row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
-    // The rows on which the plugin reads capture's record. A finding's rationale is its evidence, and an agent that revised
-    // a captured memory can have put a reason of its own in the record's place.
-    if row.lineage != "memory_capture"
-        || row.source_kind != SOURCE_KIND
-        || row.category == "FINDING"
-        || said(&row.rationale).is_none()
-    {
+    if !holds_capture_record(row) {
         return;
     }
     let (mut moved, mut end) = (String::new(), 0);
     for name in names(&row.rationale) {
         let old = serde_json::from_str::<String>(name).unwrap_or_default();
         if !old.trim().is_empty() {
-            let at = name.as_ptr() as usize - row.rationale.as_ptr() as usize;
+            // Each name is a slice of the rationale, and they stand apart and in order.
+            let at = name.as_ptr().addr() - row.rationale.as_ptr().addr();
             moved += &row.rationale[end..at];
             moved += &json!(id("mem", &old)).to_string();
             end = at + name.len();
@@ -256,6 +255,16 @@ fn anew(row: &mut Revision, here: &str) {
     }
     moved += &row.rationale[end..];
     row.rationale = moved;
+}
+
+/// Whether the rationale of `row` is capture's record, by the rule of the plugin's `holdsCaptureRecord` and
+/// `captureRecordOf`, kept in step by hand. A finding's rationale is its evidence, and an agent that revised a captured
+/// memory can have put a reason of its own in the record's place; a reader that does not ask for that follows its names too.
+fn holds_capture_record(row: &Revision) -> bool {
+    row.lineage == "memory_capture"
+        && row.source_kind == SOURCE_KIND
+        && row.category != "FINDING"
+        && said(&row.rationale).is_some()
 }
 
 /// The JSON texts in `record`, capture's record of a memory, that name another memory by its id, in their order; of a member
