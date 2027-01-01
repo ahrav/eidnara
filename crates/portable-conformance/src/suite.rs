@@ -1678,14 +1678,17 @@ impl Run<'_> {
                     Operation::Find,
                 )
             };
-            if sources
-                .iter()
-                .any(|report| allowed(&report.source) == (report.coverage == Coverage::Denied))
-            {
-                return Err(
-                    "a source is reported denied exactly where the binding does not allow Find on it"
-                        .into(),
-                );
+            let wrong = (sources.iter())
+                .find(|report| allowed(&report.source) == (report.coverage == Coverage::Denied));
+            if let Some(report) = wrong {
+                let not = match report.coverage {
+                    Coverage::Denied => "",
+                    _ => "not ",
+                };
+                return Err(format!(
+                    "a source is reported denied exactly where the binding does not allow Find on it: {:?} is {not}reported denied",
+                    report.source
+                ));
             }
         }
         // Every source returns a seeded memory under the key its put returned, so a key names the memory on each
@@ -2078,9 +2081,13 @@ impl Run<'_> {
         }
         let (gateway, handle_of) = (&read.gateway, read.handle_of.as_ref());
         let allowed = state.allows(gateway, handle_of, &sent.request.source, Operation::Read);
-        if matches!(&answer.body, ReadBody::Answered(outcome) if allowed == (*outcome == ReadOutcome::Denied))
+        if let ReadBody::Answered(outcome) = &answer.body
+            && allowed == (*outcome == ReadOutcome::Denied)
         {
-            return Err("a Read answers denied exactly where its binding does not allow it".into());
+            return Err(format!(
+                "a Read answers denied exactly where its binding does not allow it: this Read answers {}",
+                outcome_word(outcome)
+            ));
         }
         let of_records = state.of_records(gateway, &sent.request.source);
         let behind = state.lost_to(gateway) && allowed && of_records;
