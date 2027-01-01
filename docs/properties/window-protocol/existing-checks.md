@@ -339,3 +339,17 @@ place of `a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_histo
 | `a_window_with_a_reserved_id_resets_nothing` | `crates/daemon/src/transform/window_admission.rs` | WP-E03 (contrast) | none | unaudited |
 | `a_switched_session_keeps_a_disproved_fold_until_the_switch_ends` | `crates/daemon/src/transform/window_admission.rs` | WP-E01, WP-E03 | none | unaudited |
 | `a_revert_over_ranges_out_of_order_removes_no_fold` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |
+
+## Dated note (2026-12-31, #1904)
+
+Rows located by name at the head of the change that keeps the project's memory
+out of the last applied output while memory is off. No recorded run yet.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| "serves no retained output that holds a project-memory block once the instance's memory is off" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves a retained output whole while the instance's memory is on, and with memory off one that holds no project-memory block" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves with memory off the rows of a retained block whose two tags two masks have taken, but not behind a refusal that stays" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "leaves a retained project-memory block out where memory is off and the daemon refuses the discovery" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "neither judges nor cuts a message behind the retained ones, whatever it says" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves with memory off nothing of it where the source has no reader for the daemon's messages" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P11 | none | unaudited |

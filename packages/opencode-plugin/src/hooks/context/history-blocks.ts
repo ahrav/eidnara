@@ -18,6 +18,14 @@ const areUnread = (summaries: string): boolean =>
 /** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
 export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
 
+/**
+ * Whether a text that the daemon put ahead holds that block, or a part of it. A mask over a secret can take the end or
+ * the beginning of the block along, and other parts can stand beside it. So an opening tag that ends a line counts, and a
+ * closing tag that begins one, also where a covered system message quotes it. The daemon escapes both in a summary.
+ */
+export const holdsMemory = (text: string): boolean =>
+    /<project-memory>\n|\n<\/project-memory>/.test(text);
+
 /** Whether an m0 text without that block is whole up to its end, where its history stands, also an empty one. */
 export const endsInHistory = (m0: string): boolean => m0.endsWith("</session-history>");
 

@@ -26,6 +26,7 @@ import {
 import {
     endsInHistory,
     endsInMemory,
+    holdsMemory,
     isPlaceholder,
     lacksHistory,
     summariesSince,
@@ -1123,6 +1124,11 @@ export interface TransformPassSource {
     /** `false` where the harness's own array goes out on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
+     * The instance's own reading of `memory.enabled`. At `false` the last applied output goes out with no mark of a
+     * `<project-memory>` block in what `textAhead` reads of it, or not at all, as where there is no `textAhead`.
+     */
+    readonly memoryEnabled?: boolean;
+    /**
      * Publishes `values` in the place of the host slots before `end`, and leaves the slots from `end`
      * on behind them. `window` is the capture of the slots from `boundaryIndex` to `end`. A failure
      * names its cause.
@@ -1203,12 +1209,18 @@ const REFUSED_REMEDIES = {
 
 /**
  * What the user reads where `outcome` names a cause for which the session's requests are refused, shown once in the
- * session, and in its status for as long as it stands so.
+ * session, and in its status for as long as it stands so. Where `memoryEnabled`, the instance's own reading of
+ * `memory.enabled`, is `false`, it tells of the summaries alone.
  */
 export function refusedNotice(
     outcome: TransformPassOutcome,
     harness: keyof typeof HALF_REMEDIES,
+    memoryEnabled?: boolean,
 ): string | undefined {
+    if (memoryEnabled === false)
+        return refusedNotice(outcome, harness)
+            ?.replace(/ and (?:the |no )?memory|, also what you mark[^,]*/g, "")
+            .replace("has both again", "has summaries again");
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "failed") {
@@ -2185,8 +2197,8 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
-         * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
-         * so it goes out only where the whole of it would.
+         * With `isWithoutMemory`, and where this instance has memory off, the project's memory of that time stays out of
+         * it. It is judged at the size that it had, so it goes out only where the whole of it would.
          */
         const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
@@ -2251,7 +2263,16 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isWithoutMemory && !cutMemory(source, served)) return false;
+                // What stands behind the prefix is the harness's own, whatever it says.
+                const front = served.slice(0, Math.min(prefix, MESSAGES_AHEAD));
+                // With memory off a text without a mark of the block goes out as it is, also one that `cutMemory` would not take.
+                const holdsBarred = (): boolean =>
+                    source.memoryEnabled === false &&
+                    (!source.textAhead || textsAhead(front).some(holdsMemory));
+                if ((isWithoutMemory || holdsBarred()) && !cutMemory(source, front)) return false;
+                // The cut is made in the first of the daemon's texts alone. A mark that is left is a doubt.
+                if (holdsBarred()) return false;
+                served.splice(0, front.length, ...front);
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;

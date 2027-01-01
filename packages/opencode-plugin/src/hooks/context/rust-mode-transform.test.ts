@@ -5123,6 +5123,203 @@ describe("fail-open after an applied pass", () => {
         });
     }
 
+    /** A message that the daemon puts ahead of OpenCode's own: it has no id. */
+    const ahead = (...texts: string[]) => ({
+        info: { role: "user" },
+        parts: texts.map((text) => ({ type: "text", text, synthetic: true })),
+    });
+    const HISTORY = "<session-history>\n## 1-3 · A title\nTags ship.\n</session-history>";
+    const BLOCK = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+    /**
+     * The roads to the last applied output: a declined pass, a failed one, an error code of the daemon, and an answer
+     * whose history no scan could read.
+     */
+    const FAILURES = [
+        ["session_busy", () => ({ status: "session_busy" })],
+        [
+            "an error",
+            () => {
+                throw new Error("request deadline expired after a possible send");
+            },
+        ],
+        [
+            "transform_failed",
+            () => {
+                throw new HostCallError("terminal", "refused", "transform_failed");
+            },
+        ],
+        [
+            "an unread history",
+            (request: Record<string, unknown>) =>
+                recipeResponse(request, [ahead("<REDACTED:secret>")], {
+                    boundary: { mid: "m-4", sequence: 4 },
+                }),
+        ],
+    ] as const;
+
+    /** What goes out behind a pass that applied `front` where the next one fails, and OpenCode's own array of it. */
+    async function behindFailure(
+        front: readonly unknown[],
+        fail: (request: Record<string, unknown>) => Record<string, unknown>,
+        memoryEnabled: boolean | undefined,
+    ) {
+        const sessionId = `rust-fail-open-memory-switch-${crypto.randomUUID()}`;
+        const rows = rawRows(5);
+        installRawRows(sessionId, rows);
+        const { client, bodies } = recordingClient((request, index) =>
+            index === 0 ? recipeResponse(request, front) : fail(request),
+        );
+        const deps = { ...makeDeps(), memoryEnabled };
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        const first = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+        await transform.run(sessionId, first);
+        expect(first.messages).toEqual([...front]);
+        const own = rowMessages(sessionId, rows);
+        const output = { messages: [...own] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(bodies).toHaveLength(2);
+        return { own, served: output.messages };
+    }
+
+    it("serves no retained output that holds a project-memory block once the instance's memory is off", async () => {
+        const RULE = "mem_1: Deploy from main.";
+        const whole = `${HISTORY}\n\n${BLOCK}`;
+        const other = { info: { id: "s-1", role: "user" }, parts: [{ type: "text", text: "A." }] };
+        for (const [front, cut] of [
+            [[ahead(whole)], [ahead(HISTORY)]],
+            // The daemon's second message tells what came since.
+            [
+                [ahead(whole), ahead("Since.")],
+                [ahead(HISTORY), ahead("Since.")],
+            ],
+            [
+                [other, ahead(whole)],
+                [other, ahead(HISTORY)],
+            ],
+            // A subagent's message holds the block alone, and OpenCode's own messages do without it.
+            [[ahead(BLOCK)], undefined],
+            // The cut is made in the first of the daemon's messages alone, so a mark in another one is a doubt.
+            [[ahead(HISTORY), ahead(`It quotes:\n\n${BLOCK}`)], undefined],
+            [[ahead(whole), ahead(`It quotes:\n\n${BLOCK}`)], undefined],
+            // So is the opening line in a covered system message, and a block between two other parts.
+            [[ahead(`It quotes:\n\n<project-memory>\n\n${HISTORY}`)], undefined],
+            [[ahead(HISTORY, BLOCK, "It goes on.")], undefined],
+            [[ahead(HISTORY, `<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
+            [
+                [
+                    ahead(
+                        `${HISTORY}\n\n<REDACTED:secret>\n${RULE}\n</project-memory>`,
+                        "It goes on.",
+                    ),
+                ],
+                undefined,
+            ],
+            // A mask over a secret has taken the end of the block along, or its beginning.
+            [[ahead(`${HISTORY}\n\n<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
+            [[ahead(`<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
+            [
+                [
+                    ahead(`${HISTORY}\n\n<REDACTED:secret>\n${RULE}\n</project-memory>`),
+                    ahead("Since."),
+                ],
+                undefined,
+            ],
+        ] as const) {
+            for (const [road, fail] of FAILURES) {
+                const { own, served } = await behindFailure(front, fail, false);
+                expect(JSON.stringify(served), road).not.toContain("project-memory");
+                const kept = cut ? own.slice(3) : own;
+                expect(served, road).toEqual([...(cut ?? []), ...kept]);
+                for (const [index, message] of kept.entries())
+                    expect(served[(cut?.length ?? 0) + index], road).toBe(message);
+            }
+        }
+    });
+
+    it("serves a retained output whole while the instance's memory is on, and with memory off one that holds no project-memory block", async () => {
+        for (const [memoryEnabled, m0] of [
+            [true, `${HISTORY}\n\n${BLOCK}`],
+            [undefined, `${HISTORY}\n\n${BLOCK}`],
+            [false, HISTORY],
+            // A mask has taken the end of the history along, and no block stands behind it.
+            [false, "<session-history>\n## 1-3 · A title\n<REDACTED:secret>"],
+        ] as const) {
+            for (const [road, fail] of FAILURES) {
+                const { own, served } = await behindFailure([ahead(m0)], fail, memoryEnabled);
+                expect(served, road).toEqual([ahead(m0), own[3], own[4]]);
+            }
+        }
+    });
+
+    // The limit of "recognizes by a tag" in the wire document: nothing tells these rows from the rest of the message.
+    it("serves with memory off the rows of a retained block whose two tags two masks have taken, but not behind a refusal that stays", async () => {
+        const m0 = `${HISTORY}\n\n<REDACTED:secret>\nmem_1: Deploy from main.\n<REDACTED:secret>`;
+        for (const [road, fail] of FAILURES) {
+            const { own, served } = await behindFailure([ahead(m0)], fail, false);
+            expect(served, road).toEqual([ahead(m0), own[3], own[4]]);
+        }
+        const refuse = () => {
+            throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+        };
+        const { own, served } = await behindFailure([ahead(m0)], refuse, false);
+        expect(served).toHaveLength(own.length);
+        for (const [index, message] of own.entries()) expect(served[index]).toBe(message);
+    });
+
+    // OpenCode gives each of its messages an id, and another plugin can put one without an id into the array.
+    it("neither judges nor cuts a message behind the retained ones, whatever it says", async () => {
+        const said = ahead(`${HISTORY}\n\n${BLOCK}`);
+        const applied = {
+            info: { id: "s-1", role: "user" },
+            parts: [{ type: "text", text: "A." }],
+        };
+        for (const [memoryEnabled, code] of [
+            [false, "transform_failed"],
+            [true, "native_payload_invalid"],
+        ] as const) {
+            const { client } = recordingClient((request, index) => {
+                if (index > 0) throw Object.assign(new Error("refused"), { code });
+                return recipeResponse(request, [applied]);
+            });
+            const deps = { ...makeDeps(), memoryEnabled };
+            const transform = createRustModeTransform(deps, { moduleClient: client });
+            const id = `rust-fail-open-behind-${crypto.randomUUID()}`;
+            const own = rowMessages(id, rawRows(4));
+            await transform.run(id, { messages: own.slice(0, 3) as unknown[] });
+            const output = { messages: [...own.slice(0, 3), said, own[3]] as unknown[] };
+            await transform.run(id, output);
+            expect(output.messages, code).toEqual([applied, said, own[3]]);
+            expect(output.messages[1]).toBe(said);
+        }
+    });
+
+    it("leaves a retained project-memory block out where memory is off and the daemon refuses the discovery", async () => {
+        const answers = [ahead(`${HISTORY}\n\n${BLOCK}`)];
+        const refused = (code: string, kind: "not_sent" | "terminal" = "terminal") =>
+            Promise.reject(new HostCallError(kind, "refused", code));
+        const { client, discoveries } = recordingClient(
+            (request, index) =>
+                index
+                    ? refused("frame_body_too_large", "not_sent")
+                    : recipeResponse(request, answers),
+            undefined,
+            (_, index) => (index ? refused("session_unresolved") : { anchors: [] }),
+        );
+        const transform = createRustModeTransform(
+            { ...makeDeps(), memoryEnabled: false },
+            { moduleClient: client },
+        );
+        const own = rowMessages("ses-refused-discovery", rawRows(5));
+        const output = { messages: [] as unknown[] };
+        for (const end of [3, 4, 5])
+            await transform.run(
+                "ses-refused-discovery",
+                Object.assign(output, { messages: own.slice(0, end) }),
+            );
+        expect(discoveries).toHaveLength(2);
+        expect(output.messages).toEqual([ahead(HISTORY), own[3], own[4]]);
+    });
+
     it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
         const [SUMMARY, RULE, LATER] = [
             "Tags ship.",
@@ -5739,6 +5936,35 @@ describe("capture verified against the retained prefix", () => {
             const editedOutput = { messages: [...edited] as unknown[] };
             await transform.run(sessionId, editedOutput);
             expect(editedOutput.messages).toEqual(edited);
+
+            // The instance's reading of its memory switch counts here too, though no pass inputs were prepared.
+            const offId = `${sessionId}-off`;
+            const history = (rest = "") => ({
+                info: { role: "user" },
+                parts: [{ type: "text", text: `<session-history>\nA.\n</session-history>${rest}` }],
+            });
+            installRawRows(offId, rows);
+            const off = createRustModeTransform(
+                { ...makeDeps(), memoryEnabled: false },
+                {
+                    moduleClient: recordingClient((request) =>
+                        recipeResponse(request, [
+                            history("\n\n<project-memory>\nmem_1: B.\n</project-memory>"),
+                        ]),
+                    ).client,
+                    captureAdmission: admission,
+                },
+            );
+            await off.run(offId, { messages: rowMessages(offId, rows.slice(0, 3)) });
+            const offOwn = rowMessages(offId, rows, (row) =>
+                row.id === "m-4" ? "y".repeat(100_000) : `message ${row.id}`,
+            );
+            const offOutput = { messages: [...offOwn] as unknown[] };
+            await off.run(offId, offOutput);
+            expect(passLines(debugSpy, offId)[1]).toContain(
+                "decision=declined:capture_bytes reason=none served_from=last_applied in=4 out=2",
+            );
+            expect(offOutput.messages).toEqual([history(), offOwn[3]]);
         } finally {
             warnSpy.mockRestore();
             debugSpy.mockRestore();

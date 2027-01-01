@@ -1332,19 +1332,29 @@ applied value but that last one is reused, and the window follows from the live
 terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
 No new acknowledgment basis is promoted. Otherwise serve raw. Where
-`answersLater` reads the failed call as `failed`, the first history message of
-the reused values goes out as a copy that ends with its history, ahead of the
-`<project-memory>` block; where what is left ahead of the block does not end
-with the history, where a history opens or another memory ends inside the block,
-or where a text without the block does not end with the history, serve raw. A
-message that is a placeholder as a whole stays
+`answersLater` reads the failed call as `failed`, or the instance's own reading
+of `memory.enabled` is `false` and a message of the daemon's among the first
+three reused values holds the opening tag of the `<project-memory>` block at the
+end of a line, or its closing tag at the beginning of one
+(`packages/opencode-plugin/src/hooks/context/history-blocks.ts#holdsMemory`), the
+first history message of the reused values goes out as a copy that ends with its
+history, ahead of the block; where the block has no opening tag, where what is
+left ahead of it does not end with the history, where a history opens or another
+memory ends inside it, or where a text that does not end with the block does not
+end with the history either, serve raw. With `memory.enabled` at `false`, serve
+raw also where one of these messages still holds such a tag behind the cut, and
+where the source has no `textAhead`; unless the call is read as `failed`, a text
+with neither tag goes out as it is.
+What stands behind the reused values is neither judged nor cut. A message that
+is a placeholder as a whole stays
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
 The retained values stay as they are. Falsifier: reuse tapes from anchor A
 after the pass declares anchor B.
 Fault/timing angle: A fold advances coverage, then the next pass fails; an old
 terminal message changes in place.
 Required faults and enabling state: Retained fold, two consecutive failures,
-append-only growth, changed terminal, and a mismatched anchor.
+append-only growth, changed terminal, a mismatched anchor, and a retained
+`<project-memory>` block while `memory.enabled` reads `false`.
 Confidence: medium -
 [evidence](evidence/wp-p11-fail-open-retains-its-acknowledgment-basis.md). The
 witnesses were read at `f2442b2f`. #884 lists review Q1 and Q2 as accepted:
@@ -1362,7 +1372,10 @@ ${status} decline" (#884);
 "serves the applied prefix with the current copy of a terminal that grew in
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
-"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) in
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) and
+"serves no retained output that holds a project-memory block once the instance's
+memory is off" and "serves a retained output whole while the instance's memory
+is on, and with memory off one that holds no project-memory block" (#1904) in
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
