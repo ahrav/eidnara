@@ -2379,6 +2379,13 @@ is under way then can still finish. The 11% is for fenced pastes, which is all t
 
 Memory reminds the agent and does not stop it. For a rule that must never be broken, add something that can refuse the
 tool call: a `permission` rule in OpenCode's configuration, or an extension that blocks the call in Pi.
+In OpenCode 1.19.6 a `permission` rule for `eidnara_memory` holds for the agent's writes: `"ask"` puts OpenCode's
+question before each create, revise, archive and merge; the question names the action and the memories' ids, and not the
+words that are written. A rule by action, written behind the star, holds for that action alone. An "always" allows that
+action until OpenCode is restarted, for every agent, also one whose own rule by action denies it. `opencode run` without
+`--auto` rejects the question and writes nothing. Reads are never asked for, and a rule by action does not stop them. In
+OpenCode 1.15.0 to 1.15.4 the question is never put and the write goes on unasked; the releases from 1.15.5 to 1.19.5
+were not checked.
 
 ## Repository layout
 
