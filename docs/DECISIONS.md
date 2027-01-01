@@ -2402,10 +2402,12 @@ serve versions 1 and 2 already.
   call's `arguments` as the text that the caller wrote, so that the contract's decoder judges a number and a repeated
   member as it does on a plain gateway's line.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
-  the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
-  binds, names a workspace or seeds.
-- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
-  harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
+  the one workspace its launch binds. Explicit memory, a tool that writes, came with #2680: where the launch's binding
+  takes a `write` of `memory`, the mode lists a third tool, `memory_write`, which records, corrects or retires one memory
+  a call (D138). No tool binds, names a workspace or seeds.
+- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The tools, `memory_write` among them where it
+  is listed, are no boundary against a harness that also runs commands as the daemon's user (D138). The launch stands in
+  the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
   one user's processes from another. The handle, the daemon's key and the memory's text are not there. A server whose
   daemon is gone stays up until a Find or a Read asks something of the daemon. It answers that one `unavailable` and
@@ -3052,3 +3054,86 @@ serve versions 1 and 2 already.
   name another version 2 at each.
 - What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
 - Evidence: the release check.
+
+### D138. What the portable memory interface campaign decided between the closes of its cycle 104 and its cycle 93
+
+- State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
+  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on.
+- Choice, beyond D24, D135 and D136:
+  - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
+    named. A trial of 2027-01-01 ran Eidnara with the fold off, in Pi 1.10.0 at bd91e9231324, on the two projects, fresh
+    and aged, of the comparison of 2026-12-31, with memory on and with memory off: 42 tasks an arm, one run each. Right
+    answers with the fold on and with it off: fresh with memory 39 and 39, aged with memory 39 and 39, fresh without
+    memory 28 and 27, aged without memory 27 and 27. The one answer more came from Pi's own session file, so the fold
+    has no measured gain in answers. It has one in input tokens. The history's requests held 19.0, 13.2, 19.4 and 18.5
+    percent fewer with the fold than with Pi's own compaction in its place, in the four pairs of arms. With the 42 tasks
+    and Eidnara's own calls counted in, each arm took 6.2 to 9.1 million input tokens fewer. The history's figure is an
+    estimate by the bytes of the requests, and the share that a provider's cache serves is not counted, so it is no
+    figure of money. Not measured: OpenCode, another model, and a history shorter than the window.
+  - **What a host hands in through `capture` goes into the daemon's one capture queue, and the host runs the model that
+    reads it.** The gateway keeps no queue of its own, and the work that it gives out names no model. The daemon starts
+    no model run on account of such a host, also where the user has named a summarizer model.
+  - **Of a reference that a host took back, the store keeps the order and a digest of the key for as long as the store
+    stands,** and overwrites the key and the fields. A later hand-in at that order or under it is answered `missing`,
+    and one above it is taken. The receipt of a hand-in holds a digest of its own operation key, which is new for each
+    send, and none of the reference. A `retire` names no order, so one that is sent again, or lands late, behind a newer
+    hand-in of the same revision takes that one out (#2662, open at this close). Where a page of a Find meets a
+    reference whose fields were overwritten since the state that the Find reads, the source reports `partial` and not
+    `complete`.
+  - **The tool that writes, `memory_write`, is listed only under a launch whose binding takes a `write` of `memory`.**
+    Under any other launch the list holds the two tools that find and read, and the name is an unknown tool. Two
+    sentences of D100 are set right with this entry: the one by which a tool that writes waits for the contract's
+    writes, and the one that counts two tools where it says that they are no boundary.
+  - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a pass
+    of it was accepted or a call made its stored state. A route that names a person is refused a session that has marks,
+    none of them that person's, also from another folder and with the session's own messages in the request. Before #2653
+    only the marks of the route's own folder counted. For two persons as for two projects under one session id, a method
+    that acts on the session of its route asks once more whose it is, ahead of its first write or of giving its answer,
+    where the store's count of first marks and first rows has moved since its question and the process does not hold the
+    session proven for that route. What comes between the question of a pass and its commit stays open (#2582, open at
+    this close).
+  - **The erase of one memory says `done` only where that call emptied the logs of both stores,** the one that holds the
+    memories and the one that holds the sessions, and `pending` where one of them is held. Where the store of the
+    sessions is not open, nothing is asked of its log. Before #2671 that log was not asked, and the contract named it
+    as a place that an erase does not reach. So an erase beside a reader of it, which was `done`, is `pending` now, and
+    the same command again settles it once the log is free. The wait for that log ends after five seconds or at the
+    request's deadline, whichever comes first.
+  - **In OpenCode 1.19.6 the memory tool puts each write to the user's `permission` rules under its own name, with the
+    action as the pattern.** Eidnara has no setting of its own for it. The question comes ahead of the checks that this
+    tool shares with Pi's, so an `archive` with no `objectId` is asked for first and then refused.
+- Reason: the fold's gain is in tokens alone. Off by default was rejected: it would save the calls that write the
+  summaries, 4 to 8 percent of what the fold saves with memory on and 5 percent with memory off, and give the rest away.
+  One queue has one set of rules for a lease, for what is handed in twice and for whose words a statement is, and the
+  host's run stands under the host's own accounting, deadline and cancellation. Without the order of a reference that
+  was taken back, a hand-in that comes late would count as a first one and bring back the pointer to a deleted record;
+  an end after some time would take nothing out of the file, since the store's table of objects takes no delete. Once
+  the fields are overwritten, nothing tells whether they held a word of the query. A harness that is shown a tool that
+  writes will call it, so the tool is not listed with `denied` as its answer. The messages in a request show that the
+  caller holds the conversation, and not that this person may read what another person's summaries hold. The other form
+  for two calls that meet was a check inside each transaction that makes a session's row; it leaves each call that only
+  reads open. Whoever reads `done` expects the words to be gone; the wait for a held log has an end since the store's
+  other callers wait behind it. The pattern is the action so that a person can allow writes and still be asked ahead of
+  an `archive`; the shared checks stand in one place, with no copy ahead of the question.
+- The first run of the comparison that D135 asks for took place on 2026-12-31, in Pi 1.10.0. Its report follows.
+- Evidence, by choice. The fold: the trial named, and for the default
+  `crates/daemon/src/config.rs#compaction_enabled_defaults_true_and_is_user_tier_only`. The capture (#2167):
+  `crates/daemon/tests/portable_gateway/leases.rs#a_capture_through_the_contract_starts_no_model_run_of_the_daemons` and
+  `crates/daemon/tests/portable_gateway/leases.rs#an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins_route`.
+  The reference (#2443):
+  `crates/daemon/tests/portable_build/host_references.rs#behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands`,
+  `crates/daemon/tests/portable_gateway/host_references.rs#a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone`
+  and
+  `crates/daemon/tests/portable_gateway/host_references.rs#a_find_over_several_pages_reports_what_changed_beneath_it`.
+  The tool (#2080):
+  `crates/daemon/tests/portable_gateway/tool_writes.rs#the_tool_is_offered_only_where_the_launchs_binding_takes_a_write`.
+  The mark (#2563) and the second question (#2528), with Section 7.2 of `docs/host-wire-protocol.md`:
+  `crates/daemon/src/lib.rs#a_persons_mark_holds_at_every_root`,
+  `crates/daemon/src/question_and_act_tests.rs#an_act_is_refused_where_another_projects_first_row_stands_behind_its_question`
+  and `crates/memory-store/src/lib.rs#the_count_moves_where_a_first_mark_is_written`. The erase (#2506):
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#behind_done_neither_stores_log_holds_a_typed_and_served_rule`,
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it`,
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound`
+  and `crates/daemon/src/kernel_routes/erase.rs#an_erase_with_no_memory_store_open_asks_nothing_of_its_log`. The
+  permission rule (#2632): the tests of "under a permission rule of OpenCode" in
+  `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
+  `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
