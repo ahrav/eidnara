@@ -8661,8 +8661,9 @@ mod tests {
     /// that an exact `entity` term settles for another reader than the walk's, and no other. Of 513 principals'
     /// scopes of one project beside a shared one, a reader with no principal is listed the shared scope, and a
     /// principal that and both scopes of her own. Listed for every reader are a scope whose `entity` term is a set,
-    /// since the scope's terms judge a set, and each scope whose `entity` value settles nothing: an empty one, one
-    /// that is no UTF-8, one with a NUL in it and one of text beyond ASCII, which the judge loads whole. The list
+    /// also where the column of an exact value holds another principal's beside it, since the scope's terms judge a
+    /// set, and each scope whose `entity` value settles nothing: an empty one, one that is no UTF-8, one with a NUL
+    /// in it and one of text beyond ASCII, which the judge loads whole. The list
     /// holds 512 scopes and answers none at 513, and none where it passes SQLite's length limit for a value, lowered
     /// here on the store's readers, or where a stored set of a project term does not parse.
     #[test]
@@ -8680,7 +8681,7 @@ mod tests {
              {0} SELECT 'of-'||n,1,'entity','exact','principal:'||n FROM numbered;
              INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
              VALUES('shared',0,'project','exact','one',NULL),('set',0,'project','exact','one',NULL),
-                   ('set',1,'entity','set',NULL,CAST('[\"principal:1\"]' AS BLOB)),
+                   ('set',1,'entity','set','principal:9',CAST('[\"principal:1\"]' AS BLOB)),
                    ('of-7-too',0,'project','exact','one',NULL),('of-7-too',1,'entity','exact','principal:7',NULL),
                    ('odd-empty',0,'project','exact','one',NULL),('odd-empty',1,'entity','exact','',NULL),
                    ('odd-bytes',0,'project','exact','one',NULL),
