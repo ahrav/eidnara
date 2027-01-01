@@ -1177,8 +1177,9 @@ fn an_advancing_tip_recertifies_the_target_and_retires_the_predecessor_at_it() {
     assert_eq!(observed.checkpoint, tip);
 }
 
-/// A sweep runs at each write of the control record inside a construction, and each ends one more message of 31 days ago
-/// while the construction's own source hold names it: behind the snapshot, ahead of the target and behind it. The build
+/// A sweep runs at each write of the control record inside a construction, and each ends one more message of 31 days ago:
+/// ahead of the snapshot, and then, while the construction's own source hold names the message, behind the snapshot and
+/// ahead of the target, and behind the target. The build
 /// is selected and reaches Current, the next episode catches the family up with what ended behind the target and with no
 /// refusal, and a reopened selection validates it and serves no ended message as live. It rejects a sweep that takes the
 /// row or the file that a construction still has to read.
@@ -1218,16 +1219,19 @@ fn a_sweep_at_each_write_of_a_construction_leaves_a_whole_family() {
     let gate = home_gate(root.path(), &config);
     record(root.path(), &gate, None, &config.identity);
 
-    let (sweeper, writes) = (Arc::clone(&corpus.kernel), AtomicI64::new(0));
+    let (sweeper, writes) = (Arc::clone(&corpus.kernel), Arc::new(AtomicI64::new(0)));
+    let barriers = Arc::clone(&writes);
     let candidate = ReplacementBuilder::open(root.path(), &corpus.kernel, &gate, config.clone())
         .unwrap()
         .with_lifecycle_write_barrier_for_test(move |_| {
             let nth = writes.fetch_add(1, Ordering::SeqCst);
             let due = oldest + nth + HARNESS_CAPTURE_RETENTION_MS;
-            sweeper.expire_harness_captures(due).unwrap();
+            let swept = sweeper.expire_harness_captures(due).unwrap();
+            assert_eq!((swept.retired, swept.retained), (1, 0), "at write {nth}");
         })
         .build(&budget(Duration::from_secs(30)), &mut |_| {})
         .unwrap();
+    let barriers = barriers.load(Ordering::SeqCst);
     let built = candidate.staged().verification.clone();
     let (_, states) = corpus.kernel.object_states(&overdue).unwrap();
     let ends = states
@@ -1237,8 +1241,31 @@ fn a_sweep_at_each_write_of_a_construction_leaves_a_whole_family() {
         ends.partition(|end| *end <= built.checkpoint_commit_seq);
     assert!(within.iter().any(|end| *end > built.snapshot_commit_seq));
     assert!(!behind.is_empty(), "a sweep behind the target");
-    corpus.kernel.expire_harness_captures(now()).unwrap();
+    // The construction's hold, which lives past each sweep's time, names every message that ended behind its snapshot.
     let capture = control(root.path()).replacement_capture.unwrap();
+    let under_hold = within.iter().chain(&behind);
+    let under_hold = under_hold.filter(|end| **end > built.snapshot_commit_seq);
+    let named = "SELECT COUNT(*) FROM capture_pins p JOIN capture_pin_refs r USING(capture_pin_id)
+                 JOIN evidence_meta e USING(evidence_id)
+                 WHERE p.capture_pin_id=?1 AND p.pin_kind='source_hold' AND e.retention_class=?2
+                   AND COALESCE(r.released_at,p.released_at,p.purge_degraded_at) IS NULL
+                   AND p.expires_at>?3 AND e.invalidated_commit_seq>?4";
+    let last_due = oldest + barriers + HARNESS_CAPTURE_RETENTION_MS;
+    let of = (
+        &capture.hold_id,
+        kernel::HARNESS_CAPTURE_RETENTION_CLASS,
+        last_due,
+        built.snapshot_commit_seq,
+    );
+    let named = Connection::open(root.path().join("kernel/kernel.sqlite"))
+        .unwrap()
+        .query_row(named, of, |row| row.get::<_, i64>(0));
+    assert_eq!(named, Ok(under_hold.count() as i64));
+    let rest = corpus.kernel.expire_harness_captures(now()).unwrap();
+    assert_eq!(
+        (rest.retired as i64, rest.retained),
+        (MESSAGES - barriers, 0)
+    );
 
     let mut selection = selector(root.path());
     selection.select(candidate, &mut |_| Ok(())).unwrap();

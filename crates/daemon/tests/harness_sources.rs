@@ -4159,6 +4159,33 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
 
     // Past the review's hold, and under the other two, the captures are due again: 64 in the first call, the cited one among them kept.
     let after_review = present + 2 * DAY_MS;
+    // How many of the captures an unreleased pin of `kind` names: at `lives_at` one that also lives there, as the sweep reads a live pin, and else one that the collector still counts.
+    let named = |kind: &str, lives_at: Option<i64>| {
+        let names = "SELECT COUNT(DISTINCT r.evidence_id) FROM capture_pins p
+                     JOIN capture_pin_refs r USING(capture_pin_id) JOIN evidence_meta e USING(evidence_id)
+                     WHERE p.pin_kind=?1 AND e.retention_class=?2
+                       AND COALESCE(r.released_at,p.released_at) IS NULL
+                       AND (?3 IS NULL OR (p.purge_degraded_at IS NULL
+                                           AND (p.expires_at IS NULL OR p.expires_at>?3)))";
+        let of = (kind, kernel::HARNESS_CAPTURE_RETENTION_CLASS, lives_at);
+        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row(names, of, |row| row.get::<_, i64>(0))
+            .unwrap()
+    };
+    let review_kind = kernel::MEMORY_REVIEWER_EXECUTION_HOLD_KIND;
+    assert_eq!(
+        named(review_kind, Some(after_review)),
+        0,
+        "the review's hold has lapsed"
+    );
+    for bytes_alone in ["source_hold", "backup"] {
+        let live = named(bytes_alone, Some(after_review));
+        assert_eq!(
+            live, 65,
+            "a live {bytes_alone} pin names every capture at the drain"
+        );
+    }
     let first = corpus.kernel.expire_harness_captures(after_review).unwrap();
     assert_eq!((first.retired, first.retained), (63, 1));
     assert!(
@@ -4209,7 +4236,20 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
         .kernel
         .release_source_hold(&corpus.binding(), &hold.hold_id, after_review)
         .unwrap();
+    let still_named = [review_kind, "source_hold", "backup"].map(|kind| named(kind, None));
+    assert_eq!(
+        still_named,
+        [0, 0, 65],
+        "the backup's pin alone is not released"
+    );
     assert!(!reclaimed(after_review), "under the pin alone");
+    let object = dir.path().join("kernel/artifacts/objects");
+    let object = object.join(&digest[..2]).join(&digest[2..]);
+    assert_eq!(
+        std::fs::read(object).unwrap(),
+        b"text 64",
+        "the pin keeps the bytes whole"
+    );
     let past_the_pin = present + 10 * DAY_MS;
     corpus.kernel.run_staging_maintenance(past_the_pin).unwrap();
     assert!(reclaimed(past_the_pin));

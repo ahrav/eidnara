@@ -354,13 +354,22 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     opened_with_kept(copy.path(), &scene.kept);
 }
 
-/// How many results the daemon's own search answers for `word`.
+/// How many results the daemon's own search answers for `word`, from a whole reading of its lexical lane. A commit of
+/// the daemon's own slices can land inside a query, and that answer alone is asked again.
 async fn found(daemon: &KernelDaemon, word: &str) -> usize {
     let body = json!({"query": word, "remaining_ms": 5_000, "destination": "local"});
-    let answer = daemon.call(envelope("retrieval.query", daemon.project(), body));
-    let answer = answer.await;
-    assert_eq!(answer["kind"], "fused", "{answer}");
-    answer["entries"].as_array().expect("the results").len()
+    loop {
+        let answer = daemon.call(envelope("retrieval.query", daemon.project(), body.clone()));
+        let answer = answer.await;
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        let lexical = &answer["lanes"]["lexical"];
+        if lexical["reason"] == "snapshot_changed" {
+            continue;
+        }
+        assert_eq!(lexical["status"], "complete", "{answer}");
+        assert_eq!(answer["truncated"], false, "{answer}");
+        return answer["entries"].as_array().expect("the results").len();
+    }
 }
 
 /// On a home whose search projection holds what it was built from for 30 days, one sweep on the 31st day behind its
@@ -397,6 +406,7 @@ async fn a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection()
     assert_refused(&daemon, &overdue);
     assert_eq!((swept.retired, swept.retained), (1, 1));
     assert_eq!(found(&daemon, "overdue0003").await, 0);
+    assert_eq!(found(&daemon, "citer0003").await, 1, "the search answers");
     assert_read(&daemon, &kept, &prose(KEPT, 12));
     let again = store.expire_harness_captures(day_31 + 1).unwrap();
     assert_eq!((again.retired, again.retained), (0, 0));
