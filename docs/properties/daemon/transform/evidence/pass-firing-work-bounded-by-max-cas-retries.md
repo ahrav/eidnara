@@ -133,10 +133,13 @@ reset attempts, then the error), and
 `a_second_no_survivor_resolution_in_one_pass_fails_with_a_cas_conflict`.
 
 These bounds are of one run of the loop. Since
-[#2454](https://github.com/ahrav/eidnara/issues/2454) a request can run it again: where a
-person's first mark overtakes a descent's copy, the store writes nothing and gives
+[#2454](https://github.com/ahrav/eidnara/issues/2454) a request can run it again: where
+another write overtakes a descent, the store writes nothing for that descent and gives
 `DescentOvertaken`, which the loop does not retry, and `crates/daemon/src/lib.rs#first_transform`
-asks the lineage rule of each prior conversation again and starts another run. A descent
+asks the lineage rule of each prior conversation again and starts another run. Such a write is a
+person's first mark, and since [#2528](https://github.com/ahrav/eidnara/issues/2528) also a root's
+first lineage or another descent that writes, on any session; it overtakes a route that names
+nobody too. A descent
 that stays overtaken has at least `LINEAGE_QUESTIONS` runs in all, and one more behind each run that began
 within `LINEAGE_WAIT`, so the last run can end behind that wait. The test
 `a_descent_that_first_marks_overtake_is_tried_again_and_ends` counts those runs on a clock that

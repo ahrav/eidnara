@@ -969,10 +969,9 @@ fn is_hers_alone(
     reader: &ProjectBinding,
     session: &str,
 ) -> bool {
-    let named = reader.named.as_deref().unwrap_or(reader).root();
-    let lineage = store.session_lineage(session, [reader.root(), named]);
-    lineage.is_ok_and(|(_, persons)| {
-        (persons.iter()).all(|person| Some(person.as_str()) == reader.principal_term())
+    let marks = store.session_lineage(session, []);
+    marks.is_ok_and(|(_, marks)| {
+        (marks.iter()).all(|mark| memory_store::marked_person(mark) == reader.principal_term())
     })
 }
 

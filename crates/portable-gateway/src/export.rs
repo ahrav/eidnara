@@ -8,12 +8,11 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::delete::{Words, archived, open_for, refused_with};
 use crate::identity::new_handle;
 use crate::memory_file::{Revision, RevisionState, written};
-use crate::route::Failure;
+use crate::route::{Failure, Route};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig};
 
@@ -21,6 +20,9 @@ const WORDS: Words = ("export", "workspace_export", ["write", " to a file"]);
 
 /// The most revisions that the daemon answers in one page, and the most MiB of them.
 pub const EXPORT_BOUNDS: [usize; 2] = [8_192, 8];
+
+/// The bytes of the longest file that an export writes: a page of revisions, and under 256 for the two lines around them.
+pub(crate) const MOST_BYTES: u64 = (EXPORT_BOUNDS[1] as u64) << 20 | 256;
 
 /// One export. It has no `Debug`, since no log line may hold its values.
 pub struct WorkspaceExport {
@@ -88,43 +90,63 @@ impl WorkspaceExport {
     ) -> Result<(), String> {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
-        let answer = route.request(&route.body("kernel.project.export")).await;
+        let page = page_of(&route).await;
         route.close().await;
-        let (file, line) = held(answer.map_err(
-            |(Failure::NoEffect(code) | Failure::Unknown(code))| refused(&worded(&code)),
-        )?)?;
+        let (file, line) = held(page.map_err(|word| refused(&word))?)?;
         let placed = place(file.as_bytes(), &self.to)?;
         tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)))
     }
 }
 
-/// The file and the operator's line for an answer that holds an archived workspace's memory.
-fn held(mut answer: Value) -> Result<(String, Exported), String> {
+/// What the daemon answers of a route's memory.
+pub(crate) struct Page {
+    pub is_archived: bool,
+    /// The revisions and the count of the records left out, or the bound of a page that they pass.
+    pub held: Result<(Vec<Revision>, LeftOut), String>,
+}
+
+/// The page of `route`'s memory, or the word for why there is none.
+pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
+    let answer = route.request(&route.body("kernel.project.export")).await;
+    let mut answer =
+        answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| worded(&code))?;
     let state = &answer["state"];
-    match archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE) {
-        Some(Some(_)) => {}
-        Some(None) => return Err("archive the workspace first; nothing was written".to_owned()),
-        None => {
-            let reason = state["reason"].as_str().unwrap_or("unrecognized_answer");
-            return Err(refused(&worded(reason)));
-        }
-    }
+    let archive = archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE);
+    let Some(archive) = archive else {
+        let reason = state["reason"].as_str().unwrap_or(UNRECOGNIZED);
+        return Err(worded(reason));
+    };
     let [rows, mebibytes] = EXPORT_BOUNDS;
-    let most = match answer["over"].as_str() {
-        Some("rows") => Some(format!("{rows} revisions")),
-        Some("bytes") => Some(format!("{mebibytes} MiB of revisions")),
-        _ => None,
+    let held = match answer["over"].as_str() {
+        Some("rows") => Err(format!("{rows} revisions")),
+        Some("bytes") => Err(format!("{mebibytes} MiB of revisions")),
+        _ => {
+            let rows = serde_json::from_value(answer["rows"].take());
+            let left_out = serde_json::from_value(answer["left_out"].take());
+            let (Ok(rows), Ok(left_out)) = (rows, left_out) else {
+                return Err(UNRECOGNIZED.to_owned());
+            };
+            Ok((rows, left_out))
+        }
     };
-    if let Some(most) = most {
-        return Err(format!(
-            "the workspace holds more than one export can carry ({most} at most); nothing was written"
-        ));
+    Ok(Page {
+        is_archived: archive.is_some(),
+        held,
+    })
+}
+
+const UNRECOGNIZED: &str = "unrecognized_answer";
+
+/// The file and the operator's line for the page of an archived workspace.
+fn held(page: Page) -> Result<(String, Exported), String> {
+    if !page.is_archived {
+        return Err("archive the workspace first; nothing was written".to_owned());
     }
-    let rows = serde_json::from_value::<Vec<Revision>>(answer["rows"].take());
-    let left_out = serde_json::from_value::<LeftOut>(answer["left_out"].take());
-    let (Ok(rows), Ok(left_out)) = (rows, left_out) else {
-        return Err(refused("unrecognized_answer"));
-    };
+    let (rows, left_out) = page.held.map_err(|most| {
+        format!(
+            "the workspace holds more than one export can carry ({most} at most); nothing was written"
+        )
+    })?;
     let firsts = || rows.iter().filter(|row| row.replaces.is_none());
     let retired = rows
         .iter()

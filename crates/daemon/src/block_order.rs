@@ -120,8 +120,9 @@ pub(crate) fn is_reserved_id(id: &str) -> bool {
     id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
-/// SHA-256 over `parts`, each framed by its length.
-fn digest(parts: &[&str]) -> String {
+/// SHA-256 over `parts`, each framed by its length. Stores hold ids that are made of it, those of the marks and of the
+/// hosts' references, so it never changes.
+pub(crate) fn digest(parts: &[&str]) -> String {
     let mut hasher = Sha256::new();
     for part in parts {
         hasher.update((part.len() as u64).to_le_bytes());
