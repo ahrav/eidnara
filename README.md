@@ -1560,9 +1560,12 @@ session file holds the summaries.
 2. Set `"enabled": false` in [the user file](#configuration) of each harness, which is one for OpenCode and Pi as a
    rule, and in the daemon's where that is another one. What you type while it is off is not read into memory when you
    turn Eidnara on again; what was stored before stays, and is served again then. A session that you delete in OpenCode
-   meanwhile is noted, and what Eidnara stored of it, a message that waited included, is deleted at the first start with
-   Eidnara on. Where the plugin itself is taken out of OpenCode, nobody notes it: delete such a session before you take
-   it out. Turn it on by changing the file, not
+   meanwhile is noted. Its stored history, with a message of it that still waits to be read for memory, is deleted once
+   OpenCode runs with Eidnara on again over the same data, when the first turn ends there or, with capture on and a
+   summarizer model named, the first session is opened. Until then it stays in the store, where a review of your
+   sessions, if you turned that on, can read it; the memories that were made of the session stay. Where the plugin is
+   taken out of OpenCode, or refuses your configuration file, nobody notes the deletion: delete such a session before.
+   Turn it on by changing the file, not
    by removing it: [the capture settings](#configuration) name that and two more cases in which it can be read. A file
    that does not parse is no way to turn memory off: it loads with `enabled` on, no new session is folded, and memory is
    off for a session of a harness that starts beside it, and for a new session in Pi, which reads the file anew. A
@@ -1643,7 +1646,8 @@ oh-my-opencode's own config files, which that command does not read.
    A session that you delete in OpenCode while the entry is out stays in Eidnara's store, a message that waited
    included, and a later install reads it; delete it before you take the entry out. Where you have deleted one
    meanwhile, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with the entry
-   back, type `/eidnara-memory-mark drop-waiting` there, and take the line out again. No message that waited is then
+   back, type `/eidnara-memory-mark drop-waiting` there and then the line that it names, which ends in `--yes`, and take
+   the setting out again. No message that waited is then
    read, those of the project's other sessions in OpenCode included, and what was stored of the session stays until you
    remove what Eidnara stored.
 4. If you mean to delete what Eidnara stored as well, do the next section first: its two commands lie in this directory.
@@ -1845,7 +1849,7 @@ open OpenCode session can do the same until the daemon has answered it once. Tha
 corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
-removes that history, at the next start with Eidnara on where it was switched off; on Pi
+removes that history, once OpenCode runs with Eidnara on again where it was switched off; on Pi
 [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
 sessions that were shown a memory: begin with the sessions of the project that ran between its capture and its erase,
 and with their forks, also later ones, and in OpenCode with sessions started in a folder below its root.
