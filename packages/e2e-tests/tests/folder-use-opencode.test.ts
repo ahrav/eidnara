@@ -238,6 +238,44 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         expect(rootsOf(sessionId)).toEqual([root]);
     }, 300_000);
 
+    // Rejects a daemon that asks a person's mark on a session at the root of its history alone, and one that lets a
+    // discovery pass where it refuses the pass.
+    it.each<["root" | "folder"]>([
+        ["root"],
+        ["folder"],
+    ])("leaves a session to the name that it was served under, with its history at the checkout's %s: another name's pass and discovery are refused at the root and in the folder", async (keptAt) => {
+        const root = join(realpathSync(h.env.workdir), "..", `named-at-${keptAt}`);
+        const folder = join(root, "src");
+        const kept = keptAt === "root" ? root : folder;
+        // With a `.git` of its own the folder is a project, so the session's history and its note stand under it.
+        mkdirSync(join(kept, ".git"), { recursive: true });
+        mkdirSync(folder, { recursive: true });
+        const as = (principal: string) =>
+            h.restart({ eidnaraConfig: { principal, memory: { auto_capture: false } } });
+        await as("alice");
+        const sessionId = await h.createSession(folder);
+        const input = { action: "write", content: "Ask about the buoy next." };
+        await runScriptedToolCall(h, sessionId, { tool: "eidnara_note", input, prompt: "Go on." });
+        // The root of the session's passes, and her mark on it there.
+        const hers = rootsOf(sessionId).sort();
+        expect(hers).toEqual([kept, expect.stringMatching(/principal:[0-9a-f]{64}$/)]);
+        if (keptAt === "folder") {
+            rmSync(join(folder, ".git"), { recursive: true });
+            mkdirSync(join(root, ".git"));
+        }
+        await as("bob");
+        await h.sendPrompt(sessionId, "What is next?");
+        expect(rootsOf(sessionId).sort()).toEqual(hers);
+        for (const at of [root, folder]) {
+            const identity = { project_root: at, harness: "opencode", session: sessionId };
+            const asked = h.host.contextRequest(
+                { ...identity, principal: "bob" },
+                { method: "transform.boundary", session_id: sessionId },
+            );
+            await expect(asked).rejects.toMatchObject({ code: "session_unresolved" });
+        }
+    }, 300_000);
+
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "resumed");
         const [used = "", unused = ""] = ["used", "unused"].map((name) => join(root, name));
