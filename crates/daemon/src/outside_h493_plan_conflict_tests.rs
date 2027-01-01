@@ -653,6 +653,8 @@ async fn h493_probe_repeat_race() {
     println!("H493|probe|taken_b|{taken_b}|{}", queue());
     let taken_a = a.submit(&work_a, &model(&work_a)).await;
     println!("H493|probe|taken_a|{taken_a}|{}", queue());
+    // A plugin's drain asks for work again at once behind `processed`, and ends where it is told `pending`.
+    println!("H493|probe|asked_at_once_a|{}", a.next().await);
     end_waits(&store);
     let again = a.next().await;
     println!("H493|probe|again_a|{}|{}", again["state"], again["prompt"]);

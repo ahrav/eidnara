@@ -50,3 +50,12 @@ H493_TRACE=1 cargo test --locked -p daemon --lib h493_trace -- --ignored --nocap
 A scripted model; stores of at most 40 rules; no clock, so works and bytes are counted and no seconds; twelve kinds of
 a checkpoint of the seat's own making. Steps 2 and 3 rest on more than step 1 does: that an answer does not turn on the
 order of the offered rows, and that the answer for a message holds without the messages that were read beside it.
+
+## A later record
+
+- `probe-on-the-branch-tip-arm.txt`: the probe on the branch with the prototype's switch at 0. Its line
+  `asked_at_once_a` is what a plugin's drain is told when it asks for work again at once behind the submit that
+  released the source: `pending`. The drain ends there, and the source waits for the plugin's next drain.
+- The daemon's library tests in one process: 5,229 passed, 10 failed, 25 ignored on the branch; 5,226 passed, 10
+  failed, 18 ignored on the default branch's tip `dfaae28164`. The ten are the same tests on both, watchdog and
+  deadline tests that pass when run alone.
