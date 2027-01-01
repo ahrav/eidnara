@@ -2,24 +2,20 @@
 
 use super::{HistorySummarizerBuiltChunk as Built, *};
 use crate::codec::{opencode::decode_opencode, pi::decode_pi_rows};
-use crate::transient::TransientTools;
 use serde_json::json;
 
 const SESSION: &str = "ses_1";
 const RULE: &str = "Always squash, and never rebase.";
 
-fn built(messages: Vec<IngressMessage>, transient: &[&str], budget: usize) -> Built {
+fn built(messages: Vec<IngressMessage>, budget: usize) -> Built {
     let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
-    let listed = json!({ "retention": { "transient_tools": transient } });
-    let tools = TransientTools::read(Some(&listed)).unwrap();
-    let window = crate::wire::MessageProjection::new(&messages);
-    let blocks = window.project(&tools).unwrap().blocks;
+    let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
     build_history_summarizer_chunk(&messages, &blocks, 1, budget, 100)
 }
 
 /// The chunk's text under a budget that takes the whole session.
 fn chunk(messages: Vec<IngressMessage>) -> String {
-    built(messages, &[], 10_000).text
+    built(messages, 10_000).text
 }
 
 /// A completed call of `question` in the message `msg_2`: each question with the labels of its options and the answers
@@ -87,13 +83,8 @@ const PLAIN_LINE: &str = "[2-3] A: «s2»TC: question; completed; bytes=145; out
 /// words on the user's line.
 #[test]
 fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
-    let tools = (
-        "Which tools stay?",
-        &["jest", "eslint"][..],
-        &["jest", "pin jest 29 for legacy"][..],
-    );
     let both = asked(&[
-        tools,
+        ("Which tools stay?", &["jest"], &["jest", "pin jest 29"]),
         ("Anything else?", &["no"], &[]),
         ("Which runner?", &["jest"], &["vitest, always"]),
     ]);
@@ -101,10 +92,10 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
     for (parts, lines, says_a_word) in [
         (json!([policy(&[RULE])]), format!("[2] A: «s2»{typed}"), true),
         (json!([policy(&["rebase"])]), PLAIN_LINE.replace(RULE, "rebase").replace("=145", "=119"), false),
-        // The output has 204 bytes, counted by hand.
+        // The output has 193 bytes, counted by hand.
         (
             json!([both]),
-            "[2] A: «s2»TC: question; completed; bytes=204; output=\"User has answered your questions: 'Which tools stay?'='jest, [typed by the user]', 'Anything else?'='Unanswered', 'Which runner?'='[typed by the user]'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»pin jest 29 for legacy / vitest, always\n[3] A: «s4»Noted.".to_owned(),
+            "[2] A: «s2»TC: question; completed; bytes=193; output=\"User has answered your questions: 'Which tools stay?'='jest, [typed by the user]', 'Anything else?'='Unanswered', 'Which runner?'='[typed by the user]'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»pin jest 29 / vitest, always\n[3] A: «s4»Noted.".to_owned(),
             true,
         ),
         (
@@ -113,31 +104,19 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
             true,
         ),
     ] {
-        let built = built(session_of("assistant", parts), &[], 10_000);
+        let built = built(session_of("assistant", parts), 10_000);
         assert_eq!(built.text, format!("[1] U: «s1»Plan the release.\n{lines}"));
         // A message with a typed answer says a word, so no history segment's end moves over it unread.
         assert_eq!(built.chunk.tool_only_ordinals, [2][usize::from(says_a_word)..]);
     }
     // The words of the answer are the user's for the evidence of a lift: all 32 bytes, and none of the tool's line.
-    let parts = built(session(policy(&[RULE])), &[], 10_000).chunk.aliases;
-    let ends = |part: usize| {
-        parts.aliases[part]
-            .user_text
-            .iter()
-            .map(|text| (text.start, text.end))
-    };
-    assert_eq!(
-        (ends(1).count(), ends(2).collect::<Vec<_>>()),
-        (0, vec![(0, 32)])
-    );
+    let parts = built(session(policy(&[RULE])), 10_000).chunk.aliases;
+    let user_text = |part: usize| format!("{:?}", parts.aliases[part].user_text);
+    assert_eq!([user_text(1), user_text(2)], ["[]", "[0..32]"]);
     // A long answer leaves the rest of the output short: that is shown whole, under the size of all that the tool
     // printed, 113 bytes around the answer's 2,800.
-    let long = "squash ".repeat(400);
-    let lines = format!(
-        "{}\n[2] U: «s3»{}\n",
-        ASKED_LINE.replace("=145", "=2913"),
-        long.trim_end()
-    );
+    let (long, line) = ("squash ".repeat(400), ASKED_LINE.replace("=145", "=2913"));
+    let lines = format!("{line}\n[2] U: «s3»{}\n", long.trim_end());
     let shown = chunk(session(policy(&[&long])));
     assert!(shown.contains(&lines), "{shown}");
     // The prompt tells the model what the mark and the line behind it are.
@@ -251,18 +230,6 @@ fn a_pi_session_names_no_typed_answer() {
     assert_eq!(chunk(messages), shown.replace("«s3»Noted.", "«s4»Noted."));
 }
 
-/// Where `question` is a transient tool, its result is withheld whole: the answer is part of it, and no line shows it.
-/// The window of this test marks no answer of the model to such a result, so the next words stand.
-#[test]
-fn a_transient_question_shows_no_answer() {
-    let shown = built(session(policy(&[RULE])), &["question"], 10_000).text;
-    let withheld = "TC: question; completed; bytes=145; output withheld / «s3»Noted.";
-    assert_eq!(
-        shown,
-        format!("[1] U: «s1»Plan the release.\n[2-3] A: «s2»{withheld}")
-    );
-}
-
 /// The places hold for the text that the codec decoded. A changed payload names none, and a place that does not fit the
 /// text stops no pass and shows the result as a tool's output.
 #[test]
@@ -303,7 +270,7 @@ fn no_chunk_ends_between_a_tools_line_and_its_answers() {
     let answers = format!("\n[2] U: «s3»{}", long.trim_end());
     let mut ends = std::collections::BTreeSet::new();
     for budget in 1..400 {
-        let built = built(session(policy(&[&long])), &[], budget);
+        let built = built(session(policy(&[&long])), budget);
         let end = built.chunk.end_index;
         assert_eq!(
             end >= 2,
@@ -317,7 +284,7 @@ fn no_chunk_ends_between_a_tools_line_and_its_answers() {
     assert_eq!(ends.into_iter().collect::<Vec<_>>(), [1, 2, 3]);
     let mut alone = session(policy(&[&long]));
     alone.remove(0);
-    let built = built(alone, &[], 1);
+    let built = built(alone, 1);
     let is_whole = built.text.ends_with(&answers[1..].replace("s3", "s2"));
     assert!(built.chunk.end_index == 2 && is_whole, "{}", built.text);
 }

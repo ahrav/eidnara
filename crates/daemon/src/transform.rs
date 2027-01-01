@@ -32767,11 +32767,9 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
             let (mut messages, _) = window_with_a_typed_answer(SerializerProfile::Pi, "codemode");
-            let wire::BlockKind::ToolCall { name, .. } = messages[1].ck.content_mut()[0].kind_mut()
-            else {
-                unreachable!("the second message is the call")
-            };
-            *name = "codemode".to_owned();
+            let [mut asked, _] = answered_call("ask", "answer", ["codemode"; 2], "");
+            asked.ordinal = 2;
+            messages[1] = asked;
             // The record on the result's row, as Pi's codec reads it.
             let record =
                 json!({ "complete": true, "calls": [{ "name": "read" }, { "name": called }] });

@@ -244,8 +244,7 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
                 .find(|block| matches!(block.kind(), BlockKind::Text { .. }))
             && matches!(first.kind(), BlockKind::Text { text } if text.starts_with(line))
         {
-            // A line of 4 GiB or more, which a `u32` does not count, names none.
-            first.typed_line_bytes = u32::try_from(line.len()).unwrap_or(0);
+            first.typed_line_bytes = u32::try_from(line.len()).unwrap_or(0); // 4 GiB or more: no line.
         }
         let origin = if role == PiRole::Assistant {
             pi_origin(message)
