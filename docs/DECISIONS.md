@@ -3068,8 +3068,8 @@ serve versions 1 and 2 already.
   untrue by the time of the change: commits `76f90b7d53` and `11decb1c3b` had given the client that cut, for D129. With
   it the session keeps its summaries on a failed pass, and the tree has one cutter.
 - Known limits: a block that lost both its tags to two masks of a secret is not recognized, and its rows go out. An
-  answer of the daemon goes out as it came, also where an earlier build puts a block into it. The user's profile, which
-  can stand in the same message, stays.
+  answer of the daemon goes out as it came, also where an earlier build puts a block into it. A user's profile that an
+  earlier build put into the same message stays.
 - Evidence: `serves no retained output that holds a project-memory block once the instance's memory is off` and
   `serves a retained output whole while the instance's memory is on, and with memory off one that holds no
   project-memory block` in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`. For the words,
