@@ -893,48 +893,59 @@ fn a_secret_across_two_texts_is_masked_in_each_answer() {
 }
 
 /// The rows of an OpenCode session without the tool are new with such a session, and the store scans each text by
-/// itself. So there a message stores no text, and is not carried, where its texts as the store masks them tell
-/// together of a secret, with a break between them, or where the scan of one fails. A text that ends in its own secret
-/// is masked by the store and keeps its row and the next one's, as with the tool. Rejects a build that stores the
-/// second text as it came, one that reads the unmasked texts on without a break, and one that stores the text beside
-/// one whose scan fails.
+/// itself. So there a message stores no text, and no pass carries it, where its texts as they came tell together of a
+/// secret, with a break between them, or where the scan of one fails. A text that ends in its own secret tells nothing
+/// of the next one: the rows keep both texts, and each pass serves the message as it does with the tool. Rejects a
+/// build that stores the second text as it came, one that looks at the texts behind their masks, one that reads them
+/// on without a break, and one that stores the text beside one whose scan fails.
 #[test]
 fn a_secret_across_two_texts_is_not_stored_without_the_tool() {
-    let stored_and_place = |first: &str, second: &str, words: &str, has_reduce: bool| {
+    let in_three_passes = |first: &str, second: &str, words: &str, has_reduce: bool| {
         let mut messages = window(first);
         messages[2].ck.content_mut().push(text(second));
         let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
         session.has_reduce = has_reduce;
         session.summarize(&messages[4]);
-        let answer = session.pass(&messages);
-        (session.stored_texts("u3"), place_of(&answer, words))
+        let places = [0; 3].map(|_| place_of(&session.pass(&messages), words));
+        (session.stored_texts("u3"), places)
     };
     let texts = |texts: [&str; 2]| texts.map(String::from).to_vec();
-    let (told, value) = (format!("{WORDS} The session token ="), "\"a plain part\"");
-    let nothing = (texts(["", ""]), None);
-    assert_eq!(stored_and_place(&told, value, WORDS, false), nothing);
-    let as_before = (texts([&told, value]), Some(2));
-    assert_eq!(stored_and_place(&told, value, WORDS, true), as_before);
-
+    let nothing = (texts(["", ""]), [None; 3]);
     let (own, masked) = crate::served_text::tests::older(WORDS);
     let (ends, masked) = (
         own.trim_end_matches(" set"),
         masked.trim_end_matches(" set"),
     );
-    let (line, shown, plums) = (format!("{ends}\n"), format!("{masked}\n"), "And the plums.");
-    for has_reduce in [false, true] {
-        // Where the next text would run on from the secret, the carried message's own rule serves none of it.
-        let run_on = stored_and_place(ends, plums, plums, has_reduce);
-        assert_eq!(run_on, (texts([masked, plums]), None), "{has_reduce}");
-        let behind_a_break = stored_and_place(&line, plums, plums, has_reduce);
+    let told = format!("{WORDS} The session token =");
+    // The second text is a value by the word of the first, also where a part of it is a secret by itself.
+    let inner = format!("\"correct {} horse\"", ends.rsplit(' ').next().unwrap());
+    for value in ["\"a plain part\"", &inner] {
         assert_eq!(
-            behind_a_break,
-            (texts([&shown, plums]), Some(2)),
-            "{has_reduce}"
+            in_three_passes(&told, value, WORDS, false),
+            nothing,
+            "{value}"
+        );
+    }
+    let as_before = (texts([&told, "\"a plain part\""]), [Some(2); 3]);
+    assert_eq!(
+        in_three_passes(&told, "\"a plain part\"", WORDS, true),
+        as_before
+    );
+    for behind in ["And the plums.", "\"plumcakes\""] {
+        let words = behind.trim_matches('"');
+        let without = in_three_passes(ends, behind, words, false);
+        assert_eq!(without.0, texts([masked, behind]), "{behind}");
+        assert_eq!(
+            without,
+            in_three_passes(ends, behind, words, true),
+            "{behind}"
         );
     }
     let fails = crate::served_text::tests::unscannable();
-    assert_eq!(stored_and_place(&fails, plums, plums, false), nothing);
+    assert_eq!(
+        in_three_passes(&fails, "And the plums.", "plums", false),
+        nothing
+    );
 }
 
 /// Rejects a message that is served whole in the pass that takes its texts in, and without one of them behind it.
