@@ -1177,11 +1177,11 @@ Status: active
 Exercised: not yet - no test queues a drop, advances the clock past the TTL without taking a
 pass, and then issues one pass.
 Guarantee: A durably queued agent drop whose target stays in the live tail, and is neither text of a
-message other than the assistant's nor a result of a tool named `question`, is applied within one
-cache-TTL interval of quiet, measured from the last observed response, and not deferred
+message other than the assistant's nor the call or the result of a tool named `question`, is applied
+within one cache-TTL interval of quiet, measured from the last observed response, and not deferred
 indefinitely. A drop of either is refused:
 `split_user_text_drops` (`crates/daemon/src/transform.rs#split_user_text_drops`) keeps it from the
-selector, and the next transform that commits takes it out of the queue.
+selector, and the next full pass that commits with the target in its window takes it out of the queue.
 Check: `sometimes` for the drain, with a bounded fault-free window: queue a drop, **advance
 the clock past `cache_ttl` without taking a pass**, then issue exactly one pass and assert the
 drop applied. The bound is stated in the unit the code bounds, `cache_ttl` milliseconds

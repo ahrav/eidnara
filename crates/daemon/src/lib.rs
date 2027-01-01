@@ -7231,7 +7231,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A refused drop frees no space. The next transform takes it out of the queue.
+        // A refused drop frees no space. A later full pass with its target in the window takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.
@@ -57389,8 +57389,10 @@ mod tests {
     async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        let (messages, _) =
-            transform::tests::window_with_a_typed_answer(SerializerProfile::OpencodeAiSdk);
+        let (messages, _) = transform::tests::window_with_a_typed_answer(
+            SerializerProfile::OpencodeAiSdk,
+            "question",
+        );
         let mut transform_request = request(messages);
         transform_request["serializer_profile"] = json!("opencode-aisdk");
         transform_request["tool_present"] = json!(true);
