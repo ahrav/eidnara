@@ -236,7 +236,7 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         for block in &mut content {
             block.is_added = role.is_synthetic_entry();
         }
-        // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with, nor one of 4 GiB or more, whose length the block's four bytes do not hold.
+        // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =
             mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
             && let Some(first) = content
@@ -244,6 +244,7 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
                 .find(|block| matches!(block.kind(), BlockKind::Text { .. }))
             && matches!(first.kind(), BlockKind::Text { text } if text.starts_with(line))
         {
+            // A line of 4 GiB or more, which a `u32` does not count, names none.
             first.typed_line_bytes = u32::try_from(line.len()).unwrap_or(0);
         }
         let origin = if role == PiRole::Assistant {
