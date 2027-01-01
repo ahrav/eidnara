@@ -1,0 +1,34 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "program": "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0",
+  "host_revision": "h569-f8",
+  "case_set": {
+    "count": 3,
+    "digest": "53e1f5819805de67b264800e36fa2eae44ae4174ebd9c14687fa750981a98abc"
+  },
+  "cases": [
+    {
+      "name": "bind answers a version both sides serve, and the binding serves the capabilities it lists",
+      "result": "pass"
+    },
+    {
+      "name": "a query that no memory matches answers no results with complete coverage",
+      "result": "fail",
+      "step": null,
+      "reason": "the program failed: the program of the gateway \"g\", which its case left open: the client's program did not end within 10s of its input's close"
+    },
+    {
+      "name": "find returns a seeded memory with complete coverage, and read of its pair returns its text and provenance",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": [],
+  "answered_in_place": 0
+}

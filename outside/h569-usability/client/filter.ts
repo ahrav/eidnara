@@ -306,8 +306,12 @@ function yielded(line: Buffer): { op?: string; id?: string; body?: Obj } {
 }
 
 function endAll(status: number): never | void {
+    // Three ends that a first client can have: it stays alive behind its input's end (a timer or a handle left open),
+    // with its gateway ended or not, or it leaves with a status of its own.
+    if (planted("stays_behind_its_input_with_its_gateway")) return void setInterval(() => {}, 1000);
     gateway.stdin.end();
-    const leave = () => process.exit(gatewayStatus === 1 ? 1 : status);
+    if (planted("stays_behind_its_input")) return void setInterval(() => {}, 1000);
+    const leave = () => process.exit(planted("leaves_with_status_3") ? 3 : gatewayStatus === 1 ? 1 : status);
     gateway.on("exit", leave);
     if (gatewayStatus !== null || gateway.exitCode !== null) leave();
     setTimeout(() => { gateway.kill("SIGKILL"); leave(); }, 8000);

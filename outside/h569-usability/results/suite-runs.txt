@@ -1,3 +1,23 @@
+f1 program=[nonexistent-h569-program] exit=0 seconds=4
+{"passed":false,"pass":0,"fail":51,"not_served":0}
+f10 mistake=leaves_with_status_3 exit=0 seconds=1
+{"passed":false,"pass":2,"fail":1}
+f11 mistake=stays_behind_its_input exit=0 seconds=458
+{"passed":false,"pass":13,"fail":33,"not_served":5}
+f2 program=[bun run /nonexistent/filter.ts] exit=0 seconds=514
+{"passed":false,"pass":0,"fail":51,"not_served":0}
+f3 program=[sleep 3600] exit=0 seconds=514
+{"passed":false,"pass":0,"fail":51,"not_served":0}
+f4 program=[cat] exit=0 seconds=514
+{"passed":false,"pass":0,"fail":51,"not_served":0}
+f5 program=[buffered.sh] exit=0 seconds=362
+{"passed":false,"pass":0,"fail":3}
+f6 control exit=0 seconds=2
+{"passed":true,"pass":3,"fail":0}
+f8 mistake=stays_behind_its_input_with_its_gateway exit=0 seconds=21
+{"passed":false,"pass":2,"fail":1}
+f9 mistake=stays_behind_its_input exit=0 seconds=21
+{"passed":false,"pass":2,"fail":1}
 g1 place build=pinned cases=1 mistake=- exit=0 seconds=33
 {"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
 g2 place build=tip cases=2 mistake=- exit=0 seconds=97

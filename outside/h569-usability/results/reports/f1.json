@@ -1,0 +1,324 @@
+{
+  "contract_version": 1,
+  "bound_versions": [],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "program": "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0",
+  "host_revision": "h569-f1",
+  "case_set": {
+    "count": 51,
+    "digest": "22d2ce6d076b05e64c7101e4dc6a26857c359efef2804e6763a0b6ad9a8d0bc6"
+  },
+  "cases": [
+    {
+      "name": "a find or a read that names a project, a user, a harness or any other member the request does not define is refused before its handle is weighed, and so is a find that carries candidates",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a find and a read sent behind the answer that found the store down answer unavailable too, and a new bind behind a close cannot reach the store",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "bind answers a version both sides serve, and the binding serves the capabilities it lists",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a second bind on a gateway is refused and leaves the first binding serving",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a host that offers only versions the provider does not serve gets no binding",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "an expired rejected approach that would rank first is left out ahead of the cut, beside one that has not expired",
+      "result": "fail",
+      "step": 6,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "the limit cuts the results, and a second run over the same memories gives the same answer",
+      "result": "fail",
+      "step": 7,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage",
+      "result": "fail",
+      "step": 6,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a query that no memory matches answers no results with complete coverage",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "the empty query and a query of marks that no text holds answer no results with complete coverage",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a find cut at a limit holds the first results of the same find at a longer limit, where a memory that holds every term stands among memories that hold one",
+      "result": "fail",
+      "step": 7,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "without the scan bound the same memories answer complete coverage with every one among the results",
+      "result": "fail",
+      "step": 7,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "the scan bound counts only the records the binding may see",
+      "result": "fail",
+      "step": 9,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a scan bound below the matching memories answers partial coverage with the scan_bound gap, and the bounded scan reads the binding's rows latest write first, a correction counting as a write",
+      "result": "fail",
+      "step": 7,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+      "result": "fail",
+      "step": 5,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory that holds a query term ranks ahead of the older and the newer ones that lack it",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "result": "fail",
+      "step": 5,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a find of the host's own records behind a restart of the store finds what its own request carries, and nothing of an earlier one",
+      "result": "fail",
+      "step": 1,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory with no stated caution is found and read with the label inferred",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a limit or a deadline outside its range is refused, never clamped, and the binding still serves",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "an unwritten key and a retired memory read missing, and find no longer returns the retired memory",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory whose lineage passes the contract's bound is no result of find and reads missing, and one at the bound is served, both records a real build holds",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a key and revision stored before the binding closed still read after it is bound again",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a gateway closed and bound again to another workspace serves that workspace's memory alone",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a restart of the store leaves it unavailable to each gateway that stays bound across it, and a gateway bound behind it is answered as one was ahead of it",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a store that is lost and comes back stays unavailable to each gateway bound ahead of the loss, and a gateway bound behind the return is answered as one was ahead of it",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "find returns a seeded memory with complete coverage, and read of its pair returns its text and provenance",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it",
+      "result": "fail",
+      "step": 2,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "two workspace ids that read alike and differ in bytes are two workspaces, each of which finds its own memory alone",
+      "result": "fail",
+      "step": 4,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    },
+    {
+      "name": "a memory the memory tool writes and a memory a user marks are found and read with their writer as the source kind",
+      "result": "fail",
+      "step": 3,
+      "reason": "the program failed: the client's program: No such file or directory (os error 2)"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": [],
+  "answered_in_place": 0
+}

@@ -58,3 +58,11 @@ Not met, or met only with more than the published documents:
 | 17 | Corrected both in the client (14 lines added, one taken out: `filter-4.ts`) and ran the tester and the suite's six runs again | `5 schedules, 5 passed … 1.4 s`; `1486 schedules, 1486 passed … 67.5 s`; `--version-2 --only write:` `739 schedules, 739 passed … 34.0 s`; the suite as before: 39/0 and 90/0 by the block and varied, 39/0 and 86/4 in a gateway's place | 17:00 to 17:06 |
 
 5. **A whole pass of every run of the suite left two faults in my client** against sentences of the client rules (the last line with no line feed; the version that was not offered). No published material showed them; a prototype of seat h461's did, in 36 s. See the request `OUTSIDE-use-green-client-two-faults`. Points 1 and 5 are one matter from two sides, and seats h461 (31 December) and h527 (this morning) saw point 1 before me for a program that is no client; my request on it says what of it is theirs.
+
+**Added 17:33 UTC: one more row, on the first mistake ahead of the client.**
+
+| # | what I did | what I saw | time |
+| --- | --- | --- | --- |
+| 18 | The README's block with a program that is not there, and with three that end at once (`bun run /nonexistent/filter.ts`, `cat`, `sleep 3600`) | not there: 4 s, `the program failed: the client's program: No such file or directory (os error 2)`; ends at once: 514 s each for 51 files, `the program failed: the client's program did not start its gateway command within 10s` in every case | 17:14 to 17:25 |
+
+6. **A wrong path in the program's line costs 10 seconds a case.** See the request `OUTSIDE-use-a-program-that-ends-at-once`.
