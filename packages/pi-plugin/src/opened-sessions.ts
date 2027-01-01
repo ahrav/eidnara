@@ -96,3 +96,31 @@ export function goneSessions(
     gone.sort((a, b) => nameOf(b).localeCompare(nameOf(a)));
     return { gone, elsewhere: all.length - gone.length };
 }
+
+/** The mark that an opening has told of a session whose file is gone. No note of a place ends as it does. */
+export const toldFile = (sessionId: string): string => join(directory(), `${hash(sessionId)}.told`);
+
+/**
+ * Those of {@link goneSessions} that no opening has told of. Messages of such a session can still wait to be read for
+ * memory, an opening hands what waits to a model, and `/eidnara-forget` takes them only ahead of that.
+ */
+export function untoldGoneSessions(projectRoot: string, current: string): Place[][] {
+    return goneSessions(projectRoot, current).gone.filter(
+        ([place]) => place !== undefined && !existsSync(toldFile(place.sessionId)),
+    );
+}
+
+/** Marks each of `sessions` as told, so that a later opening reads the queue as every opening does. */
+export function noteGoneTold(sessions: readonly Place[][]): void {
+    for (const [place] of sessions) if (place) writeFileAtomicSync(toldFile(place.sessionId), "");
+}
+
+/** What the first opening behind a deletion says of `count` such sessions, in the place of reading what waits. */
+export function goneSessionsNotice(count: number): string {
+    const [which, them] = count === 1 ? ["a session", "it"] : [`${count} sessions`, "them"];
+    return (
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. ` +
+        "This opening reads none that wait, and your next message reads them. " +
+        `To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`
+    );
+}

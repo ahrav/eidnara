@@ -1876,7 +1876,10 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
-messages that still wait read for memory before you type. If nothing of them is to be kept, set `memory.auto_capture`
+messages that still wait read for memory before you type. The first Pi that opens with an interface behind a deletion
+does not: it says that Pi has no file of a session any more, reads nothing that waits, and reads it with your next
+message, so `/eidnara-forget` typed first takes the session's waiting messages too. If nothing of them is to be kept
+at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and

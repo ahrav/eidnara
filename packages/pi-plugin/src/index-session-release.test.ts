@@ -65,6 +65,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
+import { noteOpened } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -1301,6 +1302,52 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await shutdown({ reason: "quit" }, ctx);
             } finally {
                 call.mockRestore();
+            }
+        }
+    });
+
+    it("leaves the queue alone at the first opening behind a session that was deleted in Pi, and says so", async () => {
+        // A build that reads the queue at this opening has the deleted session's messages at a model before the user can
+        // type /eidnara-forget. One that holds the queue at every later opening too keeps the first request without it.
+        const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
+        const sessionFile = join(folder, "2027-01-01_deleted.jsonl");
+        const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
+        writeFileSync(sessionFile, "{}\n");
+        noteOpened({ sessionId: "deleted-in-pi", projectRoot: folder, sessionFile });
+        rmSync(sessionFile);
+        const opening = (sessionId: string) => {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const sessionManager = { ...ctx.sessionManager, getSessionId: () => sessionId };
+            return { ...ctx, cwd: folder, mode: "tui", sessionManager };
+        };
+        const [first, second] = [opening("first-behind-it"), opening("second-behind-it")];
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, first);
+            await advanceCapture(250);
+            await advanceCapture(2_250);
+            expect(drains()).toBe(0);
+            expect(first.ui.notify.mock.calls).toEqual([
+                [
+                    "Pi has no file any more of a session of this project. Messages of it can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of it, with what waits, run /eidnara-forget.",
+                    "warning",
+                ],
+            ]);
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(1);
+
+            await handler("session_start")({ reason: "startup" }, second);
+            await advanceCapture(250);
+            expect(drains()).toBe(2);
+            expect(second.ui.notify).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+            try {
+                await shutdown({ reason: "quit" }, second);
+            } finally {
+                call.mockRestore();
+                rmSync(folder, { recursive: true, force: true });
             }
         }
     });
