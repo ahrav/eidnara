@@ -569,6 +569,12 @@
             ]
         },
         {
+            "path": "tests/deleted-while-off-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted while Eidnara is off (#2384): three sessions of the installed OpenCode with the built plugin each hold a typed rule that waits to be read for memory; behind `\"enabled\": false` in the user's file, `opencode session delete` of two of them at a shell and a start with Eidnara on again, the daemon's store and its memory hold neither deleted session's word in any table, the model that reads for memory was handed neither sentence, and the kept session's sentence is read from the queue and is one memory",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
             "path": "tests/history-edits-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
@@ -667,7 +673,7 @@
         {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone; the file that the first person's message named is in the block of that person's later session, and in no other reader's block or request of the second person (#2628)",
             "contract_refs": [
                 "U5-PORT"
             ]

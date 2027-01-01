@@ -277,7 +277,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing, selects which records `reader` names and keeps two persons' sessions of one id apart (`HandlerCore::session_lineage`). Of background work, the judging of the block order alone takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing, selects which records `reader` names and keeps two persons' sessions of one id apart (`HandlerCore::session_lineage`).
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
@@ -292,7 +292,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the texts that the route selected for its session, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the record of the files that its messages named, the texts that the route selected for its session, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -317,9 +317,14 @@ impl SessionBinding {
 
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
     pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
-        [self.project_root.as_path(), self.kernel_project.root()]
+        self.own_roots()
             .iter()
             .any(|held| held.as_os_str() == requested)
+    }
+
+    /// The spellings of the binding's own root: the one the route was opened with and its resolved form.
+    fn own_roots(&self) -> [&Path; 2] {
+        [&self.project_root, self.kernel_project.root()]
     }
 }
 
@@ -7265,8 +7270,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
-        // queue.
+        // A refused drop frees no space. A later full pass with its target in the window takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.
@@ -14827,12 +14831,14 @@ impl HandlerCore {
                 message: error.to_string(),
             })?;
         let mut wrote = false;
-        // A root that has a live authority, in either domain, stays with it, as far as the reads above tell: the project's
-        // roots and this root's live owner are read ahead of the bind and outside its transaction, so two calls at one time
-        // can bind a root that has a live authority to a second project, or two roots to one project (#2619 moves both
-        // questions into the bind's transaction). Any other root claims its own path, and a project of another form that no
-        // other root is bound to. Where the project is not the route's to claim, the scope is resolved from the bindings as
-        // they stand. A draining project refuses here only a root that could claim it or has it.
+        // A root that has a live authority, in either domain, stays with it. Any other claims its own path, and a project of
+        // another form that no other root is bound to. Where the project is not the route's to claim, the scope is resolved
+        // from the bindings as they stand. A draining project refuses here only a root that could claim it or has it.
+        // The reads above stand ahead of the bind and only turn a root away. For a project in `MODULE` the bind asks all of it
+        // again in its own transaction: this root's live owner, the rule on a path and the project's roots. That answer
+        // decides, so two calls at one time bind neither two roots to one project nor a root off its live authority. A root
+        // that is turned away here opens no write, whose scan of the binding's texts would refuse a root with a path like a
+        // secret.
         if let Some((context_store_uuid, project, state)) = authority
             && match owner {
                 Some((uuid, held)) => uuid == context_store_uuid && held == project,
@@ -14843,8 +14849,15 @@ impl HandlerCore {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
+            #[cfg(test)]
+            self.at_step(&format!("ahead_of_bind:{}", binding.session));
             wrote = store
-                .bind_authority_route(&context_store_uuid, &project, &route_project_root)
+                .bind_authority_route_unless_held(
+                    &context_store_uuid,
+                    &project,
+                    &route_project_root,
+                    &binding.own_roots(),
+                )
                 .map_err(|error| PreparedOutcome::Error {
                     code: "authority_route_bind_failed".to_string(),
                     message: error.to_string(),
@@ -25086,196 +25099,6 @@ mod tests {
                 "no_declaration",
             ),
         }
-    }
-
-    //
-    // keys on).
-    #[tokio::test]
-    async fn replay_module_request_dump() {
-        let Ok(dir) = std::env::var("EIDNARA_REPLAY_DIR") else {
-            return;
-        };
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.ends_with("-module-req.json"))
-            })
-            .collect();
-        files.sort();
-
-        async fn drive_run(files: &[PathBuf]) -> Vec<(String, String, Option<Value>, u128)> {
-            let state = Arc::new(ProducerState::default());
-            let dir = tempfile::tempdir().unwrap();
-            let data_home = dir.path().join("data");
-            std::fs::create_dir_all(&data_home).unwrap();
-            if let Ok(seed) = std::env::var("EIDNARA_REPLAY_STORE") {
-                let StorageBackend::Sqlite { path: target } =
-                    dev_descriptor_at(data_home.to_str().unwrap()).backend
-                else {
-                    panic!("replay seed requires the sqlite dev descriptor");
-                };
-                std::fs::create_dir_all(std::path::Path::new(&target).parent().unwrap()).unwrap();
-                std::fs::copy(&seed, &target).unwrap();
-            }
-            let store = Arc::new(
-                MemoryStore::open(&dev_descriptor_at(data_home.to_str().unwrap())).unwrap(),
-            );
-            let handler = Handler::with_producer_factory_config_resolver(
-                Arc::new(TestProducerFactory { state }),
-                default_test_config(),
-                Arc::new(MissingSessionResolver),
-            );
-            handler.install_store_for_test(Arc::clone(&store));
-            let project = dir.path().join("project");
-            std::fs::create_dir_all(&project).unwrap();
-            let _dir = dir;
-            let mut channels: HashMap<String, u16> = HashMap::new();
-            let mut next_channel: u16 = 9;
-            let mut outcomes = Vec::new();
-            for path in files {
-                let name = path.file_name().unwrap().to_string_lossy().to_string();
-                let raw = std::fs::read_to_string(path).unwrap();
-                let value: Value = serde_json::from_str(&raw).unwrap();
-                let session = value
-                    .get("session_id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("replay-session")
-                    .to_string();
-                let channel = *channels.entry(session.clone()).or_insert_with(|| {
-                    let ch = next_channel;
-                    next_channel += 1;
-                    handler
-                        .bind_route(test_route(ch), binding(project.to_str().unwrap(), &session));
-                    ch
-                });
-                let started = std::time::Instant::now();
-                let outcome = handler
-                    .dispatch_value(test_route(channel), value.clone())
-                    .await;
-                let ms = started.elapsed().as_millis();
-                match outcome {
-                    PreparedOutcome::Response(bytes) => {
-                        if let Ok(out_dir) = std::env::var("EIDNARA_REPLAY_OUT_DIR") {
-                            let _ = std::fs::create_dir_all(&out_dir);
-                            let _ = std::fs::write(
-                                std::path::Path::new(&out_dir)
-                                    .join(format!("{name}.response.json")),
-                                &bytes,
-                            );
-                        }
-                        let parsed: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-                        let action = parsed
-                            .get("action")
-                            .and_then(Value::as_str)
-                            .unwrap_or("?")
-                            .to_string();
-                        outcomes.push((name, action, Some(parsed), ms));
-                    }
-                    PreparedOutcome::Error { code, message } => {
-                        println!("[replay] {name} ERROR code={code} ms={ms} message={message}");
-                        outcomes.push((name, format!("ERROR:{code}"), None, ms));
-                    }
-                    other => {
-                        println!("[replay] {name} OTHER {other:?} ms={ms}");
-                        outcomes.push((name, "OTHER".to_string(), None, ms));
-                    }
-                }
-            }
-            outcomes
-        }
-
-        let run_a = drive_run(&files).await;
-        let run_b = drive_run(&files).await;
-
-        let mut determinism_ok = 0usize;
-        let mut determinism_bad = Vec::new();
-        for (a, b) in run_a.iter().zip(run_b.iter()) {
-            let bytes_a = a.3;
-            let _ = bytes_a;
-            match (&a.2, &b.2) {
-                (Some(va), Some(vb)) => {
-                    let sa =
-                        serde_json::to_string(va.get("messages").unwrap_or(&Value::Null)).unwrap();
-                    let sb =
-                        serde_json::to_string(vb.get("messages").unwrap_or(&Value::Null)).unwrap();
-                    if sa == sb {
-                        determinism_ok += 1;
-                    } else {
-                        determinism_bad.push(a.0.clone());
-                    }
-                }
-                _ => determinism_bad.push(a.0.clone()),
-            }
-        }
-
-        let mut prefix_ok = 0usize;
-        let mut prefix_bad = Vec::new();
-        for w in run_a.windows(2) {
-            let (prev, cur) = (&w[0], &w[1]);
-            let (Some(pv), Some(cv)) = (&prev.2, &cur.2) else {
-                continue;
-            };
-            if cur.1 != "SOFT+" {
-                continue;
-            }
-            let pm = pv
-                .get("messages")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            let cm = cv
-                .get("messages")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            let strip = |arr: &[Value]| -> Vec<String> {
-                arr.iter()
-                    .filter(|m| {
-                        !m.get("ck")
-                            .and_then(|c| c.get("meta"))
-                            .and_then(|m| m.get("synthetic"))
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false)
-                    })
-                    .map(|m| serde_json::to_string(m).unwrap())
-                    .collect()
-            };
-            let ps = strip(&pm);
-            let cs = strip(&cm);
-            if cs.len() >= ps.len() && cs[..ps.len()] == ps[..] {
-                prefix_ok += 1;
-            } else {
-                let diverge = ps
-                    .iter()
-                    .zip(cs.iter())
-                    .position(|(x, y)| x != y)
-                    .map(|i| i.to_string())
-                    .unwrap_or_else(|| "len".to_string());
-                prefix_bad.push(format!("{}@{}", cur.0, diverge));
-            }
-        }
-
-        for (name, action, parsed, ms) in &run_a {
-            let n_out = parsed
-                .as_ref()
-                .and_then(|p| p.get("messages"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            println!("[replay] {name} action={action} out_msgs={n_out} ms={ms}");
-        }
-        println!(
-            "[replay] DETERMINISM cross-run: {determinism_ok}/{} identical, divergent: {:?}",
-            run_a.len(),
-            determinism_bad
-        );
-        println!(
-            "[replay] PREFIX-STABILITY (SOFT+ passes): {prefix_ok} stable, divergent: {:?}",
-            prefix_bad
-        );
     }
 
     #[derive(Clone)]
@@ -46755,6 +46578,69 @@ mod tests {
         assert_eq!(split, Some(("ctx-2".to_owned(), "git:split".to_owned())));
     }
 
+    /// Another root's binding commits while a first note waits to write its own: one root is bound to the project, and the
+    /// note is kept as one of its own root. A later note of a root whose path reads like a secret meets the note's own
+    /// refusal and not that of a bind. Rejects a question ahead of the transaction that binds, a refusal in the place of
+    /// the own root's note, and a bind that is tried for a root which cannot have the project.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_note_write_leaves_the_project_to_a_root_that_is_bound_while_it_waits() {
+        const IDENTITY: &str = "git:identity";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        let secret = ["/password=", "clone-two"].concat();
+        for (channel, root) in [(7, root), (8, "/clone"), (9, &secret)] {
+            let bound = binding_with_harness(root, PI_HARNESS, "ses");
+            handler.bind_route(test_route(channel), bound);
+        }
+        activate_module_authority(&store, "ctx", IDENTITY, root, "notes");
+        let unbound = store.execute_tag_sql_for_test("DELETE FROM authority_route_bindings");
+        unbound.unwrap();
+        let send = async |channel: u16, mut note: Value| {
+            note["memory_project"] = json!(IDENTITY);
+            tool_text(call_facade_on_channel(&handler, channel, "eidnara_note", note).await)
+        };
+        let write = |content: &str| json!({"action": "write", "content": content});
+        let binds =
+            "INSERT INTO authority_route_bindings(route_project_root, context_store_uuid, project)
+                     VALUES ('/clone', 'ctx', 'git:identity')";
+        // The other root's writer takes the lock behind the note write's own reads, and commits 100 ms later.
+        let data = dir.path().to_path_buf();
+        question_and_act_tests::leave_at(
+            &handler,
+            question_and_act_tests::AHEAD_OF_THE_BIND,
+            move || {
+                let other = hold_store_writer(&data);
+                assert_eq!(other.execute(binds, []).unwrap(), 1);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    other.execute_batch("COMMIT").unwrap();
+                });
+            },
+        );
+        let first = send(7, write("Weigh the crates.")).await;
+        let second = send(8, write("Pack the scales.")).await;
+        for answer in [&first, &second] {
+            assert!(answer.starts_with("Saved session note"), "{answer}");
+        }
+        let read = json!({"action": "read"});
+        let reads = [send(7, read.clone()).await, send(8, read).await];
+        let has = ["Weigh the crates.", "Pack the scales."]
+            .map(|note| reads.each_ref().map(|read| read.contains(note)));
+        let bound = store.authority_route_roots(IDENTITY).unwrap();
+        assert_eq!(
+            (bound, has),
+            (vec!["/clone".to_owned()], [[true, false], [false, true]])
+        );
+        for (project, note) in [(root, "Weigh the crates."), (IDENTITY, "Pack the scales.")] {
+            let notes = store.read_project_notes(project, None, &["active"], 100, 0);
+            let notes = notes.unwrap().into_iter().map(|note| note.content);
+            assert_eq!(notes.collect::<Vec<_>>(), [note], "{project}");
+        }
+        let refused = send(9, write("Count the lids.")).await;
+        assert_eq!(refused, "Error: durable text rejected: SecretDetected");
+    }
+
     /// The literal search reads the notes that the note tool of its route writes and reads. The memories of a root can stand
     /// under another project, whose conditional notes any of its sessions reads. Rejects a search under the memories project,
     /// and one by words, which reads no note, that asks the notes domain which project its caller may name.
@@ -57617,6 +57503,61 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §1§]"));
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    }
+
+    /// A refusal that held for a tag named alone, and not for one inside a range, fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (messages, _) = transform::tests::window_with_a_typed_answer(
+            SerializerProfile::OpencodeAiSdk,
+            "question",
+        );
+        let mut transform_request = request(messages);
+        transform_request["serializer_profile"] = json!("opencode-aisdk");
+        transform_request["tool_present"] = json!(true);
+        call_transform_request(&handler, transform_request.clone()).await;
+        let tagged = call_transform_request(&handler, transform_request.clone()).await;
+        let tagged_bytes = serde_json::to_string(&tagged["native_messages"]).unwrap();
+        for tagged in ["§1§ Squash", "§2§ User has answered", "§3§ old tool output"] {
+            assert!(tagged_bytes.contains(tagged), "{tagged}");
+        }
+
+        let queued = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "range-over-an-answer",
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(
+            queued,
+            json!({ "ok": true, "queued": 3, "accepted": [1, 2, 3] })
+        );
+
+        transform_request["render_config"] = json!("cfg1");
+        let drained = call_transform_request(&handler, transform_request).await;
+        let drained_bytes = serde_json::to_string(&drained["native_messages"]).unwrap();
+        assert!(
+            drained_bytes.contains("taipan-1012"),
+            "the typed message is served"
+        );
+        assert!(
+            drained_bytes.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !drained_bytes.contains("old tool output"),
+            "the other tool's result is dropped"
+        );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 

@@ -518,6 +518,23 @@ describe("eval:compare", () => {
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
     });
 
+    it("keeps the gate object of a run of record in which a task alone got no answer", async () => {
+        const live = async ({ dir }: { dir: string }) => {
+            mkdirSync(dir, { recursive: true });
+            return [report("none", { unanswered: 1, failures: [reason] })];
+        };
+        const start = (of: Start) => {
+            planting(of);
+            if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
+                writeFileSync(join(out, "report/gate.json"), "{}");
+            return 0;
+        };
+        expect(await command(ofRecord(), { live, start })).toBe(1);
+        expect(heard).toEqual([`outside-aged-none: 1 of 1 probes got no answer; ${reason}`]);
+        expect(existsSync(join(out, "report/gate.json"))).toBe(true);
+        expect(readdirSync(join(out, "isolation")).length).toBe(8);
+    });
+
     it("hands the driver the route of a payload's manifest, and the sandbox for a run of record alone", async () => {
         const handed: unknown[] = [];
         const live = async (of: Comparison) => {
@@ -549,6 +566,72 @@ describe("eval:compare", () => {
             "the isolation target ended with 100 on fixture",
         ]);
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        // A trial has no gate object, and keeps its records where its report reads them.
+        expect(readdirSync(join(out, "isolation")).length).toBe(8);
+    });
+
+    it.each([
+        ["build", 1],
+        ["fixture", 101],
+    ])("leaves no gate object of a run of record whose isolation target failed on %s", async (daemon, status) => {
+        const start = (of: Start) => {
+            planting(of);
+            // The target's records are whole, and the report's step gives an object to a directory that holds them.
+            if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
+                writeFileSync(join(out, "report/gate.json"), "{}");
+            return of.env?.PORTABLE_ISOLATION_DAEMON === daemon ? status : 0;
+        };
+        await withoutNamespaces(root, async () => {
+            expect(await command(ofRecord(), { start })).toBe(1);
+        });
+        expect(heard).toEqual([
+            `the isolation target ended with ${status} on ${daemon}`,
+            "the run has no gate object",
+        ]);
+        expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+        expect(readdirSync(join(out, "isolation-of-a-failed-target")).length).toBe(8);
+        expect(existsSync(join(out, "isolation"))).toBe(false);
+    });
+
+    it.each([
+        ["passed", 0],
+        ["failed", 1],
+    ])("gives no report the records of a run of record that stops behind a target that %s", async (_, status) => {
+        // The older-store test comes behind the target and ahead of the look at the checkout and the binaries.
+        const start = (of: Start) => {
+            if (of.env?.EIDNARA_E2E_REQUIRE_RELEASE) throw new Error("an invented stop");
+            planting(of);
+            return of.env?.PORTABLE_ISOLATION_RECORD ? status : 0;
+        };
+        const plugin = releasePlugin();
+        const release = ["--release-fixture", given.fixture, "--release-pi-plugin", plugin];
+        await withoutNamespaces(root, async () => {
+            const ended = command([...ofRecord(), ...release], { start });
+            expect(await ended.catch(() => "stopped")).not.toBe(0);
+        });
+        expect(heard.join("\n")).toContain("an invented stop");
+        expect(existsSync(join(out, "isolation"))).toBe(false);
+        expect(readdirSync(join(out, "isolation-unchecked")).length).toBe(8);
+    });
+
+    it("moves the records once where the isolation target failed and the checkout changed", async () => {
+        const start = (of: Start) => {
+            planting(of);
+            if (!of.env?.PORTABLE_ISOLATION_RECORD) return 0;
+            writeFileSync(join(given.repo, "an edit"), "");
+            return 1;
+        };
+        await withoutNamespaces(root, async () => {
+            expect(await command(ofRecord(), { start })).toBe(1);
+        });
+        expect(heard).toEqual([
+            "the isolation target ended with 1 on build",
+            "the isolation target ended with 1 on fixture",
+            "the checkout changed while the run was made",
+            "the run has no gate object",
+        ]);
+        expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
     });
 
     it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
