@@ -44,6 +44,8 @@ ended by the driver from 06:31 to 06:59 UTC.
   runs' own output (`out/cc/`, `out/pi/`), Claude Code's logs of the server (`out/claude-mcp-logs/`), the seeding
   sessions (`out/seed/`), the scripted model's logs (`peer-a/logs/`) and the build logs (`logs/`).
 - `requests/`: the seat's requests to the lead as filed, with the lead's answers.
+- `checks/`: the logs of the local checks that the seat ran on the prototype commit (the crate's tests are in
+  `records.tar.gz` under `logs/test-proto.log`).
 
 ## Arms and lanes
 
