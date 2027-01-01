@@ -11,7 +11,7 @@
  *
  * No part of a tree that lands. The provider is a script; no model is called.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ballastProse } from "../src/ballast";
@@ -138,6 +138,20 @@ try {
                 )
                 .join(" || ") || "no request reached the provider";
         console.log(`h539pi arm=${arm} turn ${turn} | provider: ${requests} | daemon rendered: ${await rendered()}`);
+    }
+    // The plugin's own lines of its passes, from its log: the last twelve, which are those of the turns around the loss.
+    if (process.env.H539_PASS_LINES === "1") {
+        const log = join(env.baseDir, "eidnara.log");
+        const passes = existsSync(log)
+            ? readFileSync(log, "utf8")
+                  .split("\n")
+                  .filter((line) => line.includes("rust pass:"))
+            : [];
+        console.log(`h539pi arm=${arm} the plugin logged ${passes.length} passes; the last of them:`);
+        for (const line of passes.slice(-Number(process.env.H539_PASS_TAIL ?? "12"))) {
+            const told = /decision=\S+|served_from=\S+|applied=\S+|row_version=\S+|in=\d+|out=\d+/g;
+            console.log(`h539pi arm=${arm}   pass: ${(line.match(told) ?? []).join(" ")}`);
+        }
     }
 } catch (error) {
     failed = true;

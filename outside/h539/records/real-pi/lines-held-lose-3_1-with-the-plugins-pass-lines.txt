@@ -1,0 +1,13 @@
+h539pi arm=held turn 35 | provider: 35517 tokens, 31 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 36 | provider: 37541 tokens, 33 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 37 | provider: 27348 tokens, 23 messages, 4 summaries (1-14..41-52) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 38 | provider: 29396 tokens, 25 messages, 4 summaries (1-14..41-52) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held the plugin logged 37 passes; the last of them:
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=20 out=21 applied=true row_version=72
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=22 out=23 applied=true row_version=74
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=24 out=25 applied=true row_version=76
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=26 out=27 applied=true row_version=78
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=28 out=29 applied=true row_version=80
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=30 out=31 applied=true row_version=82
+h539pi arm=held   pass: decision=error served_from=raw in=32 out=33 applied=false row_version=0
+h539pi arm=held   pass: decision=SOFT+ served_from=transform in=34 out=35 applied=true row_version=90
