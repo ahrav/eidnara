@@ -2612,10 +2612,13 @@ describe("what a file turns off stays off in both loaders", () => {
             rmSync(join(home, "linked"));
             writeConfig(own, tovik);
             writeConfig(project, tovik);
+            // The last is her file with no name in it, refused whole for its 128th open container; with a name no harness starts.
+            const deep = `{ "deep": ${"[".repeat(127)}${"]".repeat(127)} }`;
             for (const [xdg, text] of [
                 [join(home, "xdg"), "{"],
                 [join(home, "xdg"), '{ "enabled": {env:EIDNARA_TEST_UNSET}true }'],
                 [`${home}/gone/../xdg`, "{}"],
+                [join(home, "xdg"), deep],
             ] as const) {
                 writeConfig(user, text);
                 process.env.XDG_CONFIG_HOME = xdg;

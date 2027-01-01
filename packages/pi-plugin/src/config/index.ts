@@ -670,7 +670,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const person = userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined;
     const projectLoaded = loadedFiles.find(({ scope }) => scope === "project");
-    const nameWarnings = takeNameWarnings(warnings, person, projectLoaded?.path, userLoaded);
+    const userRead = userLoaded && { ...userLoaded, outcome: userLoaded.loadOutcome };
+    const nameWarnings = takeNameWarnings(warnings, person, projectLoaded?.path, userRead);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),

@@ -6,6 +6,7 @@ import {
     resolveEidnaraUserConfigPath,
 } from "./config-paths";
 import { checkNesting } from "./fold-authority";
+import type { LoadOutcome } from "./load-outcome";
 import { PROJECT_PRINCIPAL_IGNORED } from "./project-security";
 import { type ConfigKeySource, parseWrittenConfig, shownFilePath } from "./schema/eidnara";
 
@@ -28,15 +29,15 @@ function writesName(path: string): boolean {
  * nothing replaced, first in `warnings`, a loader's whole list, and gives the same sentences without their prefix. The one on
  * a project's file and the one on the user's pair take the place of the loader's own line, which is found by its whole text.
  * With no name in force at most two more files are read, each up to the bound of a tier. No sentence holds a name out of a
- * file that is not read: the file can be another person's. `user` is the user's file as the loader read it. Where that
- * file is no JSON object as it is written, memory is off, and another line says so: no sentence then, since hers would name
- * a wrong cause.
+ * file that is not read: the file can be another person's. `user` is the user's file as the loader read it. Where its load
+ * failed (`outcome`), for whatever cause, or the file is no JSON object as it is written, so that memory is off, another line
+ * says so: no sentence then, since hers would name a wrong cause.
  */
 export function takeNameWarnings(
     warnings: string[],
     person: NamedPerson | undefined,
     projectPath: string | undefined,
-    user: (ConfigKeySource & { unreadBeside?: string }) | null | undefined,
+    user: (ConfigKeySource & { unreadBeside?: string; outcome: LoadOutcome }) | null | undefined,
 ): string[] {
     const told: string[] = [];
     const tell = (tier: "user" | "project", sentence: string, standing = ""): void => {
@@ -54,7 +55,7 @@ export function takeNameWarnings(
             );
         return told;
     }
-    if (user && !written()) return told;
+    if (user && (user.outcome.startsWith("project-file-") || !written())) return told;
     const place = user?.path ?? resolveEidnaraUserConfigPath();
     const shownPlace = place ? shownFilePath(place) : "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc";
     const unread = (file: string): string =>
