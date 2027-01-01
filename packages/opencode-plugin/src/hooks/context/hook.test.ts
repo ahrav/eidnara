@@ -9076,7 +9076,7 @@ describe("eidnara hook", () => {
         expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
-    it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
+    it("a_request_without_memory_and_its_return_are_each_said_once_in_an_outage", async () => {
         const WITHOUT =
             "This request went out without the project's memory: Eidnara's daemon is not up yet.";
         const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
@@ -9436,8 +9436,20 @@ describe("eidnara hook", () => {
 
     // Rejects silence behind the last form, a notice at every request, silence where the memory goes behind it, and a return
     // that waits for the block.
-    it("tells a session once that the daemon gave no answer, and once at the first request that it serves again", async () => {
+    it.each([
+        [
+            "gave no answer",
+            new HostCallError("outcome_unknown", "no answer", "request_deadline"),
+            "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
+        ],
+        [
+            "is not up yet",
+            new WaiterDetachedError("deadline"),
+            "Eidnara's daemon is up: this request carries the project's memory again.",
+        ],
+    ])("tells a session in an outage that the daemon %s, once more where the memory goes behind the last form, and once at its return", async (what, failure, back) => {
         useTempDataHome("hook-no-answer-");
+        const isUpAgain = what === "is not up yet";
         const client = createClientMock(undefined, "/project");
         let isSilent = false;
         let hasBlock = true;
@@ -9446,10 +9458,10 @@ describe("eidnara hook", () => {
             return recipeResponse(body, [...(hasBlock ? [memoryBlock(sessionId)] : []), ...window]);
         });
         const { call } = fake.client;
-        fake.client.hasSessionRoute = () => true;
+        fake.client.hasSessionRoute = () => !isUpAgain;
         fake.client.call = async (args) => {
             if (!isSilent) return await call(args);
-            throw new HostCallError("outcome_unknown", "no answer", "request_deadline");
+            throw failure;
         };
         const hook = requireHook(
             createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
@@ -9458,7 +9470,7 @@ describe("eidnara hook", () => {
         const said: unknown[] = [];
         for (const [index, silent] of [false, true, true, true, true, true, false].entries()) {
             isSilent = silent;
-            hasBlock = index === 0;
+            hasBlock = index === 0 || (isUpAgain && !silent);
             client.tui.showToast.mockClear();
             if (index === 4)
                 messages.splice(0, 1, {
@@ -9484,24 +9496,17 @@ describe("eidnara hook", () => {
             [
                 true,
                 [
-                    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.",
+                    `This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon ${what}.`,
                 ],
             ],
             [true, []],
             [true, []],
             [
                 false,
-                [
-                    "This request went out without the project's memory: Eidnara's daemon gave no answer.",
-                ],
+                [`This request went out without the project's memory: Eidnara's daemon ${what}.`],
             ],
             [false, []],
-            [
-                false,
-                [
-                    "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
-                ],
-            ],
+            [isUpAgain, [back]],
         ]);
     });
 
@@ -9633,6 +9638,56 @@ describe("eidnara hook", () => {
         await send("ses-0");
         await send("ses-0");
         expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+    });
+
+    // Rejects a return that stays in the bounded record of outages and pushes one out that still waits for its own.
+    it("remembers an outage behind those of more sessions than it holds, whose return was told", async () => {
+        useTempDataHome("hook-not-up-returned-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        await send("ses-paused");
+        for (let index = 0; index < MAX_TRACKED_SESSIONS; index += 1) {
+            goesUp(false);
+            await send(`ses-${index}`);
+            goesUp();
+            await send(`ses-${index}`);
+        }
+        client.tui.showToast.mockClear();
+        await send("ses-paused");
+        await send("ses-paused");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+    });
+
+    // Rejects a record of waiting notices that other sessions' requests empty.
+    it("keeps a notice that waits for its turn behind the requests of more sessions than it holds the use of", async () => {
+        useTempDataHome("hook-not-up-waiting-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        const held = screenHeld(client);
+        await send("ses-waiting");
+        goesUp();
+        for (let index = 0; index <= MAX_LIVE_USAGE_SESSIONS; index += 1)
+            await send(`ses-${index}`);
+        await held.leave();
+        expect(held.said()).toEqual([
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+        ]);
+    });
+
+    // Rejects a notice that asks whose session it is ahead of its wait alone.
+    it.each([
+        [false, 1],
+        [true, 0],
+    ])("tells a session at the notice's turn by what OpenCode names it then: a subagent's %p", async (isChild, times) => {
+        useTempDataHome("hook-not-up-adopted-");
+        const client = createClientMock(undefined, "/project");
+        const { hook, send } = startingHook(client);
+        const held = screenHeld(client);
+        await send("ses-adopted");
+        const info = hostSession("ses-adopted", "/project", isChild ? { parentID: "p" } : {});
+        await hook.event({ event: { type: "session.updated", properties: { info } } });
+        await held.leave();
+        expect(held.said()).toHaveLength(times);
     });
 
     it("tells of a request without memory and of its return in their turn, each while the session's latest request has ended as the one it tells of", async () => {

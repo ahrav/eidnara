@@ -1228,6 +1228,10 @@ export function refusedNotice(
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
+/** An answer of the daemon to this one call, which says nothing of a daemon that is not up. */
+const isRefusal = (error: unknown): boolean =>
+    isHostCallError(error) && error.kind === "terminal" && answersLater(error) === undefined;
+
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
     // What other sessions hold at the moment passes by.
@@ -1837,7 +1841,7 @@ export function createTransformSessionClient(
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
             const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
-            end.wasSent = wasSent(cut);
+            end.wasSent = wasSent(cut) || isRefusal(cut);
             end.noAnswer = isCut ? "silent" : noAnswerOf(cut);
             return end;
         };
@@ -3330,10 +3334,7 @@ export function createTransformSessionClient(
                 // A pass that was stopped or overtaken says nothing of its request.
                 const isOver = signal.aborted || source.turn?.aborted === true;
                 if (asksWhole(state.unanswered) && !isOver) {
-                    const isRefused =
-                        isHostCallError(caught) &&
-                        caught.kind === "terminal" &&
-                        answersLater(caught) === undefined;
+                    const isRefused = isRefusal(caught);
                     if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
                         state.unanswered = "walk";
                     else if (isRefused) state.unanswered = "refused";
@@ -3374,7 +3375,12 @@ export function createTransformSessionClient(
             // Read ahead of the last output, as `lastId` is. A request that another call took over is told by that call.
             const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
-            const later = error instanceof PassDeclined ? error.later : answersLater(error);
+            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
+            // short ends as that alone.
+            const isCut = isOver || signal.aborted || reason === "cleared";
+            const refusal = ended && !isCut ? ended.error : error;
+            const met = refusal instanceof PassDeclined ? refusal : undefined;
+            const later = met ? met.later : answersLater(refusal);
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
@@ -3414,10 +3420,6 @@ export function createTransformSessionClient(
                     ...(servedAs ? { window: servedAs } : {}),
                     ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
-            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
-            // short ends as that alone.
-            const isCut = isOver || signal.aborted || reason === "cleared";
-            const refusal = ended && !isCut ? ended.error : error;
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
@@ -3495,12 +3497,9 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                // What the daemon did, also where the look at what was served last has failed since.
-                const met = refusal instanceof PassDeclined ? refusal : undefined;
                 const wasMet = met ? met.wasSent : wasSent(refusal);
-                const began = met ? met.later : answersLater(refusal);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
-                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : began;
+                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
                 const noAnswer = met ? met.noAnswer : noAnswerOf(refusal);
                 if (noAnswer) deliveries.outcome = { ...deliveries.outcome, noAnswer };
                 else if (!wasMet && isNotUp(options.moduleClient, sessionId, said))
@@ -3528,7 +3527,8 @@ export function createTransformSessionClient(
             // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.
             const isOfSession = !isOver && !source.summarizes;
             const { isNotUp: isAway, noAnswer } = deliveries.outcome;
-            const cause = isOfSession && !isAway && !noAnswer ? refusalCause(caught) : undefined;
+            const counted = ended && !isCut ? refusal : caught;
+            const cause = isOfSession && !isAway && !noAnswer ? refusalCause(counted) : undefined;
             if (cause) {
                 const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
@@ -3537,7 +3537,7 @@ export function createTransformSessionClient(
                 if (row.isTold && !(last?.isTold && last.cause === row.cause)) {
                     const what = half
                         ? `message ${source.idOf(half)} holds half of a surrogate pair`
-                        : String((error as Error).message);
+                        : String((refusal as Error).message);
                     sessionLog.warn(sessionId, `each request of the session is refused: ${what}`);
                 }
             }
