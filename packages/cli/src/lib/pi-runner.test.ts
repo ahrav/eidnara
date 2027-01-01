@@ -639,6 +639,15 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
             ],
             fetches: 0,
         });
+        // A path can hold what a terminal obeys. Rejects a warning that hands it on as it is.
+        const unsafe = "/srv/\u001b[2Kda\nta";
+        for (const own of [
+            { root: () => ({ refused: `Not '${unsafe}'.` }) },
+            { root: () => ({ root: unsafe }), freeBytes: () => 0 },
+        ]) {
+            const { said } = await offered(true, own);
+            expect(said).toEqual([expect.stringContaining("/srv/\\u001b[2Kda\\u000ata")]);
+        }
         const full = await offered(true, { freeBytes: () => 425_000_000 });
         expect(full.said).toEqual([
             `warn: Eidnara can fetch a Pi for its own calls, which needs 426 MB free below ${data}, and 425 MB are. ${WITHOUT} Once there is room, run \`eidnara setup --harness pi\` again.`,

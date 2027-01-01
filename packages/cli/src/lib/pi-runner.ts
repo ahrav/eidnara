@@ -12,6 +12,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import {
     besideItsParent,
@@ -289,16 +290,18 @@ export async function offerPi(
     if ("root" in place && steps.hasPi(place.root, pi)) return;
     const without = `Without a Pi of its own Eidnara does not ${jobs.join(" or ")} for your Pi sessions. Stored memories stay available.`;
     const both = `Pi ${NEWEST.version} and Node.js ${PINNED_NODE}`;
+    // Each of the two can hold the data root's path, and a path any character.
+    const shown = (text: string) => shownPlainText(text, Number.POSITIVE_INFINITY);
     if ("refused" in place) {
         prompts.log.warn(
-            `Setup fetches no Pi for Eidnara's own calls, since its daemon could not take it. ${place.refused} ${without}`,
+            `Setup fetches no Pi for Eidnara's own calls, since its daemon could not take it. ${shown(place.refused)} ${without}`,
         );
         return;
     }
     const [free, needed] = [steps.freeBytes(place.root), LOADED + FETCHED + COPIED];
     if (free !== undefined && free < needed) {
         prompts.log.warn(
-            `Eidnara can fetch a Pi for its own calls, which needs ${megabytes(needed)} free below ${place.root}, and ${Math.floor(free / MB)} MB are. ${without} Once there is room, ${AGAIN}.`,
+            `Eidnara can fetch a Pi for its own calls, which needs ${megabytes(needed)} free below ${shown(place.root)}, and ${Math.floor(free / MB)} MB are. ${without} Once there is room, ${AGAIN}.`,
         );
         return;
     }
