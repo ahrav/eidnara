@@ -4,7 +4,7 @@ The explicit memory of a harness that can only call tools, as it stands since #2
 #2680 (the tool mode's `memory_write`, the example `reference_writer`), walked by the README of the default branch's
 tip alone: Install, "Before the first launch", the launches of "The gateway's tool mode" as printed, then a record, a
 correction, a retirement and each of them sent again, and the same memory seen, corrected and retired from Pi and
-OpenCode. Build of the default branch at `c3e239dc3e`, x86_64 Linux, 1 January 2027, 05:02 to 07:55 UTC (the session
+OpenCode. Build of the default branch at `c3e239dc3e`, x86_64 Linux, 1 January 2027, 05:02 to 07:52 UTC (the session
 stood still from 06:31 to 07:00 UTC). No pull request belongs to this branch. This directory is a seat's measurement
 and belongs to no tree that a ticket lands.
 
