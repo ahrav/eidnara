@@ -560,12 +560,12 @@ mod sqlite_backend {
         }
 
         /// Limits the connection-lock wait and SQLite's busy wait of one unfenced callback to
-        /// `deadline`. The connection lock is polled until `deadline`; the busy timeout is set to
-        /// the remaining time for `f` and restored to the standing busy timeout afterward.
+        /// `deadline`. The connection lock is polled until `deadline`, and each lock that `f` meets
+        /// is waited for until then; the standing busy timeout is restored afterward.
         ///
-        /// The busy timeout is computed once, before `f` runs, so `f` is one blocking statement:
-        /// a callback that runs several statements can wait past `deadline` by the time it spent
-        /// before the statement that contended.
+        /// Only the waits are bounded. A statement that has spent the time on its own work, as a
+        /// checkpoint does on copying pages, still tries a lock that it meets behind `deadline`
+        /// once.
         ///
         /// # Errors
         ///
@@ -783,22 +783,40 @@ mod sqlite_backend {
         gate.pin_durability_once(conn, Some(deadline), backend_error)
     }
 
-    /// Runs one potentially blocking statement under the caller's remaining wait budget.
+    thread_local! {
+        /// When the lock waits of the bounded callback that this thread runs end.
+        static LOCK_WAITS_END: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The busy handler of a bounded callback. SQLite's own timeout counts its sleeps alone, so a lock that a statement
+    /// meets late would be waited for past the deadline.
+    fn wait_for_lock(_tries: i32) -> bool {
+        let end = LOCK_WAITS_END.get();
+        let left = end.map_or(Duration::ZERO, |end| {
+            end.saturating_duration_since(Instant::now())
+        });
+        thread::sleep(left.min(CONN_ACQUIRE_POLL));
+        !left.is_zero()
+    }
+
+    /// Runs one callback whose lock waits end at `deadline`.
     fn with_busy_timeout_until<'conn, T>(
         conn: &'conn Connection,
         deadline: Instant,
         f: impl FnOnce(&'conn Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
+        if Instant::now() >= deadline {
             return Err(StoreError::Deadline);
         }
-        conn.busy_timeout(remaining).map_err(backend_error)?;
+        conn.busy_handler(Some(wait_for_lock))
+            .map_err(backend_error)?;
+        let outer = LOCK_WAITS_END.replace(Some(deadline));
         #[cfg(test)]
         observe_busy_wait_for_test();
         // The standing timeout is restored whether `f` returns or unwinds; a caller's callback runs under it.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn)));
         let restored = conn.busy_timeout(BUSY_TIMEOUT).map_err(backend_error);
+        LOCK_WAITS_END.set(outer);
         match result {
             Ok(result) => with_cleanup_failure(result, restored),
             Err(payload) => std::panic::resume_unwind(payload),
@@ -7369,6 +7387,51 @@ mod tests {
             .with_conn(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
             .expect("mode");
         assert!(mode.eq_ignore_ascii_case("wal"), "journal_mode is {mode}");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A statement spends the whole deadline on its own work and then meets a reader: it tries the lock once and waits no
+    /// more, so the checkpoint is held off while the reader still stands. Behind the reader the same late checkpoint empties
+    /// the log. It rejects a wait whose length was fixed ahead of the work, which outlasts the reader here, and a refusal of
+    /// a lock that is free because the deadline has passed.
+    #[test]
+    fn a_lock_met_behind_the_deadline_is_tried_once() {
+        let (root, d) = tmp();
+        let store = open_sqlite(&d, KV_BASELINE).expect("open");
+        let insert = "INSERT INTO kv(k, v) VALUES ('k', 'v')";
+        let wrote = store.with_conn_fenced(|conn| conn.execute(insert, []));
+        wrote.expect("a frame in the log");
+        let reader = rusqlite::Connection::open(sqlite_path(&d)).expect("reader");
+        let snapshot = "BEGIN; SELECT COUNT(*) FROM kv";
+        reader
+            .execute_batch(snapshot)
+            .expect("a snapshot at the log's end");
+        let late = |within| {
+            let deadline = Instant::now() + Duration::from_secs(within);
+            before_next_busy_wait_for_test(move || {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            });
+            store.with_conn_unfenced_within(deadline, |conn| {
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                    row.get::<_, bool>(0)
+                })
+            })
+        };
+        let (answered, let_go) = std::sync::mpsc::channel();
+        let holder = std::thread::spawn(move || {
+            // The deadline passes at three seconds; a wait of its whole length from there ends behind this one.
+            let by_the_answer = let_go.recv_timeout(Duration::from_secs(5)).is_ok();
+            drop(reader);
+            by_the_answer
+        });
+        let held_off = late(3).expect("the checkpoint ran");
+        let _ = answered.send(());
+        assert_eq!((held_off, holder.join().expect("the reader")), (true, true));
+        assert!(
+            !late(1).expect("the checkpoint ran"),
+            "nothing holds the log"
+        );
         drop(store);
         let _ = std::fs::remove_dir_all(&root);
     }
