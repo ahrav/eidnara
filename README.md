@@ -543,13 +543,13 @@ sessions of the two from mixing, and each can still read the other's files.
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
-From `eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`:
-load them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
+Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. From
+`eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`: load
+them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
 `main`, go on here.
 
 Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`, and read the README of that tag from there on, since the one on `main` describes `main`.
-`main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
+tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
 hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
@@ -1634,14 +1634,13 @@ These are the names that the model sees; a headless run denies a call that needs
 
 ## Turning Eidnara off
 
-In OpenCode, `/compact` sends the whole conversation, also the part that only Eidnara had summarized, with Eidnara on as
-without it. Without Eidnara each request sends it too, and the model refuses one that is too long. So `/compact` helps
-only while the conversation still fits the model: run it before you turn Eidnara off, in each long session that you want
-to go on with. In a run with OpenCode 1.19.6 it was refused in three of three sessions that Eidnara had folded past the
-model's window. Where the model refuses it, nothing is lost: with `/fork`, choose an earlier prompt, so that what stands
-ahead of it fits the model, and run `/compact` in the new session; in that run this went on in the one session where it
-was tried. The prompts behind the one you chose stay readable in the old session. Pi needs none of this: its session
-file holds the newest summaries and keeps every message.
+In OpenCode, run `/compact` before you turn Eidnara off, in each long session that you want to go on with: without
+Eidnara each request sends the whole conversation, also the part that only Eidnara had summarized, and the model refuses
+one that is too long. In a run with OpenCode 1.19.6 `/compact` was refused in three of three sessions that Eidnara had
+folded past the model's window. Where it is refused, nothing is lost: with `/fork`, choose an earlier prompt, so that
+what stands ahead of it fits the model, and run `/compact` in the new session; in that run this went on in the one
+session where it was tried. The prompts behind the one you chose stay readable in the old session. Pi needs none of
+this: its session file holds the newest summaries and keeps every message.
 
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
@@ -1773,8 +1772,9 @@ Eidnara's files are removed. While the plugin is on, the next session begins to 
 A session from before the delete that goes on offers what you typed in it in the last 48 hours for memory again, and in
 Pi each answer of the agent that is still in its context window, however old, so a rule that you deleted with the store
 can come back. To keep them out, change a value in your user file behind the delete and before you open the harness, or
-begin new sessions. OpenCode's database keeps what was deleted in its free pages. To clear them, close OpenCode, keep a
-copy of `opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
+begin new sessions; where you turned `source_capture.enabled` or `memory_reviewer.enabled` on, only new sessions do.
+OpenCode's database keeps what was deleted in its free pages. To clear them, close OpenCode, keep a copy of
+`opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
 `opencode db "VACUUM"` and
 `opencode db "PRAGMA wal_checkpoint(TRUNCATE)"`: they rewrite the file, which can need twice its size in free disk, and
 keep the sessions (one run with OpenCode 1.19.6). Delete the copy once your sessions open: it holds what you cleared.
@@ -2422,8 +2422,10 @@ If a short message is refused as too long as well in OpenCode, send it again: Ei
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. If no
 try helps, `/eidnara-status` says whether summaries fail in the session, and why. Where the daemon can make no summary
 for the session, as with another key or address than yours, where no daemon could be started, or where your own file
-turns summaries off or cannot be read, type `/compact` instead: OpenCode then tries to make room with a summary of its own,
-which takes the place of those that Eidnara made of the session. The notice at the refusal says which of the two helps.
+turns summaries off or cannot be read, type `/compact` instead: OpenCode then tries to make room with a summary of its
+own, which takes the place of those that Eidnara made of the session. Where that is refused, choose an earlier prompt
+with `/fork` and run `/compact` in the new session, as [Turning Eidnara off](#turning-eidnara-off) says. The notice at
+the refusal says whether a short message, `/compact` or either can help.
 
 Where they are on, Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window
 and with nothing stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once while
