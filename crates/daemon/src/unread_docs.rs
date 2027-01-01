@@ -126,13 +126,16 @@ pub(crate) fn lines(
 }
 
 /// The project's root as `open` gives it. `None` where the opened directory
-/// is at neither the bound root nor the name noted for a root that was gone at
-/// the bind. The name is asked of the descriptor, behind the open, so no
-/// exchange of the path changes which directory the pass lists and samples.
+/// is not at the name noted for a root that was gone at the bind, or at the
+/// bound root where the bind noted none. The name is asked of the descriptor,
+/// behind the open, so no exchange of the path changes which directory the
+/// pass lists and samples.
 /// A root that was gone at the bind keeps each `..` of its spelling, and the
 /// kernel names a directory without one: a `..` is taken here against the
 /// name ahead of it, by the spelling alone, so a link that has come to stand
-/// in that name's place leads to a directory of another name.
+/// in that name's place leads to a directory of another name. The noted name
+/// has every link that stood at the bind resolved; the bound spelling can
+/// hold one ahead of a `..`, so it is not compared where a name was noted.
 fn open_own_root(
     project: &ProjectBinding,
     open: impl FnOnce(&Path) -> Option<OwnedFd>,
@@ -142,7 +145,7 @@ fn open_own_root(
     let names = |bound: &ProjectBinding| {
         gix::path::normalize_saturating(bound.root().into(), Path::new("/")) == name
     };
-    (names(project) || project.named.as_deref().is_some_and(names)).then_some(root)
+    names(project.named.as_deref().unwrap_or(project)).then_some(root)
 }
 
 /// Opens the directory at `root`, and no link that has taken its place.
@@ -689,7 +692,10 @@ mod tests {
     /// above leads to it. Where a link then stands in the place of the name
     /// ahead of the `..`, the spelling leads elsewhere and is not taken.
     /// Rejects a comparison of the kernel's name with the spelling as it was
-    /// bound, and one that follows the spelling through that link.
+    /// bound, and one that follows the spelling through that link. Where a
+    /// link ahead of the `..` stood at the bind and has turned since, the pass
+    /// lists nothing of the checkout that the spelling names without it.
+    /// Rejects a comparison with the bound spelling where a name was noted.
     #[test]
     fn a_root_bound_by_a_spelling_with_two_dots_lists() {
         for above in ["real", "above"] {
@@ -720,6 +726,30 @@ mod tests {
             });
             assert!(opened.is_none());
         }
+
+        // A link ahead of the `..` that stood at the bind and has turned since.
+        // The spelling read without that link names a second checkout, which
+        // is not the directory that the bind noted.
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().canonicalize().unwrap().join(name);
+        std::fs::create_dir_all(at("real/sub")).unwrap();
+        std::fs::create_dir_all(at("spelled/inner")).unwrap();
+        symlink(at("real/sub"), at("spelled/link")).unwrap();
+        let (_store_dir, store, project) = begun(&at("spelled/link/../own"));
+        repository_with(&at("real/own"), "Own.md");
+        repository_with(&at("spelled/own"), "Other.md");
+        let at_commit = store.capture_commit_read_target().unwrap();
+        let listed = listing_past_partial_passes(&store, &project, at_commit);
+        assert!(
+            matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
+            "{listed:?}"
+        );
+        std::fs::remove_file(at("spelled/link")).unwrap();
+        symlink(at("spelled/inner"), at("spelled/link")).unwrap();
+        let wait = changes::PassWait::default();
+        let listed = lines(&store, &project, at_commit, None, &wait).unwrap();
+        assert!(listed.is_empty(), "{listed:?}");
+        assert!(!wait.lacks_an_answer(), "the history was asked");
     }
 
     /// More documents changed last than history is asked about, in a `docs`
