@@ -51,6 +51,8 @@ model and no harness take part, and no production payload was built.
   modes `rules` (the client rules as they stand), `rules+basis` and `basis`.
 - `cost.ts`: the milliseconds and lines of a write over n pairs by the client rules and by the prototype, and of a plain
   `put`, the three in one round in a drawn order.
+- `skew.ts`: the write skew of a database, through the contract. Two hosts hold the same two pairs; one corrects the
+  first from what the second says, the other the second from what the first says, at nearly one instant.
 - `edges.ts`: the edges of the member as answer lines.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip's build, `*-proto*` from the prototype's.
@@ -67,10 +69,11 @@ bun use-race.ts evidence/use-race-proto-rules.json rules 400 499
 bun use-race.ts evidence/use-race-proto-rules-basis.json rules+basis 400 499
 bun use-race.ts evidence/use-race-proto-basis.json basis 400 499
 bun cost.ts evidence/cost-proto-run1.json 300 499
+bun skew.ts evidence/skew-proto-basis.json basis 400 499
 bun edges.ts evidence/edges-proto.json
 ```
 
-On the tip, `use-race.ts` runs in the mode `rules` alone and `cost.ts` leaves the prototype's column out.
+On the tip, `use-race.ts` and `skew.ts` run in the mode `rules` alone and `cost.ts` leaves the prototype's column out.
 
 **Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md` and
 `OUTSIDE-explore-result-table.md`: one host, one daemon, a development payload, stores of a few thousand records; the
