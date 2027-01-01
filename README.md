@@ -1319,7 +1319,9 @@ own and maps no project, so it finds nothing that Pi or OpenCode keep. The examp
 reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
 host's own gives for one person, and reads each result again before it prints it. A result can still be gone by the
 time the line is printed, and the line says `complete` also where a result was left out as gone, so a host reads each
-key again right ahead of its use. The example needs a gateway that takes a host's records: the one in the package of
+key again right ahead of its use. Where a record is gone from a full list of 32, another match can have lost its place
+to it: the example sends the Find again without it, at most twice, and says `partial` for the records where one is gone
+from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
 checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
