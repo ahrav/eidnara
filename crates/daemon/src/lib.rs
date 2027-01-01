@@ -489,7 +489,7 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        let held = self.holds_of(&binding.session, &binding.config.transient_tools);
+        let held = self.holds_of(&binding);
         let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
         let replaced = self.remove(&channel);
         self.by_route.insert(
@@ -550,16 +550,14 @@ impl RouteBindings {
         self.by_route.get(channel).map(|route| &route.binding)
     }
 
-    /// The holds of each route of `session` that lists `tools`: what a pass shows goes by the list of its route.
-    pub(crate) fn holds_of(
-        &self,
-        session: &str,
-        tools: &TransientTools,
-    ) -> Vec<memory_capture::RouteHold> {
+    /// The holds of each route of the session, the list and the person of `binding`: what a pass shows goes by the list of its route, and is told to no other person.
+    pub(crate) fn holds_of(&self, binding: &SessionBinding) -> Vec<memory_capture::RouteHold> {
         let routes = self.by_route.values();
         let of_session = routes.filter(|route| {
-            let own = &route.binding.config.transient_tools;
-            route.binding.session == session && own == tools
+            let (own, tools) = (&route.binding, &binding.config.transient_tools);
+            own.session == binding.session
+                && own.config.transient_tools == *tools
+                && own.principal == binding.principal
         });
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
@@ -6018,19 +6016,11 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
     ) -> Option<Result<(Option<bool>, Vec<PathBuf>), PreparedOutcome>> {
         let resolved_root = project.root();
-        let named = project.named.as_deref().unwrap_or(project).root();
-        let named = named.to_path_buf();
         let deletes = self.source_capture.epoch();
         let store = self.store()?;
-        let (asked, session) = (store, session_id.to_string());
-        let root = resolved_root.to_path_buf();
-        let proven = kernel_routes::blocking(move || {
-            let still_named = || lineage_root(&root) == named;
-            let stood = still_named();
-            let (proven, marks) = asked.session_lineage(&session, [&root, &named])?;
-            let proven = proven.map(|is_root| is_root && stood && still_named());
-            Ok::<_, MemoryStoreError>((proven, marks))
-        });
+        // In a box, since the future of each call that asks holds it.
+        let (session, asked) = (session_id.to_string(), Box::new(project.clone()));
+        let proven = kernel_routes::blocking(move || lineage_of(&store, &session, &asked));
         let Ok(Ok((proven, marks))) = proven.await else {
             return Some(Err(store_unavailable_error()));
         };
@@ -19427,6 +19417,21 @@ fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store:
         root: root.to_str()?,
         person: reader.principal_term(),
     })
+}
+
+/// What the store says of `session` for the route of `project`, by [`MemoryStore::session_lineage`]. A root is proven by the name that it
+/// had at the bind, and only while the path still leads there on both sides of the read. It waits on the root's file system.
+pub(crate) fn lineage_of(
+    store: &MemoryStore,
+    session: &str,
+    project: &kernel_routes::ProjectBinding,
+) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
+    let named = project.named.as_deref().unwrap_or(project).root();
+    let still_named = || lineage_root(project.root()) == named;
+    let stood = still_named();
+    let (proven, marks) = store.session_lineage(session, [project.root(), named])?;
+    let proven = proven.map(|is_root| is_root && stood && still_named());
+    Ok((proven, marks))
 }
 
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on

@@ -329,7 +329,7 @@ impl TransientAnswers {
         let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
-        // The calls that have no result yet, and the number of the step that answers each.
+        // The calls that have no result yet, and the number of the step that answers each. A message that has lost one stands here without an id, so no result ends it.
         let (mut has_ended, mut freed, mut open) = (false, 0, Vec::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
@@ -345,10 +345,10 @@ impl TransientAnswers {
             let is_all = line_up(content, stored);
             // Whether the step of the block at a place has its own end, also where the message broke off behind it.
             let ends = |at: usize| {
-                let mut rest = content[at..].iter().map(WireBlock::kind);
-                let end =
-                    rest.find(|kind| is_mark(kind, "step-start") || is_mark(kind, "step-finish"));
-                !is_broken_off || end.is_some_and(|kind| is_mark(kind, "step-finish"))
+                let is_one =
+                    |kind: &&BlockKind| is_mark(kind, "step-start") || is_mark(kind, "step-finish");
+                let end = || content[at..].iter().map(WireBlock::kind).find(is_one);
+                !is_broken_off || end().is_some_and(|kind| is_mark(kind, "step-finish"))
             };
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
@@ -413,7 +413,7 @@ impl TransientAnswers {
                     };
                     let call = execution_id(block, id);
                     // Two calls can have one id, and a result ends the newest.
-                    if let Some(newest) = open.iter().rposition(|(id, _)| *id == call) {
+                    if let Some(newest) = open.iter().rposition(|(id, _)| *id == Some(call)) {
                         open.remove(newest);
                     }
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
@@ -486,7 +486,7 @@ impl TransientAnswers {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
                     let names_one = copies.iter().any(|copy| holds(input, copy));
                     let answered_by = (step + 1) * usize::from(ends(index));
-                    open.push((execution_id(block, id), answered_by));
+                    open.push((Some(execution_id(block, id)), answered_by));
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
                     *named = (at, names_one || *named == (at, true));
                 }
@@ -502,10 +502,13 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             // The stored wait ends with the result that it was for, unless a result of that step is gone.
-            // An answer without a block has one stored all the same, which is of no part that it lost.
-            let is_bare = content.is_empty() && matches!(stored, [one] if one.kind_tag == "opaque");
-            if is_the_models && !is_all && !is_bare {
-                open.push(("", step + usize::from(has_ended)));
+            // By the kinds of its calls and results alone: one in the place of another is not told, and a text or a mark that
+            // came or went is none of them. What a command of the person's has lost is answered in the step under way.
+            let is_one = |tag: &&str| tag.starts_with("tool_");
+            let mut has = content.iter().map(|one| one.kind().tag()).filter(is_one);
+            let mut had = stored.iter().map(|one| &*one.kind_tag).filter(is_one);
+            if had.any(|part| has.next() != Some(part)) {
+                open.push((None, step + usize::from(has_ended)));
             }
             let is_freed = freed >= step.max(1) && !open.iter().any(|(_, by)| *by >= step.max(1));
             is_awaited |= resumes_at == Some(at + 1) && !has_answered && !is_freed;
