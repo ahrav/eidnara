@@ -100,17 +100,21 @@ async function pi() {
         const rpc = new PiRpcClient({ env, mockProviderURL: baseURL, sessionFile, keepsConfigs: true });
         await rpc.start();
         try {
-            for (let n = 1; n <= 10 && !toldOf(dump).includes(token); n += 1) {
+            const say = async (message: string) => {
                 let started = false;
                 const off = rpc.onEvent((event) => {
                     if (event.type === "agent_start") started = true;
                 });
                 const ended = rpc.waitForEvent((event) => started && event.type === "agent_end", { timeoutMs: 120_000, label: "agent_end" });
-                await rpc.sendCommand("prompt", { message: `filler ${n}: ${ballastProse(1_200)}` }, { timeoutMs: 120_000, label: "prompt" });
+                await rpc.sendCommand("prompt", { message }, { timeoutMs: 120_000, label: "prompt" });
                 await ended;
                 off();
                 await Bun.sleep(1_500);
-            }
+            };
+            for (let n = 1; n <= 10 && !toldOf(dump).includes(token); n += 1) await say(`filler ${n}: ${ballastProse(1_200)}`);
+            // Two turns more, so that a request behind the summary is among the records.
+            for (const n of [1, 2]) await say(`What is left to do, part ${n}?`);
+            writeFileSync(join(dir, `${name}-last-request.json`), JSON.stringify(mock.requests().at(-1)?.body, null, 1));
         } finally {
             await rpc.shutdown();
         }
@@ -180,6 +184,11 @@ async function opencode() {
             await h.sendPrompt(id, `filler ${n}: ${ballastProse(1_200)}`);
             await Bun.sleep(1_500);
         }
+        for (const n of [1, 2]) {
+            await h.sendPrompt(id, `What is left to do, part ${n}?`);
+            await Bun.sleep(1_500);
+        }
+        writeFileSync(join(dir, "piped-last-request.json"), JSON.stringify(h.mock.requests().at(-1)?.body, null, 1));
         const stored = (await (h.client as unknown as { session: Loose }).session.messages({ path: { id } })).data as Array<{ info: { role: string }; parts: unknown[] }>;
         writeFileSync(join(dir, "first-message.json"), JSON.stringify(stored.find(({ info }) => info.role === "user"), null, 1));
     } finally {
