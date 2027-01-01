@@ -4051,6 +4051,44 @@ async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
     }
 }
 
+/// A message of OpenCode can lose parts and gain the result of a listed tool. Its row is the one of what it shows then, so that
+/// result stays withheld once the list is empty. A daemon that keeps the longer row of before has no word of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_result_that_came_as_other_parts_went_stays_withheld_behind_an_empty_list() {
+    let mut beside = listed(&[VAULT]);
+    beside.add(&TransientTools::every());
+    let turn = opencode_turn();
+    let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+    bound.config = keeping(beside);
+    bound.config.model_chain.clear();
+    handler.bind_route(test_route(7), bound);
+    let [mut before, mut behind] = [turn.rows.clone(), turn.rows.clone()];
+    let parts = &turn.rows[1]["parts"];
+    before[1]["parts"] = json!([parts[0], parts[2], parts[0], parts[0]]);
+    behind[1]["parts"] = json!([parts[0], parts[3]]);
+    pass_over(&handler, &turn, &before).await;
+    let row = || store.all_block_identities_for_test(SESSION)["a1"].clone();
+    assert!(row().len() == 5 && row()[2].unread_list, "{:?}", row());
+    let listed_one = turn.results[2];
+    let half = hex(&sha2::Sha256::digest(listed_one.as_bytes())[1..16]);
+    let needles = [
+        (listed_one.to_owned(), listed_one.as_bytes().to_vec()),
+        ("its digest".to_owned(), half.into_bytes()),
+    ];
+    for tools in [&[VAULT][..], &[], &[]] {
+        bind_list(&handler, &turn, &project, tools, true);
+        pass_over(&handler, &turn, &behind).await;
+        assert_eq!(row().len(), 3, "{tools:?}");
+        assert!(crate::transient::is_held(&row()[2]), "{tools:?}");
+        assert_eq!(
+            found_below(dir.path(), &needles),
+            BTreeSet::new(),
+            "{tools:?}"
+        );
+    }
+}
+
 /// A digest that stands beside the mark outlives a reset of the folds and a pass that takes its message for the one which
 /// the turn can still be writing, so the repair behind either takes the answer up with its result. A reset, or such a pass,
 /// that keeps the rows with the fixed word alone writes the word over the digest at the next pass.
