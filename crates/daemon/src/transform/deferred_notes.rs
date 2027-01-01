@@ -1,6 +1,6 @@
 //! A pass that defers serves the notes of the stored m1 only where the session has recorded note
 //! deliveries and each of them is of the route's own notes project, and the stored m0 only where the
-//! store records the session on the route's own root and on no other. It changes none of them.
+//! store records the session on the route's own root and on no other. It stores nothing that it composed in their place.
 
 use memory_store::{MemoryStore, canonical_root};
 
@@ -175,9 +175,10 @@ impl Roots {
         self.deferred(&request, ctx)
     }
 
-    /// How many roots the store records for the session.
+    /// How many roots the store records for the session, without the marks of persons.
     fn root_rows(&self) -> i64 {
-        let count = "SELECT COUNT(*) FROM transform_session_roots WHERE session_id = ?1";
+        let count = "SELECT COUNT(*) FROM transform_session_roots
+                     WHERE session_id = ?1 AND instr(project_root, char(0)) = 0";
         self.store
             .with_fenced_conn_for_test(|tx| tx.query_row(count, [SESSION], |row| row.get(0)))
             .unwrap()
@@ -871,8 +872,12 @@ fn the_route_that_an_m0_is_of_is_served_its_bytes_with_one_root_recorded_and_wit
             for rule in ["A rule of both.", "A rule of the session."] {
                 assert_eq!(m0.contains(rule), with_rules, "{case}");
             }
+            let document = std::path::Path::new(&s.a).join("ARCHITECTURE.md");
+            let stood = std::fs::read(&document).unwrap();
+            s.edit_document_of_a();
             let own = s.defer_grown(&ctx(&s.a), 1);
             assert_eq!(m0_bytes(&own), m0, "{case}");
+            std::fs::write(&document, stood).unwrap();
 
             s.defer_grown(&ctx(&s.b), 2);
             assert_eq!(s.root_rows(), 2, "{case}");
@@ -886,15 +891,22 @@ fn the_route_that_an_m0_is_of_is_served_its_bytes_with_one_root_recorded_and_wit
     }
 }
 
-/// Where the store records the route's own root alone, a pass that defers composes no m0.
+/// Where the store records the route's own root alone, a pass that defers composes no m0, and one over an unchanged window
+/// commits nothing, for a route that names a person as well.
 #[test]
 fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_document() {
     for profile in PROFILES {
         let s = Roots::new(profile, true);
-        let first = s.pass(&s.a, DEFER);
+        let mut ctx = s.ctx(&s.a);
+        ctx.memory_reader = Some("hers".to_owned());
+        let first = transform(&s.store, &s.request(DEFER), &ctx).unwrap();
+        assert!(
+            !s.deferred(&s.request(DEFER), &ctx).committed,
+            "{profile:?}"
+        );
         s.edit_document_of_a();
         for by in 1..=3 {
-            let deferred = s.defer_grown(&s.ctx(&s.a), by);
+            let deferred = s.defer_grown(&ctx, by);
             assert!(deferred.committed, "{profile:?}");
             assert_eq!(m0_bytes(&deferred), m0_bytes(&first), "{profile:?}");
             assert_eq!(m1_bytes(&deferred), m1_bytes(&first), "{profile:?}");
@@ -904,50 +916,95 @@ fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_documen
 }
 
 /// With no root recorded, nothing shows whose the stored m0 is, and the row that a pass records then proves nothing of it
-/// until a fold: whether the pass defers, composes m1 or serves the window raw ahead of them.
+/// until a fold: whether that pass defers, composes m1, serves the window raw or has nothing of its own to commit on a route
+/// that names a person, and whatever mark or inventory is left.
 #[test]
 fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
-    for (profile, is_raw_first) in PROFILES.into_iter().flat_map(|p| [(p, false), (p, true)]) {
+    let own = format!(
+        "{{\"project\":\"{}\",\"lines\":[]}}",
+        super::tests::PROJECT_DIGEST
+    );
+    let left = ["nothing", "a mark", "{}", &own];
+    let firsts = ["SOFT+", "SOFT", "PASSTHROUGH", "nothing to commit"];
+    for (profile, (first, left)) in (PROFILES.into_iter())
+        .flat_map(|profile| firsts.map(|first| (profile, first)))
+        .flat_map(|(profile, first)| left.map(|left| (profile, (first, left))))
+    {
+        let case = format!("{profile:?}, first {first}, left {left}");
         let s = Roots::new(profile, true);
-        s.pass(&s.a, DEFER);
-        s.sql("DELETE FROM transform_session_roots");
-        let holds_b_alone = |answer: &TransformResponse, plan: &str, rows: i64| {
-            let case = format!("{profile:?}, raw first {is_raw_first}, {plan}");
-            assert_eq!((&*answer.action, s.root_rows()), (plan, rows), "{case}");
+        let ctx = |root| {
+            let mut ctx = s.ctx(root);
+            ctx.memory_reader = (first == "nothing to commit").then(|| "hers".to_owned());
+            ctx
+        };
+        transform(&s.store, &s.request(DEFER), &ctx(&s.a)).unwrap();
+        let rows = match left {
+            "a mark" => {
+                "UPDATE transform_session_roots SET project_root = project_root || char(0) || 'x'"
+            }
+            _ => "DELETE FROM transform_session_roots",
+        };
+        s.sql(rows);
+        if left.starts_with('{') {
+            let loaded = s.store.load(SESSION).unwrap();
+            let mut core = loaded.core.clone();
+            let mut unit = inventory_unit(&MemoryInventory::default());
+            unit.frozen_payload = left.to_owned();
+            core.frozen_units.push(unit);
+            s.store
+                .commit(SESSION, loaded.row_version, &core, &loaded.meta)
+                .unwrap();
+        }
+        let holds_b_alone = |answer: &TransformResponse, plan: &str| {
+            assert_eq!(answer.action, plan, "{case}");
             assert!(!served_bytes(answer).contains("alpha-only"), "{case}");
             let m0 = m0_bytes(answer);
             assert!(m0.contains("beta-only document"), "{case}");
         };
-        if is_raw_first {
-            let mut absent = switched(s.request(DEFER));
-            absent.messages.truncate(1);
-            absent.messages[0] = item("u9", 1, "behind a revert").into();
-            let raw = transform(&s.store, &absent, &s.ctx(&s.b)).unwrap();
-            assert_eq!((&*raw.action, raw.committed), ("PASSTHROUGH", true));
+        let mut request = s.request(if first == "SOFT" { EXECUTE } else { DEFER });
+        if first == "PASSTHROUGH" {
+            request = switched(request);
+            request.messages.truncate(1);
+            request.messages[0] = item("u9", 1, "behind a revert").into();
+        } else if first == "SOFT+" {
+            let grown = item("u4", 4, "a later prompt");
+            request.messages.push(grown);
         }
-        // A pass over the window of A's pass has nothing to commit, so it records no root either.
-        for by in 0..=2 {
-            let commits = by != 0 || is_raw_first;
-            let deferred = s.defer_grown(&s.ctx(&s.b), by);
-            assert_eq!(deferred.committed, commits, "{profile:?} {by}");
-            holds_b_alone(&deferred, "SOFT+", i64::from(commits));
+        let answer = transform(&s.store, &request, &ctx(&s.b)).unwrap();
+        assert!(answer.committed, "{case}");
+        match first {
+            "PASSTHROUGH" => assert_eq!(answer.action, first, "{case}"),
+            "SOFT" => holds_b_alone(&answer, "SOFT"),
+            _ => holds_b_alone(&answer, "SOFT+"),
         }
-        holds_b_alone(&s.pass(&s.b, EXECUTE), "SOFT", 1);
+        assert_eq!(s.root_rows(), 1, "{case}");
+        let units = s.store.load(SESSION).unwrap().core.frozen_units;
+        let inventories = units.iter().filter(|unit| unit.key == M0_INVENTORY_KEY);
+        assert_eq!(inventories.count(), 1, "{case}");
 
+        for by in 2..=3 {
+            holds_b_alone(&s.defer_grown(&ctx(&s.b), by), "SOFT+");
+        }
         let mut request = s.request(DEFER);
         request.render_config = "another".to_owned();
-        let fold = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
-        assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{profile:?}");
-        let kept = s.deferred(&request, &s.ctx(&s.b));
-        assert_eq!(m0_bytes(&kept), m0_bytes(&fold), "{profile:?}");
+        let fold = transform(&s.store, &request, &ctx(&s.b)).unwrap();
+        assert_eq!(fold.action, "HARD", "{case}");
+        if left != "a mark" {
+            let document = std::path::Path::new(&s.b).join("ARCHITECTURE.md");
+            std::fs::write(document, "beta-only document, edited").unwrap();
+            let kept = s.deferred(&request, &ctx(&s.b));
+            assert_eq!(m0_bytes(&kept), m0_bytes(&fold), "{case}");
+        }
     }
 }
 
 /// A fold of a route whose path was turned to B's root since its bind stores the memory of the pinned root beside B's row
-/// alone. A pass of a route that is bound to B is served none of that memory.
+/// alone. A pass of a route that is bound to B is served none of that memory, also where the inventory that names its project
+/// cannot be read.
 #[test]
 fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_was_turned_to() {
-    for profile in PROFILES {
+    for (profile, is_readable) in PROFILES.into_iter().flat_map(|p| [(p, true), (p, false)]) {
+        let case = format!("{profile:?}, readable {is_readable}");
         let s = Roots::new(profile, true);
         let read = |rule| canonical_read(5, &[("mem", "PROJECT_RULES", rule)]);
         let mut turned = s.ctx(&s.b);
@@ -955,8 +1012,18 @@ fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_wa
         turned.memory_project = "the-digest-of-alpha";
         turned.project_memory = read("alpha-only rule");
         let fold = transform(&s.store, &s.request(DEFER), &turned).unwrap();
-        assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{profile:?}");
-        assert!(m0_bytes(&fold).contains("alpha-only rule"), "{profile:?}");
+        assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{case}");
+        assert!(m0_bytes(&fold).contains("alpha-only rule"), "{case}");
+        if !is_readable {
+            let loaded = s.store.load(SESSION).unwrap();
+            let mut core = loaded.core.clone();
+            let mut units = core.frozen_units.iter_mut();
+            let stood = units.find(|unit| unit.key == M0_INVENTORY_KEY);
+            stood.unwrap().frozen_payload = "{}".to_owned();
+            s.store
+                .commit(SESSION, loaded.row_version, &core, &loaded.meta)
+                .unwrap();
+        }
 
         let mut ctx = s.ctx(&s.b);
         ctx.memory_project = "the-digest-of-beta";
@@ -966,7 +1033,108 @@ fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_wa
         let deferred = s.deferred(&request, &ctx);
         let held = ["alpha-only rule", "beta-only rule"];
         let held = held.map(|rule| m0_bytes(&deferred).contains(rule));
-        assert_eq!(held, [false, true], "{profile:?}");
+        assert_eq!(held, [false, true], "{case}");
+    }
+}
+
+/// A commit over the session as it was loaded conflicts where the session was deleted and made anew at another root by then,
+/// also under the same version, and the pass begins anew. A reset ahead of an answer that commits nothing does the same.
+#[test]
+fn a_pass_over_a_session_that_was_made_anew_or_reset_meanwhile_begins_anew() {
+    for remakes in [true, false] {
+        let session = format!("begins-anew-{remakes}");
+        let s = Roots::new(SerializerProfile::Pi, true);
+        let (a, b) = (s.ctx(&s.a), s.ctx(&s.b));
+        let mut request = s.request(DEFER);
+        request.session_id = session.clone();
+        let Roots { store, .. } = &s;
+        let folds = [comp(1, 1, 1, "u1", "S1"), comp(2, 2, 2, "u2", "S2")];
+        store.replace_history_segments(&session, &folds).unwrap();
+        transform(store, &request, &a).unwrap();
+        let store = Arc::new(s.store);
+        let (beside, root, id) = (Arc::clone(&store), canonical_root(&s.b), session.clone());
+        let hook = move || {
+            let store = &beside;
+            let loaded = store.load(&id).unwrap();
+            if !remakes {
+                (store.reset_session_for_recomp(&id, loaded.row_version)).unwrap();
+                return;
+            }
+            store.delete_session(&id, "git:proj").unwrap();
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            while store.load(&id).unwrap().row_version != loaded.row_version {
+                let expected = store.load(&id).unwrap().row_version;
+                let commit = TransformCommit {
+                    expected,
+                    core: &core,
+                    meta: &meta,
+                    consumed_drop_ids: &[],
+                    first_applied_command_ids: &[],
+                    history_segment_max_seq: None,
+                    project_root: root.to_str(),
+                    first_divergence: None,
+                    pass: None,
+                    overlays: TransformOverlayBatch::default(),
+                };
+                store.commit_transform(&id, commit).unwrap();
+            }
+        };
+        let at = if remakes { "" } else { "fold_compose:" };
+        install_transform_attempt_hook(&format!("{at}{session}"), hook);
+        if remakes {
+            let grown = item("u4", 4, "a later prompt");
+            request.messages.push(grown);
+        }
+        // The window was cut at a boundary that is gone, so the plugin is asked for its whole array and sends that.
+        let refused = transform(&store, &request, &b);
+        assert!(matches!(refused, Err(TransformError::BoundaryUnknown)));
+        let answer = transform(&store, &request, &b).unwrap();
+        assert_eq!(answer.action, "HARD", "remakes {remakes}");
+        let prompts = served_bytes(&answer).matches("live prompt").count();
+        assert_eq!(prompts, 3, "remakes {remakes}");
+        let stored = format!("{:?}", store.load(&session).unwrap().core);
+        assert!(!stored.contains("alpha-only"), "remakes {remakes}");
+    }
+}
+
+/// The commit stores the root that the run was given, and resolves it no second time: a link that took the place of that
+/// directory meanwhile names another project.
+#[cfg(unix)]
+#[test]
+fn a_root_that_gave_way_to_a_link_behind_the_composition_is_recorded_by_its_own_name() {
+    const REPLACED: &str = "a-root-replaced-by-a-link";
+    let s = Roots::new(SerializerProfile::Pi, true);
+    let [a, b] = [&s.a, &s.b].map(canonical_root);
+    let mut request = s.request(DEFER);
+    request.session_id = REPLACED.to_owned();
+    let (at, to) = (a.clone(), b.clone());
+    install_transform_attempt_hook(REPLACED, move || {
+        std::fs::rename(&at, at.with_extension("moved")).unwrap();
+        std::os::unix::fs::symlink(&to, &at).unwrap();
+    });
+    let fold = transform(&s.store, &request, &s.ctx(a.to_str().unwrap())).unwrap();
+    assert!(m0_bytes(&fold).contains("alpha-only document"));
+    let deferred = transform(&s.store, &request, &s.ctx(b.to_str().unwrap())).unwrap();
+    assert_eq!(deferred.action, "SOFT+");
+    assert!(m0_bytes(&deferred).contains("beta-only document"));
+    assert!(!served_bytes(&deferred).contains("alpha-only"));
+}
+
+/// Where no summary stands, the answer takes up nothing that the session stated, as a fold does not, and asks for none.
+#[test]
+fn an_answer_without_a_summary_asks_for_no_statement_of_the_session() {
+    let s = Roots::new(SerializerProfile::Pi, true);
+    let ask = |common: &CanonicalMemorySnapshot, _: &Stood, joins: Option<&MayJoin<'_>>| {
+        assert!(joins.is_none(), "the project's decisions are walked");
+        CanonicalMemoryRead::Available(common.clone())
+    };
+    let mut request = s.request(DEFER);
+    request.session_id = "no-summary".to_owned();
+    for root in [&s.a, &s.b] {
+        let mut ctx = s.ctx(root);
+        ctx.own_statements = Some(&ask);
+        let answer = transform(&s.store, &request, &ctx).unwrap();
+        assert_eq!(answer.project_memory, ctx.project_memory_composition());
     }
 }
 

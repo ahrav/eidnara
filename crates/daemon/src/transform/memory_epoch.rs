@@ -810,6 +810,19 @@ fn a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized() {
     assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
 }
 
+/// A fold of a route whose path was turned asks the core bound with the hold off as well, and keeps the project's name.
+#[test]
+fn a_fold_through_a_turned_path_stores_an_inventory_past_the_core_bound_oversized() {
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    ctx.root_moved = true;
+    ctx.project_memory = read_past_the_core_bound();
+    let s = Session::with_context(NATIVE[0], ctx);
+    let expected = MemoryInventory::oversized(s.ctx.memory_project.to_owned());
+    assert_eq!(s.inventory(), Some(expected));
+    let core = s.store.load("epoch").unwrap().core;
+    assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
+}
+
 #[test]
 fn an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized() {
     let s = Session::first_read("claude-code-anthropic", false, read_past_the_core_bound());
@@ -2433,15 +2446,18 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
         assert!(!served(&withdrawn).contains("src/lib.rs"), "{profile}");
 
-        // With the switch off a refold leaves no inventory.
-        let mut s = holding_behind_a_fold(profile);
-        s.ctx.folding_epoch_hold = false;
-        s.ctx.project_memory = canonical_read(5, &[FIRST]);
-        s.ctx.history_budget_tokens = 1.0;
-        add_ready_note(&s);
-        let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
-        assert_eq!(outcome(&refolded), expected, "{profile}");
-        assert_eq!(s.inventory(), None, "{profile}");
+        // With the switch off a refold leaves no inventory, but for one through a turned path.
+        for root_moved in [false, true] {
+            let mut s = holding_behind_a_fold(profile);
+            s.ctx.folding_epoch_hold = false;
+            s.ctx.root_moved = root_moved;
+            s.ctx.project_memory = canonical_read(5, &[FIRST]);
+            s.ctx.history_budget_tokens = 1.0;
+            add_ready_note(&s);
+            let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&refolded), expected, "{profile}");
+            assert_eq!(s.inventory().is_some(), root_moved, "{profile}");
+        }
     }
 }
 

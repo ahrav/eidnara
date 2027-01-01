@@ -159,7 +159,7 @@ the store tip.
   eligible pass folds to a served m0 without the block and writes `Withheld`.
 - Missing evidence: none.
 - Conclusion: resolved with answer; the record always describes the stored m0.
-  It describes the served bytes as well, except on two folding passes that keep it.
+  It describes the served bytes as well, except on two folding passes that store no other.
   One defers on a route whose memory is off while the m0 rebuild is owed
   (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
   m0 composed without memory and carries no record
@@ -169,6 +169,8 @@ the store tip.
   answer carries the record of its own read, which is not the stored one
   (`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`).
   With memory off it has no read and carries none.
+  Where its principal is not the one that the stored m0 was composed for, a commit of it stores that m0 without its block and
+  clears the record (`crates/daemon/src/transform.rs#disown_foreign_memory`).
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 

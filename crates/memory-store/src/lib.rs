@@ -107,6 +107,11 @@ pub fn is_on_root_alone(root_rows: &[String], root: &Path) -> bool {
         && (root_rows.iter()).all(|row| row.split(MARK).next() == Some(&root))
 }
 
+/// Whether none of `root_rows` is a root's own: there is none, or marks of persons alone are left.
+pub fn names_no_root(root_rows: &[String]) -> bool {
+    root_rows.iter().all(|row| row.contains(MARK))
+}
+
 /// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
 pub fn marked_person(marked: &Path) -> Option<&str> {
     let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
@@ -5933,6 +5938,15 @@ fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     })
 }
 
+/// The root values of the session's lineage rows in the order of their text, for a snapshot and for a commit to compare.
+fn session_root_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT project_root FROM transform_session_roots WHERE session_id = ?1 ORDER BY project_root",
+    )?
+    .query_map(params![session_id], |row| row.get(0))?
+    .collect()
+}
+
 /// One session's covered system messages in ordinal order.
 fn load_covered_system_messages(
     conn: &GuardedConn<'_>,
@@ -10654,12 +10668,7 @@ impl MemoryStore {
             after_state_read();
             let block_identities = lookup_block_identities(transaction, session_id, identity_mids)?;
             let covered_system_messages = load_covered_system_messages(transaction, session_id)?;
-            let root_rows = transaction
-                .prepare_cached(
-                    "SELECT project_root FROM transform_session_roots WHERE session_id = ?1",
-                )?
-                .query_map(params![session_id], |row| row.get(0))?
-                .collect::<Result<_, _>>()?;
+            let root_rows = session_root_rows(transaction, session_id)?;
 
             let temporal_started_at = Instant::now();
             let temporal_marks = {
@@ -12836,6 +12845,7 @@ impl MemoryStore {
                 overlays: TransformOverlayBatch::default(),
             },
             made_by.filter(|_| expected.is_none()),
+            None,
         )
     }
 
@@ -12845,15 +12855,32 @@ impl MemoryStore {
         session_id: &str,
         request: TransformCommit<'_>,
     ) -> Result<u64, MemoryStoreError> {
-        self.commit_transform_by_route(session_id, request, None)
+        self.commit_transform_by_route(session_id, request, None, None)
     }
 
-    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row.
+    /// [`Self::commit_transform`] of a pass that looked its root up and read `root_rows`, [`TransformSnapshot::root_rows`]:
+    /// `root` is stored as it is given, and the commit conflicts where the session has other rows by now. A session that was
+    /// deleted and made anew at another root can have the version that the pass read. One made anew at the same root and
+    /// version is not told apart.
+    pub fn commit_pass(
+        &self,
+        session_id: &str,
+        request: TransformCommit<'_>,
+        root: &str,
+        root_rows: &[String],
+    ) -> Result<u64, MemoryStoreError> {
+        let route = RouteLineage { root, person: None };
+        self.commit_transform_by_route(session_id, request, Some(route), Some(root_rows))
+    }
+
+    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row, or that
+    /// of [`Self::commit_pass`].
     fn commit_transform_by_route(
         &self,
         session_id: &str,
         request: TransformCommit<'_>,
         made_by: Option<RouteLineage<'_>>,
+        root_rows: Option<&[String]>,
     ) -> Result<u64, MemoryStoreError> {
         ensure_durable_text_bound(session_id)?;
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
@@ -12900,7 +12927,7 @@ impl MemoryStore {
         // A symlink whose own spelling is clean can resolve to a detectable target, and
         // scanning the caller's spelling would clear bytes that are never persisted while
         // the bytes that are persisted go unscanned. The root of `made_by` is stored as the
-        // bind resolved it: a link can have taken its place since.
+        // bind, or the run of a pass, resolved it: a link can have taken its place since.
         let canonical_project_root = project_root
             .filter(|root| !root.is_empty())
             .map(|root| canonical_root(root).to_string_lossy().into_owned())
@@ -13080,10 +13107,15 @@ impl MemoryStore {
                 )?
                 .query_row(params![session_id, NO_ROW], |r| r.get(0))?;
 
-            let cas_ok = match expected {
-                None => current == NO_ROW,
-                Some(v) => current == v as i64,
+            let has_read_rows = match root_rows {
+                Some(read) => session_root_rows(tx, session_id)? == read,
+                None => true,
             };
+            let cas_ok = has_read_rows
+                && match expected {
+                    None => current == NO_ROW,
+                    Some(v) => current == v as i64,
+                };
             if !cas_ok {
                 // Empty txn (commits nothing); the caller re-loads and re-steps.
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
@@ -26502,6 +26534,9 @@ mod tests {
         let core_json = serde_json::to_string(&initial.core).unwrap();
         let meta_json = serde_json::to_string(&initial.meta).unwrap();
 
+        let another = "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                       VALUES ('another', '/elsewhere', 1)";
+        raw.execute(another, []).unwrap();
         let snapshot = store
             .load_transform_snapshot_with_hook("ses", &[], &["m1"], || {
                 let transaction = raw.transaction().unwrap();
@@ -26546,6 +26581,8 @@ mod tests {
             .unwrap();
         assert_eq!(snapshot.loaded.row_version, Some(1));
         assert!(snapshot.root_rows.is_empty());
+        let fresh = store.load_transform_snapshot("ses", &[], &[]).unwrap();
+        assert_eq!(fresh.root_rows, ["/made-since"]);
         assert_eq!(snapshot.overlay_frontier, None);
         assert!(snapshot.block_identities.is_empty());
         assert_eq!(

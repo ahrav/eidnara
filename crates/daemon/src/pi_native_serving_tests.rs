@@ -2807,9 +2807,9 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     }
 }
 
-/// The path of a route is looked up once for a pass. A link that is turned between the composition and the commit leaves the
-/// row of the root whose document m0 holds, and a route that was bound elsewhere and whose link leads to that root by now is
-/// served no stored m0: an edited document shows in its answer.
+/// The path of a route is looked up once for each run of the transform. A link that is turned between the composition and the
+/// commit leaves the row of the root whose document m0 holds, and a route that was bound elsewhere and whose link leads to that
+/// root by now is served no stored m0: an edited document shows in its answer.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn a_turned_link_neither_files_an_m0_under_another_root_nor_proves_one() {

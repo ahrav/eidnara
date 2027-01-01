@@ -4004,6 +4004,8 @@ struct PassEnv {
     after_commit: Mutex<Option<AfterCommit>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
+    /// [`transform::ProducerContext::root_moved`] of the last run.
+    root_moved: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
     pass_now: i64,
     /// The pass's receive breadcrumb, written once: after the response by the job of a
@@ -11834,6 +11836,7 @@ impl HandlerCore {
             first_marks: Mutex::new(first_marks),
             after_commit: Mutex::new(after_commit),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
+            root_moved: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
             receipt,
@@ -11906,18 +11909,20 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
-        // Looked up once for a run, so that its documents and the row that its commit writes are of one directory. The commit
-        // resolves it again, which finds another only where a link took the place of the directory itself. A name that is not
-        // UTF-8 cannot be handed on, so such a run goes by the opened path and its fold proves nothing for any root.
+        // Looked up once for a run: the documents are read by this name, the rule goes by it and the commit stores it. A name that
+        // is not UTF-8 cannot be handed on, so such a run goes by the opened path, and its fold proves nothing for any root.
         let directory = memory_store::canonical_root(&binding.project_root);
+        let root_moved = directory.to_str().is_none()
+            || directory.as_os_str() != binding.kernel_project.root().as_os_str();
+        env.root_moved
+            .store(root_moved, std::sync::atomic::Ordering::Relaxed);
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
             project_path,
             note_project_path,
             project_directory: directory.to_str().unwrap_or(route_project_root),
-            root_moved: directory.to_str().is_none()
-                || directory.as_os_str() != binding.kernel_project.root().as_os_str(),
+            root_moved,
             history_budget_tokens: parsed
                 .history_budget_tokens
                 .filter(|budget| budget.is_finite() && *budget >= 0.0)
@@ -11989,7 +11994,7 @@ impl HandlerCore {
         if pass.response.committed
             && let Some(composed) = pass.froze_composition.take()
         {
-            // The log tells of each run that commits: its block is stored, also where the pass is given up behind it.
+            // The log tells of each run that commits a fold: its block is stored, also where the pass is given up behind it.
             if let Some((_, report)) = &composed
                 && let Some(line) = (self.block_reports).line(&reader, &parsed.session_id, report)
             {
@@ -12301,7 +12306,7 @@ impl HandlerCore {
             })?;
         }
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
-        // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
+        // named when the run began. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
         // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
         // resolved, or whose root was gone at the bind and had a name of its own. The store writes the root as it is handed
         // over, so that the mark stands on it also where a link has taken its place. The gate keeps the mark off a session
@@ -12313,7 +12318,8 @@ impl HandlerCore {
         let mut person = reader.principal_term();
         if let Some(term) = person
             && (!result.response.committed
-                || memory_store::canonical_root(&env.binding.project_root) != root)
+                || reader.named.is_some()
+                || env.root_moved.load(std::sync::atomic::Ordering::Relaxed))
             && !self.process_serves(session, &reader, true)
         {
             // A publication or a delete can hold the gate for long. The mark waits for it as long as a publication does, and
@@ -44689,7 +44695,11 @@ mod tests {
                 beside.execute_batch("DROP TRIGGER fails").unwrap();
             }
             let passed = accepted_pass(&handler, HERS, stored_window()).await;
-            assert_eq!(passed["committed"], json!(config.memory_auto_inject));
+            // Also where the session has no root row and the window is as it was: the doubt of its m0, the row and the mark are
+            // stored together, and the pass behind it commits nothing.
+            assert_eq!(passed["committed"], json!(true));
+            let again = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(again["committed"], json!(false));
             assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
             assert_refused_to(&handler, &store, HIS, stored_window()).await;
             let anew = || {
@@ -45437,24 +45447,34 @@ mod tests {
     }
 
     /// A person's mark goes to the root that the route's bind resolved, also where the link that the route was opened through
-    /// leads elsewhere by the time of the pass. The stored row says so: bob's refusal would follow from a mark on any root.
+    /// leads elsewhere by the time of the pass. It can lead back behind the commit, which stored the mark elsewhere. The
+    /// stored row says so: bob's refusal would follow from a mark on any root.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_stands_on_the_root_that_the_bind_resolved() {
-        let (_, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
-        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
-        std::fs::create_dir_all(&other).unwrap();
-        std::os::unix::fs::symlink(&root, &link).unwrap();
-        let handler = restarted_with_persons(&store, &link);
-        std::fs::remove_file(&link).unwrap();
-        std::os::unix::fs::symlink(&other, &link).unwrap();
-        let passed = accepted_pass(&handler, HERS, stored_window()).await;
-        assert_eq!(passed["committed"], json!(true));
-        let mark = root_values(&root, &[ALICES_TERM]).pop().unwrap();
-        assert!(rows_of(&store, "ses").2.contains(&mark));
-        let handler = restarted_with_persons(&store, &root);
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
-        assert_served_both_segments(&handler, HERS).await;
+        for turns_back in [false, true] {
+            let (_, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+            let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+            std::fs::create_dir_all(&other).unwrap();
+            std::os::unix::fs::symlink(&root, &link).unwrap();
+            let handler = restarted_with_persons(&store, &link);
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(&other, &link).unwrap();
+            if turns_back {
+                let (link, root) = (link.clone(), root.clone());
+                *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                    std::fs::remove_file(&link).unwrap();
+                    std::os::unix::fs::symlink(&root, &link).unwrap();
+                }));
+            }
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(true));
+            let mark = root_values(&root, &[ALICES_TERM]).pop().unwrap();
+            assert!(rows_of(&store, "ses").2.contains(&mark));
+            let handler = restarted_with_persons(&store, &root);
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_served_both_segments(&handler, HERS).await;
+        }
     }
 
     /// Where the project's directory is gone, a pass over a route bound through a link above it marks the session under the

@@ -139,6 +139,8 @@ m0 composed without memory and carries no `project_memory`. Where
 composed from the pass's own read, and the response's `project_memory` names
 that read; with memory off that m0 holds no memory and the member is absent. On
 both, the composed m0 is not stored, and neither is the composition it names.
+No use-outcome serve is written for the rows of the second: the record names what a
+fold froze alone.
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
@@ -1730,6 +1732,10 @@ Open questions:
   counts twice; the name follows the ticket.
 - The counts cover the bound project only; another project's serves of the same
   decision are not counted.
+- A decision that a session received only in an m0 composed for one answer
+  (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`) has no serving
+  record and is not counted: a count of 0 does not show that nobody received it.
+  Whether such an answer should write a record is open for the owner.
 - A failed read after the Kernel is Ready answers the kernel state its failure
   maps to. The read runs under a 5 s budget; a held reader pool stops the
   Kernel read with `Deadline` (`a_held_reader_pool_bounds_the_count_read`),

@@ -63,7 +63,8 @@ impl CanonicalMemory {
 /// HARD freezes it beside m0 as the `m0-inventory` unit, with `project` set to the digest of the
 /// project m0 was composed for. An `oversized` inventory holds no digest: the block's lines did not
 /// fit the unit's bounds. Parsing requires `lines`, so an inventory an earlier build stored reads
-/// as missing.
+/// as missing. One with an empty `project` names nobody: a folding pass leaves it beside an m0 whose
+/// root is lost, and it equals no route's project.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemoryInventory {
     #[serde(default)]

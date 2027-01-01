@@ -80,7 +80,12 @@ project's
 (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`).
 `crates/daemon/src/transform/deferred_notes.rs#the_route_that_an_m0_is_of_is_served_its_bytes_with_one_root_recorded_and_with_two`
 holds that the composed m0 of the route that folded last has the stored bytes
-until a document of it is edited.
+until a document of it is edited, where the answer keeps the stored m1. Where it
+keeps none, or the notes of m1 alone, the composed m0 holds the later summaries that
+m1 had rendered as well. The composed m0 is never stored. A commit for another
+principal than the frozen m0 was composed for takes the memory block out of the
+frozen unit (`crates/daemon/src/transform.rs#disown_foreign_memory`), with one root
+recorded as with two.
 
 ## What a test must construct
 

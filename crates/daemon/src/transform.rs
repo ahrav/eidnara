@@ -8,7 +8,7 @@
 //! Bust passes render byte-complete units, and all other passes replay them. On defer, the units are replayed verbatim,
 //! except that the answer leaves the note block of m1 out unless the session's note deliveries show it to be of the
 //! route's own notes project, and that a route whose memory is off can be served an m0 without memory and the notes of
-//! m1 alone. A pass that defers claims no delivery, changes no note and stores no new m0 or m1. Under Eidnara's fold
+//! m1 alone. A pass that defers claims no delivery, changes no note and stores no m0 or m1 that it composed. Under Eidnara's fold
 //! authority a pass that keeps the stored m0, on defer or `SOFT`, serves an m0 of its route's own where that one may be
 //! another project's.
 //! Synthetic items are stripped before boundary detection.
@@ -101,11 +101,12 @@ const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
 pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
-/// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
-/// served, which no pass renders.
+/// The key and kind of the unit a HARD freezes beside m0 and m1: what m0's block served, which no pass renders. A folding pass
+/// that keeps an m0 whose root is lost stores one that names no project (`doubt_rootless_m0`).
 const M0_INVENTORY_KEY: &str = "m0-inventory";
-/// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
-/// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+/// Whether the folding path freezes an own session's m0 inventory at each fold and holds m0 across a
+/// project-memory epoch, as the additive path does. Off in every build; tests set the field. With it off a fold freezes one
+/// where `ProducerContext::freezes_inventory` says so.
 /// The inventory that a hold goes by leaves out the lines of `CHANGED_SINCE_STATED`: with it on, one that changed or went would
 /// stand until the next HARD.
 pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
@@ -624,8 +625,9 @@ pub struct ProducerContext<'a> {
     pub project_path: &'a str,
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
-    /// Whether the path that the route was opened with names another root by now than its bind pinned. The documents and the
-    /// lineage row of a pass are of `project_directory`, and its memory is of the pinned root.
+    /// Whether the path that the route was opened with names another root by now than its bind pinned, or a directory whose name
+    /// is not UTF-8, which `project_directory` cannot hold. The documents and the lineage row of a pass are of
+    /// `project_directory`, and its memory is of the pinned root.
     pub(crate) root_moved: bool,
     pub history_budget_tokens: f64,
     pub memory_enabled: bool,
@@ -646,7 +648,7 @@ pub struct ProducerContext<'a> {
     /// What the pass's descent carries as [`LineageDescentRequest::first_marks`].
     pub first_marks: Option<u64>,
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
-    /// another project takes the HARD.
+    /// another project takes the HARD on the additive path, and on the folding one an m0 composed for the answer.
     pub memory_project: &'a str,
     /// The `entity` term of the principal whose read `project_memory` is; an m0 frozen from another reader's read is
     /// disowned.
@@ -729,6 +731,11 @@ impl ProducerContext<'_> {
     /// Whether the read has statements of the session's own, or keeps the ids of some that changed.
     fn has_own_statements(&self) -> bool {
         matches!(self.injected_memory(), Some(CanonicalMemoryRead::Available(read)) if !read.inventory().own.is_empty())
+    }
+
+    /// Whether a fold of this context freezes an inventory beside its m0, which names the project of its memory.
+    fn freezes_inventory(&self, holds_epoch: bool) -> bool {
+        holds_epoch || self.has_own_statements() || self.root_moved
     }
 
     /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
@@ -904,8 +911,8 @@ fn was_served_as_own_session(core: &CoreState, meta: &ModuleMeta) -> bool {
     meta.coverage_ordinal.is_some() || core.frozen_units.iter().any(|unit| unit.key == "m1")
 }
 
-/// The m0 inventory an additive HARD or a subagent's pass froze beside m0; `None` when the core
-/// holds none or it does not parse, as for a session stored before the inventory existed.
+/// The m0 inventory that stands beside m0: of a HARD, a refold or a subagent's pass, or the one of `doubt_rootless_m0`, which
+/// names no project. `None` when the core holds none or it does not parse.
 fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     let unit = core
         .frozen_units
@@ -930,7 +937,7 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
     }
 }
 
-/// The m0 inventory unit that an additive HARD freezes, and a subagent's pass beside its block: the
+/// The m0 inventory unit that a HARD or a refold freezes, and a subagent's pass beside its block: the
 /// pass's project and what that read's block serves, for a subagent its memories alone, or the
 /// oversized form past [`MAX_M0_INVENTORY_BYTES`].
 fn m0_inventory_unit(ctx: &ProducerContext<'_>, is_subagent: bool) -> FrozenUnit {
@@ -4893,8 +4900,11 @@ fn apply_once(
     if pending_rewrite_absent_shape && loaded.meta.anchor_block_id.is_none() {
         let fingerprint = absent_shape_fingerprint(&live);
         let mut meta = loaded.meta.clone();
+        let mut core = loaded.core.clone();
+        let owes_doubt = doubt_rootless_m0(&mut core, &root_rows) && ctx.memory_reader.is_some();
         remember_deferred_cut(&mut meta, None);
         if meta.pending_rewrite.is_some()
+            && !owes_doubt
             && meta.deferred_coverage_cut == loaded.meta.deferred_coverage_cut
         {
             reportln!(
@@ -4956,8 +4966,6 @@ fn apply_once(
             }));
         }
 
-        let mut core = loaded.core.clone();
-        doubt_rootless_m0(&mut core, &root_rows);
         if meta.pending_rewrite.is_none() {
             let mut trip_count = meta.pending_rewrite_trip_count;
             if trip_count > 0 {
@@ -5007,7 +5015,7 @@ fn apply_once(
             pending_rewrite_pass_observation(req, loaded.meta.last_usage.as_ref(), ctx.now_ms);
         #[cfg(test)]
         run_transform_attempt_hook(&req.session_id);
-        let row_version = store.commit_transform(
+        let row_version = store.commit_pass(
             &req.session_id,
             TransformCommit {
                 expected: loaded.row_version,
@@ -5016,11 +5024,13 @@ fn apply_once(
                 consumed_drop_ids: &[],
                 first_applied_command_ids: &[],
                 history_segment_max_seq: None,
-                project_root: Some(ctx.project_directory),
+                project_root: None,
                 first_divergence: first_divergence_json.as_deref(),
                 pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch::default(),
             },
+            ctx.project_directory,
+            &root_rows,
         )?;
         if let Some(first_divergence) = &first_divergence {
             let detail =
@@ -6283,7 +6293,7 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
-                if freezes_inventory || ctx.has_own_statements() || ctx.root_moved {
+                if ctx.freezes_inventory(freezes_inventory) {
                     rendered.push(m0_inventory_unit(ctx, false));
                 }
                 rendered.extend(survivors);
@@ -6495,7 +6505,7 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
-                    if freezes_inventory || ctx.has_own_statements() || ctx.root_moved {
+                    if ctx.freezes_inventory(freezes_inventory) {
                         rendered.push(m0_inventory_unit(ctx, false));
                     }
                     rendered.extend(survivors);
@@ -6814,10 +6824,14 @@ fn apply_once(
             ..m0_inputs
         };
         // The block is that of a fold whose history ends ahead of the first message that the answer serves live.
-        let end = Some(served_from.saturating_sub(1));
+        let end = meta.coverage_ordinal.map(|_| served_from.saturating_sub(1));
         let mut folded = common.as_folded(ctx, req, &loaded.core, end);
         let m0 = compose_fold(store, &inputs, estimate_tokens, common, &mut folded)?.m0_bytes;
-        composed_for = Some(folded);
+        composed_for = Some(folded.project_memory_composition());
+        // A pass that commits nothing meets no later reset of the session, whose history is read here.
+        if store.load_fold_authority(&req.session_id)?.row_version != commit_expected {
+            return Err(TransformError::HistorySegmentSetMoved);
+        }
         for unit in &mut core.frozen_units {
             let text = match unit.key.as_str() {
                 "m0" => served_text::served(&m0).into_owned(),
@@ -7131,9 +7145,11 @@ fn apply_once(
         first_fold_due,
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
-    // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
+    // Behind the last unit that a fold adds, so the bound covers a HARD, a refold and a SOFT. It takes the ids of own statements
+    // out as well, and each fold would bring them back.
     let core_changed = core != loaded.core;
-    if freezes_inventory && core_changed {
+    let lists_no_own = || m0_inventory(&core).is_some_and(|stood| stood.own.is_empty());
+    if core_changed && (freezes_inventory || lists_no_own()) {
         bound_core_with_inventory(&mut core);
     }
     let covered_system_delta =
@@ -7146,10 +7162,10 @@ fn apply_once(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let commit_required =
+    let mut commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
-    if commit_required && keeps_m0 {
-        doubt_rootless_m0(&mut core, &root_rows);
+    if keeps_m0 && (commit_required || ctx.memory_reader.is_some()) {
+        commit_required |= doubt_rootless_m0(&mut core, &root_rows);
     }
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
@@ -7166,7 +7182,7 @@ fn apply_once(
     let row_version = if commit_required {
         #[cfg(test)]
         run_transform_attempt_hook(&req.session_id);
-        store.commit_transform(
+        store.commit_pass(
             &req.session_id,
             TransformCommit {
                 expected: commit_expected,
@@ -7175,7 +7191,7 @@ fn apply_once(
                 consumed_drop_ids: &consumed_drop_ids,
                 first_applied_command_ids: &first_applied_command_ids,
                 history_segment_max_seq: is_bust_pass.then_some(m1_signal.max_history_segment_seq),
-                project_root: Some(ctx.project_directory),
+                project_root: None,
                 first_divergence: first_divergence_json.as_deref(),
                 pass: Some(PassRecord {
                     supersession: memory_store::SupersessionCounts {
@@ -7199,6 +7215,8 @@ fn apply_once(
                     created_at_ms: ctx.now_ms,
                 },
             },
+            ctx.project_directory,
+            &root_rows,
         )?
     } else {
         loaded.row_version.unwrap_or(0)
@@ -7268,10 +7286,7 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: composed_for.map_or_else(
-                || meta.project_memory.clone(),
-                |folded| folded.project_memory_composition(),
-            ),
+            project_memory: composed_for.unwrap_or_else(|| meta.project_memory.clone()),
             project_memory_epoch: (epoch_held
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
@@ -8142,29 +8157,41 @@ fn leave_out_other_notes(
 /// not say whose they are, so a pass that keeps it takes them for the route's own only where `root_rows`, read with that m0,
 /// record the session on the route's root alone. They do not tell of an m0 that a descent copied, which is the parent's until a
 /// fold behind it. The memory of a route whose path was turned to another root since its bind is not of that root either: such
-/// a route trusts no row, and its fold freezes an inventory, which names the project that the memory is of.
+/// a route trusts no row, and its fold freezes an inventory, which names the project of the memory and not of the documents. An
+/// inventory that cannot be read proves nothing. An m0 that an earlier build folded through a turned path has no inventory, so
+/// its one row proves it until the next fold, as it does each m0 of a session that kept its root.
 fn m0_may_be_of_another_root(
     root_rows: &[String],
     loaded: &memory_store::LoadedState,
     ctx: &ProducerContext<'_>,
 ) -> bool {
-    let (meta, frozen) = (&loaded.meta, m0_inventory(&loaded.core));
-    let root = || memory_store::canonical_root(ctx.project_directory);
+    let (meta, core) = (&loaded.meta, &loaded.core);
+    let has_inventory = core
+        .frozen_units
+        .iter()
+        .any(|unit| unit.key == M0_INVENTORY_KEY);
+    let is_own = |stood: MemoryInventory| stood.project == ctx.memory_project;
     meta.descent_completed && !meta.lineage_descent_materialized
         || ctx.root_moved
-        || frozen.is_some_and(|frozen| frozen.project != ctx.memory_project)
-        || !memory_store::is_on_root_alone(root_rows, &root())
+        || has_inventory && !m0_inventory(core).is_some_and(is_own)
+        || !memory_store::is_on_root_alone(root_rows, ctx.project_directory.as_ref())
 }
 
-/// Leaves beside a kept m0 in a session with no root row an inventory that names no project. The commit records the root of its
-/// route, and that row would prove the m0 from then on, which is of nobody known: with the inventory it proves none until a
-/// fold makes both anew. Where an inventory stands, it names the project already.
-fn doubt_rootless_m0(core: &mut CoreState, root_rows: &[String]) {
-    let has_m0 = core.frozen_units.iter().any(|unit| unit.key == "m0");
-    if root_rows.is_empty() && has_m0 && m0_inventory(core).is_none() {
-        let nobodys = inventory_unit(&MemoryInventory::default());
-        core.frozen_units.push(nobodys);
+/// Leaves beside a kept m0 in a session with no root row an inventory that names no project, in the place of any that stands, and
+/// says whether it did. The commit records the root of its route, and that row would prove the m0 from then on, whose documents
+/// are of nobody known: with this inventory it proves none until a fold makes both anew. A pass that would commit nothing leaves it
+/// for a route that names a person, since the person's mark brings the root's row. The ids of the session's own statements go with
+/// the old inventory, so a session that has some takes a fold.
+fn doubt_rootless_m0(core: &mut CoreState, root_rows: &[String]) -> bool {
+    let nobodys = MemoryInventory::default();
+    let owes_doubt = core.frozen_units.iter().any(|unit| unit.key == "m0")
+        && memory_store::names_no_root(root_rows)
+        && m0_inventory(core).as_ref() != Some(&nobodys);
+    if owes_doubt {
+        (core.frozen_units).retain(|unit| unit.key != M0_INVENTORY_KEY);
+        core.frozen_units.push(inventory_unit(&nobodys));
     }
+    owes_doubt
 }
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
