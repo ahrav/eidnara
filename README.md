@@ -477,11 +477,14 @@ daemon that your harness starts. One that `host.connection_file` names has its s
 at it and copy it there.
 
 Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
-sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
-the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new place is a directory of your own on a
-local disk; a link in its path must belong to you or to root, and lie in a directory that only its owner can write. Make
-it and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
-neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
+sign-in, which lie in its directory `opencode`. Pi's sessions stay where they are: with capture on, what you typed in
+one in the last 48 hours, and each answer of the agent that is still in its context window, however old, can be read
+into the new memory when you go on with it under the new data root. To take the memory and what is OpenCode's along,
+close every harness, run `eidnara daemon stop` with the old `XDG_DATA_HOME`, and wait until it says that the daemon
+stopped. The new place is a directory of your own on a local disk; a link in its path must belong to you or to root,
+and lie in a directory that only its owner can write. Make it and a directory `eidnara` in it, both with mode 0700, and
+copy `eidnara/context` and `opencode` whole into it, where neither may exist yet. Then set the variable in your shell's
+profile and open the harness from a new terminal.
 
 ### What to look at before the first session
 
@@ -788,11 +791,14 @@ the daemon cannot read an existing configuration file whole and holds no whole v
 project's memory until it ends, also where the file never turned memory off, as the
 [contract's section on Bind](docs/portable-contract.md#bind) gives.
 
-The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
-set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
-organizations, a shared project, a revoked membership and identical names), with each answer that is not the one
-isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
-[registry](crates/daemon/tests/portable_isolation/findings.tsv):
+The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head
+says how to set it up, runs six isolation cases (two users, two overlapping teams, two organizations, a shared
+project, a revoked membership and identical names) against the gateway and a fixture daemon of the test's own; with
+`PORTABLE_ISOLATION_DAEMON=build` in the environment, against the checkout's own debug build, where some probes of case
+1 do not run. A [registry](crates/daemon/tests/portable_isolation/findings.tsv) holds each answer that is not the one
+isolation requires, less those that the run's tables mark `ruled`: a sentence of the contract settles the answer of
+each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
+text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
@@ -800,12 +806,23 @@ refusal, so write the variable into every launch line, and read `data_root` in t
 in the tool mode's launch line.
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
-alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
-cases that gives the two sides a data root each gets the answer that isolation requires or that a sentence of the
-contract settles; a project that both work on is then two memories, one under each root. Within one data root the
-contract knows no organization: two hosts that bind one workspace id and map no project, or that map one project, which
-is the path of its root, reach one memory, and a harness's session id and an object id are names of the whole store. So
-the names that two organizations choose must differ there.
+alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Under one login a data
+root each does not keep two organizations apart in a harness. Pi keeps its sessions by the login and the folder:
+`pi --continue`, `/resume` or `pi --session` under the second data root goes on with a session of the first. With
+capture on, what was typed in it in the last 48 hours, and each answer of the agent that is still in the context
+window, however old, can then be read into the second root's memory. Give each organization a login. Under one
+login, give each a `PI_CODING_AGENT_DIR` beside its data root, and no `host.connection_file` and no `OPENCODE_DB`
+that names one daemon or one database for both, and no session directory that both name, as [Two people on one
+machine](#two-people-on-one-machine) has it. Each probe of the six cases that gives the two sides a data root each
+gets the answer that isolation requires or that a sentence of the contract settles; a project that both work on is
+then two memories, one under each root. Within one data root the contract knows no organization: two hosts that bind
+one workspace id and map no project, or that map one project, which is the path of its root, reach one memory, and a
+harness's session id and an object id are names of the whole store. So the names that two organizations choose must
+differ there.
+
+A project that both map has one `.eidnara/eidnara.jsonc`, and what it turns off is off for both, for each gateway bound
+and each session started from then on. Every user of the machine can read a launch line of the tool mode, with its
+workspace, person and project path, in the process list, unless the machine hides one user's processes from another.
 
 A sensitivity class protects the bytes in the workspace that declared it. The scan for secrets is no promise that every confidential byte is known. A record that another workspace's class hid on a shared data root before this release stays hidden.
 
@@ -1139,7 +1156,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
-  `end`, and the refusal word or the outcome word for a `write`. The line of a `refer` or a `retire` of `host_references`
+  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The line of a `refer` or a `retire`
+  of `host_references`
   also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
@@ -1318,6 +1336,8 @@ The pinned build stands in the repository and not in the crates: `fixtures.ances
 cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
 a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+The conformance crate at the tag is for the pinned build: it refuses a Bind answer that holds a word it does not know,
+such as `capture`. For a later build take the crate of that build's commit.
 A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
 provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
 the report then lists, for each answer line that the suite does not read whole, the first member that its reading did
@@ -1363,7 +1383,7 @@ result: a report's `program`, and in the crates of a tag whose report has no suc
 scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
-cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
+cases that need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
 of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
 hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
@@ -2003,11 +2023,11 @@ under none, is not captured under another while the record of its messages is ke
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
-under one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In
-OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
-that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where
-that one is refused too. A session of an earlier release is kept apart only from the first message on that is sent under
-a name.
+under one name is refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go
+on with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next
+OpenCode on that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is
+given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
+is sent under a name.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,
@@ -2042,7 +2062,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
-| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type, and the messages wait for one |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
@@ -2069,9 +2089,11 @@ your model received both. While a tool is listed, an answer of the model is offe
 request of its session follows it, so a session's last answer is not remembered. Where `question` is listed, what you
 type into OpenCode's question tool is part of its result: Eidnara keeps it nowhere and makes no memory of it. The parts
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
-again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before. Where
-Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases but for
-the long result that the harness saves to a file, until you repair the file and start your harness again. Pi, where it
+again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before.
+What Eidnara has withheld in a session stays withheld there when you take its tool off the list, as long as the list names another tool and Eidnara makes the session's summaries. Where it makes none, it can keep what the session still shows of the listed tool's own result, and the rest stays withheld; with no tool listed, and in a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
+Where
+Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld, but for the output of a `!` line and what a person types into `question`.
+Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
@@ -2079,9 +2101,10 @@ answer, in a later answer or a later tool call, or what a tool that is not liste
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
-Where the harness saves a long result
-to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
-result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
+What the subagent itself reads from such a file is kept in the subagent's own session.
+Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
+An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
@@ -2157,7 +2180,8 @@ has waited 30 days, or seven within a day of the last session that captured ther
 then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. Any other change of your file counts the same way: what was typed
-before the last change of the settings file is not read into memory later. Where Eidnara did not see it off, no notice
+before the last change of the settings file is not read into memory later. A host on the portable contract gives no time
+for what was typed, so there the time at which the host handed it in counts. Where Eidnara did not see it off, no notice
 tells of that. A file that does not answer, as on a disk that hangs, costs nothing: what you said is offered again for
 48 hours, and is read unless you changed the file after that. If you set the clock back, what you say until it has
 caught up can be passed over too. What you said while it was off can be read then if the clock was set back before you
@@ -2381,6 +2405,13 @@ is under way then can still finish. The 11% is for fenced pastes, which is all t
 
 Memory reminds the agent and does not stop it. For a rule that must never be broken, add something that can refuse the
 tool call: a `permission` rule in OpenCode's configuration, or an extension that blocks the call in Pi.
+In OpenCode 1.19.6 a `permission` rule for `eidnara_memory` holds for the agent's writes: `"ask"` puts OpenCode's
+question before each create, revise, archive and merge; the question names the action and the memories' ids, and not the
+words that are written. A rule by action, written behind the star, holds for that action alone. An "always" allows that
+action until OpenCode is restarted, for every agent, also one whose own rule by action denies it. `opencode run` without
+`--auto` rejects the question and writes nothing. Reads are never asked for, and a rule by action does not stop them. In
+OpenCode 1.15.0 to 1.15.4 the question is never put and the write goes on unasked; the releases from 1.15.5 to 1.19.5
+were not checked.
 
 ## Repository layout
 

@@ -126,7 +126,7 @@ pub(crate) fn holds_alike(one: &[Unsupported], other: &[Unsupported]) -> bool {
 }
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
-/// both statements.
+/// both statements. A run by [`run_with_marks`](crate::run_with_marks) leaves this need out.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
@@ -213,7 +213,7 @@ pub struct Case {
     /// A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
+    /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
     /// a case that needs another source binds version 1 first.
@@ -1151,9 +1151,11 @@ struct Declared {
     pieces: HashMap<String, Option<[String; 3]>>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
+    /// hide unless `states_marks`, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
     /// `user_stated`, then those of its Finds and Reads.
     needed: Vec<Needed>,
+    /// Whether the provider is said to state a caution and a hide itself, so that neither adds a need.
+    states_marks: bool,
 }
 
 /// What a later `write` that names this one is held to.
@@ -1212,6 +1214,9 @@ impl Declared {
         }
         self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
+        if self.states_marks {
+            return Ok(());
+        }
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
             operation: Operation::Find,
@@ -2262,16 +2267,22 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
-        self.walk().map(|declared| declared.needed)
+        self.walk(false).map(|declared| declared.needed)
     }
 
     /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
     /// is empty.
     pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
-        self.walk().map(|declared| declared.needed_versions)
+        self.walk(false).map(|declared| declared.needed_versions)
     }
 
-    fn walk(&self) -> Result<Declared, String> {
+    /// Checks the case as [`Case::needs`] does and returns what [`run_with_marks`](crate::run_with_marks) asks.
+    pub(crate) fn needs_without_marks(&self) -> Result<Vec<Needed>, String> {
+        self.check()?;
+        self.walk(true).map(|declared| declared.needed)
+    }
+
+    fn walk(&self, states_marks: bool) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -2287,6 +2298,7 @@ impl Case {
             return Err(format!("{:?} is no source name", needed.source));
         }
         let mut declared = Declared {
+            states_marks,
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
             ..Declared::default()

@@ -1,5 +1,5 @@
 //! What a run of version 2's cases reports on this build, whose gateway lists none of
-//! `capture`, `select`, `summarize` and `edit`, over the gateway library and over the real build alike.
+//! `select`, `summarize` and `edit`, over the gateway library and over the real build alike.
 
 use std::path::Path;
 
@@ -12,27 +12,17 @@ use serde_json::{Value, json};
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
 /// their paths.
-const UNSERVED: [(&str, Operation); 15] = [
-    ("capture-alone", Operation::Capture),
-    ("capture-answered", Operation::Capture),
-    ("capture-by-no-author", Operation::Capture),
-    ("capture-by-tool-and-assistant", Operation::Capture),
-    ("capture-by-user", Operation::Capture),
-    ("capture-offer-twice", Operation::Capture),
-    ("capture-result-twice", Operation::Capture),
-    ("capture-without-infer", Operation::Capture),
-    ("capture-work-of-another-binding", Operation::Capture),
+const UNSERVED: [(&str, Operation); 5] = [
     ("edit-alone", Operation::Edit),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
     ("summarize-alone", Operation::Summarize),
     ("summarize-without-infer", Operation::Summarize),
-    ("words-on-version-1", Operation::Capture),
 ];
 
 /// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
 /// does not hold, and holds the whole report: each case once, in
-/// order, passes but the fifteen of [`UNSERVED`],
+/// order, passes but the five of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`.
 /// The names are pinned here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
@@ -41,7 +31,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 85);
+    assert_eq!(cases.len(), 87);
     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");

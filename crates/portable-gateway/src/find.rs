@@ -97,7 +97,9 @@ fn scan_query(query: &str) -> String {
 }
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
-/// decides what has expired.
+/// decides what has expired and dates the parts of an `offer`: the daemon queues none that is dated not later than the last
+/// change of the user's file, whatever it changed, than the time that capture came on again, or than the bound project's
+/// last restore from an archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Received {
     pub at: Instant,
@@ -885,7 +887,8 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
 /// What the calls of a gateway met of its daemon. Each mark stays once it is set.
 #[derive(Default)]
 pub(crate) struct Met {
-    /// A Find, a Read or a `write` found the connection or the Bind's own route ended, as [`Budget::lose`] marks it, or a
+    /// A Find, a Read, a `write` or a `capture` found the connection or the Bind's own route ended, as [`Budget::lose`] marks
+    /// it, or a
     /// `reach` or the close behind an `end` the connection.
     pub(crate) lost: AtomicBool,
     /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
@@ -895,7 +898,8 @@ pub(crate) struct Met {
     has_commit: AtomicBool,
 }
 
-/// The time a Find, a Read or a `write` has left at the clock's present instant, and the gateway's marks of its daemon.
+/// The time a Find, a Read, a `write` or a `capture` has left at the clock's present instant, and the gateway's marks of its
+/// daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
     clock: &'a Clock,
@@ -926,7 +930,7 @@ impl<'a> Budget<'a> {
     }
 
     /// A call invokes `lose` when it finds its connection ended, or the Bind's own route.
-    fn lose(&self) -> Lost {
+    pub(crate) fn lose(&self) -> Lost {
         self.met.lost.store(true, Ordering::Relaxed);
         Lost::Daemon
     }
@@ -941,7 +945,7 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// A source of a Find, a Read or a `write`, and the route that reaches its memory.
+/// A source of a Find, a Read, a `write` or a `capture`, and the route that reaches its memory.
 pub(crate) struct Source<'a, R> {
     pub(crate) name: &'a str,
     pub(crate) route: &'a R,
@@ -1559,7 +1563,7 @@ async fn scan<D: Daemon>(
     })
 }
 
-/// A Find, a Read or a `write` call detected a closed connection, or an answer read while the budget
+/// A Find, a Read, a `write` or a `capture` call detected a closed connection, or an answer read while the budget
 /// lasted says the daemon refused the route's root. A closed
 /// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
 /// loss leaves the gateway serving.

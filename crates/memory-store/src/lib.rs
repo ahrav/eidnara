@@ -95,11 +95,17 @@ pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     marked.into()
 }
 
-/// The person's term in `marked`, where it is a [`marked_root`] of `root`.
-pub fn marked_person<'a>(marked: &'a Path, root: &Path) -> Option<&'a str> {
-    let marked = marked.as_os_str().as_encoded_bytes();
-    let marked = marked.strip_prefix(root.as_os_str().as_encoded_bytes())?;
-    std::str::from_utf8(marked).ok()?.strip_prefix(MARK)
+/// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
+pub fn marked_person(marked: &Path) -> Option<&str> {
+    let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
+    std::str::from_utf8(marked.nth(1)?).ok()
+}
+
+/// Whether `marked` is a [`marked_root`] for the person of `term` on the bound `root`, under whatever name leads there. The
+/// mark's root is resolved, which can wait on its file system.
+pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
+    let mark = marked.to_str().and_then(|marked| marked.split_once(MARK));
+    mark.is_some_and(|(at, who)| who == term && canonical_root(at) == root)
 }
 
 /// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
@@ -9187,15 +9193,16 @@ impl MemoryStore {
     /// where a row is the root, `Some(false)` where each row is another, and `None` with no cache row or no row of a root.
     /// The names are those that the root's bind resolved. Where one of them resolves to neither by now, a link has taken its
     /// place, and the answer is `Some(false)` as well: what the link names has been compared, and not the bound root.
-    /// Beside it stand the persons whose marks the session holds on what the names resolve to, by their terms, where a row is
-    /// that, and none in every other case. A mark stands beside its root's row and is none. The connection is released ahead of the
-    /// first resolution, which can wait on a root's file system, and each root is resolved once, so that a link that
-    /// changes meanwhile leaves no mark apart from its root. Behind the root's row no further root without a mark is resolved.
-    pub fn session_lineage(
+    /// Beside it stand all marks that the session holds, each a [`marked_root`] of whatever root as it is stored, also where no
+    /// row of a root is left, and none where the session has no cache row: an empty list does not say that no mark is stored.
+    /// A mark is no root, and its own root is not resolved. The connection is released ahead of the
+    /// first resolution, which can wait on a root's file system, and each root is resolved once. Behind the root's row no
+    /// further root is resolved. Asked by no name, for the marks alone, it resolves no root and says `None` of one.
+    pub fn session_lineage<const N: usize>(
         &self,
         session_id: &str,
-        roots: [&Path; 2],
-    ) -> Result<(Option<bool>, Vec<String>), MemoryStoreError> {
+        roots: [&Path; N],
+    ) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
         let rows: Vec<String> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT project_root FROM transform_session_roots JOIN cache_state USING(session_id)
@@ -9211,20 +9218,15 @@ impl MemoryStore {
         };
         let (bound, roots) = (roots, roots.map(&mut resolve));
         let is_bound = roots.iter().all(|root| bound.contains(&root.as_path()));
-        let (mut proven, mut persons) = (None, Vec::new());
+        let (mut proven, mut marks) = (None, Vec::new());
         for row in &rows {
-            match row.split_once(MARK) {
-                Some((root, person)) if roots.contains(&resolve(Path::new(root))) => {
-                    persons.push(person.to_owned());
-                }
-                None if proven != Some(true) => {
-                    proven = Some(roots.contains(&resolve(Path::new(row))));
-                }
-                _ => {}
+            if row.contains(MARK) {
+                marks.push(row.into());
+            } else if N > 0 && proven != Some(true) {
+                proven = Some(roots.contains(&resolve(Path::new(row))));
             }
         }
-        persons.retain(|_| proven == Some(true));
-        Ok((proven.map(|is_root| is_root && is_bound), persons))
+        Ok((proven.map(|is_root| is_root && is_bound), marks))
     }
 
     /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
@@ -9252,26 +9254,6 @@ impl MemoryStore {
         self.any_committed_transform_session_root(session_id, |root| {
             !root.contains(MARK) && canonical_root(root) != candidate
         })
-    }
-
-    /// The persons whose marks the session holds on `project_root`, by their terms.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn persons_on_transform_session_root(
-        &self,
-        session_id: &str,
-        project_root: &Path,
-    ) -> Result<Vec<String>, MemoryStoreError> {
-        let candidate = canonical_root(project_root);
-        let mut persons = Vec::new();
-        self.any_committed_transform_session_root(session_id, |value| {
-            if let Some((root, person)) = value.split_once(MARK)
-                && canonical_root(root) == candidate
-            {
-                persons.push(person.to_owned());
-            }
-            false
-        })?;
-        Ok(persons)
     }
 
     /// Writes the row of `root` and the mark of `person` for an accepted transform where no [`Self::commit_transform`]
@@ -10498,7 +10480,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself.
+    /// to fail on that row itself, but for the look at another session's wait.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -10531,6 +10513,13 @@ impl MemoryStore {
             }
             Some((true, _, field)) => decode(field),
         }
+    }
+
+    /// Whether `meta.transient_behind` holds a wait, without deserializing the row: absent and JSON `null` hold none.
+    pub fn load_transient_wait(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.load_meta_scalar(session_id, "$.transient_behind", |field| {
+            Ok(field.is_some_and(|(kind, _)| kind != "null"))
+        })
     }
 
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
@@ -21537,7 +21526,8 @@ mod tests {
     /// that is not an object fail. The
     /// recorded divergences: a corrupt `core_state` and a sibling field's corruption fail
     /// only the full load; a `history_summarizer` that is not an object reads as absent; an epoch
-    /// above `i64::MAX` fails only the scalar read.
+    /// above `i64::MAX` fails only the scalar read; a `transient_behind` that is no string and no `null`
+    /// reads as a wait.
     #[test]
     fn meta_scalar_reads_agree_with_the_full_deserialization() {
         let dir = tempfile::tempdir().unwrap();
@@ -21632,6 +21622,27 @@ mod tests {
                 }),
             ),
             (
+                "wait",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), "0a1b2c3d".into());
+                }),
+            ),
+            (
+                "wait-null",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), serde_json::Value::Null);
+                }),
+            ),
+            (
+                "wait-number",
+                empty_core.clone(),
+                meta_with(&|m| {
+                    m.insert("transient_behind".into(), 5.into());
+                }),
+            ),
+            (
                 "history_summarizer-null",
                 empty_core.clone(),
                 meta_with(&|m| {
@@ -21690,6 +21701,7 @@ mod tests {
             let epoch = store.load_revert_epoch(session);
             let phase = store.load_history_summarizer_phase(session);
             let floor = store.load_publication_floor_ordinal(session);
+            let wait = store.load_transient_wait(session);
             // The meta-only load succeeds for `core-malformed` because it does not
             // deserialize `core_state`; every other row decides both loads alike.
             match (&full, &meta) {
@@ -21721,6 +21733,8 @@ mod tests {
                         loaded.meta.publication_floor_ordinal,
                         "{session}"
                     );
+                    let waits = loaded.meta.transient_behind.is_some();
+                    assert_eq!(wait.unwrap(), waits, "{session}");
                 }
                 Err(_) if session == "core-malformed" => {
                     assert_eq!(epoch.unwrap(), 3, "a scalar read does not touch core_state");
@@ -21744,8 +21758,12 @@ mod tests {
                             assert_eq!(phase.unwrap(), HistorySummarizerPhase::Idle, "{session}");
                             true
                         }
+                        // What is no wait's text counts as one, so that what it stands for is withheld.
+                        "wait-number" => wait.unwrap(),
                         "meta-json5" | "meta-malformed" | "meta-null" | "meta-array"
-                        | "meta-number" => epoch.is_err() && phase.is_err() && floor.is_err(),
+                        | "meta-number" => {
+                            wait.is_err() && epoch.is_err() && phase.is_err() && floor.is_err()
+                        }
                         other => panic!("unexpected full-load failure for {other}"),
                     };
                     assert!(
@@ -21768,6 +21786,7 @@ mod tests {
             store.load_publication_floor_ordinal("never-seen").unwrap(),
             never_seen.meta.publication_floor_ordinal
         );
+        assert!(!store.load_transient_wait("never-seen").unwrap());
     }
 
     /// A cache that fits its working set re-creates no full-select handle; a cache of one,
@@ -25322,32 +25341,30 @@ mod tests {
         assert_eq!(dated_roots(&store, "ses"), []);
     }
 
-    /// The two questions about roots know nothing of a mark, also where it alone stands, and the question about persons
-    /// nothing of another root's marks. A root that ends as a mark does, with no directory of its name, is stored and
-    /// asked as the root it is.
+    /// The read of a session's lineage takes no mark for a root, also where it alone stands, and gives each mark whatever
+    /// root it is asked about. A root that ends as a mark does, with no directory of its name, is stored and asked as the
+    /// root it is.
     #[test]
     fn a_mark_is_no_root_and_no_root_is_a_mark() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let known = |root: &str| {
-            let own = store.knows_transform_session_root("ses", root).unwrap();
-            let other = store.knows_transform_session_root_other_than("ses", Path::new(root));
-            let persons = store.persons_on_transform_session_root("ses", Path::new(root));
-            (own, other.unwrap(), persons.unwrap())
-        };
-        let hers = || vec!["principal:hers".to_owned()];
+        let known = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
+        let hers = |own| (own, vec![PathBuf::from(MARKED)]);
         pass_at(&store, "ses", "/root-a", Some(HERS), 5).unwrap();
-        assert_eq!(known("/root-a"), (true, false, hers()));
-        assert_eq!(known("/root-b"), (false, true, vec![]));
+        assert_eq!(known("/root-a").unwrap(), hers(Some(true)));
+        assert_eq!(known("/root-b").unwrap(), hers(Some(false)));
         let spelled = "/root-a/principal:hers";
+        assert_eq!(known(spelled).unwrap(), hers(Some(false)));
         pass_at(&store, "ses", spelled, None, 6).unwrap();
-        assert_eq!(known(spelled), (true, true, vec![]));
-        assert_eq!(known("/root-a"), (true, true, hers()));
+        for root in [spelled, "/root-a"] {
+            assert_eq!(known(root).unwrap(), hers(Some(true)));
+        }
         let gone = "DELETE FROM transform_session_roots WHERE observed_at > 0";
         let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, []));
         assert_eq!(gone.unwrap(), 2);
-        assert_eq!(known("/root-a"), (false, false, hers()));
-        assert_eq!(known("/root-b"), (false, false, vec![]));
+        for root in ["/root-a", "/root-b"] {
+            assert_eq!(known(root).unwrap(), hers(None));
+        }
     }
 
     /// A route's call that makes the session's row writes the route's root and the person's mark in the same transaction,
@@ -25467,33 +25484,46 @@ mod tests {
         }
     }
 
-    /// A project's directory that moved and left a link in its place is one root by either name, for a mark as for the
-    /// root's row.
+    /// Marks on two roots come back with what the root says, whichever root is asked about, though one was stored under the
+    /// name of a directory that has moved since and left a link in its place. That directory is one root by either name.
     #[cfg(unix)]
     #[test]
-    fn a_mark_is_read_through_a_link_that_has_replaced_its_root() {
+    fn the_marks_of_every_root_come_back_with_what_the_root_says() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let [old, new] = ["old", "new"].map(|name| canonical_root(dir.path()).join(name));
+        let [old, new, second, third] =
+            ["old", "new", "second", "third"].map(|name| canonical_root(dir.path()).join(name));
         std::fs::create_dir(&old).unwrap();
         pass_at(&store, "ses", old.to_str().unwrap(), Some(HERS), 5).unwrap();
         std::fs::rename(&old, &new).unwrap();
         std::os::unix::fs::symlink(&new, &old).unwrap();
-        let known = store.knows_transform_session_root("ses", new.to_str().unwrap());
-        assert!(known.unwrap());
-        let persons = store.persons_on_transform_session_root("ses", &new);
-        assert_eq!(persons.unwrap(), [HERS]);
+        const HIS: &str = "principal:his";
+        pass_at(&store, "ses", second.to_str().unwrap(), Some(HIS), 6).unwrap();
+        let mut stored = [(&old, HERS), (&second, HIS)]
+            .map(|(root, person)| PathBuf::from(format!("{}\0{person}", root.display())));
+        stored.sort();
+        for (roots, own) in [
+            ([&new, &new], Some(true)),
+            ([&old, &new], Some(true)),
+            ([&old, &old], Some(false)),
+            ([&second, &second], Some(true)),
+            ([&third, &third], Some(false)),
+        ] {
+            let roots = roots.map(PathBuf::as_path);
+            let (said, mut marks) = store.session_lineage("ses", roots).unwrap();
+            marks.sort();
+            assert_eq!((said, &marks[..]), (own, &stored[..]), "{roots:?}");
+        }
+        let other = store.session_lineage("other", [&new, &new]);
+        assert_eq!(other.unwrap(), (None, Vec::new()));
     }
 
-    /// What the four single reads say of a root by its two names, asked one behind the other as the daemon asked them ahead
-    /// of the one statement (#2178).
-    fn lineage_by_single_reads(
-        store: &MemoryStore,
-        roots: [&Path; 2],
-    ) -> (Option<bool>, Vec<String>) {
+    /// What the single reads say of a root by its two names, asked one behind the other as the daemon asked them ahead of the
+    /// one statement (#2178).
+    fn root_by_single_reads(store: &MemoryStore, roots: [&Path; 2]) -> Option<bool> {
         let [root, named] = roots;
         if !store.has_cache_state("ses").unwrap() {
-            return (None, Vec::new());
+            return None;
         }
         let is_known = |root: &Path| {
             store
@@ -25502,26 +25532,16 @@ mod tests {
         };
         if !is_known(root) && !is_known(named) {
             let other = store.knows_transform_session_root_other_than("ses", root);
-            return (other.unwrap().then_some(false), Vec::new());
+            return other.unwrap().then_some(false);
         }
-        let mut persons = store
-            .persons_on_transform_session_root("ses", root)
-            .unwrap();
-        if named != root {
-            persons.extend(
-                store
-                    .persons_on_transform_session_root("ses", named)
-                    .unwrap(),
-            );
-        }
-        persons.sort();
-        (Some(true), persons)
+        Some(true)
     }
 
-    /// The one statement says of a session at rest what the single reads say: with no cache row, with no row of a root,
-    /// with a mark whose root's row is gone, with the root under either of its names, and with another root alone. It rejects
-    /// a statement that gives rows of a session with no cache row, a mark that proves its root or counts as another, and one
-    /// that leaves out the marks under the root's other name.
+    /// The one statement says of a session at rest what the single reads say of the root, and gives every stored mark of one
+    /// with a cache row: with no
+    /// cache row, with no row of a root, with a mark whose root's row is gone, with the root under either of its names, and
+    /// with another root alone. It rejects a statement that gives rows of a session with no cache row, a mark that proves its
+    /// root or counts as another, and one that leaves out a mark on a root that is not asked about.
     #[test]
     fn one_read_of_a_sessions_lineage_says_what_the_single_reads_say() {
         const HIS: &str = "principal:his";
@@ -25543,40 +25563,44 @@ mod tests {
                 "/root-c".to_owned(),
             ];
             let stored = (1..).zip(&stored).filter(|(bit, _)| rows >> bit & 1 != 0);
-            for (_, root) in stored {
+            let mut marks = Vec::new();
+            for (bit, root) in stored {
                 insert_stored_roots(&store, &[root]);
+                if rows & 1 != 0 && [2, 4].contains(&bit) {
+                    marks.push(PathBuf::from(root));
+                }
             }
+            marks.sort();
             for roots in pairs {
                 let mut said = store.session_lineage("ses", roots).unwrap();
                 said.1.sort();
-                assert_eq!(
-                    said,
-                    lineage_by_single_reads(&store, roots),
-                    "{rows} {roots:?}"
-                );
+                let expected = (root_by_single_reads(&store, roots), marks.clone());
+                assert_eq!(said, expected, "{rows} {roots:?}");
                 seen.insert(said);
             }
         }
-        let persons = |persons: &[&str]| persons.iter().map(|&term| term.to_owned()).collect();
+        let [hers, his] = [MARKED.to_owned(), format!("/root-b\0{HIS}")].map(PathBuf::from);
         for reached in [
             (None, vec![]),
+            (None, vec![hers.clone()]),
             (Some(false), vec![]),
+            (Some(false), vec![hers.clone()]),
             (Some(true), vec![]),
-            (Some(true), persons(&[HERS])),
-            (Some(true), persons(&[HERS, HIS])),
+            (Some(true), vec![hers.clone()]),
+            (Some(true), vec![hers, his]),
         ] {
             assert!(seen.contains(&reached), "{reached:?} was never the answer");
         }
     }
 
-    /// A session stored under a name that is a link now is proven with its mark or not at all, where the link changes
-    /// during the read and where it changed ahead of it: the mark goes with the root that the link names. Two reads give the
-    /// root's row and no mark. It rejects a method that asks the store twice, one that resolves the link for the root's row
-    /// and again for the mark, one that goes by the link's spelling, and one that resolves a root while it holds the
-    /// connection, where the thread's look at the store fails.
+    /// A session stored under a name that is a link now gives its mark with whatever the root says, where the link would
+    /// change during the read and where it changed ahead of it, and one look at the lineage tables serves both. It rejects a
+    /// method that asks the store twice, one that leaves the mark out where the link names another root, one that goes by the
+    /// link's spelling, and one that resolves a root while it holds the connection, where the thread's look at the store
+    /// fails.
     #[cfg(unix)]
     #[test]
-    fn one_read_across_a_changed_link_gives_the_root_with_its_mark_or_neither() {
+    fn one_read_across_a_changed_link_gives_the_mark_with_what_the_root_says() {
         let dir = tempfile::tempdir().unwrap();
         let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
         let [old, new, other] =
@@ -25590,16 +25614,11 @@ mod tests {
             let _ = std::fs::remove_file(&old);
             std::os::unix::fs::symlink(target, &old).unwrap();
         };
-        let hers = (Some(true), vec![HERS.to_owned()]);
-        let neither = (Some(false), Vec::new());
+        let mark = PathBuf::from(format!("{}\0{HERS}", old.display()));
+        let hers = (Some(true), vec![mark.clone()]);
+        let elsewhere = (Some(false), vec![mark]);
 
-        link_to(&new);
-        let is_known = store.knows_transform_session_root("ses", new.to_str().unwrap());
-        link_to(&other);
-        let persons = store.persons_on_transform_session_root("ses", &new);
-        assert_eq!((is_known.unwrap(), persons.unwrap()), (true, Vec::new()));
-
-        // The link changes ahead of whatever is resolved behind it.
+        // The link would change ahead of a second look at it.
         link_to(&new);
         let (link, target, asked) = (old.clone(), other.clone(), store.clone());
         let mut resolved = 0;
@@ -25627,12 +25646,12 @@ mod tests {
 
         link_to(&other);
         let ahead = |root: &Path| store.session_lineage("ses", [root, root]).unwrap();
-        assert_eq!(ahead(&new), neither);
+        assert_eq!(ahead(&new), elsewhere);
         assert_eq!(ahead(&other), hers);
     }
 
     /// A bound root that names another directory while the rows are compared proves nothing, also where it names itself
-    /// again behind the read, and the marks on what it named are given, so that they refuse; one of a root's two names that does
+    /// again behind the read, and the mark is given in each case, so that it refuses; one of a root's two names that does
     /// so is enough. It rejects a read that takes what the root names then for the root that was bound.
     #[cfg(unix)]
     #[test]
@@ -25645,16 +25664,18 @@ mod tests {
         }
         pass_at(&store, "ses", theirs.to_str().unwrap(), Some(HERS), 5).unwrap();
         let ask = || store.session_lineage("ses", [&bound, &bound]).unwrap();
-        assert_eq!(ask(), (Some(false), Vec::new()));
+        let mark = PathBuf::from(format!("{}\0{HERS}", theirs.display()));
+        let elsewhere = (Some(false), vec![mark]);
+        assert_eq!(ask(), elsewhere);
         let aside = bound.with_file_name("aside");
         std::fs::rename(&bound, &aside).unwrap();
         std::os::unix::fs::symlink(&theirs, &bound).unwrap();
-        assert_eq!(ask(), (Some(false), vec![HERS.to_owned()]));
+        assert_eq!(ask(), elsewhere);
         let by_two_names = store.session_lineage("ses", [&aside, &bound]).unwrap();
-        assert_eq!(by_two_names, (Some(false), vec![HERS.to_owned()]));
+        assert_eq!(by_two_names, elsewhere);
         std::fs::remove_file(&bound).unwrap();
         std::fs::rename(&aside, &bound).unwrap();
-        assert_eq!(ask(), (Some(false), Vec::new()));
+        assert_eq!(ask(), elsewhere);
     }
 
     /// The count of first marks moves by one where a person's first mark on a session is written, by a pass that commits,
@@ -26326,43 +26347,50 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it. A third, asked about no root, gives the marks and resolves none.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
         let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
         let [a, b, beneath_a] =
             ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
-        insert_stored_roots(&store, &[&a, &b]);
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
+        let mark = format!("{}/third\0{HERS}", dir.path().display());
+        insert_stored_roots(&store, &[&a, &b, &mark]);
+        let marks = vec![PathBuf::from(mark)];
         let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let (asked, seen) = (store.clone(), resolved.clone());
         BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
             let free = asked.has_cache_state("ses").is_ok();
             seen.borrow_mut().push((root.to_owned(), free));
         })));
-        let proven = store.knows_transform_session_root("ses", &beneath_a);
-        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
+        let ask = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
+        let (beneath, own) = (ask(&beneath_a), ask(&a));
+        let of_none = store.session_lineage("ses", []);
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
-        assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
+        assert_eq!(beneath.unwrap(), (Some(false), marks.clone()));
+        assert_eq!(own.unwrap(), (Some(true), marks.clone()));
+        assert_eq!(of_none.unwrap(), (None, marks));
         assert!(held.is_ok());
-        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let released = [&beneath_a, &a, &b, &a].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
         assert_eq!(*resolved.borrow(), expected);
     }
 
     #[test]
-    fn an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it() {
+    fn an_unreadable_stored_value_fails_the_read_behind_a_root_that_matches() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
         // SQLite stores a blob unconverted in a TEXT column and sorts it after every text value.
         insert_stored_roots(&store, &[&"/readable", &b"/a-blob".as_slice()]);
-        let known = |root| store.knows_transform_session_root("ses", root);
-        let other = |root| store.knows_transform_session_root_other_than("ses", Path::new(root));
-        assert!(known("/readable").unwrap());
-        assert!(other("/another").unwrap());
-        assert!(known("/another").is_err());
-        assert!(other("/readable").is_err());
+        for root in ["/readable", "/another"] {
+            let read = store.session_lineage("ses", [Path::new(root); 2]);
+            assert!(read.is_err(), "{root}: {read:?}");
+        }
     }
 
     #[test]
