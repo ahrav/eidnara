@@ -661,7 +661,8 @@ export function noAnswerOf(error: unknown): NoAnswer | undefined {
     if (error.code === CONNECTION_BACKOFF_CODE) return noAnswerOf(error.behind);
     if (error.isUnanswered === true) return "silent";
     if (!wasSent(error)) return undefined;
-    if (error.code === "request_deadline") return "silent";
+    // The client's own timer gives a sent call the second code, as behind a process that stood still.
+    if (error.code === "request_deadline" || error.code === "deadline_expired") return "silent";
     return CONNECTION_LOST.has(String(error.code)) ? "lost" : undefined;
 }
 

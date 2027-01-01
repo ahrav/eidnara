@@ -1480,6 +1480,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
             let sent: Record<string, unknown> = {};
+            const { signal } = ctx;
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -1498,7 +1499,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
                 model,
-                turn: ctx.signal,
+                turn: signal,
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -1545,8 +1546,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
             if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
-            const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
-            const answersAgain = outcome?.kind === "applied" && noAnswerNoticed.has(sessionId);
+            // A turn that was stopped while its pass delivered receipts sends nothing.
+            const isSent = outcome?.kind === "applied" && !signal?.aborted;
+            const isBack = isSent && outcome.hasMemoryBlock && notUpNoticed.has(sessionId);
+            const answersAgain = isSent && noAnswerNoticed.has(sessionId);
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
             // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
@@ -1564,14 +1567,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
-            for (const [isDue, noticed, notice] of [
+            // Behind a return that was told, the next outage is told anew.
+            for (const [isDue, noticed, notice, other] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
-                [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
-                [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
-                [lacksMemory && noAnswer, noAnswerNoticed, NO_ANSWER_NOTICE],
-                [answersAgain, answersAgainNoticed, ANSWERS_AGAIN_NOTICE],
+                [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE, upAgainNoticed],
+                [isBack, upAgainNoticed, UP_AGAIN_NOTICE, notUpNoticed],
+                [lacksMemory && noAnswer, noAnswerNoticed, NO_ANSWER_NOTICE, answersAgainNoticed],
+                [answersAgain, answersAgainNoticed, ANSWERS_AGAIN_NOTICE, noAnswerNoticed],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
@@ -1584,6 +1588,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     if (ctx.hasUI) {
                         ctx.ui.notify(notice, "warning");
                         noticed.add(sessionId);
+                        other?.delete(sessionId);
                     }
                 } catch (error) {
                     warnFailed(sessionId, "notice not shown:", error);

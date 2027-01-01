@@ -330,6 +330,9 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 /** The notice of a changed name, once in the process. Each directory has an instance of its own there. */
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
+const RETURN_NOTICES = [UP_AGAIN_NOTICE, ANSWERS_AGAIN_NOTICE];
+const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE];
+
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
         deps.liveSessionState?.contextUsageBySession ??
@@ -1805,21 +1808,27 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const holds = () => keepsFailing.has(sessionId) && !isUnattended();
         noticeSessionOnce(sessionId, keepsFailingNoticed, here, inOthers, elsewhere, false, holds);
     };
-    /** For words that say "this request", once in a session that was told one of `behind` last of what `noticed` holds. The first
-     * one, with nothing behind it, is of a declined request, and the one behind it of an applied one. At its turn the
-     * session's own terminals are told, and every terminal only where none of those took it, while the session's latest
-     * request has ended as this one. A session that OpenCode has not named as the user's own is told at a later request. */
+    /** For words that say "this request", once for each outage that `noticed` holds of a session: the word on a declined
+     * request, and behind it, where it `isReturn`, the one on an applied request. Behind that the next outage is told anew.
+     * At its turn the session's own terminals are told, and every terminal only where none of those took it, while the
+     * session's latest request has ended as this one. A session that OpenCode has not named as the user's own is told at a
+     * later request. */
     const noticeOwn = (
         noticed: BoundedSessionMap<string>,
         sessionId: string,
         message: string,
-        behind: readonly (string | undefined)[] = [undefined],
+        isReturn = false,
     ): void => {
         if (ownSessionCreatedAt(sessionId) === undefined || subagentSessions.has(sessionId)) return;
         ended.set(sessionId, [...(ended.peek(sessionId) ?? []), message]);
-        const holds = () =>
-            behind.includes(noticed.peek(sessionId)) &&
-            Boolean(ended.peek(sessionId)?.includes(message));
+        const holds = () => {
+            const last = noticed.peek(sessionId);
+            const isAway = last !== undefined && !RETURN_NOTICES.includes(last);
+            const isLess =
+                LAST_FORM_NOTICES.includes(last ?? "") && !LAST_FORM_NOTICES.includes(message);
+            const isDue = isReturn ? isAway : !isAway || isLess;
+            return isDue && ended.peek(sessionId)?.includes(message) === true;
+        };
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
@@ -2053,10 +2062,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
         const isLast = without?.servedLastApplied;
-        const noAnswer = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
-        const notUp = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
-        if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, noAnswer);
-        else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, notUp);
+        const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
+        const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
+        if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, noAnswerNotice);
+        else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, notUpNotice);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
@@ -2065,15 +2074,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
-            if (outcome.hasMemoryBlock)
-                noticeOwn(memoryNoticed, sessionId, UP_AGAIN_NOTICE, [
-                    NOT_UP_NOTICE,
-                    NOT_UP_LAST_FORM_NOTICE,
-                ]);
-            noticeOwn(answerNoticed, sessionId, ANSWERS_AGAIN_NOTICE, [
-                NO_ANSWER_NOTICE,
-                NO_ANSWER_LAST_FORM_NOTICE,
-            ]);
+            if (outcome.hasMemoryBlock) noticeOwn(memoryNoticed, sessionId, UP_AGAIN_NOTICE, true);
+            noticeOwn(answerNoticed, sessionId, ANSWERS_AGAIN_NOTICE, true);
             if (outcome.keepsFailing === false) keepsFailing.delete(sessionId);
             else if (outcome.keepsFailing && !subagentSessions.has(sessionId)) {
                 keepsFailing.set(sessionId, true);
@@ -2086,7 +2088,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The status names the present cause, and the one before it no longer.
         if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
-        if (without?.noAnswer || without?.isNotUp) return;
+        if (without?.noAnswer || without?.isNotUp) {
+            // The word on the daemon stands in its place.
+            if (standingNotices.get(sessionId) === BARE_NOTICE) standingNotices.delete(sessionId);
+            return;
+        }
         const tell = (
             reason:
                 | "overLimit"

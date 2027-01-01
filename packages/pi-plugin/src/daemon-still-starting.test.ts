@@ -277,9 +277,10 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                 ["no memories", []],
                 ["served", [AGAIN]],
                 ["served", []],
-                // A second outage of the session is not told.
+                // A second outage of the session is told anew, and so is its end.
+                ["not up", [WITHOUT]],
                 ["not up", []],
-                ["served", []],
+                ["served", [AGAIN]],
             ],
         ],
         [
@@ -393,8 +394,9 @@ it("a_daemon_that_gave_no_answer_is_told_once_as_the_cause_and_once_at_the_first
                 ["no answer", []],
                 ["no block", [ANSWERS]],
                 ["served", []],
+                ["no answer", [SILENT]],
                 ["no answer", []],
-                ["served", []],
+                ["served", [ANSWERS]],
             ],
         ],
         [
@@ -489,6 +491,45 @@ it("a_daemon_that_gave_no_answer_is_told_once_as_the_cause_and_once_at_the_first
             },
         );
     }
+});
+
+// Rejects a word on a return that is spent on a request which never went out.
+it("keeps the word on a return for a request that goes out, behind one that the user stopped while its notes were told of", async () => {
+    let isSilent = true;
+    let hasNote = false;
+    const asked = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const answers = async (input: Call) => {
+        if (input.method === "transform.ack") {
+            asked.resolve();
+            await held.promise;
+            return { ok: true };
+        }
+        if (isSilent && input.method.startsWith("transform"))
+            return new HostCallError("outcome_unknown", "no answer", "request_deadline");
+        if (input.method !== "transform") return passes(input);
+        const note_deliveries = hasNote ? [{ transform_pass_id: "pass-1" }] : [];
+        return { ...servedBody(input.body as Json), note_deliveries };
+    };
+    await withDaemon(true, answers, async () => {
+        const { session, requests } = await openSession();
+        const told = () => notices.filter((notice) => notice.includes("Eidnara's daemon"));
+        await session.prompt("first");
+        expect([requests.length, told().length]).toEqual([1, 1]);
+        isSilent = false;
+        hasNote = true;
+        const stopped = session.prompt("second");
+        await asked.promise;
+        const stop = session.abort();
+        held.resolve();
+        await Promise.all([stopped.catch(() => undefined), stop]);
+        expect(told()).toHaveLength(1);
+        hasNote = false;
+        await session.prompt("third");
+        expect(told().slice(1)).toEqual([
+            "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
+        ]);
+    });
 });
 
 it("tells once of a session that goes on behind a switch that was called off, and the next session of its own requests", async () => {

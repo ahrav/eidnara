@@ -1017,6 +1017,7 @@ describe("transform session client over plain data", () => {
             new HostCallError("outcome_unknown", "no answer", "request_deadline"),
             { noAnswer: "silent" },
         ],
+        ["start", new WaiterDetachedError("deadline"), { isNotUp: true }],
     ] as const)("tells of the daemon's %s where the look at what was served last fails or begins anew", async (_what, error, member) => {
         const refusal: Reply = () => {
             throw error;
@@ -1025,10 +1026,11 @@ describe("transform session client over plain data", () => {
         for (const edit of ["a duplicate id", "a window that ends elsewhere"]) {
             const host = plainHost(6);
             const transport = fakeTransport({
-                "transform.boundary": [nothingFolded, refusal],
+                "transform.boundary": [nothingFolded, refusal, refusal],
                 transform: [foldReply({ mid: "m0", sequence: 2 })],
             });
-            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const moduleClient = { ...transport.client, hasSessionRoute: () => false };
+            const client = createTransformSessionClient({ moduleClient });
             const admission = new TransformCaptureAdmission();
             const run = () => {
                 const admitted = admission.admit("ses");
@@ -1053,6 +1055,11 @@ describe("transform session client over plain data", () => {
             const called = transport.calls.map(({ method }) => method);
             expect(called).toEqual(["transform.boundary", "transform", "transform.boundary"]);
             expect(admission.chargedBytes).toBe(0);
+            if ("sessionUnresolved" in member) continue;
+            host.values.push({ id: "n1", text: "a line" });
+            const again = await run();
+            expect([edit, again]).toMatchObject([edit, member]);
+            expect(again).not.toHaveProperty("refusedFor");
         }
     });
 
@@ -4277,46 +4284,55 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a mark for every wait that ends, and none for a call that the daemon has.
     it.each([
-        ["that the daemon has", new HostCallError("outcome_unknown", "cut", "aborted"), "silent"],
+        ["that the daemon has", "outcome_unknown", "aborted", "silent"],
+        ["whose time ran out with it", "outcome_unknown", "request_deadline", "silent"],
         [
-            "whose time ran out with it",
-            new HostCallError("outcome_unknown", "late", "request_deadline"),
+            "whose time the client's own timer ended",
+            "outcome_unknown",
+            "deadline_expired",
             "silent",
         ],
+        ["whose connection was lost", "outcome_unknown", "generation_retired", "lost"],
+        ["whose connection was lost as it was written", "outcome_unknown", "write_failed", "lost"],
+        ["whose route the daemon closed", "outcome_unknown", "route_gone", undefined],
+        ["that was not sent yet", "not_sent", "aborted", undefined],
+        ["whose time ran out ahead of its sending", "not_sent", "deadline_expired", undefined],
         [
-            "whose connection was lost",
-            new HostCallError("outcome_unknown", "lost", "generation_retired"),
-            "lost",
-        ],
-        [
-            "whose route the daemon closed",
-            new HostCallError("outcome_unknown", "closed", "route_gone"),
+            "whose connection was lost ahead of its sending",
+            "not_sent",
+            "generation_retired",
             undefined,
         ],
-        ["that was not sent yet", new HostCallError("not_sent", "cut", "aborted"), undefined],
-    ] as const)("the end of a wait cuts off a call %s", async (_call, why, noAnswer) => {
-        const said = {
-            kind: "declined",
-            servedLastApplied: false,
-            ...(noAnswer ? { noAnswer } : {}),
-        } as const;
+    ] as const)("the end of a wait cuts off a call %s", async (_call, kind, code, noAnswer) => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const cutOff: Reply = () => {
                 advance(40);
-                throw why;
+                throw new HostCallError(kind, "cut off", code);
             };
             const queued = () => {
                 throw new WaiterDetachedError("deadline", "while queued");
             };
-            for (const [look, passes] of [
-                [cutOff, []],
-                [page, [cutOff]],
-            ] as const) {
-                const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, true);
-                cut.looks.push(queued, look);
-                cut.passes.push(...passes);
-                expect(await cut.send()).toEqual(said);
-                expect(cut.asked()).toHaveLength(2 + passes.length);
+            for (const isServed of [true, false]) {
+                const isNotUp = kind === "not_sent" && !isServed;
+                for (const [look, passes] of [
+                    [cutOff, []],
+                    [page, [cutOff]],
+                ] as const) {
+                    const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+                    const cut = lone(longHost(11), wait, isServed);
+                    cut.looks.push(queued, look);
+                    cut.passes.push(...passes);
+                    expect([isServed, await cut.send()] as unknown).toEqual([
+                        isServed,
+                        {
+                            kind: "declined",
+                            servedLastApplied: false,
+                            ...(noAnswer ? { noAnswer } : {}),
+                            ...(isNotUp ? { isNotUp } : {}),
+                        },
+                    ]);
+                    expect(cut.asked()).toHaveLength(2 + passes.length);
+                }
             }
         });
     });

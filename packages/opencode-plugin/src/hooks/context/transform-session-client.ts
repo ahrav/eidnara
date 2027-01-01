@@ -1265,7 +1265,7 @@ function refusedOnceMore(
     return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };
 }
 
-/** Shown once in a session whose pass was declined with `isNotUp`. */
+/** Shown once in each outage of a session whose pass was declined with `isNotUp`. */
 export const NOT_UP_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon is not up yet.";
 
@@ -1273,7 +1273,7 @@ export const NOT_UP_NOTICE =
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
-/** Shown once in a session whose pass was declined with `noAnswer`, where the harness's own messages went out. */
+/** Shown once in each outage of a session whose pass was declined with `noAnswer`, where the harness's own messages went out. */
 export const NO_ANSWER_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon gave no answer.";
 
@@ -1837,6 +1837,7 @@ export function createTransformSessionClient(
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
             const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
+            end.wasSent = wasSent(cut);
             end.noAnswer = isCut ? "silent" : noAnswerOf(cut);
             return end;
         };
@@ -3494,11 +3495,13 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
+                // What the daemon did, also where the look at what was served last has failed since.
+                const met = refusal instanceof PassDeclined ? refusal : undefined;
+                const wasMet = met ? met.wasSent : wasSent(refusal);
+                const began = met ? met.later : answersLater(refusal);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
-                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                const noAnswer =
-                    refusal instanceof PassDeclined ? refusal.noAnswer : noAnswerOf(refusal);
+                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : began;
+                const noAnswer = met ? met.noAnswer : noAnswerOf(refusal);
                 if (noAnswer) deliveries.outcome = { ...deliveries.outcome, noAnswer };
                 else if (!wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
@@ -3522,10 +3525,10 @@ export function createTransformSessionClient(
                 }
             }
             // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
-            // failure that refuses nothing, as of a daemon that is not up, leave it as it was.
+            // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.
             const isOfSession = !isOver && !source.summarizes;
-            const cause =
-                isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
+            const { isNotUp: isAway, noAnswer } = deliveries.outcome;
+            const cause = isOfSession && !isAway && !noAnswer ? refusalCause(caught) : undefined;
             if (cause) {
                 const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
