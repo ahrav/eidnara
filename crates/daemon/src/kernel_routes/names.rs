@@ -177,6 +177,16 @@ pub(super) fn set(
         if held.live > 0 {
             return Ok(json!({"state": "holds_memories", "memories": held.live}));
         }
+        // A path that was mistyped, or that the product knew by another spelling, reaches an identity with no memory. Naming
+        // a root for it would answer as a rename that worked, and a host's own id would then write where no folder reads.
+        let source = kernel::ProjectScope::new(&identity)?;
+        let deadline = Instant::now() + super::erase::READ_WAIT;
+        let (_, kept) = store.preview(deadline, |preview| {
+            preview.count_project_decisions(&source, crate::canonical_memory::MEMORY_DOMAIN_ID)
+        })?;
+        if kept.live == 0 {
+            return Ok(json!({"state": "holds_nothing"}));
+        }
         // A route that is bound at the root keeps the project that it was bound to, so what it wrote behind the act would
         // stand under no name. The asking route is one of those that are bound there.
         let bound = bindings

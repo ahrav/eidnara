@@ -29,8 +29,10 @@ const WORDS: Words = ("rename", "workspace_rename", ["name", " anew"]);
 pub struct WorkspaceRename {
     /// The workspace, as a Bind names it, in 1 to 256 bytes; the folder names the project in its place.
     pub workspace: String,
-    /// The root of the project as it stands now: the folder that was renamed or moved, or the second checkout.
-    pub directory: String,
+    /// The root of the project as it stands now: the folder that was renamed or moved, or the second checkout. A link can
+    /// leave it out: the workspace id, which no directory then maps, is named for the project's memory, so that a host
+    /// reaches an existing project under an id of its own, wherever the project's folder stands later.
+    pub directory: Option<String>,
     /// The root that the project's memory is kept under: the folder's path before the rename, as `workspace show` named
     /// it then. Nothing need stand there, and for a rename nothing may.
     pub was: String,
@@ -48,8 +50,9 @@ pub struct Renamed {
     memories: u64,
     /// Whether this act retired the old path's name; `false` for a link and for a repeat.
     retired: bool,
-    /// The root that the folder resolved to.
-    root: String,
+    /// The root that the folder resolved to, where one was given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    root: Option<String>,
 }
 
 /// `path` with each `.` and `..` folded out of its spelling, then with its deepest ancestor that stands resolved and the
@@ -99,7 +102,8 @@ impl WorkspaceRename {
                 "{act} refused: a folder stands at the old path; remove it, or give --link to have both folders reach one memory; nothing was written"
             ));
         }
-        let route = open_for(config, WORDS, &self.workspace, Some(&self.directory)).await?;
+        let directory = self.directory.as_deref();
+        let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let root = route.project_root().to_path_buf();
         let known_as = name_of(&was);
         let operation = json!({
@@ -147,10 +151,15 @@ impl WorkspaceRename {
         let is_whole = answer["state"]["kind"] == AVAILABLE && committed(&answer).is_some();
         match (is_whole, name["state"].as_str()) {
             (true, Some("named")) => {}
+            (true, Some("holds_nothing")) => {
+                return Err(format!(
+                    "{act} refused: no memory is kept under the other path as it was given; nothing was named"
+                ));
+            }
             (true, Some("holds_memories")) => {
                 let held = name["memories"].as_u64().unwrap_or_default();
                 return Err(format!(
-                    "{act} refused: the folder that stands holds {held} memories of its own, which the name would hide; nothing was named"
+                    "{act} refused: the folder or the workspace that is to be named holds {held} memories of its own, which the name would hide; nothing was named"
                 ));
             }
             (true, Some("bound")) => {
@@ -169,7 +178,7 @@ impl WorkspaceRename {
         // A route that is opened behind the answer is bound by the names that now stand.
         let show = WorkspaceShow {
             workspace: self.workspace.clone(),
-            directory: Some(self.directory.clone()),
+            directory: self.directory.clone(),
         };
         let memories = (show.send(config).await)
             .map_err(|word| format!("{act} applied; the read behind it was refused with {word}"))?
@@ -178,7 +187,7 @@ impl WorkspaceRename {
             state: "named",
             memories,
             retired,
-            root: root.to_string_lossy().into_owned(),
+            root: directory.map(|_| root.to_string_lossy().into_owned()),
         })
     }
 }

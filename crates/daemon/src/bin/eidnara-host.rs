@@ -687,12 +687,17 @@ fn parse_rename(args: &[&str], link: bool) -> Result<portable_gateway::Workspace
     };
     let rename = portable_gateway::WorkspaceRename {
         workspace: required(workspace, "--workspace")?,
-        directory: required(to, "--to")?,
+        // A link alone can leave the folder out: the workspace id is then named for the project's memory.
+        directory: if link {
+            to
+        } else {
+            Some(required(to, "--to")?)
+        },
         was: required(from, "--from")?,
         operator: required(operator, "--operator")?,
         link,
     };
-    check_workspace(&rename.workspace, Some(&rename.directory))?;
+    check_workspace(&rename.workspace, rename.directory.as_deref())?;
     if !rename.was.starts_with('/') || rename.was.len() > portable_contract::MAX_DIRECTORY_BYTES {
         return Err("--from requires an absolute path of at most 4096 bytes".to_owned());
     }
@@ -1313,7 +1318,7 @@ fn rename_workspace(rename: &portable_gateway::WorkspaceRename) -> i32 {
     let (status, line) = match done {
         Ok(()) => (
             0,
-            "the folder reaches the memory that was kept under the other path; no memory was rewritten".to_owned(),
+            "what was named reaches the memory that was kept under the other path; no memory was rewritten".to_owned(),
         ),
         Err(reason) => (1, reason),
     };
@@ -1485,8 +1490,9 @@ usage: eidnara-host <command>
   workspace rename --workspace <id> --from <old dir> --to <dir> --operator <id>
       (a prototype: names the project at --to for the memory that it held at --from, its path before it was
        renamed or moved; each memory keeps its key and revisions, and a folder at --from later starts anew)
-  workspace link --workspace <id> --from <other dir> --to <dir> --operator <id>
-      (a prototype: as rename, and the folder at --from keeps its name, so both reach one memory)
+  workspace link --workspace <id> --from <other dir> [--to <dir>] --operator <id>
+      (a prototype: as rename, and the folder at --from keeps its name, so both reach one memory; without --to
+       the workspace id itself is named, so that a host reaches the project under an id of its own)
   workspace show --workspace <id> [--directory <dir>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (writes nothing)
