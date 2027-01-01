@@ -263,9 +263,8 @@ capability lists it.
   path itself where none does, which is the project
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory, where the gateway and the daemon see one file system, as the paragraph on the host's duty gives.
-  Memory that an integration captured under another root, as one integration's capture does for a
-  session in a subdirectory of a checkout, is not reached by it. Where the configuration that the daemon reads for
-  that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
+  Memory that an integration captured under another root is not reached by it. Where the
+  configuration that the daemon reads for that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
   binding reaches none of the project's memory: Bind binds the project as any other, a Find of `memory` reports
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
@@ -2351,14 +2350,26 @@ says so.
   import`, which are not operations of this contract and which
   [Handing one workspace's memory to another data root](../README.md#handing-one-workspaces-memory-to-another-data-root)
   describes. The export takes an archived workspace alone and leaves out the records that the README's section lists;
-  what is carried keeps its key and revision. It neither carries nor counts a reference that a host handed in: the host
+  each record carried keeps its revisions. It keeps its key where the file goes to the workspace or the project that it
+  was written from: an unmapped workspace of the same id, or a project whose root has the same real path, whatever id
+  stands beside it. Under any other, each record carried has a new key, the same at every import of that file there, and
+  a captured memory that names another by its key names the new one. A key that a host kept from before does not lead to
+  the record there; a Find that returns the record gives the new one. A file that is written from there and comes back gives new keys once
+  more. The export neither carries nor counts a reference that a host handed in: the host
   hands in what it still needs on a binding of version 2 for the workspace and the principal that take it under the
   receiving data root. The operator names the workspace or the existing project that takes the
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
   a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
-  An erase does not reach an exported file or a copy imported under another data root. On a build that serves `write`,
+  An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
+  under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
+  stops at a record that was erased since in the workspace that it is imported into, under the same data root, where the
+  file gives that record the key that was erased; an erase in
+  another workspace or under another data root does not reach it, and the import stores the text that the file holds. A
+  file that was written in another workspace, behind an import there, gives other keys, so the import stores the text
+  that the file holds, also in the workspace that erased it. On a
+  build that serves `write`,
   the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
   writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose
   outcome it does not know only under the data root that it sent the write to, and there only while the workspace is not

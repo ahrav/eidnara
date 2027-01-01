@@ -99,13 +99,15 @@ async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise
         const session = await h.createSession();
         const A = "Release notes are written in the present tense.";
         const B = "The staging database is read-only on Fridays.";
+        // A create of words that stand is answered with the memory that holds them and writes nothing, so each create has words of its own.
+        const C = "Changelog entries name the pull request.";
         const create = (content: string) => ({
             action: "create",
             category: "PROJECT_RULES",
             content,
         });
         const first = await memoryCall(h, session, create(A), "once");
-        const again = await memoryCall(h, session, create(A), "always");
+        const again = await memoryCall(h, session, create(C), "always");
         const other = await memoryCall(h, session, create(B), "reject");
         const revised = await memoryCall(
             h,
@@ -124,7 +126,7 @@ async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise
         const logged = await RustPassCursor.settle(h);
         expect(logged.start).toBeGreaterThanOrEqual(5);
         const log = h.diagnosticLog();
-        expect([A, B].filter((text) => log.includes(text))).toEqual([]);
+        expect([A, B, C].filter((text) => log.includes(text))).toEqual([]);
         return [first, again, other, revised, archived];
     } finally {
         await h.dispose();

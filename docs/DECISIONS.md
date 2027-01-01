@@ -2862,6 +2862,13 @@ serve versions 1 and 2 already.
   moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
 - Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
   question says so.
+- A claim would hand what waits of such a session to a model before the command can be typed. So with a screen and no
+  named daemon, what claims first in an opening, its timer, a prompt, a run or a compaction, looks first. Behind an
+  untold one it says so and claims nothing, and nothing is read until a prompt has come behind that notice; that prompt
+  marks the sessions told of where a summarizer model is named. A run that an extension starts with a message of its
+  own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes the mark with the notes, and so
+  does an opening or a turn's end of a session that has its file again (#1324, the cases of a session that was deleted
+  in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
 - Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
   then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
   it again.
@@ -2995,10 +3002,9 @@ serve versions 1 and 2 already.
     minutes, and several print the seconds that a run took: each asserts what the product did, that no typed message and
     no answer of the model is lost or that the session ends as the fault asks.
     `crates/daemon/tests/fold_faults.rs#a_model_child_that_never_answers` also asserts that the run ends within 800
-    seconds. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is one of them; it prints how many
-    model calls there were and does not assert that one met the fault. One test stays by its name here:
-    `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that whoever runs it
-    names, prints times, and ends at once where no directory is named.
+    seconds. `passes_under_answers_of_no_text` of that file and `replay_module_request_dump` of
+    `crates/daemon/src/lib.rs` left with #1324: no check ran the first or gave the second its directory, nothing but
+    this entry named them, and the first asserted only what `an_answer_of_no_text` beside it asserts, the second nothing.
   - **What a person types under one name, in a session that is captured under another name or under none, is captured
     under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
     none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,

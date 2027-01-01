@@ -49,8 +49,9 @@
 //! --success-output final`
 //!
 //! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
-//! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
-//! file of the same case and daemon that stands there fails the test.
+//! behind the check of its names: what each probe reported, by case and daemon, and where each probe looks that looks for
+//! what an act leaves behind, for the evaluator's report of a run. A file of the same case and daemon that stands there
+//! fails the test. A new probe that looks so is entered in `harness::RETENTION_LOOKS`, or the report does not count it.
 //!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below

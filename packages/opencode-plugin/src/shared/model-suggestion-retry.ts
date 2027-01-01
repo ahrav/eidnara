@@ -326,8 +326,8 @@ function isNonRetryable(error: unknown, externalSignal?: AbortSignal): boolean {
  * The kind of `error` alone. Its message can quote the prompt, which the user can still take back between two attempts.
  * Of a chain that failed, the researcher logs whole the error that it is thrown: the first model's where every model
  * failed in a way that is tried on, and a fallback's own where that one ends the chain, as a timeout or a context that
- * is too long does. Every other error of the chain is logged by its name alone, so where a later model answers, the
- * reason of an earlier one's failure is not in the log.
+ * is too long does. Behind an abort that OpenCode recorded it logs words of its own. Every other error of the chain is
+ * logged by its name alone, so where a later model answers, the reason of an earlier one's failure is not in the log.
  */
 function shortErr(error: unknown): string {
     return errorName(unwrapValidationError(error)) ?? "an error";

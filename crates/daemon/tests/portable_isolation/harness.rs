@@ -1,7 +1,8 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
 //! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, the check of a case's names
-//! against its rows and the writer of a case's record, with the tests of that check, of the writer, of the registry, of
-//! the site, of the gateway process's reader and of the helpers that read an answer.
+//! against its rows, the list of the probes that look for what an act leaves behind and the writer of a case's record,
+//! with the tests of that check, of the list, of the writer, of the registry, of the site, of the gateway process's
+//! reader and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -19,8 +20,10 @@ use daemon::kernel_route_fixtures::{
     ingest_finish_request, ingest_page_request, read_request, route_identity, route_request,
     sha256_hex,
 };
+use eval_core::RetentionPlace::{Answers, Client as Held, Files, Rows};
 use eval_core::{
-    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, carries, parse_isolation_record,
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, RetentionPlace, carries,
+    parse_isolation_record,
 };
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
@@ -1335,6 +1338,39 @@ fn registry(text: &'static str) -> Vec<Finding> {
         .collect()
 }
 
+/// The probes that look for what an act leaves behind: an erase, a delete or a retirement, or the end of a binding, of
+/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what was sent ahead of it
+/// and is never kept, and has the places that it reads. A case's record names those of its own probes, and the
+/// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
+/// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
+/// The report says of each look that it comes right behind its act, but for 5.11 and 6.29, which look behind one further
+/// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
+/// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
+/// `crates/eval-core/src/compare_report.rs`.
+const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
+    ("1.12", &[Rows]),
+    ("1.14", &[Rows]),
+    ("1.20", &[Rows]),
+    ("1.21", &[Rows, Files]),
+    ("1.22", &[Rows, Files]),
+    ("1.29", &[Files]),
+    ("1.30", &[Answers, Files]),
+    ("5.1", &[Answers]),
+    ("5.2", &[Answers]),
+    ("5.3", &[Files]),
+    ("5.8", &[Answers, Rows, Files]),
+    ("5.9", &[Files]),
+    ("5.10", &[Answers, Held]),
+    ("5.11", &[Answers, Held]),
+    ("5.12", &[Answers, Rows, Files]),
+    ("5.13", &[Answers, Held]),
+    ("5.14", &[Files]),
+    ("6.14", &[Rows]),
+    ("6.26", &[Rows]),
+    ("6.29", &[Rows]),
+    ("6.34", &[Rows]),
+];
+
 /// How a probe reports itself: once its assertions held, or in place of its run.
 #[derive(Debug, PartialEq)]
 enum Report {
@@ -1383,8 +1419,6 @@ pub struct Table {
     case: &'static str,
     title: &'static str,
     reported: Vec<(&'static str, Report)>,
-    /// Why each probe did not run that reported so.
-    reasons: BTreeMap<&'static str, String>,
     lines: Vec<String>,
     finished: bool,
 }
@@ -1395,7 +1429,6 @@ impl Table {
             case,
             title,
             reported: Vec::new(),
-            reasons: BTreeMap::new(),
             lines: Vec::new(),
             finished: false,
         }
@@ -1461,7 +1494,6 @@ impl Table {
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
-        self.reasons.insert(name, reason.to_owned());
     }
 
     /// Where the case's probes, its `pinned` names, its rows of the registry and its entries in the table of rulings
@@ -1507,8 +1539,9 @@ impl Table {
         }
     }
 
-    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows` and
-    /// the word that a ruled one has in the table of rulings.
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`, the
+    /// word that a ruled one has in the table of rulings and the places of each that [`RETENTION_LOOKS`] names. Every
+    /// probe of a checked table ran.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1527,7 +1560,7 @@ impl Table {
                     None => ProbeReport::Same,
                 },
                 Report::Registered => ProbeReport::Registered(class(name)),
-                Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
+                Report::NotRun => unreachable!("{name} did not run"),
             };
             ((*name).to_owned(), report)
         });
@@ -1535,10 +1568,15 @@ impl Table {
             self.case.parse().expect("a case's number"),
             probes.collect(),
         );
+        let reported = |name: &str| self.reported.iter().any(|(probe, _)| *probe == name);
+        let looks = RETENTION_LOOKS.iter().filter(|(name, _)| reported(name));
+        let looks =
+            looks.map(|(name, places)| ((*name).to_owned(), places.iter().copied().collect()));
         let record = IsolationRecord {
             case,
             daemon,
             probes,
+            retention_looks: Some(looks.collect()),
         };
         let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
         let written =
@@ -1810,9 +1848,40 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// The record that a table writes holds each probe with its report: a registered one with the class of its row, one
-/// that did not run with its reason, also where a sentence rules it, and a ruled one with its word, where a record that
-/// says `same` for it fails. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// Each look is a probe of a case, named once and with a place, and each probe that the registry holds as a prohibited
+/// retention is a look. A look of a probe that left its case, which no record would name, fails here, and so does a row
+/// that would count a retention beside a number of looks that leaves it out.
+#[test]
+fn each_look_is_a_probe_of_its_case() {
+    use super::{case1, case5, case6};
+    let names = [&case1::NAMES[..], &case5::NAMES, &case6::NAMES].concat();
+    let mut named = BTreeSet::new();
+    for (probe, places) in RETENTION_LOOKS {
+        assert!(names.contains(&probe), "{probe} is no probe of a case");
+        assert!(named.insert(probe), "{probe} stands twice");
+        assert!(!places.is_empty(), "{probe} has no place");
+    }
+    let unnamed = |rows: Vec<Finding>| {
+        let rows = rows
+            .into_iter()
+            .filter(|row| row.class == "prohibited_retention");
+        let rows = rows.filter(|row| !named.contains(row.name));
+        rows.map(|row| row.name).collect::<Vec<_>>()
+    };
+    assert_eq!(unnamed(findings()), [""; 0], "a retention that is no look");
+    // The registry has no row of that class today. Of these, 1.1 is no look and 5.1 is one.
+    let planted = registry(
+        "1.1\t1\tDIFFERS\tprohibited_retention\tT1\tan answer\n\
+         1.2\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer\n\
+         5.1\t5\tDIFFERS\tprohibited_retention\tT1\tan answer",
+    );
+    assert_eq!(unnamed(planted), ["1.1"]);
+}
+
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and a
+/// ruled one with its word, where a record that says `same` for it fails. It names the places of each probe that looks for
+/// what an act leaves behind, of those that reported alone. The evaluator's reader takes it. A second record of the case
+/// and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1827,13 +1896,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
-    for name in ["2.5", "3.3", "6.2"] {
+    for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
-    table.not_run("1.8", "an invented reason");
-    // A reader takes `ruled` as run, so a ruled probe that did not run says that it did not.
-    assert!(ruling("4.7").is_some(), "4.7 is no ruled probe");
-    table.not_run("4.7", "another invented reason");
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
@@ -1846,16 +1911,24 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         "daemon": kind,
         "probes": {
             "1.1": registered("prohibited_retention"),
+            "1.13": "same",
             "1.2": registered("unauthorized_disclosure"),
             "1.3": "same",
+            "1.30": {"ruled": "stays"},
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
-            "1.8": {"not_run": "an invented reason"},
             "2.5": {"ruled": "nobody"},
             "3.3": {"ruled": "served"},
-            "4.7": {"not_run": "another invented reason"},
+            "5.10": "same",
+            "5.2": {"ruled": "served"},
             "6.2": {"ruled": "told"},
+        },
+        // 1.30 asks for a later pass's answer and searches the data root; 1.13 looks for nothing that an act leaves.
+        "retention_looks": {
+            "1.30": ["answers", "files"],
+            "5.10": ["answers", "client"],
+            "5.2": ["answers"],
         },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
@@ -1874,7 +1947,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
 }
 
 /// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a
-/// directory is named and none where it is not, and one whose pinned probe did not report leaves none.
+/// directory is named and none where it is not, and one whose pinned probe did not report leaves none. The record of a
+/// case in which no probe looks for what an act leaves behind says so by an empty member, which a report tells from a record
+/// that states no look.
 #[test]
 fn a_case_writes_its_record_once_its_probes_are_checked() {
     let directory = private_dir();
@@ -1897,6 +1972,11 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
     assert_eq!(files(), 0);
     finish(&["0.1"], Some(directory.path()));
     assert_eq!(files(), 1);
+    let kind = if real_build() { "build" } else { "fixture" };
+    let record = directory.path().join(format!("case-0-{kind}.json"));
+    let record = std::fs::read(record).expect("the case's record");
+    let record: Value = serde_json::from_slice(&record).expect("a JSON record");
+    assert_eq!(record["retention_looks"], json!({}));
 }
 
 /// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
