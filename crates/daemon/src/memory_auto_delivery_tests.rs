@@ -28956,3 +28956,11 @@ async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_reti
     erase(&handler, &project, &repeated).await;
     assert_eq!(holding(&key), Ok(None));
 }
+
+/// A lasting statement of the user that repeats the memory `target`.
+pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
+    Extracted {
+        duplicate_of: Some(target.to_string()),
+        ..classed(quote, "lasting")
+    }
+}

@@ -1,6 +1,6 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
-//! its bounds. Bind's `sources` and `operations`, a Find's `sources`, a Read's `source` and a `write`'s take any word of
-//! the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
+//! its bounds. Bind's `sources` and `operations`, a Find's `sources`, a Read's `source`, a `write`'s and that of a part
+//! of an `offer` take any word of the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
 //! word but `memory` and `host_records`, and so is the source of an `end`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
@@ -34,7 +34,8 @@ use crate::{
 /// [`decode_request`], and [`decode_request_or_fault`] over the same check, are the entry points that check a line's
 /// shape and ranges. The derived `Deserialize` of
 /// these types checks field names, JSON types, that no list the contract bounds holds more entries than its
-/// bound, that a `write` and a `capture` hold one form and that a part's `by` is a word of the contract, but no other range, and it also reads a struct from a JSON
+/// bound, that a `write` and a `capture` hold one form, that a `result` holds one of its two answers and that a part's `by`
+/// and a result's `outcome` are words of the contract, but no other range, and it also reads a struct from a JSON
 /// array, so a provider decodes request lines through `decode_request`. Providers must omit derived `Debug` output for requests and
 /// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` and `work_id` values, part
 /// ids, text and a model's output.
@@ -300,7 +301,7 @@ pub struct ReferForm {
 }
 
 /// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
-/// hands back what the host's model answered. No member of it names a workspace, a principal, a project, a harness, a
+/// hands back what came of that work. No member of it names a workspace, a principal, a project, a harness, a
 /// model or a credential: what it may do is the binding's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "CaptureMembers")]
@@ -337,6 +338,14 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
+    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is. It widens
+    /// nothing: a provider takes in no part of a source that it may not keep.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub source: Option<String>,
 }
 
 /// The request for a piece of model work, which holds no member.
@@ -344,15 +353,75 @@ pub struct Part {
 #[serde(deny_unknown_fields)]
 pub struct WorkForm {}
 
-/// What the host's model answered to a leased piece. The contract names `outcome` too, in the place of `output`; this
-/// crate does not define it yet, so a line that holds it is refused.
+/// What came of the host's work on a leased piece.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "ResultMembers")]
 pub struct ResultForm {
     /// The lease, by the name that the answer to a `work` gave it.
     pub work_id: String,
+    #[serde(flatten)]
+    pub result: WorkResult,
+}
+
+/// What a `result` hands back: its line holds one member of these names and no second.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkResult {
     /// The model's text, in the form that the piece's `system` asks for. It is untrusted, as a part's text is.
-    pub output: String,
+    Output(String),
+    Outcome(WorkOutcome),
+}
+
+/// Why the host hands back no output, by the host's statement. A provider stores no record from any of the three.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", try_from = "String")]
+pub enum WorkOutcome {
+    /// The host's model or policy refused the work.
+    Refused,
+    /// A person or the host called the work off.
+    Cancelled,
+    /// The host's own deadline ended the call, or it failed for another cause.
+    Failed,
+}
+
+impl TryFrom<String> for WorkOutcome {
+    type Error = &'static str;
+
+    fn try_from(word: String) -> Result<Self, Self::Error> {
+        match word.as_str() {
+            "refused" => Ok(Self::Refused),
+            "cancelled" => Ok(Self::Cancelled),
+            "failed" => Ok(Self::Failed),
+            _ => Err(NO_SUCH_WORD),
+        }
+    }
+}
+
+/// The members of a `result` as its line may hold them, ahead of the count of its answers.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResultMembers {
+    work_id: String,
+    #[serde(default, deserialize_with = "present")]
+    output: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    outcome: Option<WorkOutcome>,
+}
+
+impl TryFrom<ResultMembers> for ResultForm {
+    type Error = &'static str;
+
+    fn try_from(members: ResultMembers) -> Result<Self, Self::Error> {
+        let result = match (members.output, members.outcome) {
+            (Some(output), None) => WorkResult::Output(output),
+            (None, Some(outcome)) => WorkResult::Outcome(outcome),
+            _ => return Err(NOT_ONE_FORM),
+        };
+        Ok(Self {
+            work_id: members.work_id,
+            result,
+        })
+    }
 }
 
 /// Who made a part, by the host's statement.
@@ -365,8 +434,8 @@ pub enum Author {
     Tool,
 }
 
-/// The error of a part whose `by` is no word of the contract.
-const NO_AUTHOR: &str = "an author that the contract does not define";
+/// The error of a part's `by` and of a result's `outcome` that is no word of the contract.
+const NO_SUCH_WORD: &str = "a word that the contract does not define";
 
 impl TryFrom<String> for Author {
     type Error = &'static str;
@@ -376,7 +445,7 @@ impl TryFrom<String> for Author {
             "user" => Ok(Self::User),
             "assistant" => Ok(Self::Assistant),
             "tool" => Ok(Self::Tool),
-            _ => Err(NO_AUTHOR),
+            _ => Err(NO_SUCH_WORD),
         }
     }
 }
@@ -443,7 +512,8 @@ struct WriteMembers {
     refer: Option<ReferForm>,
 }
 
-/// The error of a `write` or a `capture` that holds no form or more than one.
+/// The error of a `write` or a `capture` that holds no form or more than one, and of a `result` that holds neither or both
+/// of its answers.
 const NOT_ONE_FORM: &str = "a request of no form or of more than one";
 
 impl TryFrom<WriteMembers> for WriteRequest {
@@ -600,7 +670,7 @@ pub enum Rule {
     /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
     /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list, or a `result` an `outcome`, which this crate does not define yet.
+    /// An object holds a member its table does not list.
     UnknownMember,
     /// An object lacks a member its table requires.
     MissingMember,
@@ -612,13 +682,14 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one,
+    /// more than one, a `write` whose `category` is white space alone, a `result` that holds neither `output` nor `outcome`
+    /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
-    /// know the build, so a provider finds this fault behind it.
+    /// know the build, so a provider finds this fault behind it. A gateway's tool mode names a `refer` of a tool caller so.
     NotServed,
 }
 
@@ -628,6 +699,10 @@ impl Fault {
 
     /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
+
+    /// The fault of a `refer` in a tool caller's `write`, which the tool does not define. A `refer` of `memory` on a line of
+    /// the contract is well formed and answers `denied`.
+    pub const REFER_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("refer"));
 
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
     pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));
@@ -735,7 +810,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         ("duplicate field `", Rule::RepeatedMember),
         (PAST_ITS_BOUND, Rule::OutOfRange),
         (NOT_ONE_FORM, Rule::OutOfRange),
-        (NO_AUTHOR, Rule::OutOfRange),
+        (NO_SUCH_WORD, Rule::OutOfRange),
         ("invalid value: integer `", past_its_type),
         // Two syntax errors of a line that is JSON: a number no type holds, and an object written as a list of more
         // values than it has members.
@@ -757,10 +832,12 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
-    // the decoder gives its error no place, as for a bare operation word, whose line holds no object, and for a `write`
-    // or a `capture` of another number of forms than one, where no one member is at fault.
+    // the decoder gives its error no place, as for a bare operation word, whose line holds no object. A `write` or a
+    // `capture` of another number of forms than one and a `result` of another number of answers have no one member at
+    // fault, and the place of the last is behind the object, at a member that may follow it.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
+        _ if message.starts_with(NOT_ONE_FORM) => None,
         (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
             Some(member)
         }
@@ -1003,6 +1080,16 @@ impl WriteForm {
         }
     }
 
+    /// The pair that the form names; a `put` names none.
+    pub(crate) fn pair(&self) -> Option<(&str, u64)> {
+        match self {
+            Self::Put(_) => None,
+            Self::Correct(it) => Some((&it.key, it.revision)),
+            Self::Retire(it) => Some((&it.key, it.revision)),
+            Self::Refer(it) => Some((&it.key, it.revision)),
+        }
+    }
+
     fn in_range(&self) -> bool {
         let pair_ok =
             |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
@@ -1051,9 +1138,12 @@ impl CaptureForm {
         let parts = match self {
             Self::Offer(OfferForm { parts }) => parts,
             Self::Work(WorkForm {}) => return true,
-            Self::Result(ResultForm { work_id, output }) => {
-                return bytes_within(work_id, WORK_ID_BYTES)
-                    && output.len() <= MAX_WORK_OUTPUT_BYTES;
+            Self::Result(ResultForm { work_id, result }) => {
+                let is_within = match result {
+                    WorkResult::Output(output) => output.len() <= MAX_WORK_OUTPUT_BYTES,
+                    WorkResult::Outcome(_) => true,
+                };
+                return bytes_within(work_id, WORK_ID_BYTES) && is_within;
             }
         };
         let mut ids = HashSet::new();
@@ -1062,15 +1152,18 @@ impl CaptureForm {
                 bytes_within(&part.id, PART_ID_BYTES)
                     && ids.insert(&part.id)
                     && !part.text.is_empty()
+                    && part.source.as_deref().is_none_or(word_ok)
             })
             && parts.iter().map(|part| part.text.len()).sum::<usize>() <= MAX_OFFER_TEXT_BYTES
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
+/// space.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
+        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }

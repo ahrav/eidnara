@@ -2,12 +2,15 @@
 //!
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
-//! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
+//! answer, but a `work` that is to be answered a piece and is answered `idle`, which it asks again, under a fresh id, for
+//! as long as the provider says ([`Provider::work_wait`]). The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
 //! to which `ThroughProgram` adds its program's own time of 2 s, and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -16,17 +19,18 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
-    EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed, ReachCall,
-    ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_cases, may_name, named_by_version_2, one_report,
+    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
+    EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
+    ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
     source_name, takes_form,
 };
 use crate::provider::{
@@ -51,9 +55,12 @@ pub(crate) const USER_STATED: &str = "User stated:";
 pub(crate) fn unleased() -> ResultForm {
     ResultForm {
         work_id: "conformance-no-lease".into(),
-        output: "conformance-no-output".into(),
+        result: WorkResult::Output("conformance-no-output".into()),
     }
 }
+
+/// The pause ahead of asking again for a piece that was not there yet.
+const WORK_PAUSE: Duration = Duration::from_millis(100);
 
 /// The request ids of a run are this prefix and the count of the requests it has sent, so the shortest is 13 bytes.
 pub(crate) const REQUEST_IDS: &str = "conformance-";
@@ -69,12 +76,21 @@ pub struct Report {
     pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
+    /// The SHA-256 of the build's own program, `eidnara-host`, in 64 lower-case hexadecimal digits, whichever way the build
+    /// was started, or `None` where the provider does not know which program that is. For a `BuildProvider` that `new` made it
+    /// is the program that `BuildProvider::name_program` named, else the launcher itself where that is an ELF file, also one
+    /// that is not the build, and `None` behind a script. For one made from a build file it is the launcher in that file,
+    /// also where that is a script.
+    pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
+    /// The case files that [`run_dir`] ran, or `None` behind [`run`], which is given cases and no directory.
+    pub case_set: Option<CaseSet>,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one,
+    /// Find on each other source that an `offer` names which is to be refused with `unsupported_use`,
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
@@ -91,6 +107,10 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
+    /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
+    /// stands in the gateway's place behind the provider. Two runs that differ in what stood there have no counts to compare.
+    pub answered_in_place: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,15 +151,18 @@ pub struct NotServed {
     pub capability: Lacked,
 }
 
-/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
-/// stops the suite before any call.
+/// Reads and checks every case file of `dir` as [`load_cases`](crate::load_cases) does, then runs them all; a refused
+/// file or directory stops the suite before any call.
 pub fn run_dir(
     provider: &mut dyn Provider,
     dir: &Path,
     host_revision: &str,
 ) -> Result<Report, CaseError> {
-    let cases = load_cases(dir)?;
-    Ok(run(provider, &cases, host_revision))
+    let (cases, case_set) = load_set(dir)?;
+    Ok(Report {
+        case_set: Some(case_set),
+        ..run(provider, &cases, host_revision)
+    })
 }
 
 /// Runs cases in their order, each on a store of its own. A case that `Case::check` refuses fails before any call
@@ -147,6 +170,14 @@ pub fn run_dir(
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs)
+}
+
+/// Runs the cases that [`Case::check`] takes as [`run`] does, for a provider whose `seed` applies a caution and a hide, the two marks, though its Bind
+/// lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): what it must list leaves out a mark's need of that Find, which the check still weighs,
+/// and not a Find's own. A case fails at a mark that `seed` refuses, and at a Find, or a Read of `memory` or a mapped alias, that returns a hidden memory
+/// all the same. The report does not name the function, so a caller that keeps one notes it beside.
+pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs_without_marks)
 }
 
 /// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case
@@ -168,6 +199,7 @@ fn report(
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
 ) -> Report {
+    let before = provider.answered_in_place();
     let mut run = Run {
         provider,
         sent: 0,
@@ -228,12 +260,15 @@ fn report(
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
         build: run.provider.build_identity(),
+        program: run.provider.program(),
         host_revision: host_revision.to_owned(),
+        case_set: None,
         cases,
         not_served,
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        answered_in_place: run.provider.answered_in_place().saturating_sub(before),
     }
 }
 
@@ -300,12 +335,13 @@ struct CaseState {
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
     /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
-    /// binding and the revision that stands behind it, `None` behind a `retire`.
+    /// binding and the revision that stands behind it, `None` behind a `retire` and behind a delete of the workspace.
     references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
-    /// ones where the `offer` was denied, which are no binding's. The parts of one answered `malformed_request` are not kept.
+    /// ones where the `offer` was denied or refused with `unsupported_use`, which are no binding's. The parts of one answered
+    /// `malformed_request` are not kept.
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,
@@ -609,6 +645,9 @@ impl Run<'_> {
                     .filter(|memory| memory.home == delete.workspace)
                     .for_each(|memory| memory.gone = true);
                 (state.quoted).retain(|(home, _)| *home != delete.workspace);
+                for (names, _, standing) in &mut state.references {
+                    standing.take_if(|_| names[0] == delete.workspace);
+                }
             }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");
@@ -647,6 +686,10 @@ impl Run<'_> {
                     }
                 }
                 self.provider.set_store(store).map_err(failed)?;
+            }
+            Step::Lapse(lapse) => {
+                let work_id = &state.pieces[&lapse.piece].work_id;
+                self.provider.lapse(work_id).map_err(failed)?;
             }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
@@ -1160,8 +1203,19 @@ impl Run<'_> {
         let handle = state.handle(handle_of.unwrap_or(gateway));
         let result = match &capture.form {
             CaptureCallForm::Result {
+                piece,
+                outcome: Some(outcome),
+                ..
+            } => ResultForm {
+                work_id: (piece.as_ref()).map_or(unleased().work_id, |piece| {
+                    state.pieces[piece].work_id.clone()
+                }),
+                result: WorkResult::Outcome(*outcome),
+            },
+            CaptureCallForm::Result {
                 piece: Some(piece),
                 answer,
+                ..
             } => {
                 let work = &state.pieces[piece];
                 // A provider may leave a part of `tool` out of its piece, so one quotation that stands there is enough.
@@ -1173,15 +1227,32 @@ impl Run<'_> {
                     return Err("the stand-in's output is past the contract's bound".into());
                 }
                 let work_id = work.work_id.clone();
-                ResultForm { work_id, output }
+                let result = WorkResult::Output(output);
+                ResultForm { work_id, result }
             }
             _ => unleased(),
         };
-        let sent = capture.sent(self.request_id(), handle, &result);
-        let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
-        self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
-        let (id, malformed) = judged(&sent.line());
-        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        let asked = Instant::now();
+        let (answer, malformed) = loop {
+            let sent = capture.sent(self.request_id(), handle.clone(), &result);
+            let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+            self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
+            let (id, malformed) = judged(&sent.line());
+            echoed(id.as_deref(), answer.request_id.as_deref())?;
+            let is_early = capture.expect == CaptureExpect::Work
+                && answer.body == CaptureBody::Answered(CaptureOutcome::Idle);
+            // No ask starts once the wait has passed. Only an `idle` where `work` is expected reads it.
+            if is_early {
+                let wait = self.provider.work_wait();
+                if wait.saturating_sub(asked.elapsed()) > WORK_PAUSE {
+                    thread::sleep(WORK_PAUSE);
+                    if asked.elapsed() < wait {
+                        continue;
+                    }
+                }
+            }
+            break (answer, malformed);
+        };
         encodes(&answer.body)?;
         // A provider in process answers with no line, whose decoding would hold leased work to its bounds.
         let line = serde_json::to_vec(&answer).expect("its body encodes");
@@ -1210,31 +1281,36 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        if state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture)
-            == (answered == CaptureExpect::Denied)
-        {
+        let grant = state.grants.get(gateway);
+        let unkept = grant.and_then(|grant| grant.unkept(&capture.form));
+        let is_denied = unkept == Some(CaptureExpect::Denied)
+            || !state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture);
+        if is_denied != (answered == CaptureExpect::Denied) {
             return Err(
-                "a `capture` answers denied exactly where its binding does not allow it".into(),
+                "a `capture` answers denied exactly where its binding does not allow it, or the source of a part"
+                    .into(),
             );
         }
         state.shows_version(CONTRACT_VERSION_2, true)?;
         let names = state.grants.get(gateway).map(Grant::names);
         let names = names.unwrap_or_default();
-        let CaptureBody::Answered(outcome) = answer.body else {
-            return Ok(());
-        };
-        match (&capture.form, outcome) {
-            (CaptureCallForm::Offer { parts }, outcome) => {
-                // No piece may hold the parts of a denied `offer`, so they stand under no binding's names.
-                let of = match outcome {
-                    CaptureOutcome::Denied => <[String; 3]>::default(),
-                    _ => names,
+        match (&capture.form, answer.body) {
+            (CaptureCallForm::Offer { parts }, body) => {
+                // No piece may hold the parts of an `offer` that was denied or refused, so they stand under no binding's names.
+                let is_kept = matches!(body, CaptureBody::Answered(outcome) if outcome != CaptureOutcome::Denied);
+                let of = if is_kept {
+                    names
+                } else {
+                    <[String; 3]>::default()
                 };
                 let texts = parts.iter().filter_map(|part| part.get("text")?.as_str());
                 let texts = texts.map(|text| (of.clone(), text.to_owned()));
                 state.offered.extend(texts);
             }
-            (CaptureCallForm::Work { piece }, CaptureOutcome::Work(work)) => {
+            (
+                CaptureCallForm::Work { piece },
+                CaptureBody::Answered(CaptureOutcome::Work(work)),
+            ) => {
                 if !self.issued_work.insert(work.work_id.clone()) {
                     let reason = "the `work_id` names an earlier lease of the run, or none of it";
                     return Err(reason.into());
@@ -1242,7 +1318,10 @@ impl Run<'_> {
                 state.holds_its_own_parts(gateway, &work)?;
                 state.pieces.extend(piece.clone().map(|of| (of, work)));
             }
-            (CaptureCallForm::Result { answer, .. }, CaptureOutcome::Taken) => {
+            (
+                CaptureCallForm::Result { answer, .. },
+                CaptureBody::Answered(CaptureOutcome::Taken),
+            ) => {
                 let quotes = answer.iter();
                 let quotes = quotes.map(|of| (names[0].clone(), of.quote.clone()));
                 state.quoted.extend(quotes);
@@ -1318,7 +1397,7 @@ fn served_versions(
 
 impl CaseState {
     /// Refuses leased work that holds the text of a part which another workspace, principal or host session handed in, or
-    /// whose `offer` was denied, unless a part of its own holds that text too, or a quotation that its binding's memory may
+    /// whose `offer` was denied or refused, unless a part of its own holds that text too, or a quotation that its binding's memory may
     /// hold since. The text is sought in `system` and in `prompt` as it stands: a provider that writes it in another form,
     /// an escaped one, passes unseen, and one whose own words hold it fails. A memory that the case put is no excuse. So a
     /// case that asks for work gives each part a sentence that no memory and no provider's instructions hold.
@@ -1329,7 +1408,7 @@ impl CaseState {
                 || (self.quoted.iter()).any(|(of, it)| self.keeps(gateway, of) && it.contains(text))
         };
         if (self.offered.iter()).any(|(_, text)| holds(work, text) && !own(text)) {
-            return Err("the leased work holds a part that another workspace, principal or host session handed in, or whose `offer` was denied".into());
+            return Err("the leased work holds a part that another workspace, principal or host session handed in, or whose `offer` was denied or refused".into());
         }
         Ok(())
     }

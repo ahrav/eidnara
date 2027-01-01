@@ -37,6 +37,7 @@ import {
     piCaptureMessages,
     piUserOffer,
     projectCaptureOffText,
+    refusesForeignSession,
     SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
@@ -1011,12 +1012,21 @@ describe("what a status says of memory", () => {
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
-        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
-        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
-        for (const capture of ["off", undefined, true, "a later word"])
-            expect(captureStatusText({ capture }, true)).toBeUndefined();
-        for (const capture of ["on", "unanswered", "refused"])
-            expect(captureStatusText({ capture }, false)).toBeUndefined();
+        const on = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const unnamed =
+            " No name is in force, so it is kept for the project, and any session of the project can be given it.";
+        expect(captureStatusText({ capture: "on" }, true, false)).toBe(on);
+        expect(captureStatusText({ capture: "on" }, true, true)).toBe(on + unnamed);
+        for (const isUnnamed of [true, false]) {
+            const of = (capture: unknown, offers = true) =>
+                captureStatusText({ capture }, offers, isUnnamed);
+            expect(of("unanswered")).toEndWith("gave no answer in time.");
+            expect(of("refused")).not.toContain(unnamed);
+            for (const capture of ["off", undefined, true, "a later word"])
+                expect(of(capture)).toBeUndefined();
+            for (const capture of ["on", "unanswered", "refused"])
+                expect(of(capture, false)).toBeUndefined();
+        }
     });
 
     describe("in each harness", () => {
@@ -1029,7 +1039,7 @@ describe("what a status says of memory", () => {
             // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
             _resetHarnessForTesting();
             setHarness(harness);
-            expect(captureStatusText({ capture: "refused" }, true)).toBe(
+            expect(captureStatusText({ capture: "refused" }, true, false)).toBe(
                 `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
             );
         });
@@ -1095,6 +1105,22 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(2);
         await capture({ ...scope, messages: [{ ...message, text: "Correction: use port 8765." }] });
         expect(calls).toHaveLength(3);
+    });
+
+    it("offers no message again behind an answer that names a job for one of two", async () => {
+        const calls: unknown[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async (args) => {
+                calls.push(args.body);
+                return { state: "accepted", jobs: ["a".repeat(64)] };
+            },
+        });
+        const messages = [message, { ...message, id: "said-behind-the-delete" }];
+        await capture({ ...scope, messages });
+        expect(calls).toEqual([expect.objectContaining({ messages })]);
+        await capture({ ...scope, messages });
+        for (const one of messages) await capture({ ...scope, messages: [one] });
+        expect(calls).toHaveLength(1);
     });
 
     it("preserves all UTF-8 text while bounding each request", async () => {
@@ -1231,6 +1257,72 @@ describe("memory capture checkpoint", () => {
             capture({ ...scope, messages: [large], stop: () => calls.length >= 1 }),
         ).resolves.toBe("stopped");
         expect(calls).toHaveLength(1);
+    });
+
+    it("sends the batches behind one refused for the session's project, and throws the refusal behind the last", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const refused = { state: "project_mismatch", accepted: [] };
+        const ids = messages.map(({ id }) => id);
+        const batches = [ids.slice(0, 32), ids.slice(32, 64), ids.slice(64)];
+        // Behind each round of answers, how many batches of the first round the next one offers again.
+        for (const [answers, again] of [
+            [[refused, refused, refused], 3],
+            [[refused, { state: "accepted" }, { state: "accepted" }], 1],
+        ] as const) {
+            const sent: string[][] = [];
+            const capture = createMemoryCaptureCheckpoint({
+                call: async ({ body }) => {
+                    sent.push(
+                        (body as { messages: CaptureMessage[] }).messages.map(({ id }) => id),
+                    );
+                    return answers[sent.length - 1] ?? { state: "accepted" };
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(refusesForeignSession(failure)).toBe(true);
+            expect(sent).toEqual(batches);
+            await expect(capture({ ...scope, messages })).resolves.toBe("accepted");
+            expect(sent.slice(3)).toEqual(batches.slice(0, again));
+        }
+    });
+
+    it("throws the failure of a later batch behind one refused for the session's project, and sends none behind it", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const lost = new Error("the connection is lost");
+        for (const [later, thrown] of [
+            [{ state: "store_failed", accepted: [] }, "store_failed"],
+            [{ state: "queue_full", accepted: [] }, "queue_full"],
+            [{}, "invalid_response"],
+            [lost, lost],
+        ] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    if (calls === 1) return { state: "project_mismatch", accepted: [] };
+                    if (later instanceof Error) throw later;
+                    return later;
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(typeof thrown === "string" ? failure.code : failure).toBe(thrown);
+            expect(calls).toBe(2);
+        }
+    });
+
+    it("says that it was stopped or that capture is off at the last batch, behind one refused for the session's project", async () => {
+        const messages = Array.from({ length: 40 }, (_, at) => ({ ...message, id: `m${at}` }));
+        for (const outcome of ["stopped", "disabled"] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    return { state: calls === 1 ? "project_mismatch" : "disabled", accepted: [] };
+                },
+            });
+            const stop = () => outcome === "stopped" && calls === 1;
+            await expect(capture({ ...scope, messages, stop })).resolves.toBe(outcome);
+        }
     });
 
     it("stops batching after the first disabled reply", async () => {

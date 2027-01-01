@@ -2144,6 +2144,62 @@ pub(crate) fn parse_failure(harness: Harness, detail: &str) -> BackendTerminal {
     })
 }
 
+/// What a provider's error says of the content of its request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ContentEnd {
+    /// The provider named a stop by its content filter, in a field or by a fixed text. The same request meets it again.
+    Stop,
+    /// The error's text has a word of content or safety, and nothing says what it is about. So a review does not send the request again, the history summarizer asks no further model in that firing, and nobody is told that the content was refused. A part of a history that is shorter than the summarizer's halved budget goes out whole again.
+    Doubt,
+}
+
+/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. Behind 401, 402, 403, 404 and 429 a provider speaks of the key, the account or the route, which an organization's policy can block, so `policy`, `violation` and `blocked` are no signs there by themselves. A content policy is one behind each, in any spelling; a router answers with 403 for a text that it refused too, and the other words are signs behind each. The status that the harness states decides, and a number further on in the text only where there is none. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
+pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Option<ContentEnd> {
+    // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them. The first three are no signs behind a status of `OF_THE_ACCOUNT`.
+    const WORDS: [&str; 15] = [
+        "polic", "violat", "blocked", "filter", "flagged", "moderat", "safety", "harmful",
+        "prohibit", "guardrai", "sensitiv", "blocklis", "recitat", "jailbrea", "inapprop",
+    ];
+    const OF_THE_ACCOUNT: [u64; 5] = [401, 402, 403, 404, 429];
+    const DENIED: [&str; 2] = ["accessdenied", "not authorized to perform"];
+    if is_stop {
+        return Some(ContentEnd::Stop);
+    }
+    let lower = text.to_ascii_lowercase();
+    let names = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let stated = status.or_else(|| opening_status(text));
+    let of_the_account = names(&["rate limit", "rate_limit"])
+        || OF_THE_ACCOUNT.iter().any(|code| match stated {
+            Some(stated) => stated == *code,
+            None => contains_status_code(&lower, &code.to_string()),
+        });
+    ((names(&WORDS[if of_the_account { 3 } else { 0 }..])
+        || names(&[
+            "content polic",
+            "content_polic",
+            "content-polic",
+            "contentpolic",
+        ]))
+        && !names(&DENIED)
+        && classify_failure_text(text) != ErrorClass::ContextOverflow)
+        .then_some(ContentEnd::Doubt)
+}
+
+/// The status that stands among the first words of an error's text.
+pub(crate) fn opening_status(text: &str) -> Option<u64> {
+    text.split(|sign: char| !sign.is_ascii_alphanumeric())
+        .take(6)
+        .filter_map(|word| word.parse().ok())
+        .find(|status| (400..=599).contains(status))
+}
+
+/// How a run of `harness` ends that exits with `stderr` and no transcript, for a caller's test of what it makes of it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn exit_end(harness: Harness, stderr: &str) -> BackendTerminal {
+    let (end, limits) = (SubprocessEnd::Exited(2), SubprocessLimits::default());
+    abnormal_end_terminal(harness, end, stderr.as_bytes(), &limits).expect("an abnormal end")
+}
+
 /// Authentication and context-overflow classes are checked first because their phrasing can also mention retries.
 pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
     let lower = text.to_ascii_lowercase();
@@ -2184,7 +2240,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "context size has been exceeded",
     ];
     // Bedrock names: ThrottlingException, ServiceUnavailableException, InternalServerException, ModelErrorException, ModelTimeoutException, ModelNotReadyException.
-    const TRANSIENT: [&str; 28] = [
+    const TRANSIENT: [&str; 29] = [
         "rate limit",
         "rate_limit",
         "overloaded",
@@ -2202,6 +2258,8 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "modelerrorexception",
         "modelnotreadyexception",
         "modelstreamerrorexception",
+        // Gemini's word for an answer that it could not form.
+        "malformed_response",
         // Pi's words for the exception above.
         "model stream error",
         // An answer that has begun ends with an error that has no status. These are the words that the providers have for one of their own.
@@ -2254,7 +2312,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
 
 /// Whether a harness's error text tells of a connection to the provider that failed or broke off, which is no refusal by the provider. A part of the answer can have come. It does not change the error's class.
 pub(crate) fn names_lost_connection(text: &str) -> bool {
-    const LOST: [&str; 27] = [
+    const LOST: [&str; 20] = [
         "connection error",
         "connection reset",
         "unable to connect",
@@ -2265,16 +2323,9 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "websocket closed",
         "network error",
         "network_error",
-        "econnrefused",
-        "econnreset",
-        "etimedout",
-        "enotfound",
-        "eai_again",
         "connection refused",
         "connection closed",
         "connection lost",
-        "epipe",
-        "econnaborted",
         "stream was interrupted",
         // Node.js on an HTTP/2 stream that the other side ended, or whose session was gone before the request, and what Bedrock's client makes of it.
         "stream closed with error code",
@@ -2285,43 +2336,71 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "stream ended before",
         "stream closed before",
     ];
+    const LOST_CODES: [&str; 7] = [
+        "econnrefused",
+        "econnreset",
+        "etimedout",
+        "enotfound",
+        "eai_again",
+        "epipe",
+        "econnaborted",
+    ];
     let lower = text.trim().to_ascii_lowercase();
     // The whole text that Node's `fetch` has for a response that broke off.
-    lower == "terminated" || LOST.iter().any(|needle| lower.contains(needle))
+    lower == "terminated"
+        || LOST.iter().any(|needle| lower.contains(needle))
+        || LOST_CODES
+            .iter()
+            .any(|code| contains_status_code(&lower, code))
+}
+
+/// What stands behind the harness's name in the message of a run whose connection to its provider was lost, where one can have stood.
+const BROKEN_OFF_DETAIL: &str = " connection to the provider failed or broke off";
+
+/// Whether a `BackendError::message` is one of the two of a lost connection, whether the exit status of its harness stands behind it or not: no connection to the provider came to stand, or it failed or broke off. The next run can pass.
+pub fn is_connection_lost(message: &str) -> bool {
+    super::backend::is_provider_unreached(message) || message.contains(BROKEN_OFF_DETAIL)
 }
 
 /// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
 pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
-    const UNREACHED: [&str; 6] = [
-        "connection refused",
-        "unable to connect",
+    const UNREACHED: [&str; 2] = ["connection refused", "unable to connect"];
+    const UNREACHED_CODES: [&str; 4] = [
         "econnrefused",
         "connect etimedout",
         "enotfound",
         "eai_again",
     ];
     let lower = text.to_ascii_lowercase();
-    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle)) {
+    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle))
+        || UNREACHED_CODES
+            .iter()
+            .any(|code| contains_status_code(&lower, code))
+    {
         super::backend::UNREACHED_DETAIL
     } else {
-        " connection to the provider failed or broke off"
+        BROKEN_OFF_DETAIL
     };
     format!("{}{detail}", harness.as_str())
 }
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
-/// Boundaries are non-alphanumeric on both sides, so `status 401`, `(401)`, and `401:` match while `x401abc` does not.
+/// A match has no ASCII letter and no ASCII digit on either side, so `status 401`, `(401)`, and `401:` match while `x401abc` does not.
+/// An operating system's code is matched the same way: `enotfound` stands inside `resourcenotfoundexception`.
 fn contains_status_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).next().is_some()
 }
 
 /// Stack traces, size limits, and log timestamps print `500`, `502`, and `504` as plain numbers, so a bounded match alone would retry deterministic failures.
-/// A server-error code counts only in parentheses or directly after the word `status`, `statuscode`, `http`, or `code`; spaces, `:`, `=`, quotes, and an HTTP version such as `/1.1` may separate the word from the code.
+/// A server-error code counts only in parentheses, ahead of ` status code (no body)`, which Pi's clients for Anthropic and OpenAI write, or directly after the word `status`, `statuscode`, `http`, or `code`; spaces, `:`, `=`, quotes, and an HTTP version such as `/1.1` may separate the word from the code.
 /// `error` is not a status word: `validation error: 500 characters maximum` is a size limit.
 fn contains_server_error_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).any(|index| {
         let before = &haystack[..index];
-        if before.ends_with('(') && haystack[index + code.len()..].starts_with(')') {
+        let after = &haystack[index + code.len()..];
+        if (before.ends_with('(') && after.starts_with(')'))
+            || after.starts_with(" status code (no body)")
+        {
             return true;
         }
         let word = before
@@ -2335,7 +2414,7 @@ fn contains_server_error_code(haystack: &str, code: &str) -> bool {
     })
 }
 
-/// Yields the byte index of each occurrence of `code` bounded by non-alphanumeric characters or the ends of `haystack`.
+/// Yields the byte index of each occurrence of `code` with no ASCII letter and no ASCII digit on either side.
 fn status_code_matches<'a>(haystack: &'a str, code: &'a str) -> impl Iterator<Item = usize> + 'a {
     haystack.match_indices(code).filter_map(move |(index, _)| {
         let before = haystack[..index].chars().next_back();
@@ -2488,7 +2567,12 @@ pub(crate) fn parse_clean_transcript(
         result.end,
         SubprocessEnd::Exited(0) | SubprocessEnd::DrainKilled
     ) {
-        return Err("transcript unavailable".to_owned());
+        // The lines that the child wrote whole can still tell why the request must not be sent again.
+        let lines = result.stdout.rsplitn(2, |byte| *byte == b'\n').nth(1);
+        return match parse(lines.unwrap_or_default()) {
+            Ok((_, end)) if super::backend::ends_for_content(&end) => Ok(end),
+            _ => Err("transcript unavailable".to_owned()),
+        };
     }
     // Reject transcripts when stdin closes before the whole prompt is delivered; they may answer a truncated prompt.
     if !result.prompt_delivered {
@@ -2503,7 +2587,7 @@ pub(crate) fn parse_clean_transcript(
     Ok(terminal)
 }
 
-/// Abnormal ends take precedence over parsed terminals and parse failures.
+/// Abnormal ends take precedence over parsed terminals and parse failures. One where the run had already ended for its content does not.
 pub(crate) fn finalize(
     harness: Harness,
     result: &SubprocessResult,
@@ -2511,12 +2595,15 @@ pub(crate) fn finalize(
     limits: &SubprocessLimits,
     cleanup: Result<(), CleanupFailure>,
 ) -> BackendTerminal {
-    let terminal = match abnormal_end_terminal(harness, result.end, &result.stderr, limits) {
-        Some(terminal) => terminal,
-        None => match parsed {
-            Ok(terminal) => terminal,
-            Err(detail) => parse_failure(harness, &detail),
-        },
+    let abnormal = abnormal_end_terminal(harness, result.end, &result.stderr, limits);
+    let terminal = match (abnormal, parsed) {
+        (None | Some(BackendTerminal::Failed(_)), Ok(terminal)) => terminal,
+        // Its work can still run, so the run stays unresolved, and it keeps its kind.
+        (Some(BackendTerminal::FailedUnresolved(_)), Ok(BackendTerminal::Failed(error))) => {
+            BackendTerminal::FailedUnresolved(error)
+        }
+        (Some(terminal), _) => terminal,
+        (None, Err(detail)) => parse_failure(harness, &detail),
     };
     settle(harness, result, terminal, cleanup)
 }
@@ -6697,6 +6784,12 @@ mod tests {
                 Permanent,
             ),
             ("request req-5001 failed validation", Permanent),
+            ("500 status code (no body)", Transient),
+            ("502 status code (no body)", Transient),
+            ("504 status code (no body)", Transient),
+            ("400 status code (no body)", Permanent),
+            ("404 status code (no body)", Permanent),
+            ("a filter takes at most 500 status codes", Permanent),
             ("model id x500abc is not supported", Permanent),
             ("unsupported parameter at offset 15002", Permanent),
         ];
@@ -6709,6 +6802,54 @@ mod tests {
             })
             .collect();
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    /// Rejects a substring match, which finds `enotfound` in the name of Bedrock's exception for a model that it does not know.
+    #[test]
+    fn an_operating_systems_code_is_read_as_a_word() {
+        use crate::model_execution::backend::{
+            BEFORE_EXIT_1, Harness, PI_PROVIDER_ERROR_MESSAGE, PI_PROVIDER_STOP_MESSAGE,
+            is_provider_unreached,
+        };
+
+        for other in [PI_PROVIDER_ERROR_MESSAGE, PI_PROVIDER_STOP_MESSAGE] {
+            assert!(!super::is_connection_lost(other), "{other}");
+        }
+        let unreached =
+            |text: &str| is_provider_unreached(&super::connection_lost(Harness::Pi, text));
+        for (text, reached_nobody) in [
+            ("connect ECONNREFUSED 127.0.0.1:9", true),
+            ("read ECONNRESET", false),
+            ("read ETIMEDOUT", false),
+            ("connect ETIMEDOUT 203.0.113.1:443", true),
+            ("getaddrinfo ENOTFOUND api.example.com", true),
+            ("getaddrinfo EAI_AGAIN api.example.com", true),
+            ("write EPIPE", false),
+            ("write ECONNABORTED", false),
+            (r#"{"code":"ENOTFOUND"}"#, true),
+        ] {
+            assert!(super::names_lost_connection(text), "{text}");
+            assert_eq!(unreached(text), reached_nobody, "{text}");
+            for harness in [Harness::Pi, Harness::OpenCode] {
+                let message = super::connection_lost(harness, text);
+                assert!(super::is_connection_lost(&message), "{message}");
+                let exited = format!("{message}{BEFORE_EXIT_1}");
+                assert!(super::is_connection_lost(&exited), "{exited}");
+            }
+        }
+        for text in [
+            "ResourceNotFoundException: Could not resolve the foundation model from the provided model identifier.",
+            "xECONNREFUSED",
+            "ECONNRESETS",
+            "connect ETIMEDOUT2",
+            "1ENOTFOUND",
+            "EAI_AGAINST",
+            "TIMEPIPE",
+            "ECONNABORTEDLY",
+        ] {
+            assert!(!super::names_lost_connection(text), "{text}");
+            assert!(!unreached(text), "{text}");
+        }
     }
 
     #[test]
@@ -7091,7 +7232,7 @@ mod tests {
             super::abnormal_end_terminal(
                 Harness::Pi,
                 super::SubprocessEnd::Exited(1),
-                b"output blocked by the content filter",
+                b"made up: the output was lost",
                 &limits,
             )
             .expect("a nonzero exit is a failure"),
@@ -7174,6 +7315,140 @@ mod tests {
                 error.message
             );
         }
+    }
+
+    /// The three kinds of a provider's error. Rejects a doubt that is told as a stop, a word that is not in the list, a
+    /// quota's own words that are taken for a doubt, and a denied model that is.
+    #[test]
+    fn a_word_of_content_in_a_providers_error_is_a_doubt_and_no_stop() {
+        use super::{ContentEnd, content_end};
+        let (stop, doubt) = (Some(ContentEnd::Stop), Some(ContentEnd::Doubt));
+        for word in [
+            "policy",
+            "policies",
+            "filtered",
+            "flagged",
+            "violates",
+            "moderation",
+            "safety",
+            "harmful",
+            "prohibited",
+            "guardrail",
+            "sensitive",
+            "blocklist",
+            "recitation",
+            "jailbreak",
+            "blocked",
+            "Inappropriate",
+        ] {
+            let text = format!("Made up: {word}, try again");
+            assert_eq!(content_end(false, Some(400), &text), doubt, "{word}");
+            assert_eq!(content_end(true, None, &text), stop, "{word}");
+        }
+        for spelling in [
+            "content policy",
+            "content_policy",
+            "content-policy",
+            "content policies",
+            "ContentPolicyViolation",
+        ] {
+            let text = format!("Made up: the request is against {spelling}");
+            assert_eq!(content_end(false, Some(403), &text), doubt, "{spelling}");
+        }
+        for (status, text, end) in [
+            (Some(403), "made up: the key is blocked by a policy", None),
+            (
+                Some(404),
+                "made up: the content is under a data policy",
+                None,
+            ),
+            (
+                Some(429),
+                r#"{"violations": [], "policy": "made up"}"#,
+                None,
+            ),
+            (None, "429: made up, violations of the quota policy", None),
+            (None, "rate_limit: see the rate limit policy", None),
+            (Some(429), "made up: it violates our usage policy", None),
+            (Some(429), "made up: the policy's filter flagged it", doubt),
+            (Some(401), "made up: the key is blocked by a policy", None),
+            (None, "402: made up: blocked by a policy", None),
+            (Some(404), "made up: a violation of the data policy", None),
+            (Some(403), "made up: your input was flagged", doubt),
+            (
+                Some(403),
+                "made up: your request was rejected: content policy violation",
+                doubt,
+            ),
+            (Some(429), "made up: content_policy_violation", doubt),
+            (None, "402: made up: content-policy", doubt),
+            (
+                Some(400),
+                "made up: messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                "400: made up: messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                "Made-up API error (400): messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                r#"{"error": {"code": 403, "message": "made up: blocked by a policy"}}"#,
+                None,
+            ),
+            (
+                Some(400),
+                "made up 14290: it violates our usage policy",
+                doubt,
+            ),
+            (
+                Some(400),
+                "prompt is too long: the safety settings count",
+                None,
+            ),
+            (Some(400), "made up: two violations", doubt),
+            (None, "AccessDeniedException: no policy allows it", None),
+            (
+                Some(403),
+                "User x is not authorized to perform: y, as no policy allows it",
+                None,
+            ),
+            (None, "The model is overloaded, try again", None),
+        ] {
+            assert_eq!(content_end(false, status, text), end, "{status:?} {text}");
+        }
+    }
+
+    /// A run whose teardown is not proven stays unresolved, and keeps what its transcript tells of the content. Rejects a
+    /// run that reads as over, and a transient end of one whose request is not sent again.
+    #[test]
+    fn a_teardown_that_is_not_proven_keeps_the_runs_end_for_the_content() {
+        use crate::model_execution::backend::{BackendTerminal, Harness, content_doubt};
+
+        let limits = super::SubprocessLimits::default();
+        let result = super::SubprocessResult {
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            end: super::SubprocessEnd::TeardownUnconfirmed,
+            prompt_delivered: true,
+            record_retained: false,
+        };
+        let finalize = |parsed| super::finalize(Harness::Pi, &result, parsed, &limits, Ok(()));
+        let BackendTerminal::Failed(doubt) = content_doubt(Harness::Pi) else {
+            unreachable!()
+        };
+        let kept = finalize(Ok(BackendTerminal::Failed(doubt.clone())));
+        assert_eq!(kept, BackendTerminal::FailedUnresolved(doubt));
+        let BackendTerminal::FailedUnresolved(other) = finalize(Err("nothing".to_owned())) else {
+            panic!("the run is not resolved")
+        };
+        assert!(other.message.ends_with("teardown was not confirmed"));
     }
 
     /// A cleanup failure or a retained crash record decorates the provider's message; the decoration says nothing about what the provider reported.
