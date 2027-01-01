@@ -1497,6 +1497,7 @@ impl LocalEmbeddingsComponent {
         let begun = Arc::clone(&polled);
         let worker = self.inner.tracker.spawn(async move {
             begun.store(true, std::sync::atomic::Ordering::Release);
+            // The rebinding moves the whole guard into the worker. Without it the block would capture only the `armed` flag, a copy, and the guard would drop armed at the end of this function.
             let mut settle_guard = settle_guard;
             // The job stays queued until its first text holds the slot.
             let Some(first) = background_grant(&inner).await else {
@@ -2550,7 +2551,24 @@ mod tests {
         }));
         assert_eq!(component.job_status(&waiting), Some("queued"));
 
-        runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+        // A thread waits for the queued job from ahead of the runtime's end. Its own deadline stands far behind the bound on its return, so a deadline that passes cannot stand for a wake. On a run where the thread reaches its wait only behind the failure, the return shows the settled job alone.
+        let (woke, woken) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let (entering, entered) = std::sync::mpsc::channel();
+            let (component, waiting) = (&component, waiting.as_str());
+            scope.spawn(move || {
+                entering.send(()).unwrap();
+                let far = std::time::Instant::now() + std::time::Duration::from_secs(120);
+                component.wait_for_job(waiting, far);
+                woke.send(()).unwrap();
+            });
+            entered.recv().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+            woken
+                .recv_timeout(std::time::Duration::from_secs(30))
+                .expect("the waiter wakes when its job fails");
+        });
         assert_failed(&waiting, "waiting");
 
         // A blocking thread outlives its runtime and can still submit; that worker is dropped at its spawn, and the submission answers that nothing starts.
@@ -2597,16 +2615,25 @@ mod tests {
         let admitted = component
             .preflight_embedding_for_lane(&lane(), "alpha beta")
             .unwrap();
-        component.inner.closing.cancel();
+        // The job is admitted while the component is open, and the held slot keeps its worker from starting it.
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
         let SubmitOutcome::Queued { job_id } =
             component.submit_admitted(&admitted, "item").unwrap()
         else {
-            panic!("admission is open until the shutdown closes it")
+            panic!("the open component must queue the job")
         };
+        component.inner.closing.cancel();
         component.inner.tracker.close();
         component.inner.tracker.wait().await;
         assert_eq!(component.job_status(&job_id), Some("queued"));
 
+        // The shutdown waits for the slot to go idle.
+        drop(slot);
         component.shutdown().await.unwrap();
         assert_eq!(component.job_status(&job_id), None);
     }
@@ -2666,6 +2693,49 @@ mod tests {
         drop(slot);
         component.shutdown().await.unwrap();
         assert_eq!(*at_the_signal.seen.lock().unwrap(), Some(None));
+    }
+
+    /// A worker that finds its lane failed fails the job with the lane's code and returns with its guard armed; the guard's late failure leaves that code. It rejects a guard that writes the retryable code over a settled job, for which a dispatcher would retry an input that the lane refused for good.
+    #[tokio::test]
+    async fn a_worker_that_finds_the_lane_failed_keeps_the_lanes_code() {
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("the submit must queue")
+        };
+        // The lane fails while the worker waits for the slot, so the worker takes the lane's return and never starts the job.
+        yield_until(|| component.inner.scheduler.waiting() == (0, 1)).await;
+        mark_failing(&component.inner, "test failure".to_owned());
+        drop(slot);
+        component.inner.tracker.close();
+        component.inner.tracker.wait().await;
+        let PollOutcome::Failed { code, message } =
+            component.poll_admitted(&lane(), &job_id, "item", "alpha beta")
+        else {
+            panic!("a job behind a failed lane answers a poll with its failure")
+        };
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            ("artifact_invalid", "test failure")
+        );
     }
 
     #[test]
