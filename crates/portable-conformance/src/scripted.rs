@@ -451,7 +451,7 @@ impl ScriptedProvider {
                 let revision = row.revision;
                 Ok(Stored { key, revision })
             }
-            WriteForm::Retire(RetireForm { key, revision }) => {
+            WriteForm::Retire(RetireForm { key, revision, .. }) => {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
@@ -773,11 +773,12 @@ impl Store {
         }
     }
 
-    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
-    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
+    /// Takes a `refer` above the last order of its key, or a `retire` at or above the order of what stands, and answers any
+    /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
+    /// nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
         let (WriteForm::Refer(ReferForm { key, revision, .. })
-        | WriteForm::Retire(RetireForm { key, revision })) = form
+        | WriteForm::Retire(RetireForm { key, revision, .. })) = form
         else {
             return WriteOutcome::Denied;
         };
@@ -799,8 +800,8 @@ impl Store {
                 held.is_none_or(|held| next.order > held.order || next == *held)
                     .then_some(next)
             }
-            (WriteForm::Retire(_), Some(&Reference { order, .. }))
-                if stands.is_none_or(|stands| stands.revision == revision) =>
+            (WriteForm::Retire(retire), Some(&Reference { order, .. }))
+                if stands.is_none() || Some(order) <= retire.order =>
             {
                 let standing = None;
                 Some(Reference { order, standing })
@@ -1551,7 +1552,12 @@ mod tests {
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
-        let retire = WriteForm::Retire(RetireForm { key, revision });
+        let order = Some(9);
+        let retire = WriteForm::Retire(RetireForm {
+            key,
+            revision,
+            order,
+        });
         for form in [refer(4), retire] {
             let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
             assert_eq!(body, acknowledged);

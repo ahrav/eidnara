@@ -21,9 +21,9 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
-    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
+    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
+    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
+    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
     MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
     NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
     WRITE_ID_BYTES,
@@ -283,6 +283,15 @@ pub struct CorrectForm {
 pub struct RetireForm {
     pub key: String,
     pub revision: u64,
+    /// The order up to which a reference is retired: that of the host's newest hand-in of the key when it decides to retire
+    /// it, in the range of a revision, and one sent again keeps it. `None`, the absent member, for `memory`. A request of
+    /// `host_references` without it is malformed, and so is one of any other source with it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub order: Option<u64>,
 }
 
 /// A reference to a record that the host owns: the host's own pair of it and metadata of it, and nothing of its content.
@@ -612,7 +621,8 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone,
+    /// more than one, a `write` whose `category` is white space alone, a `retire` of `host_references` with no `order` or of
+    /// another source with one,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
@@ -984,10 +994,20 @@ impl WriteRequest {
             Some("write_id")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.form.in_range() {
+        } else if !self.form.in_range() || !self.orders_its_retire() {
             Some(self.form.word())
         } else {
             None
+        }
+    }
+
+    /// Whether a `retire` holds an `order` exactly where its source is `host_references`.
+    fn orders_its_retire(&self) -> bool {
+        match &self.form {
+            WriteForm::Retire(retire) => {
+                retire.order.is_some() == (self.source == HOST_REFERENCES_SOURCE)
+            }
+            _ => true,
         }
     }
 }
@@ -1011,7 +1031,10 @@ impl WriteForm {
             Self::Correct(correct) => {
                 pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
             }
-            Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
+            Self::Retire(retire) => {
+                pair_ok(&retire.key, retire.revision)
+                    && retire.order.is_none_or(|order| order <= MAX_REVISION)
+            }
             Self::Refer(refer) => {
                 pair_ok(&refer.key, refer.revision)
                     && refer.order <= MAX_REVISION

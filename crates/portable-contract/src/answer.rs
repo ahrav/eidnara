@@ -1240,7 +1240,7 @@ pub enum WriteOutcome {
     /// changed anything.
     Written { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
-    /// and revision.
+    /// and revision. To a `retire` of `host_references` it can name the pair sent, which was handed in above its `order`.
     Changed { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.
@@ -1252,7 +1252,7 @@ pub enum WriteOutcome {
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
     /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
     /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
-    /// effect: a `retire` can take out a later hand-in of the same revision.
+    /// effect. A `retire` sent again keeps its `order`, so it takes out no reference handed in above that `order`.
     #[serde(other)]
     Unavailable,
 }

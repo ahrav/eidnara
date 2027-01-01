@@ -551,6 +551,9 @@ pub enum WriteCallForm {
     },
     Retire {
         key: KeyRef,
+        /// For `host_references` alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<u64>,
     },
     Refer {
         key: String,
@@ -3148,11 +3151,8 @@ impl WriteCall {
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
                 WriteExpect::Missing { .. } => true,
-                // A `retire` of the pair that stands is `written`, so none is `changed` to its own.
                 WriteExpect::ChangedReference(pair) => {
-                    self.form.host_key() == Some(&pair.key)
-                        && self.form.key() != Some(&KeyRef::Host(pair.clone()))
-                        && declared.handed_in(grant, pair)
+                    self.form.host_key() == Some(&pair.key) && declared.handed_in(grant, pair)
                 }
                 _ => false,
             },
@@ -3308,9 +3308,13 @@ impl WriteCall {
                     content,
                 })
             }
-            WriteCallForm::Retire { key } => {
-                let (key, revision) = pair(key);
-                WriteForm::Retire(RetireForm { key, revision })
+            WriteCallForm::Retire { key, order } => {
+                let ((key, revision), order) = (pair(key), *order);
+                WriteForm::Retire(RetireForm {
+                    key,
+                    revision,
+                    order,
+                })
             }
         };
         WriteRequest {
@@ -3444,7 +3448,7 @@ impl WriteCallForm {
     pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
             Self::Put(_) | Self::Refer { .. } => None,
-            Self::Correct { key, .. } | Self::Retire { key } => Some(key),
+            Self::Correct { key, .. } | Self::Retire { key, .. } => Some(key),
         }
     }
 
@@ -3454,6 +3458,7 @@ impl WriteCallForm {
             Self::Refer { key, .. }
             | Self::Retire {
                 key: KeyRef::Host(HostPair { key, .. }),
+                ..
             } => Some(key),
             _ => None,
         }

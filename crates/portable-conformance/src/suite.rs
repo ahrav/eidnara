@@ -1272,6 +1272,10 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
             *key == sent.key && ![revision, MAX_REVISION].contains(&sent.revision)
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
+        // Of `host_references` a `changed` can name the very pair sent, which then stands at a higher order.
+        WriteForm::Retire(sent) if sent.order.is_some() => {
+            *key == sent.key && (!is_written || revision == sent.revision)
+        }
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
         WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
     };
