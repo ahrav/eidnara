@@ -1147,12 +1147,21 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
 
 /// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever
 /// moves the count: the stored state that a second question reads first is out of reach by then, and the status is served.
-/// Where the process has forgotten the lineage, as behind a delete, the second question finds it on another root and the
-/// status is refused. It rejects a compare for every route, and one for a route alone that names a person.
+/// It is so by the session's stored state too, with no live transform route of the root left: the route is closed and bound
+/// anew. Where the process has forgotten the lineage, as behind a delete, the second question finds it on another root and
+/// the status is refused. It rejects a compare for every route, one for each route without a live transform route, and one
+/// for a route alone that names a person.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_that_names_nobody_asks_again_only_where_its_session_is_not_held_proven() {
-    for is_held in [true, false] {
+    for (is_held, is_live) in [(true, true), (true, false), (false, true)] {
         let (handler, store, _dir, root) = session_of_nobody().await;
+        if !is_live {
+            let bound_anew = handler.facade_binding(test_route(NOBODYS)).unwrap();
+            handler.unbind_route(test_route(NOBODYS));
+            handler.bind_route(test_route(NOBODYS), bound_anew);
+            let routes = handler.transform_route_channels.lock().unwrap();
+            assert!(routes.values().all(|(session, _)| session != "ses"));
+        }
         let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
         *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
             mark_another_session(&moved, &root, 0);
