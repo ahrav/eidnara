@@ -15796,6 +15796,10 @@ impl HandlerCore {
                         "notes",
                     )
                 } else {
+                    // Of a session that the resolver names the lineage rule was not asked, so its note gives it none.
+                    let reader = facade_scope.binding.reader();
+                    let route = route_lineage(&reader);
+                    let route = route.filter(|_| session == facade_scope.binding.session);
                     facade_command_outcome(
                         store.with_facade_command(
                             facade_scope.route_project_root.as_str(),
@@ -15806,7 +15810,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let (note_id, saved) = tx.insert_note_once(NoteInput {
+                                let written = NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15816,7 +15820,8 @@ impl HandlerCore {
                                     surface_condition: None,
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
-                                })?;
+                                };
+                                let (note_id, saved) = tx.insert_note_once(written, route)?;
                                 let answer = if saved {
                                     format!("Saved session note #{note_id}.")
                                 } else {
@@ -32813,6 +32818,15 @@ mod tests {
         assert_eq!((ahead.len(), session_roots_of(&store)), (1, ahead));
     }
 
+    /// Takes the lineage that what was stored first gave each session, so that one id can stand in two projects, as an earlier
+    /// build leaves it.
+    fn forget_owners(handler: &Handler) {
+        let rows = "DELETE FROM transform_session_roots";
+        let store = handler.store().unwrap();
+        store.execute_tag_sql_for_test(rows).unwrap();
+        handler.transform_session_roots.lock().unwrap().clear();
+    }
+
     /// The lineage rows of every session, by their text.
     fn session_roots_of(store: &MemoryStore) -> Vec<String> {
         let rows = "SELECT project_root FROM transform_session_roots ORDER BY project_root";
@@ -46338,6 +46352,7 @@ mod tests {
             .bind_authority_route("ctx", "/named", "/stale")
             .unwrap();
         let send = async |channel: u16, project: &str, mut note: Value| {
+            forget_owners(&handler);
             note["memory_project"] = json!(project);
             call_facade_on_channel(&handler, channel, "eidnara_note", note).await
         };
@@ -47313,7 +47328,9 @@ mod tests {
         saved(7, 1, words).await;
         saved(7, 2, "the harbor opens at ten").await;
         saved(8, 3, words).await;
+        forget_owners(&handler);
         saved(9, 4, words).await;
+        forget_owners(&handler);
         let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
         let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
         assert_eq!(text, "Note #1 dismissed.");
@@ -47445,6 +47462,7 @@ mod tests {
         let (handler, _store, _dir) = three_note_routes();
         for replayed in [false, true] {
             for (channel, id, words) in [(7, 1, "the harbor opens"), (9, 2, "the ferry leaves")] {
+                forget_owners(&handler);
                 let edited = format!("{words} late");
                 let mut saved = note_answer(&format!("Saved session note #{id}."));
                 let mut updated = note_answer(&format!("Updated note #{id}: {edited}"));
@@ -47457,7 +47475,9 @@ mod tests {
             }
         }
         // With no evaluator the ledger alone is asked, and the other project's command is no answer there either.
+        forget_owners(&handler);
         write_note(&handler, 7, "only here", "the gate opens").await;
+        forget_owners(&handler);
         let conditioned = json!({
             "action": "write", "content": "the gate opens", "surface_condition": "a condition",
             "command_id": "only here",
@@ -47515,6 +47535,7 @@ mod tests {
         let fresh = write_note(&handler, 7, "fresh", words).await;
         assert_eq!(fresh, note_answer("Saved session note #2."));
 
+        forget_owners(&handler);
         let mut written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
         assert_eq!(written, note_answer("Saved session note #3."));
         let mut updated = update_note(&handler, 9, 3, "the ferry leaves at one").await;
@@ -47528,6 +47549,7 @@ mod tests {
         // One more delete in the first project leaves the second one's note and answers.
         let note = store.get_note_by_id("/other", "session", 3).unwrap();
         assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        forget_owners(&handler);
         delete_the_session(&handler).await;
         written["replayed"] = json!(true);
         updated["replayed"] = json!(true);

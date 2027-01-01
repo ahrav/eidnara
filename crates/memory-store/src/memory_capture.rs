@@ -938,7 +938,10 @@ pub(crate) fn refuses_first_state(
 }
 
 /// The lineage rows of `session_id`. One that is no text is of no route's root.
-fn lineage_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn lineage_rows(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+) -> rusqlite::Result<Vec<String>> {
     conn.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?
         .query_map([session_id], |row| {
             Ok(String::from_utf8_lossy(row.get_ref(0)?.as_bytes()?).into_owned())
@@ -946,12 +949,13 @@ fn lineage_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Ve
         .collect()
 }
 
-/// Gives a session with no lineage that of the route whose source is its first: the root's row and the person's mark, both
+/// Gives a session with no lineage that of the route whose source or session note is its first: the root's row and the person's mark, both
 /// dated `now_ms`. With no stored state beside it a mark that is dated 0, as a pass writes it, would go at the next opening
 /// of the store. The receipt is of the kind and owner that an accepted pass gives a root. A root that the scan takes for a
-/// credential is not stored; no pass on it is accepted either.
-fn give_lineage(
+/// credential is not stored; no pass on it is accepted either. `first_marks` moves where the route names a person.
+pub(crate) fn give_lineage(
     tx: &GuardedConn<'_>,
+    first_marks: &AtomicU64,
     session_id: &str,
     route: RouteLineage<'_>,
     now_ms: i64,
@@ -970,6 +974,7 @@ fn give_lineage(
             params![session_id, value.to_string_lossy(), now_ms],
         )?;
     }
+    first_marks.fetch_add(route.person.is_some().into(), Ordering::SeqCst);
     Ok(())
 }
 
@@ -1570,8 +1575,7 @@ impl MemoryStore {
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
             if let Some(route) = route.filter(|route| lineage.is_empty() && !route.own.is_empty()) {
-                give_lineage(tx, source.session_id, route.lineage, now_ms)?;
-                self.first_marks.fetch_add(route.lineage.person.is_some().into(), Ordering::SeqCst);
+                give_lineage(tx, &self.first_marks, source.session_id, route.lineage, now_ms)?;
             }
             // Taken ahead of the commit and written behind it, as the plan counts are: no reader finds the row without
             // its time, and a write that does not commit leaves none.

@@ -987,6 +987,46 @@ async fn refuse_a_descent_that_captures(transient_tools: transient::TransientToo
     }
 }
 
+/// Her note is the first thing that is stored of the session, as where her first pass failed and the model calls the note
+/// tool in that turn: the session is hers. Another person's read, update, dismissal and write are refused, and so is a route
+/// of another project; her own read answers her note, she writes another, and her first pass behind them is accepted. Fails for a note that leaves the session with no owner, whose text he then reads.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_ahead_of_any_pass_gives_the_session_to_who_wrote_it() {
+    const HER_NOTE: &str = "the vault code is under the blue stone";
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, root) = handler_with_store(producer, default_test_config());
+    bind_persons(&handler, &root, &default_test_config());
+    let elsewhere = dir.path().join("other-project");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    bind_ses(&handler, 21, &elsewhere);
+    let on = async |channel, arguments| {
+        answer_on(&handler, channel, facade_call("eidnara_note", arguments)).await
+    };
+    let counted = store.first_marks();
+    let noted = on(HERS, json!({"action": "write", "content": HER_NOTE})).await;
+    assert!(noted.contains("Saved session note #1."), "{noted}");
+    for arguments in [
+        json!({"action": "read"}),
+        json!({"action": "update", "note_id": 1, "content": "his words"}),
+        json!({"action": "dismiss", "note_id": 1}),
+        json!({"action": "write", "content": "his note"}),
+    ] {
+        for channel in [HIS, 21] {
+            let answer = on(channel, arguments.clone()).await;
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{channel}: {arguments}");
+        }
+    }
+    assert_eq!(store.first_marks(), counted + 1);
+    let (version, _, roots) = rows_of(&store, "ses");
+    let own = canonical_root(&root).display().to_string();
+    assert_eq!((version, roots.len(), &roots[0]), (None, 2, &own));
+    let noted = on(HERS, json!({"action": "write", "content": "a second one"})).await;
+    assert!(noted.contains("Saved session note #2."), "{noted}");
+    let read = on(HERS, json!({"action": "read"})).await;
+    assert!(read.contains(HER_NOTE), "{read}");
+    accepted_pass(&handler, HERS, request(vec![ck("m1", 1, "a")])).await;
+}
+
 /// A route that names nobody asks nothing again, whatever first marks move the count. Behind its status's read the session's
 /// lineage moves to another root and the process forgets it, so a second question would refuse the route; the status is
 /// served as ahead of the compare. The control: the next status, which asks its own first question, is refused.

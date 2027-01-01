@@ -8405,6 +8405,8 @@ pub struct FacadeMutationTxn<'a> {
     tx: &'a GuardedConn<'a>,
     audit: &'a std::cell::RefCell<PreparedWrite>,
     redaction_failure: &'a std::cell::Cell<Option<RedactionErrorKind>>,
+    /// See [`MemoryStore::first_marks`].
+    first_marks: &'a AtomicU64,
 }
 
 impl<'a> FacadeMutationTxn<'a> {
@@ -8437,7 +8439,14 @@ impl<'a> FacadeMutationTxn<'a> {
     /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
     /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
     /// moved, is refused as an insert is.
-    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
+    ///
+    /// A note that is stored where the session has no lineage gives it that of `route`, as the first typed message does: who
+    /// wrote the note then has the session, and no other person reads it there.
+    pub fn insert_note_once(
+        &self,
+        input: NoteInput<'_>,
+        route: Option<RouteLineage<'_>>,
+    ) -> Result<(i64, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8480,7 +8489,16 @@ impl<'a> FacadeMutationTxn<'a> {
                 .tx
                 .execute("UPDATE notes SET harness = harness WHERE id = ?1", [id])
                 .map(|_| (id, false)),
-            None => insert_note_tx(self.tx, &input, &prepared).map(|note| (note.id, true)),
+            None => insert_note_tx(self.tx, &input, &prepared).and_then(|note| {
+                let session = input.session_id;
+                if let Some(route) = route
+                    && memory_capture::lineage_rows(self.tx, session)?.is_empty()
+                {
+                    let marks = self.first_marks;
+                    memory_capture::give_lineage(self.tx, marks, session, route, input.now_ms)?;
+                }
+                Ok((note.id, true))
+            }),
         }
         .map_err(|error| self.note_sqlite_error(error))?;
         self.audit.borrow_mut().domain_owner_for_scans_since(
@@ -9490,6 +9508,7 @@ impl MemoryStore {
                     tx,
                     audit: &coordinated.prepared,
                     redaction_failure: &redaction_failure,
+                    first_marks: &self.first_marks,
                 })
                 .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
                 let response_text = std::str::from_utf8(&response).map_err(|_| {
@@ -24458,15 +24477,18 @@ mod tests {
                     "write",
                     Some(command_id),
                     |tx| {
-                        written = Some(tx.insert_note_once(NoteInput {
-                            project_path: "/project",
-                            route_project_root: None,
-                            session_id: "ses",
-                            content,
-                            surface_condition,
-                            anchor_block_id: Some(command_id),
-                            now_ms: 1,
-                        })?);
+                        written = Some(tx.insert_note_once(
+                            NoteInput {
+                                project_path: "/project",
+                                route_project_root: None,
+                                session_id: "ses",
+                                content,
+                                surface_condition,
+                                anchor_block_id: Some(command_id),
+                                now_ms: 1,
+                            },
+                            None,
+                        )?);
                         Ok(b"{}".to_vec())
                     },
                 )
@@ -24531,15 +24553,18 @@ mod tests {
                 "write",
                 Some(command_id),
                 |tx| {
-                    tx.insert_note_once(NoteInput {
-                        project_path: "/project",
-                        route_project_root: None,
-                        session_id: "ses",
-                        content,
-                        surface_condition: None,
-                        anchor_block_id: None,
-                        now_ms: 1,
-                    })
+                    tx.insert_note_once(
+                        NoteInput {
+                            project_path: "/project",
+                            route_project_root: None,
+                            session_id: "ses",
+                            content,
+                            surface_condition: None,
+                            anchor_block_id: None,
+                            now_ms: 1,
+                        },
+                        None,
+                    )
                     .map(|written| format!("{written:?}").into_bytes())
                 },
             )
