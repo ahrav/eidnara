@@ -13,7 +13,28 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
 use super::cargo_build::example_of;
-use super::egress_tap;
+
+/// A test's own reader of what passes at the gateway processes of its test process, set once by [`read_passing`]. Each
+/// function takes the process's id as the name of its stream. Where none is set, nothing is read and each line is as
+/// it was: a test that includes this file alone has none.
+#[derive(Clone, Copy)]
+pub struct Passing {
+    /// A request line that the process is sent.
+    pub sent: fn(&str, &str),
+    /// An answer line that the process wrote; the test reads what this returns.
+    pub answered: fn(&str, String) -> String,
+    /// The process's standard error at its finish; the test reads what this returns.
+    pub finished: fn(&str, String) -> String,
+    /// The process's standard error once the process has ended.
+    pub ended: fn(&str, &str),
+}
+
+static PASSING: OnceLock<Passing> = OnceLock::new();
+
+/// Sets the reader of what passes at this test process's gateways. A second call changes nothing.
+pub fn read_passing(passing: Passing) {
+    let _ = PASSING.set(passing);
+}
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -97,8 +118,9 @@ impl GatewayProcess {
     }
 
     pub fn send(&mut self, line: &[u8]) {
-        let sent = String::from_utf8_lossy(line);
-        egress_tap::sent_line("gateway", &self.pid().to_string(), &sent);
+        if let Some(passing) = PASSING.get() {
+            (passing.sent)(&self.pid().to_string(), &String::from_utf8_lossy(line));
+        }
         let input = self.input.as_mut().expect("the input is open");
         // One write of the line with its break: the process may end between two.
         let line = [line, b"\n"].concat();
@@ -126,7 +148,10 @@ impl GatewayProcess {
                 self.stderr_text()
             )
         });
-        egress_tap::received_line("gateway", &self.pid().to_string(), line)
+        match PASSING.get() {
+            Some(passing) => (passing.answered)(&self.pid().to_string(), line),
+            None => line,
+        }
     }
 
     /// `answer` parses the next line as JSON. On timeout, channel closure, or a line that [`Self::taken`] refuses,
@@ -199,7 +224,11 @@ impl GatewayProcess {
                 self.stderr_text()
             )
         });
-        (code, left, egress_tap::received_log(&self.pid().to_string(), stderr))
+        let stderr = match PASSING.get() {
+            Some(passing) => (passing.finished)(&self.pid().to_string(), stderr),
+            None => stderr,
+        };
+        (code, left, stderr)
     }
 
     fn stderr_text(&self) -> String {
@@ -249,15 +278,13 @@ impl Drop for GatewayProcess {
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
-        // The process has ended, so its standard error is whole: the tap keeps it as bytes that its host was given.
-        if egress_tap::on() {
+        // The process has ended, so its standard error is whole: a reader keeps it as bytes that its host was given.
+        if let Some(passing) = PASSING.get() {
             let mut bytes = Vec::new();
             if let Ok(log) = std::fs::File::open(self.stderr.path()) {
                 let _ = log.take(STDERR_CAP).read_to_end(&mut bytes);
             }
-            let log = String::from_utf8_lossy(&bytes);
-            let stream = self.pid().to_string();
-            egress_tap::note("received", "gateway_stderr", &stream, &Value::Null, &log);
+            (passing.ended)(&self.pid().to_string(), &String::from_utf8_lossy(&bytes));
         }
     }
 }

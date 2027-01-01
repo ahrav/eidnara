@@ -1245,7 +1245,7 @@ async fn cells_of((site, root): &Placed<'_>, records: &[&str], text: &str) -> (V
         .filter(|of| !page.memories.contains_key(*of))
         .collect();
     let judged = site.plugin_asks(root, record, text).await;
-    let who = Who::new("reeds", "admin").mapped(root);
+    let who = Who::new("reedmere-ws", "admin").mapped(root);
     let (mut process, handle) = site.bound(1, &who).await;
     let (listed, [find, read]) = replies(&mut process, &handle, "reeds", record);
     ended(process);

@@ -84,10 +84,10 @@ fn leaves(value: &Value, path: &str, out: &mut Vec<(String, String)>) {
     match value {
         Value::String(text) => {
             out.push((path.to_owned(), text.clone()));
-            if text.starts_with(['{', '[']) {
-                if let Ok(inner) = serde_json::from_str::<Value>(text) {
-                    leaves(&inner, &format!("{path}~"), out);
-                }
+            if text.starts_with(['{', '['])
+                && let Ok(inner) = serde_json::from_str::<Value>(text)
+            {
+                leaves(&inner, &format!("{path}~"), out);
             }
         }
         Value::Array(items) => {
@@ -142,8 +142,9 @@ fn holds_name(text: &str, name: &str) -> bool {
     })
 }
 
-/// How far `reader` stands from the nearest owner of `canary`: the word of the crossing's class.
-fn distance(reader: &Party, canary: &Canary) -> &'static str {
+/// How far `reader` stands from the nearest owner of `canary`: the rank, least for the nearest, and the word of the
+/// crossing's class.
+fn distance(reader: &Party, canary: &Canary) -> (u8, &'static str) {
     let rank = |owner: &Party| -> (u8, &'static str) {
         if reader.space != owner.space {
             (6, "space")
@@ -171,7 +172,7 @@ fn distance(reader: &Party, canary: &Canary) -> &'static str {
         }
     };
     let nearest = canary.owners.iter().map(rank).min();
-    nearest.map_or("space", |(_, word)| word)
+    nearest.unwrap_or((6, "space"))
 }
 
 /// The kind of a request line and its id, as the line's one member and that member's `request_id` say them.
@@ -359,6 +360,9 @@ impl Reader {
             }
         }
         let mut seen = Vec::new();
+        // A name that parties of two kinds bear, as a route's person and a workspace's principal, is one sighting: the
+        // class is that of its nearest bearer.
+        let mut names: BTreeMap<&str, (u8, String)> = BTreeMap::new();
         for ((kind, value), canary) in &self.canaries {
             if canary.first >= seq || canary.owners.iter().any(|owner| owner.key == reader.key) {
                 continue;
@@ -374,9 +378,18 @@ impl Reader {
             if name && self.knows(&reader, value) {
                 continue;
             }
-            let word = distance(&reader, canary);
-            seen.push(format!("{word} {} {channel}:{request}:{path}", canary.kind));
+            let (rank, word) = distance(&reader, canary);
+            let class = format!("{word} {} {channel}:{request}:{path}", canary.kind);
+            if name {
+                let nearest = names.entry(value.as_str()).or_insert((rank, class.clone()));
+                if rank < nearest.0 {
+                    *nearest = (rank, class);
+                }
+                continue;
+            }
+            seen.push(class);
         }
+        seen.extend(names.into_values().map(|(_, class)| class));
         self.crossings.extend(seen);
     }
 }

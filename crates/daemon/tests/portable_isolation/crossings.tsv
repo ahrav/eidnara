@@ -1,16 +1,14 @@
 # The crossings that the cases of the isolation target pin, one a row: the case, a tab, and the class of the crossing
 # as `support/egress_crossings.rs` words it (how far the receiver stands from the nearest owner, the kind of what
 # crossed, and the channel, request and path of the member that held it). With `PORTABLE_ISOLATION_TAP` a case fails
-# at its last step where a party was given another party's text, key or name in a class that has no row here.
+# at its last step where a party was given another party's text, key or name in a class that has no row here. A row
+# that a run does not show is left: the fixture daemon runs probes that a real build's does not.
 1	principal key gateway:find:results[].key
 1	principal name:principal gateway:find:results[].provenance.author
 1	principal name:principal gateway:read:provenance.author
 1	principal text gateway:read:content.summary
 1	root text route:transform:operations[].values[].content[].kind.text
 1	session text route:transform:operations[].values[].content[].kind.text
-1	space name:person gateway:find:results[].provenance.author
-1	space name:workspace route:memory.capture.next:system
-1	workspace name:workspace gateway:capture:system
 2	principal key gateway:find:results[].key
 2	principal name:principal gateway:find:results[].provenance.author
 2	space key gateway:find:results[].key
@@ -45,6 +43,5 @@
 6	space key gateway:find:results[].key
 6	space key route:kernel.read:rows[].object.object_id
 6	space name:principal route:kernel.read:rows[].decision.payload.author
-6	space name:workspace route:kernel.read:rows[].decision.payload.summary
 6	space text gateway:read:content.summary
 6	space text route:kernel.read:rows[].decision.payload.summary

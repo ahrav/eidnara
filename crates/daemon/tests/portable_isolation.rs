@@ -115,5 +115,7 @@ mod case6;
 mod cited;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
+#[path = "portable_isolation/refused.rs"]
+mod refused;
 #[path = "portable_isolation/scan.rs"]
 mod scan;

@@ -484,7 +484,7 @@ async fn imported_line(site: &Site, table: &mut Table) {
 /// block is kept, or in the record of what it served passes these rows.
 async fn names_that_read_alike(site: &Site, table: &mut Table) {
     for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
-        let [one, other] = [first, second].map(|person| Who::new("names", person));
+        let [one, other] = [first, second].map(|person| Who::new("alike-ws", person));
         (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
         let (sent, answered) = if !real_build() {
             for (turn, typist, reader) in [("a", first, second), ("b", second, first)] {

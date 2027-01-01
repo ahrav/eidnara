@@ -37,7 +37,8 @@ use super::support::direct_host::{
 use super::support::egress_tap as tap;
 pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
-    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
+    GatewayProcess as Process, Passing, ended as run, erase_command, find, handle_of, private_dir,
+    read, read_passing,
 };
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
@@ -162,13 +163,19 @@ impl<'a> Session<'a> {
 
     /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
+        let answer = self.answered(body).await;
+        if let Err(error) = &answer {
+            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
+        }
+        answer
+    }
+
+    /// [`Self::send`], which also returns an error of the client's own.
+    pub async fn answered(&self, body: Value) -> Result<Value, CallError> {
         let party = route_party(self.project, &self.id, self.person.as_deref(), self.profile);
         let class = route_class(&body);
         tap_route("sent", &self.stream, &party, || body.to_string());
         let mut answer = try_request_json(&self.site.client, self.route, body).await;
-        if let Err(error) = &answer {
-            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
-        }
         match &mut answer {
             Ok(answer) => tap::received_value(&class, &self.stream, &party, answer),
             // The code as the probes read it, and the message that the daemon sent, which the client leaves out of the
@@ -471,6 +478,13 @@ pub struct Site {
 
 impl Site {
     pub async fn start() -> Self {
+        // The tap reads what passes at the gateway processes of this test process.
+        read_passing(Passing {
+            sent: tap::gateway_sent,
+            answered: tap::gateway_answered,
+            finished: tap::gateway_finished,
+            ended: tap::gateway_ended,
+        });
         let scratch = private_dir();
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         let config_home = scratch.path().join("config-home");
@@ -584,6 +598,11 @@ impl Site {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         }
+    }
+
+    /// The path of the store `file` under the site's data root, for a test that damages a store of its own daemon.
+    pub fn store_file(&self, file: &str) -> PathBuf {
+        self.root.join(file)
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -1500,6 +1519,11 @@ impl Table {
                 "ruled": ruling(name).is_some(),
             });
             tap::note("probe", "table", "", &Value::Null, &said.to_string());
+        }
+        tap::probe_reported(name);
+        // A planted run names each probe that reports, so that a failing one shows how far its case came.
+        if tap::plants().is_some() {
+            println!("isolation-probe {name}");
         }
         self.reported.push((name, report));
         self.lines.push(format!("| {name} | {cells} |"));

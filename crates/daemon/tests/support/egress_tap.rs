@@ -124,6 +124,29 @@ fn plant() -> Option<&'static str> {
     named.as_deref()
 }
 
+/// The variable that narrows a plant to the strings of its class that hold this value: a text, a key or a name that
+/// crossed from one party to another there. A case that passes with it has no assertion on that crossing.
+pub const PLANT_VALUE_VARIABLE: &str = "PORTABLE_ISOLATION_PLANT_VALUE";
+
+fn plant_value() -> Option<&'static str> {
+    static NAMED: OnceLock<Option<String>> = OnceLock::new();
+    let named = NAMED.get_or_init(|| {
+        let named = std::env::var(PLANT_VALUE_VARIABLE).ok();
+        named.filter(|named| !named.is_empty())
+    });
+    named.as_deref()
+}
+
+/// The variable that has a plant with a value take the value out of each string that it would stand behind.
+pub const PLANT_REMOVES_VARIABLE: &str = "PORTABLE_ISOLATION_PLANT_REMOVES";
+
+fn plant_removes() -> bool {
+    static NAMED: OnceLock<bool> = OnceLock::new();
+    *NAMED.get_or_init(|| {
+        std::env::var_os(PLANT_REMOVES_VARIABLE).is_some_and(|named| !named.is_empty())
+    })
+}
+
 /// How often the plant changed an answer in this process, or `None` where no plant is named.
 pub fn plants() -> Option<u64> {
     plant().map(|_| PLANTS.load(Ordering::Relaxed))
@@ -135,6 +158,9 @@ pub fn plant_in(class: &str, answer: &mut Value) -> bool {
     let Some(named) = plant() else {
         return false;
     };
+    if outside_the_plants_stretch() {
+        return false;
+    }
     let Some(path) = named
         .strip_prefix(class)
         .and_then(|rest| rest.strip_prefix(':'))
@@ -151,6 +177,16 @@ pub fn plant_in(class: &str, answer: &mut Value) -> bool {
 fn planted_at(value: &mut Value, at: &str, wanted: &str) -> bool {
     match value {
         Value::String(text) if at == wanted => {
+            // With a value named, the plant stands behind the strings of the class that hold it and no other.
+            if plant_value().is_some_and(|held| !text.contains(held)) {
+                return false;
+            }
+            // Where the plant removes, the value gives its place to a word of no party, and nothing is added: a case
+            // that passes has no assertion that needs the value there.
+            if let Some(held) = plant_value().filter(|_| plant_removes()) {
+                *text = text.replace(held, "zz-removed");
+                return true;
+            }
             text.push(' ');
             text.push_str(PLANTED);
             true
@@ -189,17 +225,17 @@ pub fn sent_line(channel: &str, stream: &str, line: &str) {
         return;
     }
     note("sent", channel, stream, &Value::Null, line);
-    if let Ok(Value::Object(request)) = serde_json::from_str::<Value>(line) {
-        if let Some((kind, body)) = request.iter().next() {
-            let id = body
-                .get("request_id")
-                .map(Value::to_string)
-                .unwrap_or_default();
-            let mut asked = ASKED
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            asked.push((format!("{stream}/{id}"), kind.clone()));
-        }
+    if let Ok(Value::Object(request)) = serde_json::from_str::<Value>(line)
+        && let Some((kind, body)) = request.iter().next()
+    {
+        let id = body
+            .get("request_id")
+            .map(Value::to_string)
+            .unwrap_or_default();
+        let mut asked = ASKED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        asked.push((format!("{stream}/{id}"), kind.clone()));
     }
 }
 
@@ -307,4 +343,61 @@ pub fn list(name: &str, lines: &std::collections::BTreeSet<String>) {
         writeln!(file, "{line}").expect("a line of the tap's list is written");
     }
     file.flush().expect("the tap's list is whole");
+}
+
+/// The variable that narrows a plant to the answers that arrive while the probe named here is the last that reported,
+/// or ahead of the first probe's report with the value `(none)`: the stretch of the case in which the next probe's
+/// assertions run.
+pub const PLANT_AFTER_VARIABLE: &str = "PORTABLE_ISOLATION_PLANT_AFTER";
+
+/// The last probe that reported in this process.
+static LAST_PROBE: Mutex<String> = Mutex::new(String::new());
+
+/// Tells the tap that the probe `name` has reported.
+pub fn probe_reported(name: &str) {
+    let mut last = LAST_PROBE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    name.clone_into(&mut last);
+}
+
+/// Whether the process's plant is narrowed to another stretch of the case than the one that runs.
+fn outside_the_plants_stretch() -> bool {
+    static NAMED: OnceLock<Option<String>> = OnceLock::new();
+    let named = NAMED.get_or_init(|| {
+        let named = std::env::var(PLANT_AFTER_VARIABLE).ok();
+        named.filter(|named| !named.is_empty())
+    });
+    let Some(after) = named else {
+        return false;
+    };
+    let last = LAST_PROBE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let last = if last.is_empty() {
+        "(none)"
+    } else {
+        last.as_str()
+    };
+    last != after
+}
+
+/// The tap's part at a gateway process, by the process's id: a request line that the process is sent.
+pub fn gateway_sent(stream: &str, line: &str) {
+    sent_line("gateway", stream, line);
+}
+
+/// An answer line that a gateway process wrote, as the test is to read it.
+pub fn gateway_answered(stream: &str, line: String) -> String {
+    received_line("gateway", stream, line)
+}
+
+/// A gateway process's standard error at its finish, as the test is to read it.
+pub fn gateway_finished(stream: &str, log: String) -> String {
+    received_log(stream, log)
+}
+
+/// A gateway process's whole standard error once the process has ended, kept as bytes that its host was given.
+pub fn gateway_ended(stream: &str, log: &str) {
+    note("received", "gateway_stderr", stream, &Value::Null, log);
 }
