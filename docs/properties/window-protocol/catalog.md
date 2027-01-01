@@ -1332,8 +1332,12 @@ applied value but that last one is reused, and the window follows from the live
 terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
 No new acknowledgment basis is promoted. Otherwise serve raw. Where
-`answersLater` reads the failed call as `failed`, the first history message of
-the reused values goes out as a copy that ends with its history, ahead of the
+`answersLater` reads the failed call as `failed`, or the daemon answers
+`transform_failed`, or `store_load_failed` to the look for the boundary, with a
+sentence of SQLite for a store that cannot be written or is damaged
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_FAULT`),
+the first history message of the reused values goes out as a copy that ends with
+its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
 with the history, where a history opens or another memory ends inside the block,
 or where a text without the block does not end with the history, serve raw. A
@@ -1362,8 +1366,17 @@ ${status} decline" (#884);
 "serves the applied prefix with the current copy of a terminal that grew in
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
-"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) in
-`packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) and
+"serves the last form where the look for the boundary fails with ..." (#2346) in
+`packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
+behind a failed pass that the store could not be written by the engine's words
+alone, and sends no rule of before" (#2346) in
+`packages/opencode-plugin/src/hooks/context/hook.test.ts`; the daemon's code
+and words by
+`a_pass_whose_store_write_fails_answers_with_the_engines_sentence` (#2346) in
+`crates/daemon/tests/stage1_routes.rs`, and the sentence of a read-only
+database by `a_write_to_a_read_only_database_is_refused_in_the_engines_sentence`
+(#2346) in `crates/storage/src/lib.rs`.
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
 

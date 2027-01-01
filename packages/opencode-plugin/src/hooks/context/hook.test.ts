@@ -14091,6 +14091,88 @@ describe("eidnara hook", () => {
         expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
     });
 
+    it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule of before", async () => {
+        useTempDataHome("hook-unwritten-");
+        const UNWRITTEN =
+            "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
+        const failed = (sent: string) =>
+            `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+        const CUT = "without its new summaries and memory";
+        const KEPT =
+            "with the summary and the memory that it had, also what you marked or erased since, and nothing new";
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
+        const engine = "store: store: storage backend:";
+        for (const [failure, notice, form, code = "transform_failed"] of [
+            [`${engine} database or disk is full`, UNWRITTEN, HISTORY],
+            [`${engine} disk I/O error`, UNWRITTEN, HISTORY],
+            [`${engine} attempt to write a readonly database`, UNWRITTEN, HISTORY],
+            ["store: cas conflict: expected Some(3), found 4", failed(KEPT), whole],
+            // Another refusal can quote the engine.
+            [`${engine} disk I/O error`, failed(KEPT), whole, "internal_error"],
+            // A damaged file has every word that stands ahead of the engine's.
+            [`${engine} database disk image is malformed`, failed(CUT), HISTORY],
+            [`${engine} malformed database schema (notes)`, failed(CUT), HISTORY],
+            [`${engine} file is not a database`, failed(CUT), HISTORY],
+        ] as const) {
+            const sessionID = `ses-${failure}`;
+            const client = createClientMock();
+            client.tui.showToast = mock(async () => ({ data: true })) as never;
+            const liveSessionState = createLiveSessionState();
+            let isFailing = false;
+            const ahead = (text: string) => ({
+                info: { role: "user", sessionID },
+                parts: [{ type: "text", text, synthetic: true }],
+            });
+            const fake = createFakeModuleClient(({ body }) => {
+                if (isFailing) throw new HostCallError("terminal", failure, code);
+                const { native_messages } = body as { native_messages: unknown[] };
+                return recipeResponse(body, [ahead(whole), ...native_messages]);
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const messages = installOneRawMessage(sessionID);
+            const say = async () => {
+                const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
+                messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+                const output = { messages: [...messages] as unknown[] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                await Bun.sleep(0);
+                const toasts = client.tui.showToast.mock.calls as unknown as [
+                    { body: { message: string } },
+                ][];
+                return {
+                    sent: output.messages,
+                    told: toasts.map(([{ body }]) => body.message),
+                    stands: liveSessionState.standingNotices.get(sessionID),
+                };
+            };
+            expect(await say()).toEqual({
+                sent: [ahead(whole), ...messages],
+                told: [],
+                stands: undefined,
+            });
+            isFailing = true;
+            for (const told of [[], [], [notice], [notice]])
+                expect(await say()).toEqual({
+                    sent: [ahead(form), ...messages],
+                    told,
+                    stands: told[0],
+                });
+            // A failed pass is sent once.
+            expect(fake.calls.filter(({ method }) => method === "transform")).toHaveLength(5);
+            isFailing = false;
+            expect(await say()).toEqual({
+                sent: [ahead(whole), ...messages],
+                told: [notice],
+                stands: undefined,
+            });
+        }
+    });
+
     describe("a session whose summaries keep failing", () => {
         const SESSION = "ses-failing";
         /** A hook whose `pass` sends a request of `sessionID` that the daemon answers with `says`. */
@@ -14722,12 +14804,14 @@ describe("eidnara hook", () => {
             async (request) => kernel.reply(request),
         );
         let isAnswered = false;
+        let refusal = new HostCallError("terminal", "refused", "unrecognized_request_shape");
+        const m0 =
+            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\nmem_rule: Always run clippy.\n</project-memory>";
+        const ahead = { info: { role: "user" }, parts: [{ type: "text", text: m0 }] };
         const fake = createFakeModuleClient(({ body }) => {
-            if (!isAnswered)
-                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            if (!isAnswered) throw refusal;
             const { native_messages: window } = body as { native_messages: unknown[] };
-            const operations = [{ op: "keep", source: "input", start: 0, count: window.length }];
-            return { ...recipeResponse(body, []), operations };
+            return recipeResponse(body, [ahead, ...window]);
         });
         const hook = requireHook(
             createEidnaraHook(
@@ -14766,6 +14850,11 @@ describe("eidnara hook", () => {
             expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
             for (const _ of [1, 2]) await ask(false);
             expect(await mark(`mark_stale ${object_id}`)).toEndWith(`\n\n${BLOCK_STAYS}`);
+            // What was served last goes out without the block here.
+            const failure = "store: store: storage backend: disk I/O error";
+            refusal = new HostCallError("terminal", failure, "transform_failed");
+            for (const _ of [1, 2, 3]) await ask(false);
+            expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
             await ask(true);
             expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
         } finally {

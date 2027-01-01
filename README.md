@@ -304,8 +304,9 @@ sessions, and a long session keeps working inside its context window where the h
   Where you answered its question with no, no notice follows. Both come where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
-  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
-  prepare its last three requests, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
+  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, could not
+  prepare its last three requests or could not write its store, a `/compact` that would be cancelled asks you first. On a
+  yes Pi makes a summary of
   its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
   as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
   summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
@@ -2126,9 +2127,10 @@ capture or memory review was turned on, stays for as long as its session holds i
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
-start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
-words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
-open OpenCode session can do the same until the daemon has answered it once. That holds as well for a rule that you
+start is not refused, but whose requests the daemon refuses for another reason than a store that it cannot write or that
+is damaged, goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
+session. While the daemon is away, stopped or still starting, an open OpenCode session can do the same until the daemon
+has answered it once. That holds as well for a rule that you
 corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded

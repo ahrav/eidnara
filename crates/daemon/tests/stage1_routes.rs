@@ -1,14 +1,20 @@
 //! `kernel.commit` retries yield one receipt and no duplicate effect, and
-//! `kernel.read` answers a batch of object ids in one call.
+//! `kernel.read` answers a batch of object ids in one call. A pass whose store write fails says so in the engine's words.
 
 #[path = "../../kernel/tests/support/retained_log.rs"]
 mod retained_log;
 mod support;
 
+use std::os::unix::fs::FileExt as _;
+
+use daemon::dispatch::PreparedOutcome;
 use serde_json::json;
-use storage::log_sync_fault::{fail_log_syncs, install_log_sync_faults};
+use storage::log_sync_fault::{
+    LogSyncFault, corrupt_log_writes, fail_log_syncs, fail_log_writes, install_log_sync_faults,
+};
 use support::kernel_daemon::{
-    KernelDaemon, insert_decision, object_ids, retire_decision, state_kind, state_reason,
+    KernelDaemon, SESSION, foldable_transform, insert_decision, object_ids, retire_decision,
+    state_kind, state_reason,
 };
 
 fn install_faults() {
@@ -127,6 +133,86 @@ async fn a_read_answers_a_batch_of_object_ids_in_one_call() {
 
     let whole = daemon.read("explicit_search", None, None).await;
     assert_eq!(object_ids(&whole).len(), 3);
+    daemon.shutdown().await;
+}
+
+/// The plugins tell a store that cannot be written or is damaged from every other failure by SQLite's sentence in the
+/// message (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts`). So a pass whose write fails
+/// answers with that sentence, and so does the look for the boundary with the words of its failed read. The fault stands
+/// below the Memory Store's log alone.
+#[tokio::test]
+async fn a_pass_whose_store_write_fails_answers_with_the_engines_sentence() {
+    type Fail = fn(&std::path::Path, usize) -> LogSyncFault;
+    install_faults();
+    let daemon = KernelDaemon::start().await;
+    let log = daemon.data_home().join("eidnara/context/store.db-wal");
+    let mut sent = 0;
+    let mut pass = async || {
+        sent += 1;
+        let mut request = foldable_transform(&format!("pass-{sent}"));
+        request["messages"].as_array_mut().unwrap().truncate(sent);
+        daemon.outcome(request).await
+    };
+    assert!(matches!(pass().await, PreparedOutcome::Response(_)));
+    let full: (Fail, _) = (fail_log_writes, "database or disk is full");
+    for (fail, sentence) in [
+        full,
+        (fail_log_syncs, "disk I/O error"),
+        (corrupt_log_writes, "database disk image is malformed"),
+    ] {
+        let fault = fail(&log, usize::MAX);
+        let PreparedOutcome::Error { code, message } = pass().await else {
+            panic!("the pass was served behind {sentence}");
+        };
+        assert_eq!(
+            (code.as_str(), message),
+            (
+                "transform_failed",
+                format!("store: store: storage backend: {sentence}")
+            )
+        );
+        assert!(fault.failed() > 0);
+        drop(fault);
+        assert!(matches!(pass().await, PreparedOutcome::Response(_)));
+    }
+
+    let look = || daemon.outcome(json!({"method": "transform.boundary", "session_id": SESSION}));
+    assert!(matches!(look().await, PreparedOutcome::Response(_)));
+    let store = daemon.memory_store().unwrap();
+    // The first page of the file is overwritten and then dropped from the cache, so the next read of it meets the damage.
+    // In that order: what a served pass leaves to a thread behind it can read the page into the cache again.
+    store
+        .execute_tag_sql_for_test("PRAGMA wal_checkpoint(TRUNCATE)")
+        .unwrap();
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(log.with_file_name("store.db"))
+        .unwrap();
+    file.write_all_at(&[0x5a; 100], 0).unwrap();
+    store
+        .execute_tag_sql_for_test("PRAGMA shrink_memory")
+        .unwrap();
+    for (outcome, answer) in [
+        (
+            pass().await,
+            (
+                "transform_failed",
+                "store: store: storage backend: file is not a database",
+            ),
+        ),
+        (
+            look().await,
+            (
+                "store_load_failed",
+                "store: storage backend: file is not a database",
+            ),
+        ),
+    ] {
+        let PreparedOutcome::Error { code, message } = outcome else {
+            panic!("the damaged file was served");
+        };
+        assert_eq!((code.as_str(), message.as_str()), answer);
+    }
     daemon.shutdown().await;
 }
 
