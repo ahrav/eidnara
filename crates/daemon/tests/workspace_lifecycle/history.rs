@@ -2,8 +2,9 @@
 //! files, which name a state of the Kernel store by its incarnation id and a commit number, say of that state behind
 //! `KernelStore::restore`. A restore keeps the incarnation id and takes the commit numbers back, and the commits behind
 //! it use the same numbers again. Each test builds a family in a history that a restore then takes back, lets the store
-//! reach the number of the family's snapshot again by commits that write no record, and asks the erase or the delete
-//! what it says beside the family's file, which still holds the text.
+//! reach the number of the family's snapshot again by commits that write no record, asks the erase or the delete what
+//! it says beside the family's file, which still holds the text, and goes on through the rebuild that the restore
+//! earns.
 //!
 //! Each test prints one line a step to standard error, opening `h491`, with the store's tip, the snapshot of each
 //! family that stands, the answer's `erase` member and the places under the data root that hold a piece of the text.
@@ -116,10 +117,12 @@ fn reach(daemon: &KernelDaemon, through: i64) {
 }
 
 /// A project's delete beside a family of a history that a restore took back: the restored store holds nothing of the
-/// project, the family's file holds the project's text. While the store's tip is below the family's snapshot the delete
-/// is `pending` with the projection as its cause. Once the store has reached that number again, by commits of its own
-/// history that never held the text, the delete is still `pending`: the family was built from no state of this history.
-/// It rejects a look that takes a family for the store's own by the number of its snapshot alone.
+/// project, the family's file holds the project's text. Behind the restore the delete is `pending` with the projection
+/// as its cause, and it is still `pending` once the store's tip stands at or above the family's snapshot number, by
+/// commits of its own history that never held the text: the family was built from no state of this history. Behind
+/// the rebuild that the restore earns the same request answers `done`, and no file of a projection holds the text. It
+/// rejects a look that takes a family for the store's own by the number of its snapshot alone, and a rebuild behind a
+/// restore that does not end.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took_back() {
     let daemon = started().await;
@@ -191,8 +194,10 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
     let held_back =
         (answers.iter()).all(|(answer, projected)| *answer != done() || *projected == 0);
     assert!(held_back, "{answers:?}");
-    // What `done` leaves: the artifact that the history which the restore took back published from the text, which
-    // no row of the restored store names. The store's maintenance takes such a file an hour behind its last change.
+    // What stands behind `done`, and what the store's maintenance takes two hours on. Where a restore does not end the
+    // artifacts that only the history it took back named, the artifact that this history published from the text is
+    // left for this pass: no row of the restored store names it, and the collector takes such a file an hour behind
+    // its last change.
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let later = i64::try_from(now.unwrap().as_millis()).unwrap() + 2 * 60 * 60 * 1000;
     let maintained = store
@@ -205,9 +210,10 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
 
 /// One record's erase beside a family of a history that a restore took back: the backup holds the record, unpublished;
 /// the history behind it published the record and built a family that holds its text; the restore takes that history
-/// back, and the erase lands in the history that follows. Once the store has reached the number of the family's snapshot
-/// again the erase is still `pending` with the projection as its cause, since that file holds the erased text. It
-/// rejects the same look as the test above, for the operation whose `done` Section 7.16 words with no restore.
+/// back, and the erase lands in the history that follows. Once the store's tip stands at or above the number of the
+/// family's snapshot the erase is still `pending` with the projection as its cause, since that file holds the erased
+/// text; behind the rebuild that the restore earns it is `done`, with the text in no file of a projection. It rejects
+/// the same looks as the test above, for the operation whose `done` Section 7.16 words with no restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_erase_stays_pending_beside_a_family_of_a_history_that_a_restore_took_back() {
     let daemon = started().await;
