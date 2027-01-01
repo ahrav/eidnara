@@ -3085,3 +3085,83 @@ mod in_a_process_that_ends {
         store.assert_the_open_serves(2, &store.live, "the earlier records");
     }
 }
+
+/// Outside seat h491, for the prototype of a restore that keeps the numbers: over generated runs of commits, backups
+/// and restores of any earlier backup, no commit number is given twice, the restore's own commit is the tip, and
+/// `ConsumerTipSnapshot::holds` says of each number what a model of the histories says: the numbers of the backup that
+/// was installed, the restore's commit, and the commits behind it. The model is kept by the test and reads nothing of
+/// the store but the numbers that its commits and its tip return. It rejects a restore that takes a number back, and a
+/// `holds` that forgets an earlier restore's stretch behind a later one or counts a later one's against a backup that
+/// was taken ahead of it.
+#[test]
+fn a_commit_number_stands_for_one_commit_in_every_history_of_the_store() {
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let (mut commits, mut restores) = (0, 0);
+    for seed in 1..=12_u64 {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        // The numbers of the present history, every number that any history was given, and each backup with the
+        // numbers of the history that it holds.
+        let mut present = BTreeSet::new();
+        let mut given = BTreeSet::new();
+        let mut taken: Vec<(tempfile::TempDir, PathBuf, BTreeSet<i64>)> = Vec::new();
+        for step in 0..24 {
+            match next() % 4 {
+                0 | 1 => {
+                    let key = format!("history-{seed}-{step}");
+                    let receipt = store.commit(intent(&key), |_| Ok(String::new())).unwrap();
+                    let number = receipt.commit_seq;
+                    assert!(
+                        given.insert(number),
+                        "seed {seed}, step {step}: {number} twice"
+                    );
+                    present.insert(number);
+                    commits += 1;
+                }
+                2 => {
+                    let directory = private_dir();
+                    let manifest = store.backup(request(directory.path())).unwrap();
+                    taken.push((directory, manifest.destination_path, present.clone()));
+                }
+                _ if taken.is_empty() => {}
+                _ => {
+                    let chosen = usize::try_from(next() % taken.len() as u64).unwrap();
+                    let (_, backup, numbers) = &taken[chosen];
+                    store.restore(backup).unwrap();
+                    present = numbers.clone();
+                    let number = store.tip().unwrap();
+                    assert!(
+                        given.insert(number),
+                        "seed {seed}, step {step}: {number} twice"
+                    );
+                    present.insert(number);
+                    restores += 1;
+                }
+            }
+            let tip = store.capture_consumer_tip_within_budget(&budget, "history");
+            let tip = tip.unwrap();
+            let most = given.last().copied().unwrap_or(0);
+            assert_eq!(tip.target.through_commit, most, "seed {seed}, step {step}");
+            for number in 1..=most + 2 {
+                let held = present.contains(&number);
+                assert_eq!(
+                    tip.holds(number),
+                    held,
+                    "seed {seed}, step {step}: {number}"
+                );
+            }
+        }
+    }
+    eprintln!("h491n | 12 seeds of 24 steps: {commits} commits, {restores} restores");
+    assert!(
+        commits > 100 && restores > 30,
+        "{commits} commits, {restores} restores"
+    );
+}

@@ -2279,6 +2279,37 @@ async fn a_restore_predating_the_current_consumer_still_rebuilds_to_current() {
     owner.shutdown().await.unwrap();
 }
 
+/// Outside seat h491: the files under `home` whose bytes hold `text`, by their paths below it, with the count of the
+/// families that stand. The text of a published row stands in a family's and a seed's database as it was published.
+fn standing_with(home: &Path, text: &str) -> (usize, Vec<String>) {
+    fn walk(directory: &Path, found: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => walk(&path, found),
+                Ok(kind) if kind.is_file() => found.push(path),
+                _ => {}
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(home, &mut files);
+    let needle = text.as_bytes();
+    let holds = |file: &std::path::PathBuf| {
+        let bytes = std::fs::read(file).unwrap_or_default();
+        bytes.windows(needle.len()).any(|window| window == needle)
+    };
+    let mut holding: Vec<String> = (files.iter().filter(|file| holds(file)))
+        .map(|file| file.strip_prefix(home).unwrap().display().to_string())
+        .collect();
+    holding.sort();
+    let families = std::fs::read_dir(home.join("search-families"));
+    (families.map_or(0, Iterator::count), holding)
+}
+
 /// Outside seat h491: a restore to a backup that was taken ahead of a replacement of the family. The backup holds the
 /// consumer of the first family; the history behind it replaced that family and retired its consumer; the restore brings
 /// the consumer's row back. The rebuild that the restore earns reaches Current all the same, as it does in the two tests
@@ -2496,9 +2527,9 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
             };
             corpus.kernel.backup(request).unwrap().destination_path
         };
-        let ahead = backup_ahead_of_the_consumer.then(|| backup());
+        let ahead = backup_ahead_of_the_consumer.then(&backup);
         let owner = current_owner(home, &corpus);
-        let taken = ahead.unwrap_or_else(|| backup());
+        let taken = ahead.unwrap_or_else(backup);
         corpus.publish(
             "taken-back",
             "text of the history that the restore takes back",
@@ -2551,6 +2582,10 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
             }
             tokio::time::sleep(Duration::from_millis(60)).await;
         }
+        let stands = standing_with(home, "text of the history that the restore takes back");
+        eprintln!(
+            "h491s | backup ahead of the consumer: {backup_ahead_of_the_consumer} | behind the last slice | families and the files that hold the row of the history that the restore took back: {stands:?}"
+        );
         owner.shutdown().await.unwrap();
         ends.push((backup_ahead_of_the_consumer, reached));
     }
@@ -2641,6 +2676,10 @@ async fn a_kernel_put_back_from_a_copy_while_no_owner_runs_still_rebuilds_to_cur
         }
         tokio::time::sleep(Duration::from_millis(60)).await;
     }
+    let stands = standing_with(home, "text of the history that the copy does not hold");
+    eprintln!(
+        "h491p | behind the last slice | families and the files that hold the row of the history that the copy does not hold: {stands:?}"
+    );
     owner.shutdown().await.unwrap();
     assert!(reached, "the rebuild behind the copy did not reach Current");
 }
