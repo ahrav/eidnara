@@ -1,0 +1,41 @@
+# seat h507, 1 January 2027: the two mark tests, one a mark, with the Rust sources of the default branch's tip c3e239dc3e (crates/portable-gateway/src/tools.rs and crates/daemon/tests/portable_gateway/tool_writes.rs checked out from it; write_effects.rs is the tip's with the seat's tests)
+$ git diff --stat c3e239dc3e -- crates/
+ .../daemon/tests/portable_gateway/write_effects.rs | 31 ++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+$ cargo test -p daemon --test portable_gateway --locked -- a_correct_of_equal_words a_correct_of_a_marked_record
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.58s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 3 tests
+test write_effects::a_correct_of_equal_words_leaves_a_disputed_mark_standing ... FAILED
+test write_effects::a_correct_of_equal_words_leaves_a_stale_mark_standing ... FAILED
+test write_effects::a_correct_of_a_marked_record_has_the_label_of_a_new_one ... ok
+
+failures:
+
+---- write_effects::a_correct_of_equal_words_leaves_a_disputed_mark_standing stdout ----
+
+thread 'write_effects::a_correct_of_equal_words_leaves_a_disputed_mark_standing' (1824) panicked at crates/daemon/tests/portable_gateway/write_effects.rs:847:5:
+assertion `left == right` failed: mark_disputed: {"content":{"category":"DECISION","rationale":"a copper reason","summary":"a velvet harbor"},"outcome":"content","provenance":{"author":"p-1","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"revision":2}
+  left: String("inferred")
+ right: "disputed"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- write_effects::a_correct_of_equal_words_leaves_a_stale_mark_standing stdout ----
+
+thread 'write_effects::a_correct_of_equal_words_leaves_a_stale_mark_standing' (1825) panicked at crates/daemon/tests/portable_gateway/write_effects.rs:847:5:
+assertion `left == right` failed: mark_stale: {"content":{"category":"DECISION","rationale":"a copper reason","summary":"a velvet harbor"},"outcome":"content","provenance":{"author":"p-1","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"revision":2}
+  left: String("inferred")
+ right: "outdated"
+
+
+failures:
+    write_effects::a_correct_of_equal_words_leaves_a_disputed_mark_standing
+    write_effects::a_correct_of_equal_words_leaves_a_stale_mark_standing
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 455 filtered out; finished in 11.27s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+exit 101

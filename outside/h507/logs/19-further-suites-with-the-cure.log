@@ -1,0 +1,111 @@
+# seat h507: further suites with the cure at fa1aae20e8 (not asked by the lead; the seat's own check)
+$ cargo test -p portable-conformance --locked
+     Running unittests src/lib.rs (target/debug/deps/portable_conformance-7cd193e2c68f389d)
+running 36 tests
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.56s
+     Running tests/behind_the_end.rs (target/debug/deps/behind_the_end-0b152a6f69ff6ca9)
+running 4 tests
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+     Running tests/cases.rs (target/debug/deps/cases-95587fce25f63d26)
+running 44 tests
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.95s
+     Running tests/client_faults.rs (target/debug/deps/client_faults-53fb8b3c07627700)
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.99s
+     Running tests/clients_reading.rs (target/debug/deps/clients_reading-494ef3467e5951d3)
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+     Running tests/reach.rs (target/debug/deps/reach-3a83fa4fe9bc9826)
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/references.rs (target/debug/deps/references-871462502dfbcea1)
+running 12 tests
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+     Running tests/release.rs (target/debug/deps/release-c47fb6ddea2cab05)
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.96s
+     Running tests/scripted.rs (target/debug/deps/scripted-f1ec0d43a6773ea1)
+running 37 tests
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.82s
+     Running tests/shared_cases.rs (target/debug/deps/shared_cases-64f4e939bde47a52)
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+     Running tests/suite.rs (target/debug/deps/suite-d4ad7974174af4c0)
+running 56 tests
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.26s
+     Running tests/through_client.rs (target/debug/deps/through_client-c2022302d25f254a)
+running 40 tests
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.08s
+     Running tests/through_program.rs (target/debug/deps/through_program-e74a1f4076e697a1)
+running 54 tests
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.22s
+     Running tests/version_2.rs (target/debug/deps/version_2-adca013b27909880)
+running 38 tests
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+     Running tests/version_2_checks.rs (target/debug/deps/version_2_checks-7c00047b8f6aa3a3)
+running 28 tests
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+   Doc-tests portable_conformance
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+real	1m58.899s
+$ cargo test -p portable-gateway -p portable-contract --locked
+     Running unittests src/lib.rs (target/debug/deps/portable_contract-733cfb8d657504c8)
+running 36 tests
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+     Running tests/allocations.rs (target/debug/deps/allocations-3d5405db7c91d981)
+running 13 tests
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
+     Running tests/answers.rs (target/debug/deps/answers-fdb78e4733db6dad)
+running 51 tests
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+     Running tests/bounds.rs (target/debug/deps/bounds-a84c3f1cd689e3e2)
+running 7 tests
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+     Running tests/child_gateway.rs (target/debug/deps/child_gateway-39bdf879229ba045)
+running 9 tests
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+     Running tests/expiry.rs (target/debug/deps/expiry-666520c470e3c7eb)
+running 12 tests
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/held.rs (target/debug/deps/held-5135c759e310a2bc)
+running 35 tests
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+     Running tests/lines.rs (target/debug/deps/lines-fc54232e7a4d8f3f)
+running 8 tests
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.59s
+     Running tests/lowering.rs (target/debug/deps/lowering-8946b0b5046205ea)
+running 3 tests
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+     Running tests/plugin_parity.rs (target/debug/deps/plugin_parity-2b60dfa95f340dce)
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/ranking.rs (target/debug/deps/ranking-93c2f438c3b0b538)
+running 18 tests
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/requests.rs (target/debug/deps/requests-9d73ac996e829f01)
+running 43 tests
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+     Running tests/term_matcher.rs (target/debug/deps/term_matcher-f85e1792ff0a9274)
+running 8 tests
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.36s
+     Running tests/transport.rs (target/debug/deps/transport-376a2534f8178221)
+running 40 tests
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.61s
+     Running unittests src/lib.rs (target/debug/deps/portable_gateway-f92b2c67c5738d0a)
+running 45 tests
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+     Running tests/one_decode.rs (target/debug/deps/one_decode-77fc912f67197793)
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/root_parity.rs (target/debug/deps/root_parity-c7b4b3d0f72b6001)
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests portable_contract
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests portable_gateway
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+real	0m52.220s
+$ cargo test -p daemon --test portable_build --locked

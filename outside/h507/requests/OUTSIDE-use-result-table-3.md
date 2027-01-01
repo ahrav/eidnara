@@ -1,8 +1,8 @@
-OUTSIDE use: result table, part 3 of 3 (the documents' sentences against the runs; where the statement was not met; limits)
+OUTSIDE use: result table, part 3 of 4 (the documents' sentences against the runs; where the statement was not met; limits)
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, part 3 of 3; the parts are `OUTSIDE-use-result-table-1`, `-2` and `-3`.
+Nothing. This is an outside seat's result table for the lead, part 3 of 4; the parts are `OUTSIDE-use-result-table-1` to `-4`. Parts 1 and 3 were corrected in place at 07:15 UTC on 1 January (the count of writes sent again, which I had not made row by row, and the limits, which said that no Claude Code was run); each corrected place says so.
 
 ## What I have
 
@@ -22,7 +22,7 @@ Not borne out, or short of what a run shows:
 
 "Explicit authorized memory writes and corrections work across harnesses, and a retried write takes effect once."
 
-- Met in every cell of a retried write: 173 of 173 that were admitted took effect once (2 more were refused each time), by the tool mode, by `reference_writer`, in a real OpenCode, and against Pi's and OpenCode's memory tool on the same record.
+- Met in every cell of a retried write: 176 of 176 that were admitted in parts 2 to 5 took effect once (2 more were refused each time; corrected 07:12 UTC from 173 of 173), and 12 of 12 in the later rows, by the tool mode, by `reference_writer`, in a real OpenCode, and against Pi's and OpenCode's memory tool on the same record.
 - Met for writes across harnesses in both directions: what the tool-only harness writes, Pi and OpenCode list, find, read, revise and archive (rows 41 to 44, 60); what their memory tool writes, the tool-only harness finds, reads, corrects and retires (rows 34, 35, 43, 45).
 - Not met, row 48: a correction of a rule that the person typed is refused to the tool-only harness's agent, as it is to Pi's agent; the tool-only harness alone does not say why or where the person can make it.
 - Not met, row 51: a retirement of a captured sentence that is no statement of the user's own works from Pi's agent (no `principal` set) and is refused from the tool-only harness, whose Bind must name a principal.
@@ -32,4 +32,5 @@ Not borne out, or short of what a run shows:
 
 ### 8. Limits
 
-One host, one run a cell unless the row says more; no model made a call, and no Claude Code, Codex, Gemini or Qwen was run (none is on this host), so the README's lines for Claude Code were read and not walked. The real Pi and OpenCode sessions ran over the repository's fixture daemon with its scripted provider; every other cell ran over the installed daemon of the README's Install block, whose capture, reviews and ranked search were not in the runs (no summarizer model). The plugins' calls in parts 3 and 4 were made by the seat's driver over the plugins' own tool bodies, not typed into a terminal. The payload's inputs came from the release and not from `inputs:fetch`.
+One host, one run a cell unless the row says more; no model made a call. When parts 1 to 3 of this table were first filed no Claude Code had been run and this paragraph said so; Claude Code 2.1.358 was then installed from npm and walked by the README's lines with a scripted model (rows 70 to 72, six runs). No Codex, Gemini or Qwen was run. The real Pi and OpenCode sessions ran over the repository's fixture daemon with its scripted provider; every other cell ran over the installed daemon of the README's Install block, whose capture, reviews and ranked search were not in the runs (no summarizer model). The plugins' calls in parts 3 and 4 and in rows 62, 66, 67 and 73 were made by the seat's driver over the plugins' own tool bodies, not typed into a terminal and not by a model. The payload's inputs came from the release and not from `inputs:fetch`.
+

@@ -1,8 +1,8 @@
-OUTSIDE use: result table, part 1 of 3 (what was walked; from Install to the first written; a record, a correction, a retirement and each sent again)
+OUTSIDE use: result table, part 1 of 4 (what was walked; from Install to the first written; a record, a correction, a retirement and each sent again)
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, part 1 of 3; the parts are `OUTSIDE-use-result-table-1`, `-2` and `-3`.
+Nothing. This is an outside seat's result table for the lead, part 1 of 4; the parts are `OUTSIDE-use-result-table-1` to `-4`. Parts 1 and 3 were corrected in place at 07:15 UTC on 1 January (the count of writes sent again, which I had not made row by row, and the limits, which said that no Claude Code was run); each corrected place says so.
 
 ## What I have
 
@@ -70,8 +70,11 @@ All on workspaces that map no project, principal `me`, through new servers unles
 | 32 | the bounds of the schema, 17 calls: `write_id` of 0, 128 and 129 bytes and absent, a blank category, an empty summary, no rationale, two forms, no form, an argument the tool does not define, `source` `host_records`, a revision as text, revision 0, a key of 513 bytes, content of 131,072 and 131,073 bytes | 11 refused with `malformed_request`, each second block naming the argument or the rule ("The argument `write_id` is out of its range.", "The call holds no form or more than one; ..."); 128 bytes and 131,072 bytes `written`; `host_records` `denied`; revision 0 `missing` | 2 | each bound is where the schema states it |
 | 33 | launches that do not authorize: versions 1 and 2 with `find` and `read` alone; `write` with `host_records` and no `memory`; version 1 alone with `write` | two tools listed; `memory_write` `{"code":-32602,"message":"Unknown tool"}`, 3 of 3 | 0 | "The third is listed only where the launch offers version 2 and lists `write` and `memory`" holds |
 
-Of the writes in this table and the next parts, 175 were sent more than once under their `write_id` (2 to 5 sends each:
-same server, new server, another `host_session`, behind a dropped answer, behind a stopped daemon, an archive and a
-switch, at a deadline, from three servers at once, by `reference_writer`, in a real OpenCode). 173 took effect once; 2
-were refused each time (`record_protected`) and took none; 0 took effect twice.
+Of the writes in parts 2 to 5, 178 were sent more than once under their `write_id`, or under the plugin's call id (2 to 5
+sends each: same server, new server, another `host_session`, behind a dropped answer, behind a stopped daemon, an archive
+and a switch, at a deadline, from three servers at once, by `reference_writer`, in a real OpenCode). By row: 14 (1), 16
+with 21 (1), 17 (1), 20 (1), 23 (5), 24 (2), 25 (6), 26 (100), 27 (40), 28 (1), 29 with 30 (1), 31 (2), 33 (1); 35 (1),
+40 (1), 42 (1), 43 (1), 44 (1), 45 (2), 46 (1); 51 (1), 53 (1); 56, 57, 59 and 60 (1 each). 176 took effect once; 2 were
+refused each time (`record_protected`, rows 51 and 52) and took none; 0 took effect twice. (Corrected 07:12 UTC: this
+paragraph first read 175, 173 and 2, a tally that I had not made row by row; by row it is 178, 176 and 2.)
 

@@ -1,0 +1,60 @@
+## CC0 Claude Code, installed from npm: 2.1.358 (Claude Code)
+## CC1 the registration, as the README gives it, from the project's root (/data/tsw/tmp/h507.J4b8k6/ccproj)
+$ claude mcp add eidnara --scope local --env XDG_DATA_HOME="/data/tsw/tmp/h507.J4b8k6/data" -- "/data/tsw/tmp/h507.J4b8k6/install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host" gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h507.J4b8k6/ccproj","existing_project":true}'
+Added stdio MCP server eidnara with command: /data/tsw/tmp/h507.J4b8k6/install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h507.J4b8k6/ccproj","existing_project":true} to local config
+File modified: /data/tsw/tmp/h507.J4b8k6/home/.claude.json [project: /data/tsw/tmp/h507.J4b8k6/ccproj]
+status: 0
+$ claude mcp get eidnara
+eidnara:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: stdio
+  Command: /data/tsw/tmp/h507.J4b8k6/install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host
+  Args: gateway --tools {"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h507.J4b8k6/ccproj","existing_project":true}
+  Environment:
+    XDG_DATA_HOME=/data/tsw/tmp/h507.J4b8k6/data
+
+To remove this server, run: claude mcp remove eidnara -s local
+status: 0
+## cc-put
+$ claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000001","put":{"content":{"category":"FACT","summary":"The drawbridge is raised at six, says Claude Code.","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"written","request_id":"call-1","revision":1}
+status: 0
+count behind: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## cc-put-again
+$ claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000001","put":{"content":{"category":"FACT","summary":"The drawbridge is raised at six, says Claude Code.","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"written","request_id":"call-1","revision":1}
+status: 0
+count behind: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## CC2 a rule in capture's form, laid by the seeding mode in Claude Code's project
+{"object_id":"mem_f95ea441cdfb8d973beceb23f15c0710","revision":1}
+## cc-find-correct
+$ claude -p "CALL mcp__eidnara__memory_find {"query":"drawbridge","sources":["memory"],"limit":5}
+CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000002","correct":{"key":"mem_135677f3e4e0f2765f7187b897649052","revision":1,"content":{"category":"FACT","summary":"The drawbridge is raised at seven, says Claude Code.","rationale":""}}}
+CALL mcp__eidnara__memory_read {"source":"memory","key":"mem_135677f3e4e0f2765f7187b897649052","revision":1}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","results":[{"key":"mem_f95ea441cdfb8d973beceb23f15c0710","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"memory"},{"key":"mem_135677f3e4e0f2765f7187b897649052","label":"inferred","provenance":{"author":"me","scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"written","request_id":"call-2","revision":2}
+TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"changed","request_id":"call-3","revision":2}
+status: 0
+count behind: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## cc-protected
+$ claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000003","correct":{"key":"mem_f95ea441cdfb8d973beceb23f15c0710","revision":1,"content":{"category":"PROJECT_RULES","summary":"Always sound the horn twice before the drawbridge moves.","rationale":""}}}
+CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000004","retire":{"key":"mem_f95ea441cdfb8d973beceb23f15c0710","revision":1}}
+CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000001","put":{"content":{"category":"FACT","summary":"another text under the first write_id","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"refusal":"record_protected","request_id":"call-1"}
+TOOL SAID: {"refusal":"record_protected","request_id":"call-2"}
+TOOL SAID: {"refusal":"write_id_reused","request_id":"call-3"}
+status: 0
+count behind: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## cc-no-write-allowed
+$ claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000005","put":{"content":{"category":"FACT","summary":"The toll is paid at the south gate.","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+TOOL SAID: Claude requested permissions to use mcp__eidnara__memory_write, but you haven't granted it yet.
+status: 0
+count behind: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## cc-retire
+$ claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"cc0de000000000000000000000000006","retire":{"key":"mem_135677f3e4e0f2765f7187b897649052","revision":2}}
+CALL mcp__eidnara__memory_read {"source":"memory","key":"mem_135677f3e4e0f2765f7187b897649052","revision":2}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"written","request_id":"call-1","revision":2}
+TOOL SAID: {"outcome":"missing","request_id":"call-2"}
+status: 0
+count behind: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}

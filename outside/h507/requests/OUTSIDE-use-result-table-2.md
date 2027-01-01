@@ -1,8 +1,8 @@
-OUTSIDE use: result table, part 2 of 3 (the same memory from the other side; a typed rule corrected from the tool-only harness; the second reference example)
+OUTSIDE use: result table, part 2 of 4 (the same memory from the other side; a typed rule corrected from the tool-only harness; the second reference example)
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, part 2 of 3; the parts are `OUTSIDE-use-result-table-1`, `-2` and `-3`.
+Nothing. This is an outside seat's result table for the lead, part 2 of 4; the parts are `OUTSIDE-use-result-table-1` to `-4`. Parts 1 and 3 were corrected in place at 07:15 UTC on 1 January (the count of writes sent again, which I had not made row by row, and the limits, which said that no Claude Code was run); each corrected place says so.
 
 ## What I have
 

@@ -17,3 +17,8 @@ B1='{"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me",
 tool() { run bun /home/tsw/research/outside/rig/tool.ts "$S/data/eidnara/run/connection.json" "$@"; }
 P=$S/proj
 BP='{"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h507.J4b8k6/proj","existing_project":true}'
+# The person's shell for Claude Code 2.1.358 (installed from npm under the seat's home), pointed at the scripted model.
+CCP=$S/ccproj
+cc() { env -i PATH=$S/home/g/bin:$I/node_modules/.bin:/opt/node/line-24/bin:/usr/bin:/bin HOME=$S/home TERM=dumb ANTHROPIC_BASE_URL=http://127.0.0.1:18507 ANTHROPIC_API_KEY=h507-scripted-only-key-of-no-account DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$@"; }
+# ccrun <cell> <allowed tools> <prompt>: one headless run as the README's line gives it, from the project's root
+ccrun() { local cell=$1 allowed=$2 prompt=$3; echo "$cell" > $S/peer/cell; echo "## $cell"; echo "\$ claude -p \"$prompt\" --allowedTools \"$allowed\""; ( cd $CCP && cc timeout 120 claude -p "$prompt" --allowedTools "$allowed" < /dev/null 2>&1 ); echo "status: $?"; }
