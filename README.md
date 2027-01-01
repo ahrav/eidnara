@@ -1739,10 +1739,11 @@ project's memory is still given to a session, listed and searched, and capture a
 store a memory with `eidnara_memory`.
 
 Where the file has to stand depends on the harness. A Pi session reads the file at the Git worktree root of its working
-directory, or in that directory outside a repository. For an OpenCode session the daemon reads the file in the
-directory OpenCode reports for it, for the memory block, the capture and the folding. Where that directory is below the
-root of the innermost checkout that holds it, memory is also off if the file at that root says `false` for
-`memory.enabled` or gives no JSON object; no earlier version stands in for that file, except for the memory tools. A
+directory, or in that directory outside a repository. For an OpenCode session in a folder below a checkout's root the
+daemon reads the file at that root, as for Pi; in a folder that keeps a memory of its own, or whose own file says
+`false` for a memory switch or cannot be read, it reads the file in that folder, for the memory block, the capture and
+the folding. In such a folder memory is also off if the file at the root says `false` for `memory.enabled` or gives no
+JSON object; no earlier version stands in for that file there, except for the memory tools. A
 `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well. OpenCode's
 memory tools and its status go by the file at that root, and name no file below it.
 
