@@ -654,10 +654,12 @@ runs on; run `eidnara daemon stop` then, and open the harness.
 To be able to go back to the earlier build with the store as it was, take step 3 in any case, see `eidnara daemon status`
 say `stopped (not_running)` ahead of the install, and then keep a copy of `$XDG_DATA_HOME/eidnara/context`, which is
 under `~/.local/share` where that variable is not set, as [the pinned build's section](#the-contract-releases-pinned-build)
-says. Without the copy, the steps of the way back below bring back the earlier packages and not the earlier store; where
-the baselines differ, the earlier build refuses the store that the later one left. The second copies of what was said
-that the later build deletes in the background are read by no session, and that they are gone keeps no earlier build of
-an equal baseline from opening the store.
+says. Where you installed the admission records of the search index, which a standard installation does not have, that
+copy alone is not enough: the rollback rule in [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md)
+says what to copy then. Without the copy, the steps of the way back below bring back the earlier packages and not the
+earlier store; where the baselines differ, the earlier build refuses the store that the later one left. The second
+copies of what was said that the later build deletes in the background are read by no session, and that they are gone
+keeps no earlier build of an equal baseline from opening the store.
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
@@ -1267,9 +1269,12 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
 reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
-host's own gives for one person, and reads each result again before it prints it, and needs a gateway built from this
-checkout's source. The example `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs
-such a gateway too; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+host's own gives for one person, and reads each result again before it prints it. A result can still be gone by the
+time the line is printed, and the line says `complete` also where a result was left out as gone, so a host reads each
+key again right ahead of its use. The example needs a gateway that takes a host's records: the one in the package of
+the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
+`reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
+checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
@@ -1661,7 +1666,7 @@ this: its session file holds the newest summaries and keeps every message.
 2. Set `"enabled": false` in [the user file](#configuration) of each harness, which is one for OpenCode and Pi as a
    rule, and in the daemon's where that is another one. What you type while it is off is not read into memory when you
    turn Eidnara on again; what was stored before stays, and is served again then. Turn it on by changing the file, not
-   by removing it: [the capture settings](#configuration) name that and two more cases in which it can be read. A file
+   by removing it: [the capture settings](#configuration) name the cases in which it can be read. A file
    that does not parse is no way to turn memory off: it loads with `enabled` on, no new session is folded, and memory is
    off for a session of a harness that starts beside it, and for a new session in Pi, which reads the file anew. A
    directory that an OpenCode server had open before the file broke, and a gateway, go by an earlier version of the file
@@ -1680,6 +1685,11 @@ this: its session file holds the newest summaries and keeps every message.
    plugins stored, but what an operator imported.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
+   A session that you deleted in Pi while Eidnara was off is deleted in Pi alone: the first Pi that opens with Eidnara
+   on can read what still waited of it for memory, before you type. To keep that out, write
+   `"memory": { "auto_capture": false }` in the same edit that turns Eidnara on, run `/eidnara-forget`, and take the
+   line out again once it has answered:
+   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
@@ -2403,8 +2413,10 @@ own file count the same way, and a file of your own that Eidnara cannot read, or
 then, also in a session that is open. A harness that you start with `"enabled": false` counts the same way: once you
 take the line out, Eidnara reads from that change of your file on, and nothing that was said before it. So to keep an
 evening out of memory, turn capture, memory or Eidnara off in your own file, and turn it on again by changing that file,
-not by removing it. A message that its harness gives no time is read all the same where Eidnara did not see that memory
-was off. Capture turned off in a project's file alone does not do it.
+not by removing it. Nor by putting another directory or disk in the place of the one that holds it, or by changing a
+link that another link leads through: the file that you then have bears its own earlier time, and what you typed
+meanwhile can be read. A message that its harness gives no time is read all the same where Eidnara did not see that
+memory was off. Capture turned off in a project's file alone does not do it.
 
 Turning capture off turns no summary off: where a summarizer model is set and Eidnara manages the context window, a long
 session is still summarized by that model, and what you type is still stored with the session's history. The same
