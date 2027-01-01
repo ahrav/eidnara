@@ -2193,8 +2193,9 @@ says so.
   a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
-  under the workspace that the file was written from stops at a record that was erased there since; under any other it
-  stores the text that the file holds. On a build that serves `write`,
+  stops at a record that was erased since in the workspace that it is imported into, under the same data root; an erase in
+  another workspace or under another data root does not reach it, and the import stores the text that the file holds. On a
+  build that serves `write`,
   the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
   writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose
   outcome it does not know only under the data root that it sent the write to, and there only while the workspace is not
