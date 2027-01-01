@@ -2024,7 +2024,8 @@ repository.
   that request, and the next request reads again.
 - Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
   a session of the user's own is not for a subagent.
-- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good. Where OpenCode's own
+  configuration takes the tool away, that decides for every session, from its first prompt on (ticket #2501).
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
   map shows it. The guidance told such a subagent to call a tool that it did not have.
 - Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
