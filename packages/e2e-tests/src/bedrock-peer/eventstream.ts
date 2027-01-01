@@ -103,3 +103,26 @@ export function decodeMessages(stream: Uint8Array): DecodedMessage[] {
     }
     return messages;
 }
+
+/** The events of an answer, each its type and its member, up to the metadata that ends a stream. */
+export type AnswerEvents = Array<[string, unknown]>;
+
+export function textEvents(text: string): AnswerEvents {
+    return [
+        ["messageStart", { role: "assistant" }],
+        ["contentBlockDelta", { contentBlockIndex: 0, delta: { text } }],
+        ["contentBlockStop", { contentBlockIndex: 0 }],
+        ["messageStop", { stopReason: "end_turn" }],
+    ];
+}
+
+export function toolUseEvents(toolUseId: string, name: string, input: unknown): AnswerEvents {
+    const call = { toolUse: { input: JSON.stringify(input) } };
+    return [
+        ["messageStart", { role: "assistant" }],
+        ["contentBlockStart", { contentBlockIndex: 0, start: { toolUse: { toolUseId, name } } }],
+        ["contentBlockDelta", { contentBlockIndex: 0, delta: call }],
+        ["contentBlockStop", { contentBlockIndex: 0 }],
+        ["messageStop", { stopReason: "tool_use" }],
+    ];
+}

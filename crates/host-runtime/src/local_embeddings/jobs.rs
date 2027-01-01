@@ -34,7 +34,7 @@ pub enum AdmitOutcome {
     Conflict,
     /// Key not retained and not the canonical key of its payload.
     KeyMismatch,
-    /// New job admitted; the caller must start exactly one worker for it.
+    /// New job admitted; the caller hands it to the worker that it started ahead of this admission, one handoff for each `Admitted`.
     Admitted { job_id: String, seq: u64 },
     /// Admission capacity is exhausted and nothing evictable remains.
     Full,

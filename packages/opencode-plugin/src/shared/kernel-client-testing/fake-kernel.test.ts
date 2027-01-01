@@ -325,7 +325,7 @@ describe("FakeKernel admission classes", () => {
         for (const operation of [
             { op: "erase_decision", object_id: "mem_old", operator_id: "operator" },
             { op: "refer_reference", key: "key", revision: 1, order: 1, fields: ["field"] },
-            { op: "retire_reference", key: "key", revision: 1 },
+            { op: "retire_reference", key: "key", revision: 1, order: 1 },
             { op: "no_such_operation" },
         ]) {
             const kernel = new FakeKernel();

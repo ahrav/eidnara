@@ -6,7 +6,7 @@
  */
 
 import { afterAll, beforeAll, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
@@ -15,7 +15,7 @@ import { awaitStore, untagged } from "./pi-runner/rust-fixture";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import { buildDirectHostFixture, HermeticHostStack } from "./rust-runner/hermetic-host";
 import { git } from "./source-corpus/materialize";
-import { standingRules, storedRows } from "./standing-rules";
+import { memoryBlock, standingRules, storedRows } from "./standing-rules";
 import {
     awaitCapture,
     captureConfig,
@@ -37,6 +37,8 @@ const TEXTS = Object.values(HELD);
 const said = (text: string): string => text.replace("User stated: ", "");
 /** Typed by the first person behind the reads of her later session. */
 const LAST = "Write every commit title in the present tense qn06.";
+/** The file that a message of the first person's first session names and Pi then reads. Pi's sessions alone note one. */
+const FILE = "release-steps.txt";
 /**
  * The rule that each reader typed for itself, and what is kept for another alone. The new person is the second one in
  * the first session of that name, ahead of its own rule; the unnamed one is a later session of the home that names nobody.
@@ -117,6 +119,8 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     };
     await note(HELD.noted);
     await note(HELD.fact, { forProject: true });
+    if (name === "pi")
+        await model.call(first.session, "read", { path: FILE }, `Read ${FILE} first.`);
     await first.read();
     const second = await begin("second");
 
@@ -127,6 +131,7 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         const request = conversation(session.mock, before);
         // `standingRules` reads `request` alone.
         const rules = standingRules({ request } as CapturedBedrockRequest).sort();
+        const isFileListed = memoryBlock({ request }).includes(FILE);
         // A route of each person is bound for the ids and closed. Behind them the route that the daemon bound last was
         // the first person's, whoever reads.
         const rows = await storedRows(host, second.identity);
@@ -145,7 +150,7 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         const textOf = (id: string) => memories.find(({ objectId }) => objectId === id)?.content;
         const got = ids.map((id) => (missingObjectIds.includes(id) ? [] : [textOf(id)]));
         await read();
-        return { rules, hits, listed, got };
+        return { rules, isFileListed, hits, listed, got };
     };
     const fresh = await givenTo(second);
     await second.type(said(HELD.second));
@@ -155,12 +160,14 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     const later = await begin("first");
     const hers = await givenTo(later);
     await later.type(LAST);
+    const nobody = await begin("nobody");
     return {
         first: { ...hers, offered: model.offered.get(LAST) },
         second: { ...his, offered: model.offered.get(said(HELD.second)) },
         new: { ...fresh, offered: model.offered.get(ASKED) },
-        unnamed: await givenTo(await begin("nobody")),
+        unnamed: await givenTo(nobody),
         told: JSON.stringify(sent.map(({ body }) => body)),
+        toldNobody: JSON.stringify(nobody.session.mock.requests().slice(nobody.before)),
     };
 }
 
@@ -183,6 +190,7 @@ export function itKeepsEachPersonsWords(
         roots.push(noteFixtureRoot(root));
         const workdir = join(root, "work");
         mkdirSync(workdir);
+        writeFileSync(join(workdir, FILE), "Tag the release first.\n");
         git(workdir, ["init", "-q"]);
         host = await HermeticHostStack.start({
             dataDir: join(root, "data"),
@@ -208,7 +216,8 @@ export function itKeepsEachPersonsWords(
     });
 
     // The first person's tests are the arrival, by the same readers. Each of the others rejects a plugin that knows no
-    // name, and all but the block's, which has no line for a note, a `create` that leaves the note to the project.
+    // name, and all but the two of the block, which has no line for a note, a `create` that leaves the note to the
+    // project. The one of the file rejects a daemon that keeps its record for the project.
     for (const person of ["first", "second", "new", "unnamed"] as const) {
         const { own, others } = READERS[person];
         const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
@@ -217,6 +226,11 @@ export function itKeepsEachPersonsWords(
             const kept = own.map((rule) => `(for this user alone) ${rule}`);
             expect(run[person].rules).toEqual([...kept, HELD.nameless]);
         });
+
+        if (name === "pi")
+            it(`${person === "first" ? "lists" : "does not list"} the first person's file for the ${person} person`, () => {
+                expect(run[person].isFileListed).toBe(person === "first");
+            });
 
         it(`finds nothing of the other's by the ${person} person's search`, () => {
             expect(run[person].hits).toEqual(given);
@@ -247,4 +261,11 @@ export function itKeepsEachPersonsWords(
         const { others } = READERS.second;
         expect(others.filter((text) => run.told.includes(said(text)))).toEqual([]);
     });
+
+    if (name === "pi")
+        it("sends the first person's file to neither the second person's model nor the one with no name", () => {
+            expect(run.told.includes(FILE)).toBe(false);
+            expect(run.toldNobody.includes(ASKED)).toBe(true);
+            expect(run.toldNobody.includes(FILE)).toBe(false);
+        });
 }

@@ -25,6 +25,9 @@ const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
 const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
+/// Behind the first transform of a pass on `ses` that is accepted, directly ahead of the hold of the process's map under
+/// which the pass looks at the count of deletes and writes its proof.
+pub(super) const AHEAD_OF_THE_PROOF: &str = "ahead_of_proof:ses";
 
 /// Leaves `hook` at `step` for the next request of `handler` that comes there. A hook can leave another.
 pub(super) fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
@@ -1087,22 +1090,35 @@ async fn a_pass_whose_last_question_cannot_be_read_ends_with_no_answer_of_the_st
 /// pass is refused, leaves neither a proof in the process nor, on a route that names a person, a root and a mark in the
 /// store, and is not counted as received, and the other project's next status and delete are refused. So is a pass of
 /// `alice` on her route's own root where bob's first mark stands there. The controls: behind the first row of another
-/// session, and behind one that her own call or nobody's makes on her root, the pass is accepted and proves its root. It
-/// rejects a pass that asks no more, one that is refused wherever the count has moved, and a refusal that leaves a receipt.
+/// session, and behind one that her own call or nobody's makes on her root, the pass is accepted and proves its root; and
+/// so is, behind the first row of another session, a pass that only its window let in, which shows the conversation that the
+/// first project's pass made. It rejects a pass that asks no more, one that is refused wherever the count has moved, also
+/// by a last check that asks the plain rule without the window, and a refusal that leaves a receipt.
 #[tokio::test(flavor = "current_thread")]
 async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_its_question() {
+    const MAKING: u16 = 7;
     let (elsewhere, own) = (false, true);
-    for (person, made, (at_root, maker), is_refused) in [
-        (None, "ses", (elsewhere, None), true),
-        (Some("alice"), "ses", (elsewhere, None), true),
-        (None, "another", (elsewhere, None), false),
-        (Some("alice"), "another", (elsewhere, None), false),
-        (Some("alice"), "ses", (own, Some(BOBS_TERM)), true),
-        (Some("alice"), "ses", (own, Some(ALICES_TERM)), false),
-        (Some("alice"), "ses", (own, None), false),
+    for (person, made, (at_root, maker), is_refused, is_let_in_by_its_window) in [
+        (None, "ses", (elsewhere, None), true, false),
+        (Some("alice"), "ses", (elsewhere, None), true, false),
+        (None, "another", (elsewhere, None), false, false),
+        (Some("alice"), "another", (elsewhere, None), false, false),
+        (Some("alice"), "ses", (own, Some(BOBS_TERM)), true, false),
+        (Some("alice"), "ses", (own, Some(ALICES_TERM)), false, false),
+        (Some("alice"), "ses", (own, None), false, false),
+        (None, "another", (elsewhere, None), false, true),
+        (Some("alice"), "another", (elsewhere, None), false, true),
     ] {
-        let case = format!("{person:?}, {made}, own root: {at_root}, by {maker:?}");
+        let case = format!(
+            "{person:?}, {made}, own root: {at_root}, by {maker:?}, by its window: {is_let_in_by_its_window}"
+        );
         let (handler, store, _dir, mut root) = two_projects_of_one_id();
+        if is_let_in_by_its_window {
+            bind_ses(&handler, MAKING, &root);
+            let passed = accepted_pass(&handler, MAKING, stored_window()).await;
+            assert_eq!(passed["committed"], json!(true), "{case}");
+            passes_settled(&handler).await;
+        }
         let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
         binding.principal = person.map(str::to_owned);
         if at_root == own {
@@ -1117,6 +1133,7 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
         let answer = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
         passes_settled(&handler).await;
         assert_ne!(store.first_marks(), 0, "the hook ran");
+        assert!(rows_of(&store, made).0.is_some(), "{case}: the hook ran");
         let reader = handler.facade_binding(test_route(OTHER)).unwrap().reader();
         if !is_refused {
             assert!(answer.contains("\"committed\":false"), "{case}: {answer}");
@@ -1145,12 +1162,21 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
 
 /// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever
 /// moves the count: the stored state that a second question reads first is out of reach by then, and the status is served.
-/// Where the process has forgotten the lineage, as behind a delete, the second question finds it on another root and the
-/// status is refused. It rejects a compare for every route, and one for a route alone that names a person.
+/// It is so by the session's stored state too, with no live transform route of the root left: the route is closed and bound
+/// anew. Where the process has forgotten the lineage, as behind a delete, the second question finds it on another root and
+/// the status is refused. It rejects a compare for every route, one for each route without a live transform route, and one
+/// for a route alone that names a person.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_that_names_nobody_asks_again_only_where_its_session_is_not_held_proven() {
-    for is_held in [true, false] {
+    for (is_held, is_live) in [(true, true), (true, false), (false, true)] {
         let (handler, store, _dir, root) = session_of_nobody().await;
+        if !is_live {
+            let bound_anew = handler.facade_binding(test_route(NOBODYS)).unwrap();
+            handler.unbind_route(test_route(NOBODYS));
+            handler.bind_route(test_route(NOBODYS), bound_anew);
+            let routes = handler.transform_route_channels.lock().unwrap();
+            assert!(routes.values().all(|(session, _)| session != "ses"));
+        }
         let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
         *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
             mark_another_session(&moved, &root, 0);
@@ -1336,13 +1362,15 @@ async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_qu
 
 /// A descent's prior conversation is made by another project's first pass, with a history segment, between the descent's
 /// question and its copy: a prior that had no row, and one that this process held proven for the descent's own project
-/// until its delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It rejects
-/// a copy that carries the count for a person's route alone, and one that carries none where the prior was proven at the
-/// question.
+/// until its delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It is so
+/// too where the first row of another session overtakes the first copy and the prior is made behind the question that
+/// follows, ahead of the second copy. It rejects a copy that carries the count for a person's route alone, one that
+/// carries none where the prior was proven at the question, and a count that is read behind the questions of a retry.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_made() {
     const MAKING: u16 = 7;
-    for is_own_at_the_question in [false, true] {
+    for (is_own_at_the_question, behind_a_retry) in [(false, false), (true, false), (false, true)] {
+        let case = format!("own: {is_own_at_the_question}, behind a retry: {behind_a_retry}");
         let (handler, store, _dir, root) = two_projects_of_one_id();
         bind_ses(&handler, MAKING, &root);
         if is_own_at_the_question {
@@ -1351,7 +1379,7 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
         let (beside, stored) = (Arc::clone(&handler), Arc::clone(&store));
         let behind = Arc::new(Mutex::new(None));
         let saw = Arc::clone(&behind);
-        leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        let made = move || {
             let made = std::thread::spawn(move || {
                 let runtime = a_runtime();
                 if is_own_at_the_question {
@@ -1365,15 +1393,22 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
             let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
             stored.append_history_segments("ses", &segments).unwrap();
             *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
-        });
+        };
+        if behind_a_retry {
+            let core = Arc::clone(&handler.core);
+            let (overtaken, at) = (Arc::clone(&store), root.clone());
+            leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+                row_of_another_session(&overtaken, &at, 0);
+                leave_at(&core, ASKED, made);
+            });
+        } else {
+            leave_at(&handler, AHEAD_OF_THE_COPY, made);
+        }
         let answer = answer_on(&handler, OTHERS_FORK, descent_from_ses()).await;
-        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{is_own_at_the_question}");
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
         passes_settled(&handler).await;
         let behind = behind.lock().unwrap().take().expect("the hook ran");
-        assert!(
-            rows_of_each_table(&store) == behind,
-            "{is_own_at_the_question}"
-        );
+        assert!(rows_of_each_table(&store) == behind, "{case}");
         let (_, segments, roots) = rows_of(&store, "ses");
         assert_eq!((segments, roots), (1, root_values(&root, &[])));
     }

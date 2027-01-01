@@ -305,11 +305,13 @@ impl Rows<'_> {
     }
 }
 
-/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again.
+/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again,
+/// which each send of a reference's has for itself.
 pub struct Commit<'a> {
     /// Its actor is the principal of the binding.
     pub intent: Intent<'a>,
-    /// Over the members of the request alone, and nothing that was read from the store.
+    /// Over the members of the request alone, and nothing that was read from the store. Of a reference it is over the
+    /// operation key alone.
     pub request_digest: &'a str,
     /// The memory tool's, but for a `correct` of a head that was read, which keeps the head's.
     pub source_kind: &'a str,
@@ -328,8 +330,12 @@ pub enum CaptureStep<'a> {
     HandIn(&'a [HandedIn<'a>]),
     /// `memory.capture.next`: leases a piece of the model work that the queue needs.
     Next,
-    /// `memory.capture.submit`: hands back what a model answered to the piece under `lease`.
-    Submit { lease: &'a str, output: &'a str },
+    /// `memory.capture.submit`: hands back what came of the piece under `lease`, a model's output or, as the error, the
+    /// daemon's word for why there is none.
+    Submit {
+        lease: &'a str,
+        result: Result<&'a str, &'static str>,
+    },
 }
 
 /// A message as `memory.capture` takes it.
@@ -575,11 +581,14 @@ impl Daemon for Wire {
                 body["unattended"] = json!(true);
                 body
             }
-            CaptureStep::Submit { lease, output } => {
+            CaptureStep::Submit { lease, result } => {
                 let mut body = route.body("memory.capture.submit");
                 body["unattended"] = json!(true);
                 body["lease"] = json!(lease);
-                body["output"] = json!(output);
+                match result {
+                    Ok(output) => body["output"] = json!(output),
+                    Err(error) => body["error"] = json!(error),
+                }
                 body
             }
         };
