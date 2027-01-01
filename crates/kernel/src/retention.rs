@@ -194,10 +194,12 @@ impl KernelStore {
     }
 
     /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC. Behind them it tries once the
-    /// truncation of the log that the store owes ([`Self::owe_log_truncation`]), holding the writer for a reader no
-    /// longer than 25 ms, by the rule that stands at the head of the function behind this one: only where every step
-    /// of the call answered and the artifact GC counted no failed candidate. A try that fails or is held back fails no
-    /// call, and the next call tries again.
+    /// truncation of the log that the store owes, waiting no longer than 25 ms for the writer and then for a reader.
+    /// The store owes one from its open on, since the build before it can have ended with one unpaid, and from each
+    /// [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty
+    /// ([`Self::checkpoint_truncate`]). The try runs only where every step of the call answered and the artifact GC
+    /// counted no failed candidate, so a failure that repeats at every call keeps it away for as long as it lasts. A
+    /// try that fails or is held back fails no call, and the next call that meets the condition tries again.
     ///
     /// Staging changes commit before artifact GC acquires the writer. A later artifact-GC failure
     /// does not roll back already committed staging maintenance.
@@ -209,7 +211,8 @@ impl KernelStore {
     ///
     /// Returns [`KernelError::InvalidInput`] when `now` is negative. Any maintenance, writer,
     /// lease-fence, SQLite, or artifact-GC failure propagates, but for the failure of one artifact candidate, which
-    /// `failed_candidates` counts; a lost fence at a candidate propagates.
+    /// `failed_candidates` counts, and for a failure of the owed truncation's try; a lost fence at a candidate
+    /// propagates.
     pub fn run_staging_maintenance(
         &self,
         now: i64,
@@ -226,10 +229,11 @@ impl KernelStore {
     /// stays owed, and the next call tries. So a step that fails at every call keeps the try away for as long as it
     /// fails.
     ///
-    /// The rule sees what this call's own steps answered. It does not see a page that no step read, a read of
-    /// another call or thread, an entry of the log's name that alone was replaced inside the held root, or the two
-    /// answers that the walk takes for none by its own design: a refused removal of owed reservations in a pass with
-    /// no candidate, and a replay checkpoint that stands above the tip.
+    /// The rule sees what this call's own steps answered or counted. It does not see a page that no step read, a read
+    /// of another call or thread, or an entry of the log's name that alone was replaced inside the held root. Nor does
+    /// it see what the collector and the usage count take for no failure by their own design: a refused removal of
+    /// owed reservations in a pass with no candidate or at a purge that resumes, a replay checkpoint that stands
+    /// above the tip, an entry of the object tree that could not be read, and a usage count that did not finish.
     fn run_staging_maintenance_inner(
         &self,
         now: i64,

@@ -255,13 +255,14 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// A maintenance pass waits for a reader at its truncating checkpoint no longer than its own 25 ms, and puts the
-/// writer's wait back as it found it, behind a checkpoint that was held back and behind one that ran. The reader
-/// here goes a second behind the start of the pass's try: the try is held back and leaves the log, where a try on the
-/// writer's own wait of four seconds would have waited the reader out and emptied it.
+/// A maintenance pass that a reader holds back at its truncating checkpoint ends within a second and leaves the log,
+/// and the pass puts the writer's wait back as it found it: behind a checkpoint that was held back, behind one that
+/// ran, and behind one whose statement failed. Rejects a try on the writer's own wait of four seconds, and a pass that
+/// leaves its own wait on the writer, also where the statement's error would come ahead of the restore.
 #[cfg(feature = "test-support")]
 #[test]
 fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     let timeout = Duration::from_secs(4);
@@ -269,33 +270,58 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
     let reader = Connection::open(&store.db_path).unwrap();
     let rows = "BEGIN; SELECT COUNT(*) FROM commit_log";
     reader.execute_batch(rows).unwrap();
-    let (mut reader, gone) = (Some(reader), Arc::new(AtomicBool::new(false)));
-    let went = Arc::clone(&gone);
-    store.on_storage_step_for_test(crate::ArtifactStorageStep::LogTruncate, move || {
-        if let Some(reader) = reader.take() {
-            let went = Arc::clone(&went);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_secs(1));
-                drop(reader);
-                went.store(true, Ordering::Release);
-            });
-        }
-        None
-    });
     let log = || {
         fs::metadata(suffix_path(&store.db_path, "-wal"))
             .unwrap()
             .len()
     };
     let writers = || busy_timeout(&store.writer.lock().unwrap());
+    let started = Instant::now();
     store.run_staging_maintenance(0).unwrap();
-    assert!(log() > 0, "the pass waited the reader out");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(log() > 0, "the reader did not hold the try back");
     assert_eq!(writers(), 4_000);
-    while !gone.load(Ordering::Acquire) {
-        std::thread::sleep(WRITER_ACQUIRE_POLL);
-    }
+    drop(reader);
     store.run_staging_maintenance(0).unwrap();
     assert_eq!((log(), writers()), (0, 4_000));
+    store.owe_log_truncation();
+    let denied = Arc::new(AtomicBool::new(false));
+    let observed = Arc::clone(&denied);
+    let writer = store.writer.lock().unwrap();
+    writer
+        .authorizer(Some(move |context: AuthContext<'_>| {
+            let checkpoint = "wal_checkpoint";
+            if matches!(context.action, AuthAction::Pragma { pragma_name, .. } if pragma_name == checkpoint) {
+                observed.store(true, Ordering::Release);
+                return Authorization::Deny;
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+    drop(writer);
+    store.run_staging_maintenance(0).unwrap();
+    assert!(denied.load(Ordering::Acquire), "no checkpoint was tried");
+    assert_eq!(writers(), 4_000);
+}
+
+/// The truncation that the store owes is cleared while the writer is held: at the step behind the clearing the writer
+/// is not free and nothing is owed, so a commit that overwrites behind the truncation marks behind the clearing too.
+/// Rejects a clearing behind the writer's release, which could take such a commit's mark with it.
+#[cfg(feature = "test-support")]
+#[test]
+fn the_owed_truncation_is_cleared_while_the_writer_is_held() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(KernelStore::open(root.path()).unwrap());
+    let (probe, seen) = (Arc::downgrade(&store), Arc::new(AtomicBool::new(false)));
+    let saw = Arc::clone(&seen);
+    store.on_storage_step_for_test(crate::ArtifactStorageStep::LogTruncated, move || {
+        let store = probe.upgrade().unwrap();
+        let held = matches!(store.writer.try_lock(), Err(TryLockError::WouldBlock));
+        saw.store(held && !store.owes_log_truncation(), Ordering::Release);
+        None
+    });
+    store.run_staging_maintenance(0).unwrap();
+    assert!(seen.load(Ordering::Acquire));
 }
 
 #[test]

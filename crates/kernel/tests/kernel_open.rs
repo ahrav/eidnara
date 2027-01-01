@@ -616,9 +616,12 @@ fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
 
 /// A truncation stays owed where its checkpoint ran but the log could not be shown empty and the store's own: once where
 /// no file stands under the log's name behind SQLite's truncation, and once where another root stands in the held
-/// root's place with an empty file under the log's name. Each answers `Io`, and behind each the store's maintenance
-/// tries once more and then no more. The missing file stands in for a failed sync, which the test does not make fail.
-/// Rejects a truncation that counts as paid as soon as SQLite has run it, and one that the log of another root pays.
+/// root's place, whose file under the log's name is not empty. Each answers `Io`, the second for the root: the log
+/// that is synced and measured is the held root's own, which SQLite emptied, and not the file that the store's
+/// pathname leads to, which would answer `Ok(false)`. Behind each the store's maintenance tries once more and then no
+/// more. The missing file stands in for a failed sync, which the test does not make fail. Rejects a truncation that
+/// counts as paid as soon as SQLite has run it, one that is paid under another root's name, and a log that is opened
+/// by the store's pathname.
 #[cfg(feature = "test-support")]
 #[test]
 fn a_truncation_that_could_not_be_shown_stays_owed() {
@@ -639,7 +642,7 @@ fn a_truncation_that_could_not_be_shown_stays_owed() {
         fs::rename(&from, &to).unwrap();
         if replaced_root {
             fs::create_dir(&root).unwrap();
-            fs::write(wal_path(&root), b"").unwrap();
+            fs::write(wal_path(&root), b"another root's log").unwrap();
         }
         assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
         let truncated = if replaced_root {

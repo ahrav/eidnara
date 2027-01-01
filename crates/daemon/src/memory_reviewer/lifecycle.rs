@@ -473,7 +473,7 @@ fn kernel_slice(
     Ok(Some(advanced))
 }
 
-/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. The truncation of its log that the Kernel store owes is tried inside a call whose steps all answered, and earns none: the next pass tries it again. `None` means `cancelled` fired before a call. `failed` takes the count of the walks' failed candidates over the calls.
+/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. The truncation of its log that the Kernel store owes is tried inside a call whose steps all answered and whose walk counted no failed candidate, and earns none: the next such call tries it again. `None` means `cancelled` fired before a call. `failed` takes the count of the walks' failed candidates over the calls.
 fn maintenance_slice(
     cancelled: &dyn Fn() -> bool,
     failed: &mut usize,

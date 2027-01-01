@@ -482,7 +482,8 @@ fn a_fence_raised_before_the_unlink_leaves_the_bytes_in_place() {
         .ingest_artifact(request("fenced-out", b"fenced out"))
         .unwrap();
     invalidate(root.path(), &old.evidence_id, 0);
-    // The store owes a truncation of its log from its open on, which a pass that lost the fence must not run.
+    // The store owes a truncation of its log from its open on, which a pass whose own step met the lost fence must
+    // not run.
     let tries = count_truncations(&store);
 
     // Between deciding the digest is reclaimable and unlinking it, another
@@ -515,8 +516,9 @@ fn count_truncations(store: &KernelStore) -> Arc<AtomicUsize> {
 
 /// A reclaim row whose digest is no artifact digest names no object, and one whose digest does not decode fails the
 /// walk's read. Neither passes in silence: the first counts as a candidate that failed at each pass, the second fails
-/// the pass, and behind either the pass runs no truncation of the log, which the store owes from its open on. Rejects a
-/// walk that skips such a row and a pass that truncates behind it.
+/// the pass, and behind either the pass runs no truncation of the log, which the store owes from its open on. It stays
+/// owed: once the row is gone, a pass counts no failure and tries it. Rejects a walk that skips such a row, a pass that
+/// truncates behind it, and one that takes the truncation for paid behind the failure.
 #[test]
 fn a_reclaim_row_whose_digest_fails_holds_the_owed_truncation() {
     let zs = format!("'{}'", "Z".repeat(64));
@@ -540,6 +542,11 @@ fn a_reclaim_row_whose_digest_fails_holds_the_owed_truncation() {
         let pass = store.run_staging_maintenance(1);
         let counted = pass.map(|pass| pass.artifact_gc.failed_candidates);
         assert_eq!((counted, tries.load(SeqCst)), (failed, 0), "{digest}");
+        let gone = "DELETE FROM artifact_pending_unlinks";
+        connection.execute_batch(gone).unwrap();
+        let pass = store.run_staging_maintenance(1).unwrap();
+        let counted = pass.artifact_gc.failed_candidates;
+        assert_eq!((counted, tries.load(SeqCst)), (0, 1), "{digest}");
     }
 }
 

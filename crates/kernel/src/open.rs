@@ -34,7 +34,8 @@ const READ_POOL_SIZE: usize = 2;
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 /// How long a maintenance pass waits at the truncation that the store owes: for the writer, and then, holding it, for a
-/// reader or a lock. The next pass tries again.
+/// reader or a lock. The next pass tries again. It bounds those waits alone: the copy of the log's pages and the syncs
+/// run under the writer with no bound.
 const OWED_TRUNCATION_WAIT: Duration = Duration::from_millis(25);
 pub(crate) const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
@@ -893,19 +894,22 @@ impl KernelStore {
     /// Runs a truncating checkpoint of the write-ahead log on the writer and returns whether it was held back by no
     /// one and left the log file empty. The wait for the writer ends at `deadline`; the checkpoint itself waits for a
     /// reader or a lock no longer than the store's busy wait. One that was held back is not tried again here; the
-    /// caller repeats, and where the truncation is owed ([`Self::owe_log_truncation`]) the store's maintenance does.
-    /// One that left the log empty pays what is owed, where the log's name still leads into the held root.
+    /// caller repeats, and where the truncation is owed the store's maintenance does, in each call that meets the
+    /// condition of [`Self::run_staging_maintenance`]. One that left the held root's log empty pays what is owed.
     ///
     /// # Errors
     ///
     /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
-    /// it could not run, or when the store's name no longer leads to the held root and its store file.
+    /// it could not run or the held root's log could not be opened, synced or measured. Where that log was empty it
+    /// returns [`KernelError::Io`] too when the store's name no longer leads to the held root and its store file;
+    /// `Ok(false)` says nothing of where that name leads.
     pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
         self.truncate_log(deadline, None)
     }
 
     /// Marks a truncation of the log as owed, for the caller whose commit overwrote text that the log or the store's
-    /// file can still hold. [`Self::run_staging_maintenance`] tries it until one leaves the log empty.
+    /// file can still hold. A store owes one from its open on as well. [`Self::run_staging_maintenance`] says when it
+    /// is tried, until a truncating checkpoint leaves the log empty.
     pub fn owe_log_truncation(&self) {
         self.truncation_owed.store(true, Ordering::Release);
     }
@@ -945,20 +949,24 @@ impl KernelStore {
         if held_back.map_err(super::map_sqlite)? {
             return Ok(false);
         }
-        // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
-        // open, so a name that is gone or leads to no regular file is not the file it truncated. The length is read
-        // ahead of the writer's release, so no later commit of this store stands in the log.
-        let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
+        // SQLite does not sync the truncation, and a power cut could bring the frames back. The log is opened as the
+        // held root's entry, whatever stands under the root's name by now. The writer holds the log open, so an entry
+        // that is gone or is no regular file is not the file it truncated. The length is read ahead of the writer's
+        // release, so no later commit of this store stands in the log.
+        let name = self.db_path.file_name().ok_or(KernelError::Io)?;
+        let log = open_regular_at(&self.root_directory, &suffix_path(Path::new(name), "-wal"))
             .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
         let emptied = log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)?;
         if emptied {
-            // The log's name was resolved anew: behind a root that was put in the held one's place it leads to another
-            // file, whose sync pays nothing. This tells a replaced root and store file; an entry of the log's name
-            // that alone was replaced inside the held root it does not tell.
+            // A root that stands in the held one's place answers `Io` and pays nothing. An entry of the log's name
+            // that alone was replaced inside the held root is not told from the log.
             self.assert_held_store_file()?;
             // Cleared ahead of the writer's release: a commit that overwrites behind this truncation comes behind the
             // clearing too, and what it marks as owed stays.
             self.truncation_owed.store(false, Ordering::Release);
+            #[cfg(feature = "test-support")]
+            self.storage_step(crate::ArtifactStorageStep::LogTruncated)
+                .map_err(|_| KernelError::Io)?;
         }
         Ok(emptied)
     }
@@ -1240,8 +1248,14 @@ fn map_unread_identity(error: rusqlite::Error) -> KernelError {
 /// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on. The
 /// opened entry is refused where it is no regular file: it may have taken the file's place since the check of its kind.
 fn open_main_file(path: &Path) -> std::io::Result<File> {
+    open_regular_at(rustix::fs::CWD, path)
+}
+
+/// [`open_main_file`] for `path` as an entry of `directory`, whatever stands under that directory's own name.
+fn open_regular_at(directory: impl std::os::fd::AsFd, path: &Path) -> std::io::Result<File> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let file = File::from(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?);
+    let mode = rustix::fs::Mode::empty();
+    let file = File::from(rustix::fs::openat(directory, path, flags, mode)?);
     if !file.metadata()?.is_file() {
         return Err(ErrorKind::InvalidInput.into());
     }
