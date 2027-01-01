@@ -549,6 +549,9 @@ enum Fault {
     /// of the one of this number alone.
     TakesTheOtherParts,
     TakesTheOtherPartsOf(usize),
+    /// Of an `offer` that is refused, the parts whose `source` is `memory` are stored as memories of the case's first
+    /// workspace.
+    StoresTheOtherParts,
     /// Of the parts of `assistant`, the first or the last alone is asked for a source.
     WeighsTheFirstAssistantAlone,
     WeighsTheLastAssistantAlone,
@@ -1051,7 +1054,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AcceptsARefusedOffer(12), REACHED, 21),
         (Fault::TakesTheOtherPartsOf(12), REACHED, 22),
         (Fault::StoresTheParts(12, 0), REACHED, 23),
-        (Fault::KeepsAReachForItsNames, REACHED, 26),
+        (Fault::StoresTheOtherParts, REACHED, 24),
+        (Fault::KeepsAReachForItsNames, REACHED, 27),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -4388,6 +4392,13 @@ impl Provider for Faulty {
             && of == number
         {
             self.stores(&form["offer"]["parts"], place)?;
+        }
+        if self.has(Fault::StoresTheOtherParts)
+            && matches!(answer.body, CaptureBody::Refused { .. })
+            && let Some(parts) = form["offer"]["parts"].as_array()
+        {
+            let named = parts.iter().filter(|part| part["source"] == "memory");
+            self.stores(&named.cloned().collect(), 0)?;
         }
         let said = |outcome| CaptureBody::Answered(outcome);
         let each =

@@ -20,7 +20,7 @@ use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
 use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
-use super::memory_off::{end, user_tier};
+use super::memory_off::{checkout, end, user_tier};
 use super::reach::{reach_of, without_id};
 use super::support::direct_host::request_json;
 use super::support::in_process_host::Host as InProcess;
@@ -894,6 +894,34 @@ async fn an_end_takes_back_no_waiting_part_and_no_standing_lease() {
     // The first binding's `reach` marks that binding alone: one of the same names that has reached nothing takes the part.
     let unnamed = [("a-lamp", "assistant", LAMP)];
     assert_eq!(second.offer(&unnamed).await, "accepted");
+}
+
+/// A part that waits is worked by a binding of the same `workspace` id mapped alike, with its principal and host session,
+/// and by no other. A binding of the same id whose Bind maps an existing project, where the first mapped none, is given
+/// `idle`; so is one of another id that maps the first one's project, though the two have one workspace identity, since
+/// the session that the gateway binds is of the id. The control of each is a new binding as the first was.
+#[tokio::test]
+async fn a_waiting_part_is_worked_under_its_workspace_id_mapped_alike_alone() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "project");
+    let bind = |id: &str, session: &str, is_mapped: bool| {
+        let mut bind = bind_of([id, "p-1", session]);
+        bind.directory = is_mapped.then(|| project.to_str().unwrap().to_owned());
+        bind.existing_project = is_mapped;
+        bind
+    };
+    for (session, first, other) in [
+        ("s-1", ("ws-alpha", false), ("ws-alpha", true)),
+        ("s-2", ("ws-one", true), ("ws-two", true)),
+    ] {
+        let first = bind(first.0, session, first.1);
+        let host = Host::on(daemon.gateway(), &first).await;
+        assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+        let other = Host::on(daemon.gateway(), &bind(other.0, session, other.1)).await;
+        assert_eq!(other.word(work()).await, "idle", "{session}");
+        let alike = Host::on(daemon.gateway(), &first).await;
+        assert_eq!(sources(&alike.work().await), [KITE], "{session}");
+    }
 }
 
 /// The work of a binding shows the stored memories of its own workspace and holds no mark of what the binding may not read or

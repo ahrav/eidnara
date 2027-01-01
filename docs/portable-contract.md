@@ -623,11 +623,11 @@ No request takes back text the host already passed on or text the product alread
 contract.
 
 An `end` takes back no part that was handed in ahead of it, no lease given ahead of it and no record that a `capture`
-stored, and no request withdraws a part. While such a part waits, any binding of the same store, workspace identity,
-principal and host session can be given work on it, this one too where it stands. An `output` that the provider cannot
-use, `refused`, `cancelled` and `failed` can each leave the part waiting, and `taken` does not say which.
-[Deployment](#deployment) describes two acts of an operator: the erase of a stored record, which names the principal it
-was kept for, and the delete of a workspace's memory, which takes the waiting parts too.
+stored, and no request withdraws a part. While such a part waits, any binding of the same store, the same `workspace` id
+mapped alike, the same principal and host session can be given work on it, this one too where it stands. An `output`
+that the provider cannot use, `refused`, `cancelled` and `failed` can each leave the part waiting, and `taken` does not
+say which. [Deployment](#deployment) describes two acts of an operator: the erase of a stored record, which names the
+principal it was kept for, and the delete of a workspace's memory, which takes the waiting parts too.
 
 ## Find
 
