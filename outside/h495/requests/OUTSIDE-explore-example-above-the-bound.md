@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h495 (explore, fields), for the source's statement O3.4; x86_64 by `uname -m`; 03:00 to 03:25 UTC on 1 January 2027; default branch at `479679e536`; branch `eid-outside/eid-1/outside-h495-fields`, no pull request. Third finding of one bet, behind `OUTSIDE-explore-best-limit-records-suffice` (the gateway keeps the best `limit` candidates, so a remote's best `limit` records by the Find's terms give the whole remote's answer) and `OUTSIDE-explore-answer-names-no-terms` (a prototype in which a found answer names its `terms`). This one carries both into the product's own example and into a service that is a real database.
+Seat h495 (explore, fields), for the source's statement O3.4; x86_64 by `uname -m`; 03:00 to 03:20 UTC on 1 January 2027; default branch at `479679e536`; branch `eid-outside/eid-1/outside-h495-fields`, no pull request. Third finding of one bet, behind `OUTSIDE-explore-best-limit-records-suffice` (the gateway keeps the best `limit` candidates, so a remote's best `limit` records by the Find's terms give the whole remote's answer) and `OUTSIDE-explore-answer-names-no-terms` (a prototype in which a found answer names its `terms`). This one carries both into the product's own example and into a service that is a real database.
 
 **The example at the tip, and with the prototype.** One question, `scan bound of a Find`, for the person `h495` over the seat's 161 memories and a service in the example's own form (`~/research/outside/svc.ts`, one request a connection), which holds the 1,148 merged pull requests of this repository, or the 13,044 commits they brought:
 
