@@ -35,7 +35,7 @@ fn shared_cases(dir: &Path) -> Vec<(PathBuf, Case)> {
 /// deadline. The runner sends no erase, delete, `reach`, `end`, `write` or `capture`, refuses a caution and a hide, and
 /// leaves out a member
 /// that the contract does not define; and the build has no source of derived state to put behind.
-fn carried(case: &Case) -> bool {
+pub(super) fn carried(case: &Case) -> bool {
     let valid = |deadline_ms| (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&deadline_ms);
     case.steps.iter().all(|step| match step {
         Step::Bind(bind) => bind.extra.is_empty(),

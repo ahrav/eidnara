@@ -95,3 +95,78 @@ fn h523_each_directory_leaves_a_joint_record_of_both_runners() {
         keep(format!("{label}.joint.json"), &joint);
     }
 }
+
+/// Every case file of the two directories that the answer-comparing runner of the generated lane carries, as one
+/// sequence of it: the scripted provider and a real build answer each step, and the record says for each file whether
+/// the two answered alike. The lane's own test compares the seven shared files that the runner carries.
+#[test]
+fn h523_the_record_says_for_which_files_both_runners_answer_alike() {
+    let Some(out) = std::env::var_os("H523_OUT") else {
+        return;
+    };
+    let build = Build::new();
+    let mut real = build.provider();
+    let mut lines = Vec::new();
+    let directories = [
+        ("fixtures", fixtures_dir()),
+        ("fixtures-version-2", fixtures_version_2_dir()),
+    ];
+    let mut seed = 0;
+    for (label, dir) in directories {
+        let cases = portable_conformance::load_cases(&dir).expect("the cases load");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("the directory lists")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        files.sort();
+        assert_eq!(files.len(), cases.len());
+        for (file, mut case) in files.into_iter().zip(cases) {
+            let file = file.to_string_lossy().into_owned();
+            for step in &mut case.steps {
+                match step {
+                    portable_conformance::Step::Find(find) => {
+                        find.deadline_ms = portable_contract::DEADLINE_MS.1;
+                    }
+                    portable_conformance::Step::Read(read) => {
+                        read.deadline_ms = portable_contract::DEADLINE_MS.1;
+                    }
+                    _ => {}
+                }
+            }
+            let unmasked = super::sequences::Unmasked::default();
+            let masked = (case.steps.iter()).any(|step| {
+                super::sequences::MASK
+                    .iter()
+                    .any(|it| (it.holds)(step, unmasked))
+            });
+            if masked || !super::shared_cases::carried(&case) {
+                lines.push(format!("{label}\t{file}\tnot carried"));
+                continue;
+            }
+            let sequence = super::sequences::Sequence {
+                scan_bound: case.scan_bound,
+                steps: case.steps,
+                unmasked,
+            };
+            let mut scripted = ScriptedProvider::both_versions()
+                .with_capture()
+                .with_write();
+            seed += 1;
+            let line = match super::sequences::run(seed, &sequence, &mut scripted, &mut real) {
+                Ok(_) => format!("{label}\t{file}\talike"),
+                Err(difference) => {
+                    let text = difference.to_string().replace(['\n', '\t'], " ");
+                    format!("{label}\t{file}\tdiffer\t{text}")
+                }
+            };
+            lines.push(line);
+        }
+    }
+    real.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    std::fs::write(
+        Path::new(&out).join("compared.tsv"),
+        lines.join("\n") + "\n",
+    )
+    .expect("the record is written");
+}
