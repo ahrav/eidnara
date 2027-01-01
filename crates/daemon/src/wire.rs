@@ -201,9 +201,7 @@ impl FlatBlock {
 
     /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. `None` for any other block, and where the place does not fit the text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
-        let place = self.wire.result_place()?;
-        self.text().get(place.clone())?;
-        Some(with_its_size(self.text(), place))
+        with_its_size(self.text(), self.wire.result_place()?)
     }
 
     /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
@@ -242,13 +240,24 @@ impl FlatBlock {
     }
 }
 
-/// `text` with the size of what stands at `place` in its place, or whole where nothing does.
-pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> String {
-    let (ahead, behind) = (&text[..place.start], &text[place.end..]);
-    match place.len() {
+/// What stands ahead of `place` in `text` and behind it. Nothing where the place does not fit the text, which is a codec's
+/// fault.
+pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t str; 2] {
+    match text.get(place.clone()) {
+        Some(_) => [&text[..place.start], &text[place.end..]],
+        None => [""; 2],
+    }
+}
+
+/// `text` with the size of what stands at `place` in its place, or whole where nothing does. `None` where the place does not
+/// fit.
+pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
+    let bytes = text.get(place.clone())?.len();
+    let [ahead, behind] = around(text, place);
+    Some(match bytes {
         0 => text.to_owned(),
         bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
-    }
+    })
 }
 
 /// Tool-arc state the projector carries from one message to the next.

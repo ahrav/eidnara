@@ -9,7 +9,6 @@ use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, s
 use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
-use std::mem;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -33,7 +32,7 @@ pub type MessageV2Json = Value;
 pub(crate) const HARNESS: &str = "opencode";
 /// How the line begins that OpenCode 1.19.6 writes ahead of what it read of a file which the user gave: one named with `@`
 /// in a prompt or in a command's text, or given with `opencode run -f`.
-const READ_OF_A_GIVEN_FILE: &str = "Called the Read tool with the following input: ";
+pub(crate) const READ_OF_A_GIVEN_FILE: &str = "Called the Read tool with the following input: ";
 
 #[cfg(test)]
 pub(crate) fn decode_opencode(messages: &[MessageV2Json]) -> DecodedHarnessMessages {
@@ -155,7 +154,8 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools` and
+/// the given files that are one.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
@@ -167,6 +167,54 @@ pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow
             },
             Cow::Borrowed,
         )
+}
+
+/// The role of `message`. A host's own summary is no word of the user's, whatever role its row names.
+fn role_of(message: &Value) -> String {
+    let info = message_info(message);
+    if info.get("summary") == Some(&Value::Bool(true)) {
+        return "assistant".to_string();
+    }
+    string_field(info, "role")
+        .or_else(|| string_field(message, "role"))
+        .unwrap_or_else(|| "user".to_string())
+}
+
+/// Whether each of `parts`, those of a message of `role`, holds a file that the user gave: the text that OpenCode marks as its
+/// own directly behind a line of its on a read, and a file part whose address is the file itself, as of a picture or under
+/// `opencode run --attach`, directly behind either. A text in such an address is one at any place, since OpenCode reads each
+/// and orders the parts by their ids, of which its app makes the file's first.
+fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
+    if role != "user" {
+        return Vec::new();
+    }
+    let (mut is_line, mut is_read) = (false, false);
+    let given = parts.iter().map(|part| {
+        let is_own = part["type"] == "text" && part["synthetic"] == true;
+        let text = part["text"].as_str().filter(|_| is_own);
+        let holds_it = matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
+        let is_behind = is_line || is_read || part["mime"] == "text/plain";
+        is_read = is_line && is_own;
+        is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
+        is_read || (is_behind && holds_it)
+    });
+    given.collect()
+}
+
+/// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
+/// where it holds none. Each part stays at its index.
+pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
+    let given = parts_of_given_files(&role_of(message), message["parts"].as_array()?);
+    let mut cut = given.contains(&true).then(|| message.clone())?;
+    let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
+    for (part, _) in parts.filter(|(_, is_given)| *is_given) {
+        if let Some(text) = part["text"].as_str() {
+            part["text"] = crate::wire::with_its_size(text, &(0..text.len()))?.into();
+        } else {
+            part["url"] = "data:".into();
+        }
+    }
+    Some(cut)
 }
 
 /// Puts the lines ([`host_line_id`]) of the native window `window` back into `output`, the answer
@@ -287,11 +335,7 @@ fn decode_rows<'a, E>(
         let mid = stable_key.clone();
 
         let summary = info.get("summary") == Some(&Value::Bool(true));
-        let named = string_field(info, "role")
-            .or_else(|| string_field(raw_message, "role"))
-            .unwrap_or_else(|| "user".to_string());
-        // A host's own summary is no word of the user's, whatever role its row names.
-        let role = if summary { "assistant".into() } else { named };
+        let role = role_of(raw_message);
         let parts = raw_message
             .get("parts")
             .and_then(Value::as_array)
@@ -300,11 +344,10 @@ fn decode_rows<'a, E>(
 
         let mut blocks = Blocks::new(retain_sidecar, parts.len());
         let not_typed = crate::harness_sources::opencode_not_typed(&role, parts);
-        // Whether the part ahead is OpenCode's line that it read a file which the user gave, and whether it is what it read.
-        let (mut is_line, mut is_read) = (false, false);
+        let given = parts_of_given_files(&role, parts);
 
         for (part_index, part) in parts.iter().enumerate() {
-            let (behind_a_line, behind_a_read) = (mem::take(&mut is_line), mem::take(&mut is_read));
+            let is_given = given.get(part_index) == Some(&true);
             let part_type = part
                 .get("type")
                 .and_then(Value::as_str)
@@ -318,12 +361,7 @@ fn decode_rows<'a, E>(
                     let whole = 0..text.len();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
-                    if role == "user" && part["synthetic"] == true {
-                        is_read = behind_a_line;
-                        is_line = !is_read
-                            && matches!(part["text"].as_str(), Some(text) if text.starts_with(READ_OF_A_GIVEN_FILE));
-                        block.given_file = is_read.then(|| Box::new(whole));
-                    }
+                    block.given_file = is_given.then(|| Box::new(whole));
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -360,10 +398,6 @@ fn decode_rows<'a, E>(
                 "file" | "image" => {
                     let media = media_from_part(part);
                     let mut block = WireBlock::bare(BlockKind::Media(media));
-                    // A picture, and a file given to `opencode run --attach`, stand whole in the address.
-                    let holds_it =
-                        matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
-                    let is_given = (behind_a_line || behind_a_read) && holds_it;
                     block.given_file = is_given.then(|| Box::new(0..0));
                     blocks.push(block, part_index, part, "file");
                 }
@@ -384,7 +418,8 @@ fn decode_rows<'a, E>(
                 "snapshot" | "patch" | "agent" | "retry" => {}
                 // An ignored text part stays in the window as an opaque `text` block.
                 _ => {
-                    let block = opaque_block(part_type, part.clone(), opaque_arc(part));
+                    let mut block = opaque_block(part_type, part.clone(), opaque_arc(part));
+                    block.given_file = is_given.then(|| Box::new(0..0));
                     blocks.push(block, part_index, part, part_type);
                 }
             }
@@ -1645,18 +1680,25 @@ pub(crate) mod tests {
     }
 
     /// One letter a part: OpenCode's line on a read `L`, another text of its own `o`, a typed text in the words of that line
-    /// `t`, and a file by its path `f` or with what it holds `d`. A `+` stands behind what is a given file's. A picture that
-    /// is pasted behind a file is none.
+    /// `t`, and a file by its path `f`, or with what it holds as a picture `d` or as a text `x`. A small `l` and `i` are `L`
+    /// and `o` that are marked `ignored`. A `+` stands behind what is a given file's. A picture that is pasted behind a file
+    /// is none, and a text that is attached is one at any place, since OpenCode reads each.
     #[test]
     fn what_was_read_of_a_given_file_stands_right_behind_its_line() {
         for letters in [
+            "l o+ d+",
+            "L i+ d+",
+            "l i+ d+ o",
+            "x+ x+ t L o+ L o+",
+            "L t",
+            "L t d",
             "t L o+ f",
             "L d+",
             "L o+ d+",
             "L o+ f d",
             "L o+ d+ d",
             "L d+ L o+ f",
-            "L L+ o",
+            "L L+ o+ o",
             "t o d",
             "o o d",
         ] {
@@ -1665,9 +1707,14 @@ pub(crate) mod tests {
                 "d" => {
                     json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
                 }
-                "o" => json!({ "type": "text", "text": "1: ten", "synthetic": true }),
+                "x" => {
+                    json!({ "type": "file", "mime": "text/plain", "url": "data:text/plain;base64,AAAA" })
+                }
+                kind @ ("o" | "i") => {
+                    json!({ "type": "text", "text": "1: ten", "synthetic": true, "ignored": kind == "i" })
+                }
                 kind => {
-                    json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": kind == "L" })
+                    json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": kind != "t", "ignored": kind == "l" })
                 }
             };
             let parts: Vec<_> = letters.split(' ').map(part).collect();

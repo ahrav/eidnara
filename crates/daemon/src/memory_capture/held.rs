@@ -66,14 +66,19 @@ impl Offered {
     }
 
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
-    /// result, and answers whether words are left. A part has its own share taken out: the files begin where the whole does,
-    /// which is in sight for the parts of the first 80 KiB, and a file that no closing in sight ends goes on behind them.
+    /// result, and answers whether words are left. A part has its own share taken out, where its lead begins with the message,
+    /// as the files do: that is so for about the first 80 KiB, and a file that no closing in sight ends goes on behind them. A
+    /// later part shows no opening, and what it holds is kept.
     pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
         let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
         if !is_a_persons || !tools.matches(FILE_TOOL) {
             return true;
         }
         let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);
+        let begins_at = (self.message.id.split_once(':')).and_then(|(_, at)| at.parse().ok());
+        if begins_at.is_some_and(|at: usize| at != lead.len()) {
+            return true;
+        }
         // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.
         let goes_on = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
         let Some(place) = given_files_place(&[lead, &**text, tail].concat(), goes_on) else {
@@ -82,7 +87,9 @@ impl Offered {
         let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
         let share = share(place.start)..share(place.end);
         let is_left = share.len() < text.len();
-        *text = crate::wire::with_its_size(text, &share);
+        if let Some(cut) = crate::wire::with_its_size(text, &share) {
+            *text = cut;
+        }
         is_left
     }
 

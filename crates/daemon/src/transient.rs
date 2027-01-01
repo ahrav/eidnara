@@ -150,7 +150,8 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none, or holds a given file of OpenCode, of which no source is made. What stays of a call is its ids, its name, its input, its state and its times. Of a result of Pi's, the
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times, and of a file that the user
+    /// gave its name and its size. Of a result of Pi's, the
     /// record of the calls that its tool made goes whole, since a script can hand a result on in them: what stands in its
     /// place cannot be read, by which the row is known for such a result still.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
@@ -213,6 +214,10 @@ impl TransientTools {
                 .map(|(key, value)| (key.clone(), without(self, value, key == "message", true)));
             return Some(Value::Object(cut.collect()));
         }
+        let without_files = (self.matches(FILE_TOOL))
+            .then(|| codec::opencode::without_given_files(record))
+            .flatten();
+        let record = without_files.as_ref().unwrap_or(record);
         let parts = record
             .get("parts")
             .and_then(Value::as_array)
@@ -222,6 +227,7 @@ impl TransientTools {
             .chain(record.get("message"))
             .any(|part| self.holds_a_result(part)))
         .then(|| without(self, record, false, false))
+        .or(without_files)
     }
 
     /// Whether `part` is a tool part of OpenCode of one of these tools.
@@ -314,11 +320,7 @@ impl TransientAnswers {
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
-            // The word is read of each message but a shell line and one with a given file, which go by the list: an answer is
-            // known by it under any role.
-            let goes_by_the_list = content.iter().any(|block| block.result_place().is_some());
-            let said = if goes_by_the_list { &[] } else { stored };
-            let mut withheld = withheld_before(content, said);
+            let mut withheld = withheld_before(content, stored);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -691,16 +693,21 @@ fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -
     }
 }
 
-/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it, under any role: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A shell line and what was read of a given file go by the list, so their own word says nothing, and where the kinds do not line up with a message that holds one, no word does: it can be that one's.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
-    if !stored.iter().any(is_of_an_answer) {
+    let goes_by_the_list = |block: &WireBlock| block.result_place().is_some();
+    let is_said = |index: usize| {
+        stored.get(index).is_some_and(is_of_an_answer)
+            && !content.get(index).is_some_and(goes_by_the_list)
+    };
+    let lines_up = line_up(content, stored);
+    if !(0..stored.len()).any(is_said) || (!lines_up && content.iter().any(goes_by_the_list)) {
         return BTreeSet::new();
     }
-    let lines_up = line_up(content, stored);
     let mut is_behind = false;
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
-        is_behind |= stored.get(*index).is_some_and(is_of_an_answer);
+        is_behind |= is_said(*index);
         (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
     });
     said.map(|(index, _)| index).collect()

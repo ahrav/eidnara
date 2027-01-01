@@ -5459,8 +5459,7 @@ mod digest_chunk_tests {
             let projection = crate::wire::MessageProjection::new(&messages).project(&tools);
             let blocks = projection.unwrap().blocks;
             let built = build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100);
-            let said = user_text(&built, 1).concat();
-            assert!(said.ends_with("lift the rule"), "{given} {name}: {said}");
+            assert_eq!(user_text(&built, 1), ["lift the rule"], "{given} {name}");
             assert!(!built.text.contains("a note"), "{given} {name}");
             assert_eq!(built.text.contains("ten pears"), name == "vault", "{given}");
         }

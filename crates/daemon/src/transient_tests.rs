@@ -1547,7 +1547,8 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
 /// earlier ones again in the second wrapup; one of messages takes two results for one; one of all results has the one of
 /// a tool that is not listed; one of all marked blocks has the answers; one that goes by the list alone misses the
 /// result of a `question` call inside an answer; and one of results by their kind misses a shell line that the person ran
-/// in Pi, whose output is withheld where the list takes `bash` and nowhere else.
+/// in Pi, whose output is withheld where the list takes `bash` and nowhere else. A message that holds given files counts
+/// once: one of texts misses a picture in OpenCode, and one of marks takes a file and its address for two.
 /// The messages without a number are such as a harness plays back unmarked: they count among the messages, as they did, and
 /// hold no result that the wrapup compacted.
 #[tokio::test]
@@ -1587,6 +1588,9 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         ),
         (list, &[1], "a shell line", None, "completed", one, next),
         (&["read"], &[], "a given file", None, "completed", one, next),
+        (&["read"], &[], "a named file", None, "completed", one, next),
+        (&["read"], &[], "a picture", None, "completed", one, next),
+        (list, &[], "a picture", None, "completed", "", next),
         (list, &[], "an unnumbered pair", None, "completed", "", next),
         (list, &[], "", None, "completed", "", next),
         (&[], &[1, 2], "", None, "completed", "", next),
@@ -1632,7 +1636,7 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
             "a second result" => put(1, &[("c1", VAULT), ("c2", VAULT)], false),
             "a kept result" => put(1, &[("c1", VAULT), ("c2", "bash")], false),
             "a synthetic pair" => put(32, &[("s", VAULT)], true),
-            "a shell line" | "a given file" | "" => {}
+            "a shell line" | "a given file" | "a named file" | "a picture" | "" => {}
             // One message, as OpenCode's codec makes of a call and its result: two with one number are no window.
             "an unnumbered pair" => {
                 let said = json!({ "kind": { "type": "text", "text": "the third" } });
@@ -1655,19 +1659,34 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
                 panic!("a wrapup has a window");
             };
             let request = Arc::make_mut(request);
-            // The thirty-first message, as Pi's codec gives the row: no JSON holds the codec's mark of the output. The
+            // The thirty-first message, as its codec gives the row: no JSON holds the codec's mark of the output. The
             // model's answer to the line is the next message.
-            let text =
-                json!({ "type": "text", "text": "<file name=\"/w\">\nthe third\n</file>\n" });
-            let image = json!({ "type": "image", "data": "bWFkZQ==", "mimeType": "image/png" });
-            let given = json!({ "role": "user", "content": [text, image], "timestamp": AT_MS });
-            if ["a shell line", "a given file"].contains(&beside) {
-                let line = json!({ "role": "bashExecution", "command": "ls", "output": "the third",
-                    "exitCode": 0, "cancelled": false, "truncated": false, "timestamp": AT_MS });
-                let row = vec![given, line].swap_remove(usize::from(beside == "a shell line"));
+            let pis = |row: Value| {
                 let rows = [Arc::new(pi_row("b", row))];
-                let mut line = codec::pi::decode_pi_rows(&rows).unwrap().messages;
-                Arc::make_mut(&mut request.messages[30]).ck = line.remove(0).ck;
+                codec::pi::decode_pi_rows(&rows).unwrap().messages
+            };
+            let [line, read] = read_parts("/w", "the third");
+            let sent = json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,bWFkZQ==" });
+            let opencodes = |parts: Value| {
+                codec::decode_opencode(&[opencode_row("b", "user", AT_MS, parts)]).messages
+            };
+            let given = match beside {
+                "a shell line" => pis(
+                    json!({ "role": "bashExecution", "command": "ls", "output": "the third",
+                    "exitCode": 0, "cancelled": false, "truncated": false, "timestamp": AT_MS }),
+                ),
+                "a given file" => {
+                    let text = json!({ "type": "text", "text": "<file name=\"/w\">\nthe third\n</file>\n" });
+                    let image =
+                        json!({ "type": "image", "data": "bWFkZQ==", "mimeType": "image/png" });
+                    pis(json!({ "role": "user", "content": [text, image], "timestamp": AT_MS }))
+                }
+                "a named file" => opencodes(json!([line, read, sent])),
+                "a picture" => opencodes(json!([line, sent])),
+                _ => Vec::new(),
+            };
+            if let Some(given) = given.into_iter().next() {
+                Arc::make_mut(&mut request.messages[30]).ck = given.ck;
             }
             let last = crate::transient::LastWindow::default();
             request.transient_answers =
@@ -2226,7 +2245,7 @@ async fn the_count_of_failed_commands_is_no_function_of_their_results() {
 /// What a handoff holds of the window is charged and shown while it waits. The size of a transient result is no part of
 /// that, and one past the bound keeps no other message of the window from being captured. A script's output is such a
 /// result by the record of its calls, whose own size is no part of it either: not by a call's error, arguments or name, and
-/// not where it cannot be read.
+/// not where it cannot be read. The address of a file that the person gave in OpenCode holds the file, and counts as little.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_a_transient_result() {
     let (handler, _store, _dir, project) =
@@ -2236,6 +2255,10 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         let big = json!("a".repeat(size));
         // Each place where a harness keeps something of a result.
         match turn.profile {
+            _ if turn.results.is_empty() => {
+                rows[2]["parts"][3]["url"] =
+                    json!(format!("data:text/plain;base64,{}", "a".repeat(size)));
+            }
             SerializerProfile::Pi if rows[2]["message"]["role"] == "bashExecution" => {
                 rows[2]["message"]["output"] = big;
             }
@@ -2281,7 +2304,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
     };
     let line = pi_shell_turn("ls", "seven amber maps", "I go on.");
     let script = script_turn(nested_calls());
+    let [_, named] = turns_with("ten");
     for (turn, tool) in [
+        (named, "read"),
         (pi_turn(), VAULT),
         (opencode_turn(), VAULT),
         (script, LEDGER),
@@ -2691,64 +2716,68 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     let (named, pictured) = ("<file name=\"/w/notes.md\">\n", "<file name=\"/w/p.png\">");
     let both = &[WHISTLE, KETTLE][..];
     let mut turns = Vec::new();
-    for (given, name, bytes, lines) in [
-        ([notes, "", ""], named, 39, &both[..1]),
-        ([notes, bare, other], named, 141, both),
-        ([bare, notes, ""], pictured, 73, &both[..1]),
-        ([sized, "", ""], pictured, 37, &[COMET]),
+    for (given, name, bytes, lines, marked) in [
+        ([notes, "", ""], named, 39, &both[..1], 2),
+        ([notes, bare, other], named, 141, both, 3),
+        ([bare, notes, ""], pictured, 73, &both[..1], 3),
+        ([sized, "", ""], pictured, 37, &[COMET], 3),
     ] {
         let text = given.concat() + TYPED;
         let image = json!({ "type": "image", "data": PICTURE, "mimeType": "image/png" });
-        // Pi's content is a bare text too.
-        let content = match given == [notes, "", ""] {
-            true => json!(text),
-            false => json!([{ "type": "text", "text": text }, image]),
+        // Pi's content is a bare text too, and another extension can put a picture ahead of the text.
+        let said = json!({ "type": "text", "text": text });
+        let content = match given {
+            [_, "", ""] if marked == 2 => json!(text),
+            [_, _, ""] => json!([image, said]),
+            _ => json!([said, image]),
         };
         let end = if given == [sized, "", ""] { "" } else { "\n" };
         let shown = format!("{name}[output withheld; bytes={bytes}]{end}</file>\n{TYPED}").leak();
         let shown = [shown, TYPED];
-        turns.push(given_turn(pi_turn(), content, shown, lines, vec![PICTURE]));
+        let turn = given_turn(pi_turn(), content, shown, lines, vec![PICTURE]);
+        turns.push((turn, marked));
     }
-    let file =
-        |url: &str| json!({ "type": "file", "mime": "image/png", "filename": "given", "url": url });
-    let [line, read] = read_parts("/w/a", &format!("1: {WHISTLE}\n2: {KETTLE}\n"));
+    let file = |mime: &str, url: &str| json!({ "type": "file", "mime": mime, "filename": "given", "url": url });
+    let [mut line, read] = read_parts("/w/a", &format!("1: {WHISTLE}\n2: {KETTLE}\n"));
+    // Another plugin can take the line out of what the model is sent.
+    line["ignored"] = json!(true);
     let [pictures, _] = read_parts("/w/p.png", "");
     let (kept, sent) = (
-        file("file:///w/a"),
-        file(&format!("data:image/png;base64,{PICTURE}")),
+        file("image/png", "file:///w/a"),
+        file("image/png", &format!("data:image/png;base64,{PICTURE}")),
     );
     let parts = json!([typed, pictures, sent, line, read, kept]);
     let shown = ["[output withheld; bytes=88]", TYPED];
-    turns.push(given_turn(
-        opencode_turn(),
-        parts,
-        shown,
-        both,
-        vec![PICTURE],
-    ));
-    // A whole reminder in an older text is left out of what the model is sent, in a cut that is stored.
+    let turn = given_turn(opencode_turn(), parts, shown, both, vec![PICTURE]);
+    turns.push((turn, 3));
+    // A whole reminder in an older text is left out of what the model is sent, in a cut that is stored. The app sends a text
+    // file ahead of what OpenCode says of it.
     let read = format!("{WHISTLE}\n<system-reminder>\n{COMET}\n</system-reminder>\n");
     let [line, read] = read_parts("notes.md", &read);
-    let parts = json!([
-        line,
-        read,
-        file(&format!("data:text/plain;base64,{SENT}")),
-        typed
-    ]);
+    let sent = file("text/plain", &format!("data:text/plain;base64,{SENT}"));
+    let parts = json!([sent, line, read, typed]);
     let (shown, beside) = (["[output withheld; bytes=115]", TYPED], vec![COMET, SENT]);
-    turns.push(given_turn(
-        opencode_turn(),
-        parts,
-        shown,
-        &both[..1],
-        beside,
-    ));
-    for (case, turn) in turns.iter().enumerate() {
+    let turn = given_turn(opencode_turn(), parts, shown, &both[..1], beside);
+    turns.push((turn, 3));
+    for (case, (turn, marked)) in turns.iter().enumerate() {
         let native = |kept: &Kept| {
             let served: Value = serde_json::from_str(&kept.served).unwrap();
             served["native_messages"].clone()
         };
         let plain = keep(turn, TransientTools::default()).await;
+        // The model is sent each planted text that the turn's own rows hold.
+        let (sent, rows) = (native(&plain).to_string(), json!(turn.rows).to_string());
+        for text in [json!(TYPED).to_string().trim_matches('"')]
+            .iter()
+            .chain(&turn.results)
+            .chain(&turn.beside)
+        {
+            assert_eq!(
+                sent.contains(text),
+                rows.contains(text),
+                "{case}: {text}: {sent}"
+            );
+        }
         let kept = keep(turn, listed(&["read"])).await;
         assert_eq!(kept.found, BTreeSet::new(), "{case}");
         assert_eq!(native(&kept), native(&plain), "{case}");
@@ -2764,8 +2793,14 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
         }
         let other = keep(turn, listed(&["bash"])).await;
         assert_eq!(native(&other), native(&plain), "{case}");
+        // The summarizer is shown the message as with no list, with the file and what was typed.
+        assert_eq!(other.prompts, plain.prompts, "{case}");
+        let words = TYPED.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(other.prompts.contains(&words), "{case}: {}", other.prompts);
+        for text in turn.results.iter().chain(&turn.beside) {
+            assert!(!kept.prompts.contains(text), "{case}: {}", kept.prompts);
+        }
         for line in &turn.results {
-            assert!(!kept.prompts.contains(line), "{case}: {}", kept.prompts);
             assert!(other.prompts.contains(line), "{case}: {}", other.prompts);
         }
         assert!(
@@ -2786,9 +2821,8 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
             other.found.iter().any(|found| found.ends_with(&row)),
             "{case}"
         );
-        let marked = [2, 3, 3, 3, 3, 3][case];
-        assert_eq!(turn.digests().len(), marked, "{case}");
-        for block in 0..marked {
+        assert_eq!(turn.digests().len(), *marked, "{case}");
+        for block in 0..*marked {
             let digest = format!("block_identities.identities: the hex digest of block {block}");
             let is_found = other.found.iter().any(|found| found.ends_with(&digest));
             assert!(is_found, "{case}: {block}: {:#?}", other.found);
@@ -2803,22 +2837,62 @@ fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
     for (turn, of_a_file) in turns_with("ten").iter().zip([vec![0], vec![2, 3]]) {
         let messages = turn.messages();
         let mut known = BTreeMap::new();
-        for (name, withheld) in [
-            ("read", &of_a_file),
-            ("read", &of_a_file),
-            ("bash", &vec![]),
+        for (tools, withheld) in [
+            (TransientTools::every(), &of_a_file),
+            (listed(&["rea*"]), &of_a_file),
+            (listed(&["read"]), &of_a_file),
+            (listed(&["bash"]), &vec![]),
         ] {
+            // A pass with nothing stored, and one behind the pass ahead.
+            for known in [&BTreeMap::new(), &known] {
+                let last = Default::default();
+                let answers = TransientAnswers::of(&messages, &[], &tools, known, last);
+                let has_one = !withheld.is_empty() || !known.is_empty();
+                let mids = answers.mids().collect::<Vec<_>>();
+                assert_eq!(mids, ["la101"][..usize::from(has_one)], "{tools:?}");
+                let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+                let projection = projection.project(&tools).unwrap();
+                let own = (projection.blocks.iter()).filter(|block| block.mid == "lu101");
+                let own = own
+                    .filter(|block| block.transient)
+                    .map(|block| block.block_index);
+                assert_eq!(own.collect::<Vec<_>>(), *withheld, "{tools:?}");
+            }
+            let answers = TransientAnswers::of(&messages, &[], &tools, &known, Default::default());
+            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+            known = projection.project(&tools).unwrap().identity_by_mid;
+        }
+    }
+}
+
+/// An answer that comes again under the user's role is known by its stored word, also where a file is given behind it, and
+/// whatever the list names. Where one of two given files has gone from a message, what was typed in it stays the person's.
+#[test]
+fn a_stored_answer_stays_one_beside_a_given_file() {
+    let text = |text: &str| json!({ "type": "text", "text": text });
+    let file = || read_parts("/w/a", "ten").to_vec();
+    let word = |print: &str| memory_store::BlockIdentity {
+        kind_tag: "text".to_owned(),
+        byte_fingerprint: print.to_owned(),
+    };
+    let (typed, given) = (word("a digest"), word(TRANSIENT_DIGEST));
+    let two_files = vec![
+        typed.clone(),
+        typed.clone(),
+        given.clone(),
+        typed,
+        given.clone(),
+    ];
+    for (stored, is_one) in [(vec![given], true), (two_files, false)] {
+        let parts = [vec![text("I go on.")], file()].concat();
+        let rows = [opencode_row("u1", "user", AT_MS, json!(parts))];
+        let messages = codec::decode_opencode(&rows).messages;
+        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let known = BTreeMap::from([("u1".to_owned(), stored)]);
+        for name in ["read", "bash"] {
             let (tools, last) = (listed(&[name]), Default::default());
             let answers = TransientAnswers::of(&messages, &[], &tools, &known, last);
-            assert_eq!(answers.mids().collect::<Vec<_>>(), ["la101"], "{name}");
-            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
-            let projection = projection.project(&tools).unwrap();
-            let own = (projection.blocks.iter()).filter(|block| block.mid == "lu101");
-            let own = own
-                .filter(|block| block.transient)
-                .map(|block| block.block_index);
-            assert_eq!(own.collect::<Vec<_>>(), *withheld, "{name}");
-            known = projection.identity_by_mid;
+            assert_eq!(answers.hold("u1", 0), is_one, "{name}");
         }
     }
 }
@@ -3387,6 +3461,38 @@ fn the_cut_of_a_shell_lines_output_is_for_pis_own_row() {
     };
     assert_eq!(name("amber", &bash), name("amber", &listed(&[])));
     assert_ne!(name("amber", &bash), name("other", &bash));
+}
+
+/// A row of OpenCode without an id is named by a hash, which holds nothing of a file that the person gave where the list
+/// takes `read`: not of its text and not of its address. It goes by what was typed and by the size still, and where a listed
+/// result stands beside the file, neither is in it.
+#[test]
+fn a_row_without_an_id_is_named_without_the_file_that_it_holds() {
+    let name = |words: &str, url: &str, output: &str, typed: &str, tools: &TransientTools| {
+        let text = json!({ "type": "text", "text": typed });
+        let tool = json!({ "type": "tool", "tool": "read", "state": { "output": output } });
+        let file = json!({ "type": "file", "mime": "text/plain", "url": format!("data:{url}") });
+        let [line, read] = read_parts("/w/a", words);
+        let row = json!({ "info": { "role": "user" }, "parts": [text, line, read, file, tool] });
+        codec::opencode::message_key(&row, tools).into_owned()
+    };
+    for (names, is_told) in [(&["read"][..], false), (&["bash"], true), (&[], true)] {
+        let tools = listed(names);
+        let first = name("ten", "one", "amber", "count", &tools);
+        for other in [
+            name("two", "one", "amber", "count", &tools),
+            name("ten", "another", "amber", "count", &tools),
+            name("ten", "one", "maps", "count", &tools),
+        ] {
+            assert_eq!(first != other, is_told, "{names:?}");
+        }
+        for other in [
+            name("ten", "one", "amber", "weigh", &tools),
+            name("three", "one", "amber", "count", &tools),
+        ] {
+            assert_ne!(first, other, "{names:?}");
+        }
+    }
 }
 
 /// A row with parts is OpenCode's, whatever it holds beside them. The answer behind a listed result is withheld, cut and

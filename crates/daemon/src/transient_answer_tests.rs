@@ -3259,8 +3259,9 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
 /// takes `read`, the queue holds the size of what was read of it and none of it, and what was typed: ahead of a pass and
 /// behind one, and behind a restart that offers it again, also where the plugin offers the message in parts, of which one
 /// that lies within the file is not queued. Words that only begin as such a file does are typed, and so is all that OpenCode
-/// offers. A rule that takes the message for an answer queues none of it, and one that finds the place in a part alone keeps
-/// the next part's lines.
+/// offers, or the model said. A part whose lead does not begin where the message does shows no opening, so an example in the
+/// form of a file amid a long message is kept. A rule that takes the message for an answer queues none of it, and one that
+/// finds the place in a part alone keeps the next part's lines, as one does that learns of a file from the part that opens it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() {
     const OPENS: &str = "<file name=\"/w/notes.md\">\n";
@@ -3295,8 +3296,42 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
         vec![json!({ "id": id, "role": "user", "text": open, "tail": "x".repeat(bytes) })]
     };
     let in_seven = parts(&format!("{OPENS}{longer}{TYPED}"));
+    // What was typed behind a file begins as another does, and goes on for more than a part shows.
+    let begun = format!(
+        "\n</file>\n<file name=\"/example is mine{}",
+        " and so on".repeat(9_000)
+    );
+    let begun = parts(&format!("{OPENS}ten{begun}")).swap_remove(0);
+    let begun_as = begun["text"].as_str().unwrap().replace("ten", &size(3));
+    // The sixth part's lead begins with the example.
+    let example = parts(&format!("{}{OPENS}{longer}{TYPED}", "x".repeat(16_384))).swap_remove(5);
+    let example_as = example["text"].as_str().unwrap().to_owned();
+    let broken = [&short, &kept].map(|text| text.replace("notes", "no\ntes"));
+    let [broken, broken_as] = broken;
+    let broken = vec![json!({ "id": "u1", "role": "user", "text": broken })];
+
+    // The plugin keeps what was acknowledged, so a daemon that was started again can get the next part alone.
+    let (handler, store, dir, project) = bound(Arc::default(), "pi", &["read"]).await;
+    assert_eq!(offer(&handler, json!([in_two[0]])).await, 1);
+    drop((handler, store));
+    let (handler, _store) = fold_authority_handler_tests::restarted(&dir).await;
+    bind(&handler, 7, &project, "pi", &["read"]);
+    assert_eq!(offer(&handler, json!([in_two[1]])).await, 1);
+    let texts = Vec::from_iter(queued(&dir).iter().map(|id| text_of(&dir, id)));
+    assert_eq!(texts, [first.clone(), second.clone()]);
+    // What the model said in the form of a file is no file of the person's.
+    let said = json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS,
+        "content": [{ "type": "text", "text": short }] });
+    pass(&handler, request("pi", &[pi_row("a1", said)], 0, 1_000)).await;
+    assert_eq!(offer(&handler, json!([assistant("a1", &short)])).await, 1);
+    assert_eq!(text_of(&dir, "a1"), short);
+
     for (harness, tool, offered, queue) in [
-        ("pi", "read", whole(), vec![kept]),
+        ("pi", "read", whole(), vec![kept.clone()]),
+        ("pi", "rea*", whole(), vec![kept]),
+        ("pi", "read", broken, vec![broken_as]),
+        ("pi", "read", vec![begun], vec![begun_as]),
+        ("pi", "read", vec![example], vec![example_as]),
         ("pi", "bash", whole(), vec![short.clone()]),
         ("opencode", "read", whole(), vec![short.clone()]),
         ("pi", "read", in_two, vec![first.clone(), second]),
