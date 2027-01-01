@@ -309,6 +309,36 @@ async fn an_opencode_window_publishes_its_native_sources_once_and_replays_after_
     );
 }
 
+/// A plugin can put the daemon's own to-do row back into a later array. Rejects a build that stores it as the result of a
+/// tool, beside that of the call that the model made.
+#[tokio::test]
+async fn a_to_do_row_of_the_daemons_own_that_comes_back_is_the_result_of_no_tool() {
+    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    let todo = crate::injection::build_synthetic_todo_pair(
+        r#"[{"content":"Ship it","status":"in_progress","priority":"high"}]"#,
+    )
+    .unwrap();
+    let own = codec::encode_opencode_with_session(
+        &[todo.assistant_msg, todo.tool_msg],
+        &codec::DecodeSidecar::new("opencode"),
+        Some(SESSION),
+        None,
+    )
+    .remove(0);
+    let mut called = opencode_assistant_with_tools("msg_a1", 1_700_000_001_000);
+    called["parts"] = own["parts"].clone();
+    let part = called["parts"][0].as_object_mut().unwrap();
+    part.remove("syntheticTodoMarker");
+    part["callID"] = json!("call_todo");
+    let user = opencode_user("msg_u1", 1_700_000_000_000, "what is left to do?");
+    pass(&handler, transform_with(&[user, called, own], "base-1")).await;
+    settle(&handler).await;
+
+    let tools = live(&kernel_store(&handler), OccurrenceClass::RawToolSpans);
+    let calls = Vec::from_iter(tools.iter().map(|row| identity_of(row)[4]));
+    assert_eq!(calls, [("tool_call_id", "call_todo")]);
+}
+
 /// AC9, gate half: with the key off, `memory_enabled` off, or a subagent session, no handoff is offered and nothing reaches the kernel.
 #[tokio::test]
 async fn capture_off_memory_off_or_a_subagent_session_runs_no_adapter() {
