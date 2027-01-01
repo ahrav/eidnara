@@ -37,6 +37,8 @@ pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them. The repeated looks of [`await_consumer`] have the end of its wait instead.
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
+/// How long the first try at the Memory Store's log waits: no longer than lets a thread that was held up try at all.
+const LOG_TRY: Duration = Duration::from_millis(100);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
@@ -246,9 +248,8 @@ pub(super) fn settle(
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
-    let emptied = || {
-        // Each other call of that store waits behind this one, so it is given no longer than a read of the rows.
-        let deadline = until.0.min(Instant::now() + READ_WAIT);
+    let emptied = |within| {
+        let deadline = until.0.min(Instant::now() + within);
         let memory = waiting.store.as_ref();
         memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
     };
@@ -271,16 +272,16 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// that the claim consumer must have passed and a projection's snapshot must hold; `consumer` is the read that says so
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
 /// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
-/// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log,
-/// or `true` where none is open; a failure is a cause like the Kernel's. An erase truncates when it is asked, behind the
-/// claims' step, since a held log can spend the deadline; a project's delete has truncated already.
+/// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log
+/// within the time that it is given, or `true` where none is open; a failure is a cause like the Kernel's. An erase truncates
+/// when it is asked, behind the claims' step, since a held log can spend the deadline; a project's delete has already.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     (commit_seq, consumer): ConsumerBehind,
     data_home: Option<&Path>,
-    memory_log_emptied: impl FnOnce() -> bool,
+    memory_log_emptied: impl Fn(Duration) -> bool,
     (deadline, stopped): Until,
 ) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
@@ -298,8 +299,11 @@ fn left_outside(
             Vec::new(),
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
-    // Both are asked, so while the deadline lasts a held log of one store keeps no text in the log of the other.
-    let log_is_empty = truncated() & memory_log_emptied();
+    // The Memory Store's log is tried ahead of the wait for a held log of the Kernel, which can spend the deadline, and is
+    // waited for behind it: a held log of one store keeps no text in the log of the other. Each other call of the Memory
+    // Store waits behind that wait, so it is no longer than one for a read of the rows.
+    let tried = memory_log_emptied(LOG_TRY);
+    let log_is_empty = truncated() & (tried || memory_log_emptied(READ_WAIT));
     let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
@@ -526,7 +530,7 @@ pub(super) fn erase_project(
         true,
         behind,
         data_home,
-        || log_is_truncated,
+        |_| log_is_truncated,
         until,
     ))
 }
@@ -951,7 +955,7 @@ mod tests {
                 true,
                 behind(&store),
                 Some(dir.path()),
-                || true,
+                |_| true,
                 until,
             )
         };
@@ -997,7 +1001,7 @@ mod tests {
                 false,
                 behind(&store),
                 Some(dir.path()),
-                || true,
+                |_| true,
                 until,
             )
         };

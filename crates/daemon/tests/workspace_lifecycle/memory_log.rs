@@ -2,11 +2,12 @@
 //! state, so its log holds a rule that a session typed or was served.
 
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
 use daemon::kernel_route_fixtures::{intent, route_identity};
+use memory_store::MemoryStore;
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::json;
@@ -129,7 +130,7 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     assert_eq!(live(root, "evidence"), 2);
 
     let asked = Instant::now();
-    let held = write_within(&daemon, "erase", erase("note"), 3_000).await;
+    let held = write_within(&daemon, "erase", erase("note"), 5_000).await;
     println!("the call beside the reader took {:?}", asked.elapsed());
     assert_eq!(held["erase"], pending("write_ahead_log"));
     assert_eq!((live(root, "evidence"), traces(root, &texts).0), (0, 2));
@@ -145,61 +146,83 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     assert_eq!((count(root, requests), traces(root, &texts).0), (made, 0));
 }
 
-/// A reader holds the Kernel's log alone, and the request has time left behind the wait for it: the answer names a log, and
-/// the Memory Store's is emptied by the same call all the same. It rejects a held log of one store that keeps the words in
-/// the log of the other.
-#[tokio::test]
-async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
-    let daemon = start().await;
-    let root = daemon.data_home();
-    write(&daemon, "note", vec![insert("note", "note")]).await;
-    capture(&daemon, "m-1", WAITING).await;
-    let log = || std::fs::metadata(root.join(MEMORY_LOG)).unwrap().len();
-    assert!(log() > 0);
-    let reader = kernel(root);
-    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log";
-    reader.execute_batch(snapshot).unwrap();
-    let held = write_within(&daemon, "erase", erase("note"), 30_000).await;
-    assert_eq!((&held["erase"], log()), (&pending("write_ahead_log"), 0));
+/// Holds the store's own connection in another thread, as a session's pass does, for `held_for` at most. A message to the
+/// sender ends the hold; the receiver then tells whether one did.
+fn pass_over(
+    memory: Arc<MemoryStore>,
+    held_for: Duration,
+) -> (mpsc::Sender<()>, mpsc::Receiver<bool>) {
+    let (answered, let_go) = mpsc::channel();
+    let (ended, by_the_answer) = mpsc::channel();
+    let (holds, held) = mpsc::channel();
+    std::thread::spawn(move || {
+        let pass = memory.with_conn_for_test(|_| {
+            holds.send(()).unwrap();
+            Ok(let_go.recv_timeout(held_for).is_ok())
+        });
+        ended.send(pass.unwrap()).unwrap();
+    });
+    held.recv().unwrap();
+    (answered, by_the_answer)
 }
 
-/// Another thread holds the store's own connection when the call comes to the Memory Store's log, as a session's pass
-/// does. A pass that ends by itself within both bounds of the wait leaves the first call `done`. Where the request's
-/// deadline comes ahead of that pass's end, or a longer pass outlasts the wait's own bound, the call answers `pending`
-/// while the connection is still taken: the pass ends at the answer. It rejects a try that gives up at a taken
-/// connection, a wait of one fixed length, one with no bound or with one of the two alone, and a connection that stayed
-/// taken read as an emptied log.
+/// A reader holds the Kernel's log through the call: the answer names a log, and the Memory Store's is emptied by the same
+/// call all the same. With the default deadline the wait for the Kernel's log takes all of the time. With a longer one a
+/// pass over the Memory Store holds its log too and ends ahead of that wait. It rejects an erase that asks for the second
+/// log only behind the wait for the first, one that only tries it ahead of that, and one that waits for it only where the
+/// first was free.
+#[tokio::test]
+async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
+    for (deadline_ms, pass) in [(None, None), (Some(30_000), Some(Duration::from_secs(2)))] {
+        let daemon = start().await;
+        let root = daemon.data_home();
+        write(&daemon, "note", vec![insert("note", "note")]).await;
+        capture(&daemon, "m-1", WAITING).await;
+        let log = || std::fs::metadata(root.join(MEMORY_LOG)).unwrap().len();
+        assert!(log() > 0);
+        let reader = kernel(root);
+        let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log";
+        reader.execute_batch(snapshot).unwrap();
+        let _pass = pass.map(|held_for| pass_over(daemon.memory_store().unwrap(), held_for));
+        let held = match deadline_ms {
+            None => write(&daemon, "erase", vec![erase("note")]).await,
+            Some(within) => write_within(&daemon, "erase", erase("note"), within).await,
+        };
+        let pending = pending("write_ahead_log");
+        assert_eq!((&held["erase"], log()), (&pending, 0), "{deadline_ms:?}");
+    }
+}
+
+/// A pass holds the store's own connection when the call comes to the Memory Store's log. One that ends by itself within
+/// both bounds of the wait leaves the first call `done`. One that outlasts the wait's own bound, or the deadline of a
+/// request whose time is spent ahead of the wait, leaves it `pending` while the connection is still taken: the pass ends at
+/// the answer. It rejects a try that gives up at a taken connection, a wait with no bound or with one of the two alone, and
+/// a connection that stayed taken read as an emptied log.
 #[tokio::test]
 async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
-    for (deadline_ms, held_for, answer) in [
-        (30_000, 3, done()),
-        (2_000, 3, pending("write_ahead_log")),
-        (30_000, 20, pending("write_ahead_log")),
+    for (deadline_ms, spent_ahead, held_for, answer) in [
+        (30_000, false, 3, done()),
+        (30_000, false, 20, pending("write_ahead_log")),
+        (10_000, true, 13, pending("write_ahead_log")),
     ] {
         let daemon = start().await;
-        let memory = daemon.memory_store().unwrap();
         write(&daemon, "note", vec![insert("note", "note")]).await;
-        let (answered, let_go) = mpsc::channel();
-        let (ended, by_the_answer) = mpsc::channel();
-        let (holds, held) = mpsc::channel();
-        // The Kernel's checkpoint stands right ahead of the look at the Memory Store's log.
-        at_the_next_checkpoint(&daemon.store(), move |_| {
-            std::thread::spawn(move || {
-                let pass = memory.with_conn_for_test(|_| {
-                    holds.send(()).unwrap();
-                    Ok(let_go.recv_timeout(Duration::from_secs(held_for)).is_ok())
-                });
-                ended.send(pass.unwrap()).unwrap();
+        let held_for = Duration::from_secs(held_for);
+        let (answered, by_the_answer) = pass_over(daemon.memory_store().unwrap(), held_for);
+        if spent_ahead {
+            // The Kernel's checkpoint stands between the try at the Memory Store's log and the wait for it.
+            let spent = Instant::now() + Duration::from_millis(deadline_ms + 500);
+            at_the_next_checkpoint(&daemon.store(), move |_| {
+                std::thread::sleep(spent.saturating_duration_since(Instant::now()));
             });
-            held.recv().unwrap();
-        });
+        }
         let first = write_within(&daemon, "erase", erase("note"), deadline_ms).await;
         let _ = answered.send(());
         let by_the_answer = by_the_answer.recv_timeout(Duration::from_secs(20));
         assert_eq!(
             (&first["erase"], by_the_answer),
             (&answer, Ok(answer != done())),
-            "{deadline_ms} ms beside {held_for} s"
+            "{deadline_ms} ms beside {held_for:?}"
         );
     }
 }
