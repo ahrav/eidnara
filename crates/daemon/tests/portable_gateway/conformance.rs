@@ -18,11 +18,11 @@ use portable_conformance::{
     fixtures_dir, load_cases, make_directory, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
-    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, Malformed,
-    MemoryContent, Operation, Part, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest,
-    decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody,
+    CaptureOutcome, DEADLINE_MS, EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest,
+    LeasedWork, Malformed, MemoryContent, Operation, Part, ReachAnswer, ReachBody, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody,
+    WriteRequest, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
@@ -743,12 +743,17 @@ impl Provider for Library {
             }
         };
         let (runtime, store) = self.parts()?;
-        store.offered.extend(offered);
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(runtime.block_on(gateway.capture(&request, received)))
+        let answer = runtime.block_on(gateway.capture(&request, received));
+        // As `BuildProvider` keeps them.
+        use CaptureOutcome::{Accepted, Unavailable};
+        if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {
+            store.offered.extend(offered);
+        }
+        Ok(answer)
     }
 
     fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {

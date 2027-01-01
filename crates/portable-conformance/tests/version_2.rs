@@ -2142,18 +2142,19 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
 
 /// A step that expects `work` is asked again behind an `idle` for as long as the provider says, each time under a request
 /// id of its own, and a step that expects `idle` never is. Rejects a run that asks once whatever the provider says, one that
-/// asks again of a provider that says nothing, and one that takes the first `work` where the step expects `idle`.
+/// asks again of a provider that says nothing or less than its pause, one that ends at a wait past every clock, and one that
+/// takes the first `work` where the step expects `idle`.
 #[test]
 fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how_long() {
-    let hour = Duration::from_secs(3_600);
     let refused: Case = serde_json::from_value(text_of(REFUSED)).expect("it decodes");
     let mut expects_idle = refused.clone();
     expects_idle.steps.truncate(4);
     expects_idle.steps.push(refused.steps[6].clone());
     for (case, idles, wait, asked, passes) in [
-        (&refused, 2, hour, 4, true),
+        (&refused, 2, Duration::MAX, 4, true),
         (&refused, 1, Duration::ZERO, 1, false),
-        (&expects_idle, 1, hour, 1, true),
+        (&refused, 1, Duration::from_millis(50), 1, false),
+        (&expects_idle, 1, Duration::MAX, 1, true),
     ] {
         let mut provider = Faulty::new(None);
         (provider.idles, provider.work_wait) = (idles, wait);
@@ -2169,6 +2170,26 @@ fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how
         let ids: Vec<&str> = works.map(|sent| sent.request_id.as_str()).collect();
         assert_eq!(ids.len(), asked, "{idles}, {wait:?}");
         assert_eq!(BTreeSet::from_iter(&ids).len(), asked, "{ids:?}");
+    }
+}
+
+/// The word of the case goes out in the `result`, beside the piece's `work_id` and no output, and the host's model is asked for
+/// nothing. No answer tells `cancelled` from `failed`, so the line that was sent is read.
+#[test]
+fn an_outcome_is_sent_as_the_case_states_it_with_no_output() {
+    for (file, word) in [
+        (REFUSED, "refused"),
+        (CANCELLED, "cancelled"),
+        (FAILED, "failed"),
+    ] {
+        let case = serde_json::from_value(text_of(file)).expect("it decodes");
+        let mut provider = Faulty::new(Some(Fault::StandsInForNoModel));
+        let report = run(&mut provider, &[case], "outcomes");
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{word}");
+        let sent = provider.captures.iter().map(|(_, sent)| &sent.form);
+        let results: Vec<_> = sent.filter_map(|form| form.get("result")).collect();
+        let work_id = results[0]["work_id"].as_str().expect("a `work_id`");
+        assert_eq!(results, [&json!({"work_id": work_id, "outcome": word})]);
     }
 }
 

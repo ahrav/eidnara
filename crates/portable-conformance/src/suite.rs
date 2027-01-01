@@ -89,7 +89,8 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one,
+    /// Find on each other source that an `offer` names which is to be refused with `unsupported_use`,
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
@@ -1228,7 +1229,7 @@ impl Run<'_> {
             }
             _ => unleased(),
         };
-        let until = Instant::now() + self.provider.work_wait();
+        let asked = Instant::now();
         let (answer, malformed) = loop {
             let sent = capture.sent(self.request_id(), handle.clone(), &result);
             let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
@@ -1237,10 +1238,17 @@ impl Run<'_> {
             echoed(id.as_deref(), answer.request_id.as_deref())?;
             let is_early = capture.expect == CaptureExpect::Work
                 && answer.body == CaptureBody::Answered(CaptureOutcome::Idle);
-            if !is_early || Instant::now() >= until {
-                break (answer, malformed);
+            // No ask starts once the wait has passed. Only an `idle` where `work` is expected reads it.
+            if is_early {
+                let wait = self.provider.work_wait();
+                if wait.saturating_sub(asked.elapsed()) > WORK_PAUSE {
+                    thread::sleep(WORK_PAUSE);
+                    if asked.elapsed() < wait {
+                        continue;
+                    }
+                }
             }
-            thread::sleep(WORK_PAUSE);
+            break (answer, malformed);
         };
         encodes(&answer.body)?;
         // A provider in process answers with no line, whose decoding would hold leased work to its bounds.

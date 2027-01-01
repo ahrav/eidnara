@@ -610,6 +610,8 @@ fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
     };
     let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
     assert!(provider.infer(&work, &[]).is_err());
+    let lapsed = provider.lapse("w").expect_err("it leases no work");
+    assert!(lapsed.0.contains("ends no lease"), "{lapsed}");
 }
 
 /// The words that the Bind states under `unsupported`, beside whether the case loads; one that loads passes on the
@@ -942,11 +944,12 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             }
         }
     }
-    // A Bind is refused with no word of a `write`, and a `write` names a memory and a gateway that the case has.
-    let bound = |word| case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
-    assert!(
-        bound("write_id_reused").check().is_err() && bound("record_protected").check().is_err()
-    );
+    // A Bind is refused with no word of a `write` or a `capture`, and a `write` names a memory and a gateway that the case has.
+    for word in ["write_id_reused", "record_protected", "unsupported_use"] {
+        let bound = case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
+        let refused = bound.check().expect_err("a Bind has no such word");
+        assert!(refused.contains("no word of a `write`"), "{refused}");
+    }
     let nobody = json!({"retire": {"key": {"latest": "nobody"}}});
     let mut other = step("memory", &put, 1000, "denied");
     other["write"]["handle_of"] = json!("h");
@@ -1562,9 +1565,9 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
-/// A `lapse` stands where a restart of the store does, and names the one piece of the case whose lease stands. Rejects a
-/// loader that takes one beside a bound gateway or behind the loss of the store, one of a piece that no `work` named or
-/// whose lease has ended, and one beside another lease, which a real build ends with it.
+/// A `lapse` stands where the store does and no gateway is bound, and names the one piece of the case whose lease stands.
+/// Rejects a loader that takes one beside a bound gateway or behind the loss of the store, one of a piece that no `work` named
+/// or whose lease has ended, and one beside another lease, of a named piece or not, which a real build ends with it.
 #[test]
 fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
     let on = |gateway: &str, form: Value, word: &str| json!({"capture": {"gateway": gateway, "deadline_ms": 1000, "form": form, "expect": word}});
@@ -1586,7 +1589,20 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
     let first = [bound("g", "a"), offered("g"), work("g", "kite")];
     let of_b = [bound("h", "b"), offered("h"), work("h", "lamp"), close("h")];
     let result = on("g", json!({"result": {"piece": "kite"}}), "taken");
+    let mut unnamed = of_b.clone();
+    unnamed[2] = on("h", json!({"work": {}}), "work");
+    let beside = [&unnamed[..], &[close("g"), lapse("kite")]].concat();
+    let mut restarted = beside.clone();
+    restarted[5] = json!({"store": "restarted"});
+    restarted.extend([
+        bound("g", "a"),
+        work("g", "again"),
+        close("g"),
+        lapse("again"),
+    ]);
     let rows = [
+        (beside, "is not it"),
+        (restarted, ""),
         (vec![close("g"), lapse("kite")], ""),
         (
             [&of_b[..], &[result.clone(), close("g"), lapse("lamp")]].concat(),

@@ -1027,11 +1027,13 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         assert_eq!(sources(&second), again, "{outcome}");
         assert_eq!(second.system, first.system);
         assert_eq!(second.prompt == first.prompt, outcome == "cancelled");
-        assert_eq!(host.hands_back(&first, &[KITE]).await, "expired");
-        assert_eq!(host.found("delta").await, [], "{outcome}");
+        // The late output quotes the other part, so that what is found behind the second one tells whose it is.
+        assert_eq!(host.hands_back(&first, &[LAMP]).await, "expired");
+        assert_eq!(host.found("delta gamma").await, [], "{outcome}");
         assert_eq!(host.hands_back(&second, &[KITE]).await, "taken");
-        assert_eq!(host.hands_back(&first, &[KITE]).await, "expired");
-        assert_eq!(host.summaries("delta").await, [stated(KITE)], "{outcome}");
+        assert_eq!(host.hands_back(&first, &[LAMP]).await, "expired");
+        let stands = host.summaries("delta gamma").await;
+        assert_eq!(stands, [stated(KITE)], "{outcome}");
         if outcome == "cancelled" {
             assert_eq!(host.word(work()).await, "idle");
         } else {

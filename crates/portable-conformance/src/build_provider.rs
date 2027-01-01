@@ -920,8 +920,8 @@ fn text(memory: &Memory) -> Value {
 /// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
 /// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
 /// source that the part it names became, whether or not that one holds the quotation. Where the id names two parts of the
-/// piece, it is the one that holds the quotation. `offered` holds the parts that the
-/// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
+/// piece, it is the one that holds the quotation. `offered` holds the parts of
+/// each `offer` of the case that was `accepted` or `unavailable`. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
 /// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
 /// configuration does not run the cases of `capture`.
 pub fn extraction(
@@ -1284,7 +1284,6 @@ impl Provider for BuildProvider {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
-        self.store.offered.extend(request.parts());
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
@@ -1293,6 +1292,11 @@ impl Provider for BuildProvider {
             && answer.body == CaptureBody::Answered(CaptureOutcome::Unavailable);
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
+        // Nothing of a denied or a refused `offer` is queued. An `unavailable` leaves open which of its parts are.
+        use CaptureOutcome::{Accepted, Unavailable};
+        if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {
+            self.store.offered.extend(request.parts());
+        }
         Ok(answer)
     }
 

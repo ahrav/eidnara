@@ -13,7 +13,8 @@
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
 //! refused, or a call joined to it forces that source `denied`, and `write` or `capture` where a binding allows one, and each
-//! operation that a Bind expects under `unsupported`
+//! operation that a Bind expects under `unsupported`, and Find on each source but `memory` that an `offer` names which is to be
+//! refused with `unsupported_use`
 //! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served when that answer's capabilities lack one it
 //! needs. A case that fails at a step on a build which serves none of the versions that the case needs is not served, with
@@ -57,9 +58,9 @@
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
 //! record of `memory` and of a reference.
-//! `class-of-each-source`, `shared-case-3-transient-input`, `reference-capability` and, of `host_records`,
-//! `capture-of-a-transient-source` expect a
-//! retention class of a capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
+//! `class-of-each-source`, `shared-case-3-transient-input` and `reference-capability` expect a
+//! retention class of a capability, which a build may leave out, and `capture-of-a-transient-source` the refusal that follows
+//! from the class of `host_records`. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
 //! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
 //! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,
@@ -83,7 +84,8 @@
 //! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and
 //! `capture-work-of-another-binding` and `capture-second-lease` one
 //! lease of a workspace at a time; the contract leaves both to the provider. `capture-refused` expects that a provider does
-//! not hand a refused piece out again at once, which it may. Each case that quotes a part expects its words
+//! not hand a refused piece out again at once, which it may; the gateway's daemon holds one back for a second, within which the
+//! next step has to reach it. Each case that quotes a part expects its words
 //! in the piece as they stand, where the contract gives a `prompt` no form.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements

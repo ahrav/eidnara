@@ -14,7 +14,7 @@
 //! memory written through the daemon's commit.
 //! It holds no request to a deadline: a Find or a Read is worked to its end, whatever its `deadline_ms`, so no case and
 //! no generated sequence rests on an answer of it that a deadline cuts. Nor does it hold a lease to its `lease_ms`: one
-//! ends by a `result` or at a restart.
+//! ends by a `result`, by a `lapse` that names it, which ends no other, or at a restart.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
@@ -165,7 +165,8 @@ struct Store {
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
     /// outlive the gateway that took them and a restart.
     parts: HashMap<[String; 3], Vec<Part>>,
-    /// How many of those parts, from the first, stood in a piece whose `result` was taken. The others wait.
+    /// How many of those parts, from the first, wait no more: those of a piece that came back with an output, usable or not,
+    /// or `refused`. Behind `cancelled` and `failed` the parts wait again.
     worked: HashMap<[String; 3], usize>,
     /// The lease that stands of a workspace's, which has one at a time.
     leases: HashMap<String, Lease>,
@@ -1754,7 +1755,7 @@ mod tests {
     /// another `work_id`. A part that is handed in while it stands makes a piece of its own. No answer but `taken` stores a
     /// statement or ends a lease.
     #[test]
-    fn a_lease_ends_by_its_own_result_or_at_a_restart_alone() {
+    fn a_lease_ends_by_its_own_result_or_at_a_restart() {
         let mut provider = ScriptedProvider::optional_operations();
         let words = "capture infer";
         let own = bound(&mut provider, "g", ["w", "p", "s"], words);
@@ -1827,8 +1828,8 @@ mod tests {
     }
 
     /// An outcome ends its lease and stores nothing. Behind `refused` the piece is given up, also where its part is handed in
-    /// again; behind `cancelled` and `failed` it is leased again, whole and under another `work_id`, and the output that
-    /// comes back then is stored once. A second outcome under either lease is `expired`, and so is one of another session.
+    /// again; behind `cancelled` and `failed` it is leased again with no further `offer`, whole and under another `work_id`,
+    /// and the output that comes back then is stored once. A second outcome under either lease is `expired`, and so is one of another session.
     #[test]
     fn an_outcome_ends_its_lease_and_stores_nothing() {
         let output = r#"[{"id":"k","quote":"kite","speaker":"user"}]"#;
@@ -1849,11 +1850,14 @@ mod tests {
                 let answered = sends(&mut provider, gateway, handle, "result", form.clone());
                 assert_eq!(answered, answer, "{outcome}, {gateway}");
             }
-            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
             assert_eq!(summaries(&provider), [""; 0], "{outcome}");
             let second = asked(&mut provider, "g", &own);
             assert_eq!(second.is_some(), waits_again, "{outcome}");
-            let Some(second) = second else { continue };
+            let Some(second) = second else {
+                assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+                assert_eq!(asked(&mut provider, "g", &own), None);
+                continue;
+            };
             assert_eq!(second.prompt, first.prompt);
             assert_ne!(second.work_id, first.work_id);
             for (work_id, answer) in [(&first.work_id, EXPIRED), (&second.work_id, TAKEN)] {

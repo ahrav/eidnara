@@ -230,7 +230,8 @@ pub trait Provider {
     }
 
     /// How long a step that expects `work` asks again where it is answered `idle`, since a provider may let a piece wait
-    /// before it leases it again. The default asks once.
+    /// before it leases it again. The run pauses 100 ms ahead of each further ask and starts none past the wait, so one of no
+    /// more than that asks once, as the default does.
     fn work_wait(&self) -> Duration {
         Duration::ZERO
     }

@@ -1,5 +1,5 @@
 {
-  "name": "an offer with a part of the host's own records, whose class is transient, is refused with unsupported_use, whatever its other parts are, and no part of it makes work or is found; the other part alone is accepted and makes a piece",
+  "name": "an offer with a part of the host's own records, whose class is transient, is refused with unsupported_use, alone and beside a part of memory, and no part of it makes work or is found; the other part alone is accepted and makes a piece",
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},

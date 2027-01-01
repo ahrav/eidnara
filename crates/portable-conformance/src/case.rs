@@ -344,8 +344,8 @@ pub struct DeleteStatement {
 
 /// The end of the lease of a named piece with no `result`, as its time running out ends it, so that no case waits. A real
 /// build ends a lease by a restart, behind which the store stays lost to a gateway that was bound ahead of it, and another
-/// provider may end the lease alone: so no gateway is bound at the step, and the store is not lost. The leases
-/// of other pieces may end with it, so none that the case names stands beside it.
+/// provider may end the lease alone: so no gateway is bound at the step, also behind an `end` of its binding, and the store
+/// is not lost. The leases of other pieces may end with it, so none stands beside it, named or not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LapseStatement {
@@ -1168,6 +1168,8 @@ struct Declared {
     referred: Vec<([String; 3], HostPair)>,
     /// The workspace, the principal and the host session to which each named piece is leased, `None` once its lease ended.
     pieces: HashMap<String, Option<[String; 3]>>,
+    /// Whether a `work` that named no piece was answered one since the last restart: its lease may stand.
+    leases_unnamed: bool,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
     /// hide unless `states_marks`, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
@@ -2580,6 +2582,7 @@ impl Case {
                 declared.unavailable = false;
                 (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
                 declared.pieces.values_mut().for_each(|of| *of = None);
+                declared.leases_unnamed = false;
             }
             Step::Lapse(LapseStatement { piece }) => {
                 if declared.unavailable {
@@ -2592,7 +2595,7 @@ impl Case {
                     );
                 }
                 let standing = declared.pieces.iter().filter(|(_, of)| of.is_some());
-                if !standing.map(|(name, _)| name).eq([piece]) {
+                if declared.leases_unnamed || !standing.map(|(name, _)| name).eq([piece]) {
                     return Err(format!(
                         "a `lapse` names the one piece of the case whose lease stands, and {piece:?} is not it"
                     ));
@@ -3538,6 +3541,9 @@ impl CaptureCall {
             match (&self.form, self.expect) {
                 (CaptureCallForm::Work { piece: Some(piece) }, CaptureExpect::Work) => {
                     declared.pieces.insert(piece.clone(), Some(names));
+                }
+                (CaptureCallForm::Work { piece: None }, CaptureExpect::Work) => {
+                    declared.leases_unnamed = true;
                 }
                 (CaptureCallForm::Result { piece, .. }, CaptureExpect::Taken) => {
                     (declared.pieces).extend(piece.clone().map(|piece| (piece, None)));
