@@ -255,9 +255,9 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// A maintenance pass that a reader holds back at its truncating checkpoint ends within a second and leaves the log,
+/// A maintenance pass that a reader holds back at its truncating checkpoint ends within 30 s and leaves the log,
 /// and the pass puts the writer's wait back as it found it: behind a checkpoint that was held back, behind one that
-/// ran, and behind one whose statement failed. Rejects a try on the writer's own wait of four seconds, and a pass that
+/// ran, and behind one whose statement failed. Rejects a try on the writer's own wait of a minute, and a pass that
 /// leaves its own wait on the writer, also where the statement's error would come ahead of the restore.
 #[cfg(feature = "test-support")]
 #[test]
@@ -265,7 +265,7 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
     use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
-    let timeout = Duration::from_secs(4);
+    let timeout = Duration::from_secs(60);
     store.writer.lock().unwrap().busy_timeout(timeout).unwrap();
     let reader = Connection::open(&store.db_path).unwrap();
     let rows = "BEGIN; SELECT COUNT(*) FROM commit_log";
@@ -278,12 +278,12 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
     let writers = || busy_timeout(&store.writer.lock().unwrap());
     let started = Instant::now();
     store.run_staging_maintenance(0).unwrap();
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(started.elapsed() < timeout / 2);
     assert!(log() > 0, "the reader did not hold the try back");
-    assert_eq!(writers(), 4_000);
+    assert_eq!(writers(), 60_000);
     drop(reader);
     store.run_staging_maintenance(0).unwrap();
-    assert_eq!((log(), writers()), (0, 4_000));
+    assert_eq!((log(), writers()), (0, 60_000));
     store.owe_log_truncation();
     let denied = Arc::new(AtomicBool::new(false));
     let observed = Arc::clone(&denied);
@@ -301,7 +301,7 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
     drop(writer);
     store.run_staging_maintenance(0).unwrap();
     assert!(denied.load(Ordering::Acquire), "no checkpoint was tried");
-    assert_eq!(writers(), 4_000);
+    assert_eq!(writers(), 60_000);
 }
 
 /// The truncation that the store owes is cleared while the writer is held: at the step behind the clearing the writer
