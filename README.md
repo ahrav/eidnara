@@ -1761,11 +1761,12 @@ this: its session file holds the newest summaries and keeps every message.
    your configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is `false` by then:
    [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
 
-**Turning it on again.** Take `"enabled": false` out of the file first: while it stands, `eidnara setup` and
-`eidnara doctor --force` leave OpenCode's compaction as they find it. Where you restored OpenCode's own compaction in
-step 3, run `eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is
-turned off again, Eidnara stays off in OpenCode and `eidnara doctor --harness opencode` reports the conflict. Then start
-the harness processes again.
+**Turning it on again.** Take `"enabled": false` out of each file that step 2 put it into first: while it stands in the
+harness's file, `eidnara setup` and `eidnara doctor --force` leave OpenCode's compaction as they find it. Where you
+restored OpenCode's own compaction in step 3 and Eidnara is to make the summaries again, run
+`eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is turned off again,
+Eidnara stays off in OpenCode and `eidnara doctor --harness opencode` reports the conflict. Then start the harness
+processes again.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
@@ -2806,6 +2807,7 @@ were not checked.
 ```bash
 bun run check:repo                                   # typecheck, lint, tests, and build of every package
 cargo +1.98 nextest run --profile ci -p daemon --all-features --locked   # the daemon's suite, under CI's nextest profile and features (needs cargo-nextest)
+cargo +1.98 test --locked -p daemon --doc --all-features   # its doctests, which nextest does not run
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 ```
 
