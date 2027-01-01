@@ -557,7 +557,10 @@ Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
 (`crates/daemon/tests/harness_sources.rs:3799`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
-(`crates/kernel/src/local_file.rs:737`). Status: unaudited.
+(`crates/kernel/src/local_file.rs:737`);
+`a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`
+(`crates/kernel/src/local_file.rs#a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`).
+Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
 would recur there.
 Open questions: None.

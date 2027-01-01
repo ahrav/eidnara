@@ -909,8 +909,19 @@ mod tests {
                 "a {bytes_alone} pin keeps no message past its deadline"
             );
         }
-        // The MemoryReviewer sweep retires its own lapsed capture and never the harness row.
+        // The MemoryReviewer sweep retires its own lapsed capture, also under a backup's pin that lives at the sweep, and never the harness row.
         let far = crate::current_time_ms() + 120_000;
+        let pinned = store.commit(intent("backup"), |envelope| {
+            let pin = "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
+                           writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
+                       VALUES ('backup','backup','owner',1,1,1,0,NULL,NULL,NULL,NULL)";
+            envelope.tx.execute(pin, []).unwrap();
+            let names = "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
+                         VALUES ('backup','cap',NULL)";
+            envelope.tx.execute(names, []).unwrap();
+            Ok(String::new())
+        });
+        pinned.unwrap();
         let curator = store.expire_local_file_captures(far).unwrap();
         assert_eq!((curator.retired, curator.retained), (1, 0));
         assert_eq!(
@@ -1260,5 +1271,90 @@ mod tests {
         });
         assert_eq!(first, Err(ArtifactErrorKind::ReferenceUnavailable));
         assert_eq!(second, Ok(b"made up words second".to_vec()));
+    }
+
+    /// Expiry during a review: a review takes its hold on a capture between the sweep's selection and its check of the row, and the sweep itself keeps that capture, with its bytes still read and no receipt, while it retires the capture beside it. The held harness capture stands once as the first of its page, whose commit rolls back and is made again without it, and once behind the first, where the commit passes over it; the review's own class commits one capture at a time. A trigger on the store's writer takes the hold as the commit opens. It rejects a sweep that checks no row again under the writer, in either place of a page or for either class.
+    #[test]
+    fn a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep() {
+        use crate::ArtifactErrorKind;
+        let held_at_the_commit = |store: &KernelStore, held: &str| {
+            let takes_the_hold = format!(
+                "CREATE TEMP TRIGGER review AFTER INSERT ON commit_log BEGIN
+                   INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
+                       writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
+                   VALUES ('late','{MEMORY_REVIEWER_REVIEW_HOLD_KIND}','owner',NEW.commit_seq,1,1,0,NULL,NULL,NULL,NULL);
+                   INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
+                   VALUES ('late','{held}',NULL);
+                 END"
+            );
+            let writer = store.lock_writer().unwrap();
+            writer.execute_batch(&takes_the_hold).unwrap();
+        };
+        let root = tempfile::tempdir().unwrap();
+        let (store, _, lapses_at) = store_with_lapsing_capture(root.path());
+        held_at_the_commit(&store, "cap");
+        assert_eq!(
+            store.expire_local_file_captures(lapses_at + 1).unwrap(),
+            CaptureExpiry::default()
+        );
+        assert!(store.local_file_capture("cap").unwrap().is_some());
+        for held in ["first", "second"] {
+            let root = tempfile::tempdir().unwrap();
+            let (store, _, _) = store_with_lapsing_capture(root.path());
+            let captures = ["first", "second"].map(|id| {
+                store
+                    .ingest_exact_artifact(ArtifactIngestRequest {
+                        intent: intent(id),
+                        payload: format!("made up words {id}").into_bytes(),
+                        evidence_id: id.to_string(),
+                        object_id: format!("{id}-object"),
+                        object_kind: "evidence".to_string(),
+                        domain_id: "domain".to_string(),
+                        source_kind: "messages".to_string(),
+                        source_id: id.to_string(),
+                        source_revision: 1,
+                        media_type: "text/plain".to_string(),
+                        retention_class: HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+                        retain_until: Some(NOW),
+                        asserted_sensitivity: Sensitivity::Sensitive,
+                        provider_egress: ProviderEgress::LocalOnly,
+                        provenance: None,
+                    })
+                    .unwrap()
+            });
+            held_at_the_commit(&store, held);
+            assert_eq!(
+                store.expire_harness_captures(NOW).unwrap(),
+                CaptureExpiry {
+                    retired: 1,
+                    retained: 0
+                },
+                "with {held} held"
+            );
+            let writer = store.lock_writer().unwrap();
+            writer.execute_batch("DROP TRIGGER review").unwrap();
+            drop(writer);
+            let conn = Connection::open_with_flags(
+                root.path().join("kernel.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            for (id, capture) in ["first", "second"].into_iter().zip(captures) {
+                let read = store.read_artifact(&capture);
+                let read = read.map_err(|error| error.kind());
+                let receipts = conn.query_row(
+                    "SELECT COUNT(*) FROM operation_receipts WHERE operation_key=?1",
+                    [expiry_intent(&HARNESS_CAPTURES, NOW, id).operation_key],
+                    |row| row.get(0),
+                );
+                if id == held {
+                    assert_eq!(read, Ok(format!("made up words {id}").into_bytes()));
+                    assert_eq!(receipts, Ok(0), "no receipt for the held {id}");
+                } else {
+                    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+                    assert_eq!(receipts, Ok(1), "one receipt for {id}");
+                }
+            }
+        }
     }
 }
