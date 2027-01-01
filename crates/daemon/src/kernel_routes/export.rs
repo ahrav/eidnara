@@ -177,16 +177,18 @@ fn carried(
             Err(reason) => *reason(&mut left_out) += 1,
         }
     }
-    // The state is the project's own: the store's tip moves with every other project's commits.
-    let judged = chosen.iter().map(|(&at, &(class, before))| {
+    // The state is the project's own: the store's tip and the numbers of its commits move with every project's writes.
+    let mut judged = Sha256::new();
+    for (&at, &(class, before)) in &chosen {
         let (row, class) = (&revisions[at].object, class.as_str());
-        let commits = (row.created_commit_seq, row.invalidated_commit_seq);
+        let ended = (row.invalidated_commit_seq.is_some(), &row.superseded_by);
         let before = before.map(|before| &revisions[before].object.object_id);
-        (&row.object_id, commits, &row.superseded_by, class, before)
-    });
-    let judged = serde_json::to_vec(&(judged.collect::<Vec<_>>(), &left_out, archive));
-    let judged = Sha256::digest(judged.map_err(|_| KernelError::Fault)?);
-    let snapshot = format!("{judged:x}");
+        let row = serde_json::to_vec(&(&row.object_id, ended, class, before));
+        judged.update(row.map_err(|_| KernelError::Fault)?);
+    }
+    let counted = serde_json::to_vec(&(&left_out, archive));
+    judged.update(counted.map_err(|_| KernelError::Fault)?);
+    let snapshot = format!("{:x}", judged.finalize());
     let first = match behind {
         Some((_, asked)) if asked != snapshot => return Err(KernelError::Conflict),
         Some((after, _)) => {
@@ -209,6 +211,12 @@ fn carried(
             scope_id,
             ..
         } = revisions[at].clone();
+        let (own, of) = (own_term(envelope, &scope_id)?, project.scope_id());
+        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote.
+        let written = own.as_ref().map_or(of.clone(), |own| format!("{of}:{own}"));
+        if written != scope_id {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
         let content = envelope.decision_content(&object.object_id)?;
         let (category, [summary, rationale], author) =
             shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
@@ -228,7 +236,7 @@ fn carried(
                 (_, Some(_)) => RevisionState::Corrected,
                 (_, None) => RevisionState::Retired,
             },
-            own: own_term(envelope, &scope_id)?,
+            own,
             author: author.map(|name| principal_term(&name)),
         };
         // A row too long to measure stands first on a page whose encoding fails. Any other first row is served alone.
@@ -238,6 +246,10 @@ fn carried(
             break;
         }
         rows.push(row);
+        // A page that is full asks for no further text.
+        if bytes >= MAX_READ_ROW_BYTES {
+            break;
+        }
     }
     let mut answer = json!({"left_out": left_out, "archive": archive, "snapshot": snapshot});
     if is_cut || rest.next().is_some() {

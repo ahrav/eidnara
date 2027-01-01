@@ -23,7 +23,8 @@ pub(crate) const HEAD: [&str; 2] = [
 const SOURCE_KINDS: [&str; 4] = ["assistant", "model", "memory_classifier", "user"];
 
 /// One revision of a record: a line of the file, and an element of `rows` in the answer to `kernel.project.export`. Decoding
-/// holds no member to the words that stand beside it: the daemon's stores do, and `read` does for a file.
+/// refuses a `null` where a member can be absent, which would read a person's record as everyone's, and holds no member
+/// to the words that stand beside it: the daemon's stores do, and `read` does for a file.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
@@ -32,6 +33,7 @@ pub struct Revision {
     pub decision_id: String,
     /// The `object_id` of the revision that this one corrected; absent on a record's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub replaces: Option<String>,
     /// From 0.
     pub revision: i64,
@@ -50,10 +52,16 @@ pub struct Revision {
     pub state: RevisionState,
     /// The term of the one person that the record is kept for; absent for a record of the workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub own: Option<String>,
     /// The term of the revision's stored author; absent where the store holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub author: Option<String>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(member: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(member).map(Some)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

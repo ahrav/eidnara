@@ -4,7 +4,6 @@
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
 use std::path::Path;
-use std::time::Instant;
 
 use daemon::kernel_route_fixtures::route_request;
 use portable_gateway::{GatewayConfig, WorkspaceExport, unmapped_root};
@@ -85,13 +84,7 @@ async fn hand_over(roots: &Roots, daemon: &FixtureProcess, file: &str, counts: [
     assert!(stood.len() > 3, "{stood:?}");
     for named in [NAMED, INTO] {
         let told = done([counts[0], counts[1], 0], 0);
-        let started = Instant::now();
         assert_eq!(import_of(&roots.to, &named, &roots.file, &[]), told);
-        eprintln!(
-            "an import of {} revisions took {:?}",
-            counts[1],
-            started.elapsed()
-        );
         let before = stored(&roots.to);
         assert_eq!(import_of(&roots.to, &named, &roots.file, &[]), told);
         assert_eq!(stored(&roots.to), before);
@@ -184,7 +177,11 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     let across = row(line("again0", 2, &ids[0], "live", ""));
     assert_eq!(second, later(&first, json!([across])));
     let more = roots.state.path().join("more");
-    exported(&roots.from, &NAMED, &more);
+    set(&roots.from, "archive", &NAMED);
+    let (_, told, _) = export_of(&roots.from, &NAMED, &more);
+    set(&roots.from, "restore", &NAMED);
+    let counted = r#"{"records":8192,"revisions":8193,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":1,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    assert_eq!(told, format!("{counted}\n"));
     let before = stored(&roots.from);
     assert_eq!(
         import_in(&roots.from, &more, &[]),
@@ -283,11 +280,12 @@ async fn a_page_ends_ahead_of_the_row_that_brings_it_past_8_mib() {
 /// names no carried row of the project answers `invalid:not_found`: an id never written, a row of another project and a
 /// row of a record that is left out. Behind each change of the project itself, the second page under the first one's
 /// `snapshot` answers the conflict and no other member, also where its `after` names no row, and a new first page names
-/// another state: a correction, a retirement, an erase, a mark that leaves a record out, a class that an admission
-/// raises, an archive, its end, a second archive and the delete of the project's memory.
+/// another state: a correction, a retirement, one of a row behind the cut, which leaves the first page as it was, an
+/// erase of a record that was left out, which moves a count alone, an erase, a mark that leaves a record out, a class
+/// that an admission raises, an archive, its end, a second archive and the delete of the project's memory.
 ///
-/// Rejects a state that is the store's tip, one that holds the counts and the archive alone, a page of a state that has
-/// moved, a look for `after` ahead of the state's check, and a place among the rows that are left out.
+/// Rejects a state that is the store's tip, one of the first page's rows, of the rows or of the counts alone, a page of a
+/// state that has moved, a look for `after` ahead of the state's check, and a place among the rows that are left out.
 #[tokio::test]
 async fn a_page_of_another_state_than_the_first_is_refused() {
     let daemon = KernelDaemon::start_with(StartOptions {
@@ -331,6 +329,8 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
     let changes = [
         ("correct", vec![supersede(&ids[0], "again", 2, "again")]),
         ("retire", vec![retire_decision(&ids[1])]),
+        ("later", vec![retire_decision(&ids[20])]),
+        ("counted", vec![erase(&ids[3])]),
         ("erase", vec![erase(&ids[2])]),
         ("mark", vec![mark(&ids[4], "mark_stale")]),
         ("raise", Vec::new()),
@@ -359,6 +359,8 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
         }
         let moved = page(None).await;
         assert_ne!(moved["snapshot"], first["snapshot"], "{key}");
+        first["snapshot"] = moved["snapshot"].clone();
+        assert!(key != "later" || first == moved, "the first page moved");
         first = moved;
     }
     assert_eq!(
@@ -369,12 +371,17 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 
 /// A host that refuses the second page four times is asked for four first pages and no more: the export ends with the
 /// line that says so and leaves the directory as it was, and the import ends with its own. Behind three refusals the
-/// export writes the file of the fourth reading alone. A workspace that is open at the second reading is told to be
-/// archived. Each second page is asked behind the first one's last row and under its `snapshot`. A page that the host
+/// export writes the file of the fourth reading alone, each reading with a first row and a `snapshot` of its own, and an
+/// import whose first reading showed its one line sends that line where the second does not. A second page is asked
+/// behind the first one's last row and under its `snapshot`; one that fails with another word, one of another
+/// `snapshot`, a `next` that is no string or not the page's last row, and a row with a `null` in a person's place each
+/// end the command with nothing written. A workspace that is open at the second reading is told to be archived, an
+/// archived target and a file that stands at the place end the command at the first page, and a page that the host
 /// answers behind the 30 seconds of a request's default is waited for.
 ///
 /// Rejects a command that reads on without end, one that keeps the rows of a reading that was refused, one that gives up
-/// at the first refusal, a second page that names no state, and a page's request under the default limit.
+/// at the first refusal, a second page that names no state, a part of the pages taken as the whole, and a page's request
+/// under the default limit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     let state = super::support::gateway_process::private_dir();
@@ -386,39 +393,44 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         .serve(&root, Some(host_runtime::wire_digest().to_owned()))
         .await;
     let nothing = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
-    let lines = ["first", "second"].map(|id| line(id, 1, "", "live", ""));
-    let answer = |at: usize, archive: Value| {
-        let mut page = json!({"state": {"kind": "available"}, "rows": [row(lines[at].clone())]});
-        (page["left_out"], page["archive"], page["snapshot"]) =
-            (nothing.clone(), archive, json!("s1"));
-        if at == 0 {
-            page["next"] = json!("first");
-        }
-        page
+    let id = |reading: usize| format!("first{reading}");
+    let page = |ids: &[String], archive: &Value, reading: usize| {
+        let rows: Vec<Value> = ids
+            .iter()
+            .map(|id| row(line(id, 1, "", "retired", ALICE)))
+            .collect();
+        let snapshot = format!("s{reading}");
+        json!({"state": {"kind": "available"}, "rows": rows, "left_out": nothing, "archive": archive, "snapshot": snapshot})
     };
+    let first = |reading: usize, archive: &Value| {
+        let mut first = page(&[id(reading)], archive, reading);
+        first["next"] = json!(id(reading));
+        first
+    };
+    let last = |reading: usize, archive: &Value| page(&["second".to_owned()], archive, reading);
     let archived = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": 1});
     let open = json!({"state": "open"});
     let conflict = json!({"state": {"kind": "conflict", "reason": "known_as_of_advanced"}});
-    let script = |archive: &Value, last: [Value; 2]| {
-        let again = [answer(0, archive.clone()), conflict.clone()];
-        let pages = [again.clone(), again.clone(), again, last].concat();
-        *host.queue.lock().unwrap() = pages.into();
+    let queue = |pages: Vec<Value>| *host.queue.lock().unwrap() = pages.into();
+    // Four readings, each refused at its second page, but for the last, which `ends` answers.
+    let script = |archive: &Value, ends: &Value| {
+        let readings = (1..=4).flat_map(|reading| [first(reading, archive), conflict.clone()]);
+        queue(readings.take(7).chain([ends.clone()]).collect());
     };
+    let taken = || std::mem::take(&mut *host.requests.lock().unwrap());
     let asked = || {
-        let requests = std::mem::take(&mut *host.requests.lock().unwrap());
-        let places = requests.iter().map(|request| {
+        let places = taken().into_iter().map(|request| {
             assert_eq!(request["method"], METHOD);
             (request["after"].clone(), request["snapshot"].clone())
         });
         places.collect::<Vec<_>>()
     };
-    let places: Vec<(Value, Value)> = [(Value::Null, Value::Null), (json!("first"), json!("s1"))]
-        .into_iter()
-        .cycle()
-        .take(8)
+    let places: Vec<(Value, Value)> = (1..=4)
+        .flat_map(|reading| {
+            let second = (json!(id(reading)), json!(format!("s{reading}")));
+            [(Value::Null, Value::Null), second]
+        })
         .collect();
-
-    script(&archived, [answer(0, archived.clone()), conflict.clone()]);
     let said = |line: &str| {
         (
             1,
@@ -426,55 +438,105 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             format!("eidnara-host workspace: {line}\n"),
         )
     };
+    let empty = Vec::<String>::new();
+
+    script(&archived, &conflict);
     let changed = "the workspace changed while it was read; nothing was written; run the command again when nothing is changed there";
-    let ended = export_in(&root, &to);
-    assert_eq!(ended, said(changed));
+    assert_eq!(export_in(&root, &to), said(changed));
     assert_eq!(
         (asked(), names(scratch.path())),
-        (places.clone(), Vec::<String>::new())
+        (places.clone(), empty.clone())
     );
-
-    script(&open, [answer(0, open.clone()), conflict.clone()]);
-    std::fs::write(&to, whole(&lines[..1])).unwrap();
+    let file = scratch.path().join("file");
+    std::fs::write(&file, whole(&[line(&id(1), 1, "", "live", "")])).unwrap();
+    script(&open, &conflict);
     let again = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
-    assert_eq!(import_in(&root, &to, &[]), said(again));
+    assert_eq!(import_in(&root, &file, &[]), said(again));
     assert_eq!(asked(), places);
-    std::fs::remove_file(&to).unwrap();
-
-    script(
-        &archived,
-        [answer(0, archived.clone()), answer(1, archived.clone())],
-    );
+    script(&archived, &last(4, &archived));
     let (status, stdout, _) = export_in(&root, &to);
-    let told = r#"{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
+    let told = r#"{"records":2,"revisions":2,"retired":2,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
+    let fourth = [id(4), "second".to_owned()].map(|id| line(&id, 1, "", "retired", ALICE));
     assert_eq!(
         (asked(), std::fs::read_to_string(&to).unwrap()),
-        (places, whole(&lines))
+        (places, whole(&fourth))
     );
-    std::fs::remove_file(&to).unwrap();
 
-    let last = answer(1, archived.clone());
-    *host.queue.lock().unwrap() = [answer(0, archived), conflict, answer(0, open)].into();
+    queue(vec![first(1, &open), conflict.clone(), page(&[], &open, 2)]);
+    assert_eq!(import_in(&root, &file, &[]).0, 1);
+    let requests = taken();
+    let methods = requests.iter().map(|request| request["method"].as_str());
+    let sent = [METHOD, METHOD, METHOD, "kernel.commit"].map(Some);
+    assert_eq!(methods.collect::<Vec<_>>(), sent);
     assert_eq!(
-        export_in(&root, &to),
+        requests[3]["operations"][0]["spec"]["object_id"],
+        json!(id(1))
+    );
+
+    let busy = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
+    let astray = |archive: &Value| {
+        let [mut numbered, mut elsewhere] = [first(1, archive), first(1, archive)];
+        (numbered["next"], elsewhere["next"]) = (json!(7), json!("zebrine"));
+        let mut nobodys = last(1, archive);
+        nobodys["rows"][0]["own"] = Value::Null;
+        let unrecognized = [
+            vec![first(1, archive), last(2, archive)],
+            vec![numbered],
+            vec![elsewhere],
+            vec![nobodys],
+        ];
+        let unrecognized = unrecognized.map(|pages| (pages, "unrecognized_answer"));
+        [(vec![first(1, archive), busy.clone()], "store_busy")]
+            .into_iter()
+            .chain(unrecognized)
+    };
+    let (other, stand) = (scratch.path().join("other"), ["file", "memories"]);
+    for (pages, word) in astray(&archived) {
+        let asks = pages.len();
+        queue(pages);
+        let ended = refused(&format!("export refused with {word}"));
+        assert_eq!(export_in(&root, &other), ended);
+        assert_eq!(
+            (asked().len(), names(scratch.path())),
+            (asks, stand.map(str::to_owned).to_vec())
+        );
+    }
+    for (pages, word) in astray(&open) {
+        let asks = pages.len();
+        queue(pages);
+        let ended = said(&format!("import refused with {word}; nothing was written"));
+        assert_eq!((import_in(&root, &file, &[]), asked().len()), (ended, asks));
+    }
+    // An archived target, and a file that stands at the export's place, end the command at its first page.
+    queue(vec![first(1, &archived)]);
+    let archived_target = refused("import refused: the workspace is archived");
+    assert_eq!(
+        (import_in(&root, &file, &[]), asked().len()),
+        (archived_target, 1)
+    );
+    queue(vec![first(1, &archived)]);
+    assert_eq!(
+        (export_in(&root, &to), asked().len()),
+        (refused("the file exists"), 1)
+    );
+    queue(vec![first(1, &archived), conflict, first(2, &open)]);
+    assert_eq!(
+        export_in(&root, &other),
         refused("archive the workspace first")
     );
-    assert_eq!(
-        (asked().len(), names(scratch.path())),
-        (3, Vec::<String>::new())
-    );
+    assert_eq!(asked().len(), 3);
     // The host answers the one page behind the 30 seconds that a request has by default.
     *host.wait.lock().unwrap() = std::time::Duration::from_secs(31);
-    *host.answer.lock().unwrap() = Ok(last);
-    assert_eq!(export_in(&root, &to).0, 0);
+    *host.answer.lock().unwrap() = Ok(last(1, &archived));
+    assert_eq!(export_in(&root, &other).0, 0);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }
 
 /// One memory of 8,300 revisions and 11,700 memories of one revision each are 20,000 revisions, which the route answers
 /// on three pages of one `snapshot`: the memory's rows stand on the first two. The export writes them to one file, whose
-/// line counts every page, and the file is handed over. The run prints how long the export and each import took.
+/// line counts every page, and the file is handed over.
 ///
 /// Rejects an export that stops at its first page, a line that counts the last page alone, and a memory that is cut
 /// where a page ends.
@@ -504,7 +566,6 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let (mut pages, mut behind) = (Vec::new(), None::<(String, Value)>);
     loop {
         let after = behind.as_ref().map(|(after, of)| (after.as_str(), of));
-        let started = Instant::now();
         let page = send_as(
             &daemons[0],
             &project,
@@ -512,11 +573,6 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
             ask("operator", &project, after),
         )
         .await;
-        eprintln!(
-            "a page of {} revisions took {:?}",
-            lines.len(),
-            started.elapsed()
-        );
         assert!(behind.is_none_or(|(_, of)| of["snapshot"] == page["snapshot"]));
         pages.push(page["rows"].as_array().unwrap().len());
         let Some(next) = page["next"].as_str() else {
@@ -526,13 +582,7 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     }
     assert_eq!(pages, [BOUND, BOUND, 20_000 - 2 * BOUND]);
     set(&roots.from, "archive", &NAMED);
-    let started = Instant::now();
     let (status, stdout, stderr) = export_of(&roots.from, &NAMED, &roots.file);
-    eprintln!(
-        "an export of {} revisions took {:?}",
-        lines.len(),
-        started.elapsed()
-    );
     let told = r#"{"records":11701,"revisions":20000,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")), "{stderr}");
     set(&roots.from, "restore", &NAMED);
@@ -548,9 +598,10 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
 }
 
 /// A row that an earlier build stored with three texts of 512 KiB that escape six to one is past 8 MiB as JSON. The page
-/// ahead of it ends with the row before it, and its own holds it alone and names it, since a row stands behind.
+/// ahead of it ends with the row before it, and its own holds it alone and names it, since a row stands behind. That
+/// row's text cannot be read, which fails its own page and no page ahead of it.
 ///
-/// Rejects a page of no row, which would name no next one, and a page that takes a further row behind one past the
+/// Rejects a page of no row, which would name no next one, and a page that reads a further row behind one past the
 /// bound.
 #[tokio::test]
 async fn a_row_past_8_mib_stands_alone_on_its_page() {
@@ -570,6 +621,8 @@ async fn a_row_past_8_mib_stands_alone_on_its_page() {
     let raw = rusqlite::Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
     let written = raw.execute(heavier, rusqlite::params![text, payload.as_bytes()]);
     assert_eq!(written, Ok(1));
+    let torn = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='last'";
+    assert_eq!(raw.execute(torn, []), Ok(1));
     let page = |behind: Option<(&str, &Value)>| daemon.call(ask(SESSION, &project, behind));
     let first = page(None).await;
     assert_eq!(
@@ -583,5 +636,43 @@ async fn a_row_past_8_mib_stands_alone_on_its_page() {
     );
     assert!(second["rows"].to_string().len() > 8 << 20);
     let third = page(Some(("heavy", &first))).await;
-    assert_eq!((ids_of(&third), third.get("next")), (vec!["last"], None));
+    let damaged = json!({"kind": "unavailable", "reason": "store_unsupported"});
+    assert_eq!(third, json!({"state": damaged}));
+}
+
+/// Two stores hold one project's memories alike, written and retired in one order, and in the second another project's
+/// commits stand between them. Both answer the same page under the same `snapshot`.
+///
+/// Rejects a state that holds a number of the store's commits, by which a caller would learn of another project's.
+#[tokio::test]
+async fn a_snapshot_holds_no_number_of_the_stores_commits() {
+    let mut pages = Vec::new();
+    for is_shared in [false, true] {
+        let daemon = KernelDaemon::start_with(StartOptions {
+            harness: "cli".to_owned(),
+            ..StartOptions::default()
+        })
+        .await;
+        let elsewhere = tempfile::tempdir().unwrap();
+        let route = daemon.bind_root(9, elsewhere.path()).await;
+        let own = [
+            ("one", insert("one", "one")),
+            ("two", insert("two", "two")),
+            ("retire", retire_decision("one")),
+        ];
+        for (key, operation) in own {
+            let theirs = vec![insert(&format!("their-{key}"), "theirs")];
+            let theirs = commit_request(elsewhere.path(), key, key, theirs);
+            if is_shared {
+                assert_eq!(
+                    state_kind(&daemon.call_on(route, theirs).await),
+                    "available"
+                );
+            }
+            write(&daemon, key, vec![operation]).await;
+        }
+        pages.push(daemon.call(ask(SESSION, daemon.project(), None)).await);
+    }
+    assert_eq!(ids_of(&pages[0]), ["one", "two"]);
+    assert_eq!(pages[0], pages[1]);
 }

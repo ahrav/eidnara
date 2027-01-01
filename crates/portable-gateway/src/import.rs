@@ -3,7 +3,7 @@
 //! of a Bind does not show yet is sent there as one `kernel.commit`, as a seeded statement is. It is no operation of the
 //! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.23.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refuse
 use crate::export::{BEGINNINGS, MOVED, page_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
-use crate::memory_file::{Revision, RevisionState, read};
+use crate::memory_file::{HEAD, Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
@@ -94,22 +94,30 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
-/// The bytes at `from`, cut behind the first one past `most`, which stands in no file that is read.
+/// The bytes at `from`, cut behind the first one past `most`, which stands in no file that is read: the head alone of a
+/// file that opens with another, or whose length passes `most` already, since `read` refuses both by it.
 fn bounded(from: &Path, most: u64) -> io::Result<Vec<u8>> {
-    let mut file = Vec::new();
-    File::open(from)?.take(most + 1).read_to_end(&mut file)?;
+    let (mut from, mut file) = (File::open(from)?, Vec::new());
+    let head = HEAD[0].len() as u64;
+    (&mut from).take(head).read_to_end(&mut file)?;
+    if file == HEAD[0].as_bytes() && from.metadata()?.len() <= most {
+        let rest = most.saturating_add(1).saturating_sub(head);
+        from.take(rest).read_to_end(&mut file)?;
+    }
     Ok(file)
 }
 
-/// Whether the workspace behind `route` is archived, and every revision that it shows, read in pages of one state. Where
-/// it changes between two pages the read begins again; `None` says that it changed behind each beginning.
-async fn shown(route: &Route) -> Result<Option<(bool, Vec<Revision>)>, String> {
+/// Whether the workspace behind `route` is archived, and each revision that it shows under an id of `of`, read in
+/// pages of one state. Where it changes between two pages the read begins again; `None` says that it changed behind
+/// each beginning. An archived workspace is read no further than its first page.
+async fn shown(route: &Route, of: &HashSet<&str>) -> Result<Option<(bool, Vec<Revision>)>, String> {
     'anew: for _ in 0..BEGINNINGS {
         let mut page = page_of(route, None).await?;
         let mut rows = Vec::new();
         loop {
-            rows.append(&mut page.rows);
-            let Some(next) = &page.next else {
+            let is_named = |row: &Revision| of.contains(row.object_id.as_str());
+            rows.extend(page.rows.drain(..).filter(is_named));
+            let Some(next) = page.next.as_ref().filter(|_| !page.is_archived) else {
                 return Ok(Some((page.is_archived, rows)));
             };
             page = match page_of(route, Some((next, &page.snapshot))).await {
@@ -138,7 +146,9 @@ impl WorkspaceImport {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig, most: u64) -> Result<Imported, String> {
         let file = bounded(&self.from, most).map_err(|_| refused_with(ACT, "file_not_read"))?;
-        let (from, mut rows) = read(&file, most).map_err(because)?;
+        let read = read(&file, most).map(|(from, rows)| (from.to_owned(), rows));
+        let (from, mut rows) = read.map_err(because)?;
+        drop(file);
         let mut people = People::new();
         for (old, new) in &self.principals {
             if people.insert(principal_term(old), new).is_some() {
@@ -178,7 +188,9 @@ impl WorkspaceImport {
         people: &People<'_>,
     ) -> Result<(), String> {
         let refused = |word: &str| refused_with(ACT, word);
-        let shown = shown(route).await.map_err(|word| refused(&word))?;
+        let named = carried.iter().map(|(_, row)| row.object_id.as_str());
+        let shown = shown(route, &named.collect()).await;
+        let shown = shown.map_err(|word| refused(&word))?;
         let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
         let (is_archived, held) = shown.ok_or(changed)?;
         if is_archived {

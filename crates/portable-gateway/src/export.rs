@@ -8,7 +8,7 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::delete::{Words, archived, open_for, refused_with};
@@ -130,17 +130,26 @@ pub(crate) async fn page_of(route: &Route, behind: Option<(&str, &str)>) -> Resu
         let reason = state["reason"].as_str().unwrap_or(UNRECOGNIZED);
         return Err(worded(reason));
     };
-    let rows = serde_json::from_value(answer["rows"].take());
+    let rows: Result<Vec<Revision>, _> = serde_json::from_value(answer["rows"].take());
     let left_out = serde_json::from_value(answer["left_out"].take());
     let snapshot = answer["snapshot"].as_str().map(str::to_owned);
     let (Ok(rows), Ok(left_out), Some(snapshot)) = (rows, left_out, snapshot) else {
         return Err(UNRECOGNIZED.to_owned());
     };
+    // A page that goes on names its own last row, and a later page is of the state and behind the row that were asked.
+    let last = rows.last().map(|row| row.object_id.as_str());
+    let next = match answer.get("next").map(Value::as_str) {
+        Some(next) if next.is_none() || next != last => return Err(UNRECOGNIZED.to_owned()),
+        next => next.flatten().map(str::to_owned),
+    };
+    if behind.is_some_and(|(after, of)| of != snapshot || Some(after) == last) {
+        return Err(UNRECOGNIZED.to_owned());
+    }
     Ok(Page {
         is_archived: archive.is_some(),
         rows,
         left_out,
-        next: answer["next"].as_str().map(str::to_owned),
+        next,
         snapshot,
     })
 }
@@ -156,6 +165,10 @@ async fn place(route: &Route, to: &Path, most: u64) -> Result<Option<(File, Expo
     let mut page = page_of(route, None).await.map_err(|word| refused(&word))?;
     if !page.is_archived {
         return Err("archive the workspace first; nothing was written".to_owned());
+    }
+    // The link below decides; this look saves the reading of every page where a file stands at the place already.
+    if fs::symlink_metadata(to).is_ok() {
+        return Err("the file exists; nothing was written".to_owned());
     }
     let unwritten = |taken| ended("file_not_written", taken);
     let beside = to.parent().filter(|path| !path.as_os_str().is_empty());

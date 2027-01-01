@@ -1211,6 +1211,19 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     let healed = "DELETE FROM scope_term WHERE exact_value='another'";
     assert_eq!(raw.execute(healed, []), Ok(1));
     assert_eq!(daemon.call(ask.clone()).await, whole);
+    // A person's scope without its `entity` term keeps its id: its rows are no one's to hand over as the project's.
+    let lost =
+        "DELETE FROM scope_term WHERE dimension='entity' RETURNING scope_id,ordinal,exact_value";
+    let term = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    let (scope, ordinal, own): (String, i64, String) = raw.query_row(lost, [], term).unwrap();
+    assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
+    let back = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                VALUES(?1,?2,'entity','exact',?3)";
+    assert_eq!(
+        raw.execute(back, rusqlite::params![scope, ordinal, own]),
+        Ok(1)
+    );
+    assert_eq!(daemon.call(ask.clone()).await, whole);
     let torn = "UPDATE decisions SET invalidated_commit_seq=NULL WHERE object_id='note'";
     assert_eq!(raw.execute(torn, []), Ok(1));
     assert_eq!(daemon.call(ask).await, json!({"state": damaged}));

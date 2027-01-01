@@ -2226,7 +2226,7 @@ begins again, up to three times; if that happens once more, it ends with nothing
 have stopped. Where the workspace is restored meanwhile, archive it and run the command again. A command that was
 killed can leave a file `.eidnara-export-...` beside the place that you named; it holds memories, so delete it. The
 import needs about three times the file's length in memory. A build before this one refuses a file of more than 8,192
-revisions, or of more than 8 MiB, with "the file is not whole". The file holds
+revisions, or of more than 8 MiB and 256 bytes, with "the file is not whole". The file holds
 each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is

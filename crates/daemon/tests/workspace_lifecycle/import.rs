@@ -902,7 +902,7 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
     let lines = ["note", "beside"].map(|id| line(id, 1, "", "live", ""));
     std::fs::write(&roots.file, whole(&lines)).unwrap();
     let import = || import_in(&roots.to, &roots.file, &[]);
-    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([2, 2, 0], 0));
+    assert_eq!(import(), done([2, 2, 0], 0));
     put(&daemon, &project, "stale", vec![mark("note", "mark_stale")]).await;
     assert_unshown(&daemon, 1, &["note"]).await;
     let before = stored(&roots.to);
@@ -1269,14 +1269,33 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let left = whole(&[line("left", 1, "", "live", ALICE)]);
     let (bytes, before) = (left.len() as u64, stored(&roots.to));
     let cut = "import refused: the file is not whole; nothing was written";
-    // The reader takes one byte past its bound: of the first file that is all of a whole one, which further bytes follow.
-    for file in [format!("{left}zebrine\n"), left.clone()] {
+    // A file whose first bytes are a whole one is refused at their length, and the whole one a byte below its own.
+    for (file, most) in [
+        (format!("{left}zebrine\n"), bytes),
+        (left.clone(), bytes - 1),
+    ] {
         std::fs::write(&roots.file, file).unwrap();
-        let read = import.send(&config, bytes - 1).await;
+        let read = import.send(&config, most).await;
         assert_eq!(read.err().as_deref(), Some(cut));
     }
-    let read = import.send(&config, bytes).await;
-    assert_eq!(read.map(|told| told.left_behind), Ok(1));
+    for most in [bytes, u64::MAX] {
+        let read = import.send(&config, most).await;
+        assert_eq!(read.map(|told| told.left_behind), Ok(1));
+    }
+    // A long file of another form, and one past its bound, are refused by their first bytes: no more of them is read.
+    let read_so_far = || {
+        let io = std::fs::read_to_string("/proc/self/io").unwrap_or_default();
+        let read = io.lines().find_map(|line| line.strip_prefix("rchar: "));
+        read.map_or(0, |read| read.parse::<u64>().unwrap())
+    };
+    let form = "import refused: the file is of another form; nothing was written";
+    for (first, most, said) in [("zebrine", u64::MAX, form), (left.as_str(), 1 << 20, cut)] {
+        std::fs::write(&roots.file, format!("{first}{}", "\n".repeat(2 << 20))).unwrap();
+        let ahead = read_so_far();
+        let read = import.send(&config, most).await;
+        assert_eq!(read.err().as_deref(), Some(said));
+        assert!(read_so_far() - ahead < 1 << 16, "{first}");
+    }
     let many = (0..8_193).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
     std::fs::write(&roots.file, whole(&many.collect::<Vec<_>>())).unwrap();
     assert_eq!(
