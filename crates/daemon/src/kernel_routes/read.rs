@@ -873,7 +873,8 @@ fn ids_of<'a>(candidates: impl IntoIterator<Item = &'a MatchingCandidate>) -> Ve
 enum RankedCount {
     /// The member `ranked`: the rows a scan counts among the decisions the page's walk kept.
     Ranked(usize),
-    /// The member `ranked_at_most`: the decisions the page's walk kept, those the surface hides among them.
+    /// The member `ranked_at_most`: the decisions the page's walk kept, one the surface hides among them where its own
+    /// newest admission does not hide it on every surface.
     AtMost(usize),
 }
 
@@ -1097,8 +1098,9 @@ fn ranked_rows(
 /// them ahead of its reads ([`ranked_rows`]). What follows is of a page with no count.
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
-/// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
-/// holds, past which it tests only a first commit that alone holds more, goes on to no further commit once their
+/// stored payload with the query's terms, but that of a decision whose own newest admission hides it on every surface,
+/// which it counts and leaves untested; a walk counts at most [`MAX_READ_ROWS`] decisions, the rows a plain page
+/// holds, past which it counts only a first commit that alone holds more, goes on to no further commit once their
 /// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The walk and the reads by id take the scopes they read by from
 /// `lists`, the route's slot. The candidates it keeps are read by id through [`read_visible_page`], so
 /// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
@@ -1106,9 +1108,9 @@ fn ranked_rows(
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
 /// budget with the page's first row kept, ahead of a row behind its first whose stored text passes the frame, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve shapes no
-/// such end; the walk's cut counts each decision it tested, served or not.
+/// such end; the walk's cut follows each decision it counted, served or not.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
-/// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
+/// a decision the walk would count and did not, with an empty object id, where the walk's bound ended the page.
 ///
 /// A read by id holds the kinds, the registry texts and the ids of its rows beside their payloads, so each takes
 /// candidates of as much text as the budget leaves, or of [`MIN_CHUNK_TEXT_BYTES`], one at least, and none is read

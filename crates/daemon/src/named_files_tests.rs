@@ -2709,6 +2709,20 @@ fn framed_digest(reader: &str, session: &str, path: &str) -> String {
     sha256_hex(&framed)
 }
 
+/// What the newest record's commit wrote beside the object: the decision's id, and the key and the digest of the receipt.
+fn newest_write(handler: &Handler) -> [String; 3] {
+    rusqlite::Connection::open(handler.kernel.kernel_store().unwrap().db_path_for_test())
+        .unwrap()
+        .query_row(
+            "SELECT decision_id,operation_key,request_digest FROM operation_receipts r
+             JOIN decisions d ON d.created_commit_seq=r.commit_seq
+             WHERE r.producer='named_file_use' ORDER BY r.commit_seq DESC LIMIT 1",
+            [],
+            |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]),
+        )
+        .unwrap()
+}
+
 /// The time of the passes of [`notes_are_read`].
 const USED_MS: i64 = 1_700_000_000_123;
 
@@ -2749,6 +2763,11 @@ async fn a_file_that_a_named_person_named_is_listed_in_her_sessions_alone() {
     let framed = framed_digest(&reader, "s1", NOTES);
     assert_eq!(*id, format!("nfu_{}", &framed[..32]));
     assert_eq!(*scope, format!("project:{reader}"));
+    let key = format!("{reader}:named_file_use:{id}");
+    assert_eq!(
+        newest_write(&handler),
+        [format!("dnf_{}", &framed[..32]), key, framed]
+    );
     let mut payload: Value = serde_json::from_str(payload).unwrap();
     let rationale = payload.as_object_mut().unwrap().remove("rationale");
     let rationale: Value = serde_json::from_str(rationale.unwrap().as_str().unwrap()).unwrap();
@@ -2778,17 +2797,11 @@ async fn a_session_with_no_name_records_a_file_for_sessions_with_no_name_under_t
     let framed = framed_digest(&digest, "s2", NOTES);
     assert_eq!(*id, format!("nfu_{}", &framed[..32]));
     assert_eq!(*scope, format!("project:{digest}"));
-    let receipt: (String, String) =
-        rusqlite::Connection::open(handler.kernel.kernel_store().unwrap().db_path_for_test())
-            .unwrap()
-            .query_row(
-                "SELECT operation_key,request_digest FROM operation_receipts
-                 WHERE producer='named_file_use' ORDER BY commit_seq DESC LIMIT 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-    assert_eq!(receipt, (format!("{digest}:named_file_use:{id}"), framed));
+    let key = format!("{digest}:named_file_use:{id}");
+    assert_eq!(
+        newest_write(&handler),
+        [format!("dnf_{}", &framed[..32]), key, framed]
+    );
     let payload: Value = serde_json::from_str(payload).unwrap();
     let members: Vec<&String> = payload.as_object().unwrap().keys().collect();
     assert_eq!(members, ["rationale", "summary"]);
@@ -2926,6 +2939,48 @@ async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
     assert_eq!(sends(WRITER, "s5", 1).await, 2);
     handler.unbind_route(test_route(READER));
     assert_eq!(sends(WRITER, "s5", 1).await, 3);
+    // A route of his that is open for another session withholds nothing of hers.
+    bind(READER, Some("bob"), "s6");
+    bind(WRITER, Some("alice"), "s7");
+    assert_eq!(sends(WRITER, "s7", 1).await, 4);
+}
+
+/// The marks are asked under the gate that orders the writes, and a read of them that fails is a no: a record that waits
+/// there is not written once another person's mark stands beside the reader's own, or once a row of the session cannot be
+/// read, and is written with neither. Rejects a look at the marks on the pass, ahead of the job, a look at the first mark
+/// alone, and a failed read that is taken for no mark.
+#[tokio::test]
+async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
+    for (stored, written) in [("hers", 0), ("unread", 0), ("none", 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        let his = persons_binding(&project, "pi", Some("bob"), "ses");
+        handler.bind_route(test_route(WRITER), his.clone());
+        let opened = serve_pi(&handler, WRITER, "ses", &pi_turn(false)).await;
+        assert_eq!(opened.unwrap()["status"], "ok");
+        let observed = observed_on(&handler, &his);
+        let gate = handler.capture_commit_gate.lock().unwrap();
+        handler.keep_named_files(&his, &observed, USED_MS);
+        // On one root his mark is read ahead of hers: the term of his name is the lesser. A value that is no text
+        // fails the read of the rows.
+        let value = match stored {
+            "hers" => root_values(&project, &[ALICES_TERM])
+                .pop()
+                .map(String::into_bytes),
+            "unread" => Some(vec![0xff]),
+            _ => None,
+        };
+        if let Some(value) = value {
+            let insert =
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                          VALUES ('ses', CAST(?1 AS TEXT), 0)";
+            let store = handler.store().unwrap();
+            let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [value]));
+            assert_eq!(stored.unwrap(), 1);
+        }
+        drop(gate);
+        settle(&handler).await;
+        assert_eq!(decision_rows(&handler).len(), written, "{stored}");
+    }
 }
 
 /// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
