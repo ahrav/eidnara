@@ -1908,7 +1908,7 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub failure_backoff_at_ms: i64,
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
-    /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
+    /// Cancelled once `publication_fence` refuses for good, or once the session has had no route for [`ROUTELESS_RUN_BOUND`], so that the run ends there and not with its model call.
     pub retired: Option<&'a CancellationToken>,
     /// Cancelled once the session is deleted or its window archived, so that the run ends there and nothing more is written.
     pub cancelled: Option<&'a CancellationToken>,
@@ -2515,6 +2515,9 @@ pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
     }
 }
 
+/// How long a run goes on behind the close of its session's last route. A harness that is still there waits 90 seconds at most for the daemon, so it has named its session again by then, as has one that was started again.
+pub(crate) const ROUTELESS_RUN_BOUND: Duration = Duration::from_secs(120);
+
 /// Resolves once `retired`, or another token of the request, is cancelled, and never without one.
 async fn retirement(retired: Option<&CancellationToken>) {
     match retired {
@@ -2526,10 +2529,10 @@ async fn retirement(retired: Option<&CancellationToken>) {
 /// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
 /// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
 /// model at work with nothing else that names the run, so the log does.
+/// A run with no fence of its caller is retired by the bound of its session's routes alone, and its end says that.
 async fn end_retired_run<P>(
     producer: &mut P,
-    store: &MemoryStore,
-    session_id: &str,
+    request: &HistorySummarizerFireRequest<'_>,
     run_id: &str,
     awaiting: &HistorySummarizerDurableState,
     live_run: &Mutex<Option<String>>,
@@ -2537,10 +2540,15 @@ async fn end_retired_run<P>(
 where
     P: HistorySummarizerProducerDriver + ?Sized,
 {
+    let (store, session_id) = (request.store, request.session_id);
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
     live_run.lock().await.take_if(|_| cancelled.is_ok());
-    let refusal = HistorySummarizerStateError::from(retired_snapshot());
+    let routeless = format!("the session has had no route for {ROUTELESS_RUN_BOUND:?}");
+    let refusal = HistorySummarizerStateError::from(match request.publication_fence {
+        Some(_) => retired_snapshot(),
+        None => HistorySummarizerPublishError::CallerFenceRejected { reason: routeless },
+    });
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(store.abandon_history_summarizer_run_if_matching(
             session_id,
@@ -2886,10 +2894,7 @@ where
 
         let awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
-                let (store, session_id) = (request.store, request.session_id);
-                return Err(
-                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting, live_run).await,
-                );
+                return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
             }
             awaited = producer.await_output(&handle.run_id) => awaited,
         };
