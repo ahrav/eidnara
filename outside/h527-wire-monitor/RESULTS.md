@@ -210,7 +210,8 @@ The log line of the Find with the guard (`results/logs/guard-idq-tip.err`):
 
 What the prototype leaves open: an id built from a part of a value or from its digest; memory text that the request
 does not hold (a Read's content); the cost of the comparison on a Find with 1,024 candidates, which was not measured;
-the tool mode's log, which was not looked at; and the README's sentence on the log's line, which would say that the
+the tool mode, whose calls go under ids of its own (`call-<n>`, `crates/portable-gateway/src/tools.rs`) and whose log
+I did not read; and the README's sentence on the log's line, which would say that the
 id is left out in this case.
 
 ## 8. The checker's own control
@@ -224,6 +225,27 @@ that serves version 1 alone (the 221 planted ones). On the pinned build of relea
 (`suite-through ... release -- env wiretap record ... --`: pass 39, not served 12, cases that differ 0) all 399 lines of
 the suite reached the real gateway, the 20 refused ones among them, and the two verdicts agreed on each but the two
 Finds with `candidates`.
+
+## 9. The monitor's own checks
+
+`./selftest.sh <wiretap> <scratch dir>` needs no daemon and no build of the product. It runs 14 planted hosts of
+`planted/host.sh` against the scripted gateway, one for each of the 13 rules and a control, and holds the checker's
+row for the planted rule to a count worked by hand. On this host: 14 of 14 `ok`, exit 0. Each planted host broke its
+own rule and no other (the column "broken lines of every rule" reads 1, and 3 for `follow-six`), and the control
+broke none (R6 0/4).
+
+The relay by itself, in front of `cat`: 17,000,041 bytes (one line of 17,000,000 bytes, which is over the line bound,
+one line of 10 bytes and a last line of 29 bytes with no line feed) came out as they went in (`cmp`), and the trace
+held the three lengths, 256 bytes of the long line, and the last line as one with no line feed. A line that is not
+UTF-8 came out unchanged and stands in the trace in hex. In front of `sh -c 'exit 3'` the relay exited with 3.
+
+What the relay costs a round, with a timing harness that stays with the seat's research files
+(`~/research/outside/bench/pingpong.rs`; 5,000 Reads ahead of any Bind, each answered `denied` by
+`eidnara-host gateway` from its own state, one at a time, 200 rounds of warm-up left out; debug builds of the gateway
+and of the relay): the median of a round was 29.5 to 29.8 microseconds without the relay and 42.6 to 43.1 with it,
+over 5 alternating runs each. The same build against itself spread by 0.3 microseconds, 1 percent; the relay adds
+about 13 microseconds a round. An answer of the real gateway took 570 microseconds (a Find on the pinned build) to
+10,602 (a Bind on the tip) in the logs under `results/logs/`.
 
 ## What these runs leave open
 

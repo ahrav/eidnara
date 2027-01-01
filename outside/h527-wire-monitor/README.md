@@ -87,7 +87,8 @@ suite-through <scratch dir> <label> release     -- client_filter wiretap record 
 
 `ThroughProgram` puts the gateway's command behind the program's own arguments, so `wiretap record <dir> --` as the
 last of those arguments puts the relay between the program and its gateway with no change to the suite.
-`suite-through` is seat h461's `suite-run` with version 2's cases added: it prints the suite's verdict through the
+`./selftest.sh <wiretap> <scratch dir>` holds the checker to 14 planted hosts with counts worked by hand, and needs
+no daemon. `suite-through` is seat h461's `suite-run` with version 2's cases added: it prints the suite's verdict through the
 program beside the run at the interface.
 
 `wiretap inject <fault> -- <gateway command>` is a client's fault on its gateway's side, for the measurement alone: it
