@@ -242,6 +242,9 @@ pub struct KernelStore {
     /// through the plain lock or under a budget that bounds the wait alone.
     #[cfg(feature = "test-support")]
     pub(super) plain_reader_acquisitions: AtomicUsize,
+    /// The decision rows that each matching walk of this store may step to, where a test set a budget of them.
+    #[cfg(feature = "test-support")]
+    pub(super) matching_walk_rows: AtomicUsize,
     pub(super) db_path: PathBuf,
     // Fields drop in declaration order, so `_lease` must stay last: it releases
     // the file lock only after every connection field above it has closed.
@@ -597,6 +600,8 @@ impl KernelStore {
             controlled_acquisitions: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
             plain_reader_acquisitions: AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            matching_walk_rows: AtomicUsize::new(usize::MAX),
             db_path,
             _lease: lease,
         };

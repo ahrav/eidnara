@@ -2047,17 +2047,18 @@ says so.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
-- In a store that this build alone wrote, a page of a version 2 Find that searches both a workspace's shared records
-  and records kept for the binding's principal can pass over entries of the whole store, in place of the release 1
-  rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
-  can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
-  roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal for whom no such record was ever written, and one under version 1, scans as the section
-  above states, but for one case. Where records of their own were ever written for more than 511 principals of one
-  workspace, or for two or more and no shared record ever was, a page of such a Find too can pass over entries of the
-  whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
-  above says, that records of their own were written for principals of that workspace, and neither for which principals
-  nor what the records hold.
+- In a store that this build alone wrote, a page of a version 2 Find on a binding whose principal holds records of its
+  own, a reference of `host_references` among them, reads the entries of the workspace's shared records and of that
+  principal's own records, and passes over no entry of another workspace or of another principal: it tests no text and
+  counts no record outside those two scopes, and its time does not grow with the entries that others wrote. A Find for
+  a principal for whom no such record was ever written, and one under version 1, scans as the section
+  above states. One case is left for each of them. Where records of their own were ever written for more than 511
+  principals of one workspace, a page of a Find of that workspace can pass over entries of the whole store, in place
+  of the release 1 rule that it passes over no memory of another: it tests no text and counts no record outside the
+  scopes that it searches. Its time can then grow with the whole store, so in a large store it can meet its deadline
+  sooner, and a caller may tell from it roughly how many entries the store holds, that others were written and that
+  records of their own were written for principals of that workspace, and neither whose the entries are, for which
+  principals the records were written, nor what any of them holds.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
