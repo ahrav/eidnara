@@ -1850,7 +1850,9 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
 
 /// Each look is a probe of a case, named once and with a place, and each probe that the registry holds as a prohibited
 /// retention is a look. A look of a probe that left its case, which no record would name, fails here, and so does a row
-/// that would count a retention beside a number of looks that leaves it out.
+/// that would count a retention beside a number of looks that leaves it out. The list is written out a second time, as
+/// the probes' own code reads: a look or a place that falls out of the list or changes in it, which a report would then
+/// count otherwise, fails here, and a new look is entered in both.
 #[test]
 fn each_look_is_a_probe_of_its_case() {
     use super::{case1, case5, case6};
@@ -1861,6 +1863,19 @@ fn each_look_is_a_probe_of_its_case() {
         assert!(named.insert(probe), "{probe} stands twice");
         assert!(!places.is_empty(), "{probe} has no place");
     }
+    // Each probe with its places: `a` the answers, `r` rows, `f` files, `c` the client.
+    let looks = "1.12 r, 1.14 r, 1.20 r, 1.21 rf, 1.22 rf, 1.29 f, 1.30 af, 5.1 a, 5.2 a, 5.3 f, 5.8 arf, 5.9 f, 5.10 ac, \
+                 5.11 ac, 5.12 arf, 5.13 ac, 5.14 f, 6.14 r, 6.26 r, 6.29 r, 6.34 r";
+    let listed = RETENTION_LOOKS.map(|(probe, places)| {
+        let letter = |place: &RetentionPlace| match place {
+            Answers => 'a',
+            Rows => 'r',
+            Files => 'f',
+            Held => 'c',
+        };
+        format!("{probe} {}", String::from_iter(places.iter().map(letter)))
+    });
+    assert_eq!(listed.join(", "), looks);
     let unnamed = |rows: Vec<Finding>| {
         let rows = rows
             .into_iter()

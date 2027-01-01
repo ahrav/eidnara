@@ -396,7 +396,13 @@ mod tests {
         fs::write(&result, failed).unwrap();
         assert_eq!(found("a-failed-test"), "older-store");
         // Whole records under a name that no report reads are named on the page, where one is cut short too, and give no gate.
-        for name in SET_ASIDE {
+        // The names are the command's, written out: records under a name that the step forgets go unnamed on the page.
+        let names = [
+            "isolation-of-a-failed-target",
+            "isolation-of-a-changed-checkout",
+            "isolation-unchecked",
+        ];
+        for name in names {
             let aside = run.join(name);
             fs::create_dir(&aside).unwrap();
             let out = dir.path().join(format!("beside-an-empty-{name}"));

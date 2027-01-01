@@ -1131,13 +1131,16 @@ In 5.1 a text stays where a sentence of the portable contract says that it stays
     planted[0].2["1.9"] = json!("same");
     assert_eq!(section_of(&planted), lines.join("\n") + "\n");
 
-    // A run in which no probe was read from the fixture daemon's record, and none looked.
+    // A run in which no probe was read from the fixture daemon's record, and none looked: the line has a number, so
+    // the sentence on the looks stands behind it.
     let section = section_of(&[]);
-    let lines: Vec<&str> = section.lines().skip(11).take(2).collect();
+    let lines: Vec<&str> = section.lines().skip(11).take(4).collect();
     let none = [
         "- probes read from the fixture daemon's record: none",
         "- probes that looked for what an act leaves behind: 0 (none), in answers: 0, rows: 0, files: 0, client: 0; \
          settled by a sentence of the contract: none; could count for retention: 0",
+        "",
+        expected.lines().nth(14).unwrap(),
     ];
     assert_eq!(lines, none);
 }
@@ -1169,6 +1172,19 @@ fn a_record_that_states_no_look_leaves_the_number_not_stated() {
         });
         assert_eq!(text, unstated, "{places:?}");
     }
+    // A record with a ruling and no member for the looks is of a target between the two: its ruling is counted.
+    let text = text_of(|run| {
+        let served = ProbeReport::Ruled(IsolationRuling::Served);
+        run.isolation[0].probes.insert("1.1".to_string(), served);
+        run.isolation[0].retention_looks = None;
+    });
+    let lines = under(&text, "### Isolation cases");
+    let stated = [
+        format!("{BY_A_SENTENCE} 1 (1.1); {DEPARTING} 2."),
+        "- probes that looked for what an act leaves behind: not stated".to_string(),
+        "- unauthorized_disclosures: 2; by a sentence of the contract: 1".to_string(),
+    ];
+    assert_eq!([lines[0], lines[10], lines[11]], stated);
     // The build ran each probe of case 1, so nothing is read from the fixture daemon's record.
     let text = text_of(|run| {
         let ran = ["1.1", "1.8", "1.9"].map(|name| (name.to_string(), ProbeReport::Same));
