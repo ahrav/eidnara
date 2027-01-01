@@ -6780,7 +6780,9 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
 /// Expiry during citation, the sweep while the model reads: the capture is offered and leased, the deadline passes and
 /// a sweep runs, with `collect` the collector as well, and the result arrives. The publish reads the descriptors in its
 /// own commit, so the memory commits as one whose capture expired ahead of the offer. It rejects a publish that settles
-/// its evidence at the lease: that one cites the retired evidence, whose bytes the collector has taken.
+/// its evidence at the lease: planted, that one stores no memory of the message. The expiry stands ahead of the submit
+/// here and in the test of two captures below, so a publish that reads the descriptors at the submit, outside its own
+/// commit, passes all three.
 async fn a_capture_expires_under_its_lease(collect: bool) {
     let (handler, dir, store, [quoted, _]) = two_captures().await;
     let route = test_route(7);
@@ -6809,8 +6811,9 @@ async fn a_capture_that_was_collected_under_its_lease_is_not_cited() {
 }
 
 /// The sweep between two messages of one lease: [`QUOTED`] is captured a wall-clock millisecond ahead of [`BESIDE`],
-/// both are leased, and a sweep at the first deadline retires the first capture alone. One commit cites the live
-/// capture and leaves the retired one uncited. It rejects a publish that reads for the lease and not for the message.
+/// both are leased, and a sweep at the first deadline retires the first capture alone. The publish commits once for
+/// each message: the one commit cites the live capture, and the other leaves the retired one uncited. It rejects a
+/// publish that reads for the lease and not for the message.
 #[tokio::test(start_paused = true)]
 async fn of_two_captures_under_one_lease_the_expired_one_alone_is_not_cited() {
     let (handler, dir, _project) = settling_handler().await;
