@@ -48396,8 +48396,10 @@ mod tests {
 
     /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
     /// stored. Each other name that the last batch alone may hold is refused ahead of it, `workspace` among them, and the
-    /// last batch is refused without each name that it must carry. Rejects lists left as they are, and lists that lost a
-    /// name beside the profile's version.
+    /// last batch is refused without each name that it must carry. Rejects lists left as they are, a list of what only the
+    /// last batch may hold that lost any name beside the profile's version, and a list of what it must carry that lost
+    /// `seed_boundary_id` or `workspace`. The other three names of that list are refused by their types as well where the
+    /// last batch lacks them, so the test does not tell their loss from the list.
     #[tokio::test(flavor = "current_thread")]
     async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
         let versioned = |index: usize, holds: bool| {

@@ -1899,12 +1899,17 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
 }
 
 /// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
-/// the note with no flush. An earlier build's `state_sync` raised the version ahead of that `SOFT`. Rejects a digest read
-/// behind the claim, at each `SOFT` or only where the version differs: it counts the note as shown.
+/// the note with no flush. The session's two profile versions are equal, as every new session's are, or an earlier build's
+/// `state_sync` raised one ahead of that `SOFT`. Rejects a digest read behind the claim, at each `SOFT`, only where the
+/// versions are equal or only where they differ: it counts the note as shown.
 #[test]
 fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
     const ID: &str = "ready-behind-the-claim";
-    for profile in NATIVE {
+    for (profile, raised) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, raised {raised}");
         let dir = tempfile::tempdir().unwrap();
         let store = std::sync::Arc::new(store(dir.path()));
         store
@@ -1920,18 +1925,28 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
             request.serializer_profile = profile.to_string();
             transform(&store, &request, &ctx).unwrap()
         };
-        assert_eq!(pass(1_000).action, "HARD", "{profile}");
+        assert_eq!(pass(1_000).action, "HARD", "{case}");
         super::deferred_notes::ready_note(&store, "git:proj", NOTE);
         store
             .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
             .unwrap();
-        let loaded = store.load(ID).unwrap();
-        let mut raised = loaded.meta.clone();
-        raised.user_profile_version = 1;
-        raised.soft_refresh_pending = true;
-        store
-            .commit(ID, loaded.row_version, &loaded.core, &raised)
-            .unwrap();
+        if raised {
+            let loaded = store.load(ID).unwrap();
+            let mut meta = loaded.meta.clone();
+            meta.user_profile_version = 1;
+            meta.soft_refresh_pending = true;
+            store
+                .commit(ID, loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+        } else {
+            assert!(store.arm_soft_refresh(ID).unwrap(), "{case}");
+        }
+        let versions = store.load(ID).unwrap().meta;
+        assert_eq!(
+            versions.user_profile_version != versions.m1_user_profile_version,
+            raised,
+            "{case}"
+        );
         let turns_ready = std::sync::Arc::clone(&store);
         install_transform_attempt_hook(&format!("m1_composed:{ID}"), move || {
             turns_ready
@@ -1941,13 +1956,13 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
                 .unwrap();
         });
         let empty = pass(150_000);
-        assert_eq!(empty.action, "SOFT", "{profile}");
-        assert!(!served(&empty).contains(SHOWN_NOTE), "{profile}");
+        assert_eq!(empty.action, "SOFT", "{case}");
+        assert!(!served(&empty).contains(SHOWN_NOTE), "{case}");
         let meta = store.load(ID).unwrap().meta;
-        assert!(!meta.soft_refresh_pending, "{profile}");
+        assert!(!meta.soft_refresh_pending, "{case}");
         let next = pass(150_000);
-        assert_eq!(next.action, "SOFT", "{profile}");
-        assert!(served(&next).contains(SHOWN_NOTE), "{profile}");
+        assert_eq!(next.action, "SOFT", "{case}");
+        assert!(served(&next).contains(SHOWN_NOTE), "{case}");
     }
 }
 
