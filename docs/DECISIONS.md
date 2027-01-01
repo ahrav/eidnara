@@ -2025,7 +2025,8 @@ repository.
 - Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
   a session of the user's own is not for a subagent.
 - The user's own session stays as it was: the tools map of its first prompt decides, for good. Where OpenCode's own
-  configuration takes the tool away, that decides for every session, from its first prompt on (ticket #2501).
+  configuration takes the tool away, that decides for every session but where an agent's own entry allows the tool
+  again, or a first prompt's own `tools` allow it, from its first prompt on (ticket #2501).
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
   map shows it. The guidance told such a subagent to call a tool that it did not have.
 - Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
@@ -2035,7 +2036,10 @@ repository.
   for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
   read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
   off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
-  subagent also where it has none of them.
+  subagent also where it has none of them. Where OpenCode's configuration takes the tool away, a session that an SDK
+  caller creates with a permission of its own that allows the tool, and a session whose later prompt names the tool in
+  its own `tools`, are offered the tool with no tags. A subagent keeps the answer that was first read for it under its
+  agent, also where OpenCode starts another instance of the plugin in the same process.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
