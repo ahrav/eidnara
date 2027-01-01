@@ -17,7 +17,7 @@ What came behind part 1 and its Table 6. The run count at the seat's end is 150,
 
 So the block holds for a program in TypeScript. It carries no `reach` and no `end`: the pinned build binds version 1 alone, which is why the seat's other runs stand on a build of the tip.
 
-**The branch at the seat's end**, nine commits over 80417dae2d, no pull request:
+**The branch at the seat's end**, over 80417dae2d, no pull request: the eight commits of this table and, behind them, commits of records alone, the last of which holds the result note.
 
 | commit | what it is | the request that holds it |
 | --- | --- | --- |
@@ -30,7 +30,6 @@ So the block holds for a program in TypeScript. It carries no `reach` and no `en
 | `932ef2f0c5` | failing test: the two failures of an answer behind an `end` do not say what was answered | `OUTSIDE-use-a-failure-behind-an-end-does-not-say-what-was-answered` |
 | `d32d2f0245` | prototype: they name the source, or the Read's word | the same |
 
-and one commit of records behind them, whose id the result note names.
 
 **Checks, each with exit 0, on the three prototypes' heads** (`fc2e5cde65`, `4ec7775bb5`, `d32d2f0245`): `cargo +1.98 fmt --all --check`; `scripts/forbid-comment-markers.sh`; `scripts/forbid-tool-literals.sh`; `cargo +1.98 clippy --workspace --all-targets --all-features --locked -- -D warnings`; `cargo +1.98 nextest run --profile ci -p portable-conformance --all-features --locked` (356, 358 and 359 tests, all passed); `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_build --test portable_gateway` (489 tests, all passed, each time). On the second and third also `bun scripts/check-doc-anchors.ts HEAD^1` and `RUSTDOCFLAGS="-D warnings" cargo +1.98 doc -p portable-conformance --no-deps --all-features --locked`. The two tests of the second prototype ran 300 times more, twelve at once, with 0 failures. Not run on any of them: the other test binaries of the workspace, the workspace's documentation build, the TypeScript checks, and any check of GitHub's (the workflow starts for the default branch and for pull requests alone).
 
