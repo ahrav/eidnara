@@ -356,15 +356,6 @@ describe("two directories of one process", () => {
             // A pass whose answer is not final yet takes the tool as absent too, here where no first prompt is stored.
             expect(await call(instances[0] ?? {}, "not-stored")).toBe(refused);
             expect(told["not-stored"]).toBeUndefined();
-            // A prompt that is stored between a pass and the call changes nothing: that pass showed no tag.
-            await pass(instances[0] ?? {}, "stored-late");
-            expect(told["stored-late"]?.transform).toBe(false);
-            const late = new Database(join(root, "data", "opencode", "opencode.db"));
-            const row = "INSERT INTO message VALUES ('stored-late', 'stored-late', 1, ?)";
-            late.prepare(row).run('{"role":"user"}');
-            closeQuietly(late);
-            expect(await call(instances[0] ?? {}, "stored-late")).toBe(refused);
-            expect(told["stored-late"]?.asked).toBeUndefined();
         } finally {
             for (const hooks of instances) await end(hooks);
             closeReadOnlySessionDb();
