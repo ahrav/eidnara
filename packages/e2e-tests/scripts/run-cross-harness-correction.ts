@@ -121,17 +121,16 @@ function expectEqual(what: string, read: unknown, expected: unknown): void {
     throw new Error(`${what}: read ${JSON.stringify(read)}, expected ${JSON.stringify(expected)}`);
 }
 
-/** The pairs that a Find's answer names. */
-function pairsOf(found: Json): Pair[] {
-    return ((found.results ?? []) as Pair[]).map(({ source, key, revision }) => ({
-        source,
-        key,
-        revision,
-    }));
+/** The pairs that a Find's answer names, and `undefined` where it holds no list, which no list equals. */
+function pairsOf(found: Json): Pair[] | undefined {
+    if (!Array.isArray(found.results)) return undefined;
+    return found.results.map(({ source, key, revision }: Pair) => ({ source, key, revision }));
 }
 
 /** The outcome that a Find's answer reports of `memory`. */
-const outcomeOf = ({ sources }: Json): unknown => (sources as { outcome: string }[])[0]?.outcome;
+const outcomeOf = ({ sources }: Json): unknown =>
+    (sources as { source: string; outcome: string }[]).find(({ source }) => source === "memory")
+        ?.outcome;
 
 const FIND = { query: QUERY, sources: ["memory"], limit: 8 };
 const contentOf = (summary: string) => ({ category: CATEGORY, summary, rationale: "" });
@@ -152,6 +151,15 @@ export function readmeBind(
 
 type ToolCall = readonly [name: string, args: object];
 
+/** What `text` holds as JSON, and `undefined` where it is none. */
+function parsed(text: string): Json | undefined {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+}
+
 const ASK = `exec "$1" gateway --tools "$2" < <(printf '%s\\n' "\${@:3}")`;
 
 /** The answers of one tool server to `calls`, one for each. The server is launched with `bind` and ends with its input. */
@@ -170,7 +178,7 @@ async function ask(launcher: string, dataRoot: string, bind: object, calls: read
     return calls.map((_, at): Json => {
         const reply = JSON.parse(replies[at] ?? "null");
         const text = reply?.id === at ? reply.result?.content?.[0]?.text : undefined;
-        const answer = text && JSON.parse(text);
+        const answer = parsed(text);
         if (!answer || answer.refusal) throw new Error(`the tool server replied ${replies[at]}`);
         return answer;
     });
@@ -191,12 +199,7 @@ const USAGE = { input_tokens: 1, output_tokens: 1 };
 /** The JSON of a result, and `undefined` for one that is marked as an error or holds none. */
 function answerIn(messages: unknown, id: string): Json | undefined {
     const result = resultOf(messages, id);
-    if (result === undefined || result.error) return undefined;
-    try {
-        return JSON.parse(result.text);
-    } catch {
-        return undefined;
-    }
+    return result === undefined || result.error ? undefined : parsed(result.text);
 }
 
 /**
@@ -314,7 +317,7 @@ const putCall = (text: string): Planned => ({
 
 /** A Find, a Read of its first result, and the correction of that result, each by the pair that the Find names. */
 const correctCalls = (text: string): Planned[] => {
-    const found = ({ find = {} }: Readonly<Record<string, Json | undefined>>) => pairsOf(find)[0];
+    const found = ({ find = {} }: Readonly<Record<string, Json | undefined>>) => pairsOf(find)?.[0];
     return [
         { id: "find", tool: "memory_find", input: () => FIND },
         { id: "read", tool: "memory_read", input: found },

@@ -470,7 +470,12 @@ async function readByTools(dataDir: string, directory: string, query: string): P
             const { value: line } = await lines.next();
             const reply = line && JSON.parse(line);
             const text = reply?.id === id && reply.result?.content?.[0]?.text;
-            const answer = text && JSON.parse(text);
+            let answer: (Answer & { refusal?: string }) | undefined;
+            try {
+                answer = JSON.parse(text);
+            } catch {
+                // The reply below says what stood in the place of an answer.
+            }
             if (!answer || answer.refusal)
                 throw new Error(`${name} answered ${String(line).slice(0, 2_000)}\n${log}`);
             return answer;

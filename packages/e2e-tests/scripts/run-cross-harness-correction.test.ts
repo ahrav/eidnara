@@ -45,6 +45,8 @@ interface Fault {
     keepsAt?: number;
     /** What the tool mode answers in place of `answer`. */
     tools?: (answer: Json, call: Call) => Json;
+    /** The tool server's first text block is no JSON. */
+    torn?: true;
     /** The line that the host's task prints. */
     task?: (used: Json) => Json;
     /** What a plugin's search prints, behind `restarts` restarts. */
@@ -209,7 +211,7 @@ async function run(fault: Fault = {}) {
                 const { id, params } = JSON.parse(line);
                 const answer = tools("script", bind, params.name, params.arguments);
                 const content = [
-                    { type: "text", text: JSON.stringify(answer) },
+                    { type: "text", text: fault.torn ? "{" : JSON.stringify(answer) },
                     { type: "text", text: "A sentence on the next step." },
                 ];
                 return JSON.stringify({ jsonrpc: "2.0", id, result: { content } });
@@ -417,7 +419,7 @@ describe("the three runs in a scripted world", () => {
     /** Where the runs of the plugin's record fail and the reversed one passes. */
     const pluginFirst = (verdict: string) => [verdict, "passed", verdict];
     const onFind =
-        (when: Partial<Call>, results: (stated: Json[]) => Json[]): Fault["tools"] =>
+        (when: Partial<Call>, results: (stated: Json[]) => Json[] | undefined): Fault["tools"] =>
         (answer, call) =>
             call.name === "memory_find" &&
             Object.entries(when).every(([name, value]) => call[name as keyof Call] === value)
@@ -435,6 +437,18 @@ describe("the three runs in a scripted world", () => {
             },
             all("FAILED at the setup"),
             "the records that stand",
+        ],
+        [
+            "a Find names no list of results ahead of the first step",
+            { tools: onFind({ restarts: 0, by: "script" }, () => undefined) },
+            all("FAILED at the setup"),
+            "the records that stand: read undefined",
+        ],
+        [
+            "the tool server's answer is no JSON",
+            { torn: true },
+            all("FAILED at the setup"),
+            'the tool server replied {"jsonrpc"',
         ],
         [
             "a restart ends no daemon",
@@ -536,6 +550,23 @@ describe("the three runs in a scripted world", () => {
                     { source: "memory", key: KEY, revision: 3 },
                 ]),
             },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
+            "the second workspace's Find reports another source alone",
+            {
+                tools: (answer, { name, isMapped }) =>
+                    name === "memory_find" && !isMapped
+                        ? { ...answer, sources: [{ ...answer.sources[0], source: "other" }] }
+                        : answer,
+            },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
+            "the second workspace's Find names no list of results",
+            { tools: onFind({ isMapped: false }, () => undefined) },
             all("FAILED at step 7"),
             "the second workspace's answers",
         ],
