@@ -919,7 +919,7 @@ source.
   integer from 1 to 2^53-1, a count of milliseconds since 1970-01-01T00:00:00Z, at or before the instant the
   provider's budget starts. A summary that fails any of these never counts as expired. The rule applies
   before the results are cut at the limit, so an expired memory never takes a place a live one would hold. Read
-  answers a stored key as it is, expired or not.
+  answers a stored key as it is, expired or not, and no member of its answer says which.
 - **Scan bound.** A provider may bound the records of the binding's memory that one Find reads or counts, and the
   bound counts only records the binding may see. Under version 2 a provider may hold each source to the bound alone. The
   bound's value is the provider's launch setting and no promise
