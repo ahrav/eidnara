@@ -526,9 +526,19 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     assert_stands(root, &words);
     told(&daemon, alice, "retire", retire("russethalyard", 1, 2)).await;
     assert_stands(root, &words[..2]);
+    let ahead = read_request(
+        daemon.project(),
+        SESSION,
+        "explicit_search",
+        Some(daemon.tip()),
+    );
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
     assert_eq!(places(root, &words), BTreeSet::new());
+    let page = daemon.call_on(alice, ahead).await;
+    let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
+    let payloads: Vec<_> = rows.iter().map(|row| &row["decision"]["payload"]).collect();
+    assert_eq!(payloads, [&marker()]);
     let again = send(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     assert_eq!(state_reason(&again), Some("operation_key_reused"));
     assert_eq!(

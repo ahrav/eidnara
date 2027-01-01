@@ -25,6 +25,7 @@ use super::payload_terms::{
     APPLIES_TO, AUTHOR, PayloadTerms, RATIONALE, SUMMARY, Tokens, canonical_tokens,
 };
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
+use super::reference;
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
@@ -556,6 +557,12 @@ impl From<ReadResponse> for Page {
     }
 }
 
+/// Whether a page leaves `row` out once it is erased. A host's reference stays, with no word of its text: a reader that
+/// goes from page to page at one commit learns by it that a reference was taken out or handed in anew beneath it.
+fn is_left_out_once_erased(row: &VisibleRow) -> bool {
+    row.object.domain_id != reference::DOMAIN_ID
+}
+
 /// The fewest rows a page asks of one chunk. A page close to its row cap that the scope filter keeps thinning
 /// reads the rows the filter drops in transactions of at least this many rows.
 const MIN_CHUNK_ROWS: usize = 1024;
@@ -571,7 +578,7 @@ const MIN_CHUNK_TEXT_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 /// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
 /// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
 /// further. The decision read behind the chunks runs on the limited reader too, and its statements end there as well.
-/// An erased row is on no page: it spends no room, and the page goes on behind it.
+/// An erased row that [`is_left_out_once_erased`] names is on no page: it spends no room, and the page goes on behind it.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -641,7 +648,8 @@ fn newest_page(
         } in chunk.rows
         {
             if !filter.matches(row.scope_id.as_deref(), &mut terms)?
-                || decision.as_ref().is_some_and(|decision| decision.erased)
+                || (decision.as_ref())
+                    .is_some_and(|decision| decision.erased && is_left_out_once_erased(&row))
             {
                 continue;
             }
@@ -699,7 +707,12 @@ fn newest_page(
             .collect();
         // An erase landed behind the chunk that held the row. The page is read again, so that the rows behind take its
         // room; the chunk then holds the row as erased, so each such turn takes one more erase.
-        if decisions.values().any(|decision| decision.erased) {
+        let met = |&index: &usize| {
+            let row = &rows[index].0;
+            let decision = decisions.get(&row.object.object_id);
+            decision.is_some_and(|decision| decision.erased) && is_left_out_once_erased(row)
+        };
+        if unread.iter().any(met) {
             drop((rows, decisions));
             return newest_page(store, project, surface, Some(requested), before, budget);
         }
@@ -1148,7 +1161,7 @@ fn matching_page(
     // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
-    let walk = store.matching_decisions_within_budget(
+    let mut walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
@@ -1171,6 +1184,9 @@ fn matching_page(
         },
         budget,
     )?;
+    if matching.domain_id != reference::DOMAIN_ID {
+        walk.candidates.retain(|candidate| !candidate.erased);
+    }
     let listed: HashMap<&str, &MatchingCandidate> = walk
         .candidates
         .iter()
@@ -1420,9 +1436,10 @@ fn selected_rows(
 /// there inside its statement, as do the decision payload-size and decision reads, which run on the limited reader. A read by ids
 /// under a `budget` takes the scopes it reads by from `lists`, its route's slot.
 ///
-/// An erased row is on no page and spends no room of it. The statement that reads the decisions tells one, behind the
-/// caps, so a page that met one is read again without it, with the rows behind it in its place. A cap that falls ahead of
-/// an erased row does not meet it: such a page says that rows follow, also where erased ones alone do.
+/// An erased row that [`is_left_out_once_erased`] names is on no page and spends no room of it. The statement that reads
+/// the decisions tells one, behind the caps, so a page that met one is read again without it, with the rows behind it in
+/// its place. A cap that falls ahead of an erased row does not meet it: such a page says that rows follow, also where
+/// erased ones alone do.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
@@ -1448,14 +1465,15 @@ pub(crate) fn read_visible_page(
         )?;
         (visible.rows).retain(|row| !erased.contains(&row.object.object_id));
         let page = capped_page(store, visible, selection, caps, keeps_first_row, budget)?;
-        if !page.decisions.values().any(|decision| decision.erased) {
+        let known = erased.len();
+        erased.extend(page.rows.iter().filter_map(|row| {
+            let id = &row.object.object_id;
+            let erased = page.decisions.get(id)?.erased && is_left_out_once_erased(row);
+            erased.then(|| id.clone())
+        }));
+        if erased.len() == known {
             return Ok(page);
         }
-        let met = page
-            .decisions
-            .into_values()
-            .filter(|decision| decision.erased);
-        erased.extend(met.map(|decision| decision.object_id));
     }
 }
 
@@ -3603,6 +3621,7 @@ mod tests {
             payload_bytes,
             text_bytes,
             unserved_bytes,
+            erased: false,
         };
         let thirty = [
             candidate(10, 0, 0),
@@ -3629,6 +3648,7 @@ mod tests {
             payload_bytes,
             text_bytes,
             unserved_bytes: 0,
+            erased: false,
         };
         (0..count).map(candidate).collect()
     }

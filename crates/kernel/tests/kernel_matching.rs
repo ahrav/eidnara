@@ -750,12 +750,12 @@ fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alon
     }
 }
 
-/// A walk tests each erased decision that it reaches, counts it toward its bound and lists none: with as many erased ones
-/// ahead as the bound holds it answers no candidate and ends before the live decision behind them, which the walk behind
-/// that cut lists first. So under one scope and under two. It rejects a walk that passes erased decisions over ahead of its
-/// test, whose length no bound holds.
+/// A walk tests each erased decision that it reaches, counts it toward its bound and tells it: with as many erased ones
+/// ahead as the bound holds it lists those alone, each as erased, and ends before the live decision behind them, which the
+/// walk behind that cut lists first. So under one scope and under two. It rejects a walk that passes erased decisions over
+/// ahead of its test, whose length no bound holds, and one that hands them on as any other.
 #[test]
-fn an_erased_decision_counts_toward_the_bound_of_the_walk_that_leaves_it_out() {
+fn an_erased_decision_counts_toward_the_bound_of_the_walk_that_tells_it() {
     const BOUND: usize = 3;
     for second in [false, true] {
         let root = tempfile::tempdir().unwrap();
@@ -803,13 +803,16 @@ fn an_erased_decision_counts_toward_the_bound_of_the_walk_that_leaves_it_out() {
         };
         let (found, tested) = walk(None);
         assert_eq!((found.by_scope, tested), (!second, BOUND));
-        assert_eq!((ids(&found), found.cut), (vec![], Some(live)));
+        let erased = found.candidates.iter().map(|candidate| candidate.erased);
+        assert_eq!(erased.collect::<Vec<_>>(), [true; BOUND]);
+        assert_eq!(found.cut, Some(live));
         let behind = ServingPosition {
             created_commit_seq: live,
             object_id: "",
         };
         let (found, _) = walk(Some(behind));
         assert_eq!(ids(&found)[0], (live, "live".to_string()));
+        assert!(!found.candidates[0].erased);
     }
 }
 

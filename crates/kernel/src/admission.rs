@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
+    "7302d8754c74e18ff002930dd380bc85bcb205de612f96804810d295e37ca46a";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -245,7 +245,7 @@ pub struct MatchingDecisions {
     /// The tip of the walk's read.
     pub tip: i64,
     /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
-    /// admission hides it on every surface, and none that is erased by now.
+    /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
     /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
     /// oldest; the walk counted every decision it would count of each newer commit it reached.
@@ -270,6 +270,8 @@ pub struct MatchingCandidate {
     /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
     /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
     pub unserved_bytes: u64,
+    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it. The walk tested the payload that the erase stored.
+    pub erased: bool,
 }
 
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
@@ -3774,8 +3776,8 @@ impl KernelStore {
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
     /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
-    /// the read by id judges it, and it counts toward both bounds. So does an erased one
-    /// ([`DecisionRow::erased`](crate::DecisionRow::erased)), which is no candidate.
+    /// the read by id judges it, and it counts toward both bounds. So does an erased one, whose stored payload is tested
+    /// as any other: the candidate says that it is one, and the caller judges whether a page holds it.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3832,9 +3834,9 @@ impl KernelStore {
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
                 +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
-                obj.created_commit_seq
+                obj.created_commit_seq,{}
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
-             WHERE dec.rowid=:rowid AND NOT {}",
+             WHERE dec.rowid=:rowid",
             crate::envelope::erased_sql("dec")
         );
         let read = |tx: &Transaction<'_>, tip| {
@@ -3906,18 +3908,18 @@ impl KernelStore {
             let mut candidates = Vec::new();
             for row in listed {
                 if row.kept {
-                    let texts: Option<(i64, i64, _)> = tx
+                    let (text_bytes, unserved_bytes, registry_commit_seq, erased): (
+                        i64,
+                        i64,
+                        _,
+                        _,
+                    ) = tx
                         .query_row_cached(
                             &text_sql,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
+                            |stored| stored.try_into(),
                         )
-                        .optional()
                         .map_err(map_sqlite)?;
-                    // This transaction listed the row, so it is there: no answer says that it is erased.
-                    let Some((text_bytes, unserved_bytes, registry_commit_seq)) = texts else {
-                        continue;
-                    };
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
                         registry_commit_seq,
@@ -3925,6 +3927,7 @@ impl KernelStore {
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
                         unserved_bytes: unserved_bytes.max(0) as u64,
+                        erased,
                     });
                 }
             }
