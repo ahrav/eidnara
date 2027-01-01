@@ -1939,7 +1939,7 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes, of the acts of `workspace` and of `status`'s query:
+    /// The runtime of the `gateway` subcommand's two modes, of the acts of `workspace`, of `status`'s query and of `stop`:
     /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
@@ -3639,10 +3639,6 @@ fn stop_phase(
 fn cmd_stop() -> DaemonResult {
     let command = "stop";
     let outer = Instant::now() + OUTER_AGGREGATE;
-    let runtime = match Runtime::new() {
-        Ok(runtime) => runtime,
-        Err(_) => return DaemonResult::new(command, false, "stopped", "internal_error"),
-    };
     let _tx = match LifecycleTransactionLock::acquire_exclusive(None) {
         Ok(tx) => tx,
         Err(error) => {
@@ -3670,15 +3666,22 @@ fn cmd_stop() -> DaemonResult {
             probe_state(observed.state),
             "lifecycle_busy",
         ),
-        LifecycleState::Running => match stop_phase(&runtime, outer) {
-            (_, Ok(())) => {
-                clear_stopped_selection();
-                DaemonResult::new(command, true, "stopped", "stopped")
+        LifecycleState::Running => {
+            // The runtime serves the stop of a daemon that runs and nothing else of this command. Where the operating
+            // system gives it no thread, nothing was asked of the daemon, and the answer says that it runs.
+            let Ok(runtime) = Runtime::for_gateway() else {
+                return DaemonResult::new(command, false, "running", "internal_error");
+            };
+            match stop_phase(&runtime, outer) {
+                (_, Ok(())) => {
+                    clear_stopped_selection();
+                    DaemonResult::new(command, true, "stopped", "stopped")
+                }
+                (committed, Err((state, reason))) => {
+                    DaemonResult::stop_failed(command, committed, state, reason)
+                }
             }
-            (committed, Err((state, reason))) => {
-                DaemonResult::stop_failed(command, committed, state, reason)
-            }
-        },
+        }
     }
 }
 

@@ -433,6 +433,80 @@ fn a_descriptor_that_the_caller_hands_down_reaches_no_daemon_at_the_kernel_floor
     }
 }
 
+/// A `stop` that can start no thread answers its one line, `running` with `internal_error`, and the daemon runs on; the
+/// same command with its threads then stops it. The limit is the command's own soft `RLIMIT_NPROC` at 1, which refuses
+/// each thread as a user, a container or a service slice at its bound on processes does.
+///
+/// Rejects a `stop` that builds its runtime ahead of its look at the daemon and ends in the runtime library's panic,
+/// with exit status 101 and no line.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_stop_that_can_start_no_thread_answers_its_line_and_leaves_the_daemon_running() {
+    use std::os::unix::process::CommandExt;
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    janitor.active = true;
+    assert_result(&started.json(), "start", true, "running", "started");
+
+    let mut short = host_command(&data, &["stop"]);
+    // SAFETY: `getrlimit` and `setrlimit` are async-signal-safe and write only to `limit`, which the closure owns.
+    unsafe {
+        short.pre_exec(|| {
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            if libc::getrlimit(libc::RLIMIT_NPROC, &mut limit) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            limit.rlim_cur = 1;
+            if libc::setrlimit(libc::RLIMIT_NPROC, &limit) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let output = short.stdin(Stdio::null()).output().expect("the stop runs");
+    let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+    if output.status.code() == Some(0) {
+        // The limit does not bind a process of root or one that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+        let unbound = "the lowered limit refused no thread, so this run shows nothing";
+        assert!(std::env::var_os("CI").is_none(), "{unbound}");
+        eprintln!("{unbound}");
+        return;
+    }
+    assert_eq!(output.status.code(), Some(1), "{stdout}");
+    let answer: Value = serde_json::from_str(stdout.trim_end()).expect("one JSON line");
+    assert_result(&answer, "stop", false, "running", "internal_error");
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        true,
+        "running",
+        "healthy",
+    );
+
+    let stopped = run(&data, &["stop"]);
+    janitor.active = false;
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+}
+
 #[test]
 fn usage_errors_exit_2_with_no_lifecycle_call() {
     let root = tempfile::tempdir().expect("root");
