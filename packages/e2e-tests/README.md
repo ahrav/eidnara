@@ -220,7 +220,9 @@ the fact, by its search, in its list and by a `get` of each id; what was typed o
 other's. The second person's first session, ahead of its own rule, and a later session of the home that names nobody are
 read the same way and have to be given the project's alone. Each list is read ahead of the session's first message, and
 each search and `get` behind a route that the run opened last in the first person's name. No request of the second
-person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
+person's sessions, capture's included, may hold a preference of the first. In Pi a message of the first person also names
+a file that the agent then reads: her later session's block has to list it, and neither another reader's block nor a
+request of the second person's sessions may name it. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
