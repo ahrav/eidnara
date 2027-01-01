@@ -3125,13 +3125,9 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
 
-    function question(action: EidnaraMemoryAction, objectId?: string) {
-        return {
-            permission: "eidnara_memory",
-            patterns: [action],
-            always: [action],
-            metadata: objectId === undefined ? { action } : { action, objectId },
-        };
+    function question(action: EidnaraMemoryAction, ids = {}) {
+        const metadata = { action, ...ids };
+        return { permission: "eidnara_memory", patterns: [action], always: [action], metadata };
     }
 
     test("a create is asked for once, ahead of every call to the daemon", async () => {
@@ -3176,10 +3172,11 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     test("a write goes to the project that stood when its question was put", async () => {
         const outer = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-ask-")));
         const inner = join(outer, "inner");
-        mkdirSync(inner);
+        mkdirSync(join(inner, ".git"), { recursive: true });
+        mkdirSync(join(outer, ".git"));
         try {
             const tool = asking(
-                () => mkdirSync(join(outer, ".git")),
+                () => rmSync(join(inner, ".git"), { recursive: true }),
                 async () => inner,
             );
             await tool.execute(createArgs("Asked for inner."), "call-ask-root");
@@ -3199,11 +3196,14 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         expect(tool.transport.calls).toHaveLength(0);
     });
 
-    test("each write is asked for under its own action, with the id that the call names and no word of its text", async () => {
+    test("each write is asked for under its own action, with the ids that it reads and no word of its text", async () => {
+        const objectId = "mem_a";
+        const objectIds = ["mem_a", "mem_b"];
         for (const [args, expected] of [
             [
                 {
                     action: "create",
+                    objectId: "mem_stray",
                     category: "REJECTED_APPROACH",
                     antiMemory: {
                         trigger: "Choosing a cache backend",
@@ -3216,30 +3216,25 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             [
                 {
                     action: "revise",
-                    objectId: "mem_a",
-                    content: "A, revised.",
+                    objectId,
+                    content: "A2.",
                     reason: "Reworded.",
-                    evidence: "A test run.",
+                    evidence: "Run.",
                 },
-                question("revise", "mem_a"),
+                question("revise", { objectId }),
             ],
-            [reduced({ action: "archive", objectId: "mem_a" }), question("archive", "mem_a")],
+            [reduced({ action: "archive", objectId }), question("archive", { objectId })],
             [
-                { action: "merge", objectIds: ["mem_a", "mem_b"], content: "A and B." },
-                question("merge"),
+                { action: "merge", objectIds, objectId: "mem_stray", content: "A and B." },
+                question("merge", { objectIds }),
             ],
             [
-                {
-                    action: "dispute",
-                    objectId: "mem_a",
-                    event: "mark_disputed",
-                    evidenceId: "ev-1",
-                },
-                question("dispute", "mem_a"),
+                { action: "dispute", objectId, event: "mark_disputed", evidenceId: "ev-1" },
+                question("dispute", { objectId }),
             ],
         ] as const) {
             const tool = asking();
-            for (const object_id of ["mem_a", "mem_b"]) {
+            for (const object_id of objectIds) {
                 tool.kernel.seedDecision({
                     object_id,
                     decision_kind: "ARCHITECTURE",
