@@ -2230,8 +2230,10 @@ impl Grant {
     }
 
     /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
-    /// ahead of any of them being taken in: `None` where each is `memory`. A part names an alias, a source that this crate does
-    /// not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes are not `durable`.
+    /// ahead of any of them being taken in: `None` where nothing keeps the `offer` out. A part names an alias, a source that
+    /// this crate does not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes
+    /// are not `durable`, or a part of `assistant` names none on a binding that a `reach` has mapped, also behind an `end`
+    /// of its aliases.
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
@@ -2241,7 +2243,8 @@ impl Grant {
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
         }
-        let is_refused = named.any(|source| source != MEMORY_SOURCE);
+        let is_refused = named.any(|source| source != MEMORY_SOURCE)
+            || self.aliases.is_some() && form.leaves_a_source_out();
         is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
     }
 
@@ -3466,6 +3469,14 @@ impl CaptureCallForm {
             Self::Work { .. } | Self::Result { .. } => &[],
         };
         (parts.iter()).filter_map(|part| part.get("source")?.as_str())
+    }
+
+    /// Whether a part of `assistant` of an `offer` states no `source`.
+    fn leaves_a_source_out(&self) -> bool {
+        let is_silent = |part: &Map<String, Value>| {
+            part.get("by").is_some_and(|by| by == "assistant") && !part.contains_key("source")
+        };
+        matches!(self, Self::Offer { parts } if parts.iter().any(is_silent))
     }
 }
 

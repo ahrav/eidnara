@@ -17,9 +17,9 @@ use serde_json::{Value, json};
 
 use super::archive::{archive, restore};
 use super::command::printed;
-use super::export::export_of;
+use super::export::{export_of, term_of};
 use super::files::{send, start};
-use super::import::import_of;
+use super::import::{import_of, new_id};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
@@ -156,7 +156,7 @@ struct Scene {
 }
 
 /// The fixture daemon on `root` with an open store and the seeding mode's marker.
-async fn start_for_seeding(root: &Path) -> FixtureProcess {
+pub async fn start_for_seeding(root: &Path) -> FixtureProcess {
     let daemon = start(root);
     let project = unmapped_root(SUBJECT);
     // The read waits until the store is open.
@@ -584,25 +584,35 @@ const ACTS: [Act; 9] = [
     Act {
         name: "an import of two workspaces' files under the second root",
         run: |scene| {
-            // The namesake holds the subject's first key, so nothing of the subject's file is stored.
-            let (status, stdout, stderr) = import(scene, SUBJECT);
-            assert_eq!((status, stdout.as_str()), (1, ""));
-            let stopped = "import stopped at line 2: ";
-            assert!(
-                stderr.contains(stopped) && stderr.contains("; 0 lines are stored"),
-                "{stderr}"
-            );
-            // Alice keeps memories in this file, and a reader of the namesake is an alice: it rejects a build that serves
-            // an imported memory by its person's name alone, whatever the workspace.
+            // The namesake holds the subject's first key, and its person reads none of what is stored here: an alice keeps
+            // memories in each file, so a build that serves an imported memory by its person's name alone is rejected.
             assert_eq!(export(scene, SECOND.workspace), [5, 5]);
-            let (status, stdout, stderr) = import(scene, SECOND.workspace);
-            let told = printed(&stdout);
-            assert_eq!((status, &told["records"]), (0, &json!(5)), "{stderr}");
-            let mut reader = scene.bound((RECEIVER, ALICE));
-            let look = reader.look(&scene.keys());
-            let served = reader.served(&scene.keys(), &look);
-            assert_eq!(served, scene.expected((SECOND, ALICE)));
-            Some(reader)
+            let here = term_of(&unmapped_root(RECEIVER.workspace));
+            let anew = |(key, revision): &Key| (new_id("mem", &here, key), *revision);
+            let mut keys = scene.keys();
+            for (from, records) in [(OURS, 15), (SECOND, 5)] {
+                let (status, stdout, stderr) = import(scene, from.workspace);
+                let told = printed(&stdout);
+                assert_eq!((status, &told["records"]), (0, &json!(records)), "{stderr}");
+                let moved = scene.records.iter();
+                let moved = moved.filter(|record| record.memory == from.memory());
+                keys.extend(moved.map(|record| anew(&record.key)));
+            }
+            // Each is asked for every key, also for those of the other person.
+            let look = |who: Who, expected: Served| {
+                let mut reader = scene.bound(who);
+                let look = reader.look(&keys);
+                assert_eq!(reader.served(&keys, &look), expected);
+                reader
+            };
+            let moved = |person| {
+                let served = [OURS, SECOND].map(|from| scene.expected((from, person)));
+                let served = served.into_iter().flatten();
+                served.map(|(key, record)| (anew(&key), record)).collect()
+            };
+            look((NAMESAKE, ALICE), scene.expected((NAMESAKE, ALICE))).end();
+            look((RECEIVER, BOB), moved(BOB)).end();
+            Some(look((RECEIVER, ALICE), moved(ALICE)))
         },
         subject: Behind::TheFirstLook,
     },

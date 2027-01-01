@@ -1,7 +1,8 @@
 //! The form of a file that holds one workspace's memory: JSON lines in UTF-8, each ended by one line feed, every object
-//! with its members in the order given here. The first line names the form and its version, the last holds the number of
-//! revisions and a digest, and one [`Revision`] stands between them for each revision, in the order of the commits that
-//! created them. So the first line of a record holds its key, and a revision stands behind the one that it replaced.
+//! with its members in the order given here. The first line names the form, its version and the term of the workspace that
+//! the file was written from, the last holds the number of revisions and a digest, and one [`Revision`] stands between them
+//! for each revision, in the order of the commits that created them. So the first line of a record holds its key, and a
+//! revision stands behind the one that it replaced.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,8 +11,11 @@ use sha2::{Digest, Sha256};
 
 use crate::export::{EXPORT_BOUNDS, MOST_BYTES};
 
-/// The first line: the word by which a reader knows the file, and a version, of which a reader refuses any other.
-const HEAD: &str = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
+/// The first line around its term: the word by which a reader knows the file, and a version, the one that a reader takes.
+const HEAD: [&str; 2] = [
+    "{\"form\":\"eidnara-workspace-memory\",\"version\":1,\"workspace\":\"",
+    "\"}\n",
+];
 
 /// The source kinds that the daemon's `kernel.commit` takes (`derive_classes` in its `kernel_routes/commit.rs`), which are
 /// those that it exports.
@@ -60,10 +64,10 @@ pub enum RevisionState {
     Retired,
 }
 
-/// The whole file of `revisions`. The digest in its last line is the SHA-256 over the bytes of every line before that one,
-/// each with its line feed.
-pub(crate) fn written(revisions: &[Revision]) -> String {
-    let mut file = HEAD.to_owned();
+/// The whole file of `revisions` of the workspace that the [`shared_scope`](crate::identity::shared_scope) `workspace`
+/// names. The digest in its last line is the SHA-256 over the bytes of every line before that one, each with its line feed.
+pub(crate) fn written(workspace: &str, revisions: &[Revision]) -> String {
+    let mut file = HEAD.join(workspace);
     for revision in revisions {
         file += &serde_json::to_string(revision).expect("strings and numbers serialize");
         file.push('\n');
@@ -79,15 +83,21 @@ fn last_line(lines: usize, ahead: &str) -> String {
 }
 
 /// Why a file gives no revisions, in the operator's words: bytes of it are gone, further or changed since an export wrote
-/// it, or it is longer than any that an export writes; or its first line names another form or version, or a line behind
-/// that one is none that an export writes.
+/// it, or it is longer than any that an export writes; or its first line names another form or version or no workspace, or a
+/// line behind that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
 const ANOTHER_FORM: &str = "the file is of another form";
 
-/// The revisions of the whole file `file`, in its order.
-pub(crate) fn read(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
-    if !file.starts_with(HEAD.as_bytes()) {
-        let is_cut = HEAD.as_bytes().starts_with(file);
+/// Whether `term` is `kind` and the 64 lower-case hexadecimal digits of a digest.
+fn is_term(term: &str, kind: &str) -> bool {
+    let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    (term.strip_prefix(kind)).is_some_and(|digest| digest.len() == 64 && digest.bytes().all(is_hex))
+}
+
+/// The term of the workspace that the whole file `file` was written from, and its revisions in the file's order.
+pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
+    if !file.starts_with(HEAD[0].as_bytes()) {
+        let is_cut = HEAD[0].as_bytes().starts_with(file);
         return Err(if is_cut { NOT_WHOLE } else { ANOTHER_FORM });
     }
     let whole = || {
@@ -95,16 +105,22 @@ pub(crate) fn read(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
         let file = std::str::from_utf8(file).ok().filter(|_| is_short)?;
         let last = file.strip_suffix('\n')?.rfind('\n')? + 1;
         let (ahead, last) = file.split_at(last);
-        let lines = ahead[HEAD.len()..].split_terminator('\n');
+        let (workspace, lines) = ahead[HEAD[0].len()..].split_once(HEAD[1])?;
+        let lines = lines.split_terminator('\n');
         let count = lines.clone().take(EXPORT_BOUNDS[0] + 1).count();
-        (count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead)).then_some(lines)
+        let is_whole = count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead);
+        is_whole.then_some((workspace, lines))
     };
-    let lines = whole().ok_or(NOT_WHOLE)?;
+    let (workspace, lines) = whole().ok_or(NOT_WHOLE)?;
     let revisions: Result<Vec<Revision>, _> = lines.map(serde_json::from_str).collect();
     match revisions {
         // The decoder takes a member that is `null`, members in another order and an array in an object's place too.
-        Ok(revisions) if are_records(&revisions) && written(&revisions).as_bytes() == file => {
-            Ok(revisions)
+        Ok(revisions)
+            if is_term(workspace, "project:")
+                && are_records(&revisions)
+                && written(workspace, &revisions).as_bytes() == file =>
+        {
+            Ok((workspace, revisions))
         }
         _ => Err(ANOTHER_FORM),
     }
@@ -116,9 +132,6 @@ pub(crate) fn read(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
 fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
-    let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    let is_digest = |word: &str| word.len() == 64 && word.bytes().all(is_hex);
-    let is_term = |term: &String| term.strip_prefix("principal:").is_some_and(is_digest);
     let fits = revisions.iter().all(|row| {
         let follows = row.replaces.as_deref().is_none_or(|before| {
             corrected.remove(before).is_some_and(|before| {
@@ -137,7 +150,7 @@ fn are_records(revisions: &[Revision]) -> bool {
             && SOURCE_KINDS.contains(&row.source_kind.as_str())
             && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
             && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
-            && row.own.iter().chain(&row.author).all(is_term)
+            && (row.own.iter().chain(&row.author)).all(|term| is_term(term, "principal:"))
             && keys.insert(&row.object_id)
             && second_ids.insert(&row.decision_id)
     });
