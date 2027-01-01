@@ -1943,8 +1943,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
-  Eidnara knows of a name the answer says so. The command then no longer shows the session, and an opening under that
-  name reads the message. One that was read already, as when you opened Pi, can be a memory by
+  Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name,
+  the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
