@@ -2025,7 +2025,7 @@ ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp_
 matches no tool. Where a script in Pi calls a listed tool, as scripts call a server's tools there unless you set it
 otherwise, all that the script prints counts as that tool's result. While you list any tool, so does the output of a
 script whose calls Pi did not record in full. Another Pi extension of yours that takes the record of a script's calls out
-of its result takes this away for that result. In Pi, a
+of its result takes this away for that result; list `codemode` too then. In Pi, a
 command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
 ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that

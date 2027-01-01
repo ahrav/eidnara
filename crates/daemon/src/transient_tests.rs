@@ -791,7 +791,10 @@ async fn a_listed_tool_behind_a_script_is_stored_in_no_row() {
     assert_eq!(kept.identities, [TRANSIENT_DIGEST; 2]);
     let stored: Vec<_> = kept.tags.iter().map(|tag| &tag.source_bytes[..]).collect();
     assert_eq!(stored, [b""; 2]);
-    for shown in turn.shown {
+    for shown in turn.shown.into_iter().chain([
+        "codemode; completed; bytes=36; output withheld",
+        "codemode; completed; bytes=41; output withheld",
+    ]) {
         assert!(kept.prompts.contains(shown), "{}", kept.prompts);
     }
     for text in turn.results.iter().chain(&turn.beside) {
@@ -857,7 +860,8 @@ async fn a_script_that_called_no_listed_tool_is_kept() {
 /// output is kept only where the list is empty. A whole record without a call is of no listed tool. Its own name lists a
 /// result whatever its record says. Rejects a rule by the names alone, one that takes any record for a listed tool's, one
 /// that asks the record in the place of the own name, and one that does not ask whether the list is empty. Each record is
-/// judged at the mark of its block, and the first and the last by what two scripts leave in the store.
+/// judged at the mark of its block, and the first, the last and the one that is `null` by what two scripts leave in the
+/// store.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_script_whose_record_is_not_whole_is_kept_under_an_empty_list_alone() {
     let with = |key: &str, value: Value| {
@@ -895,7 +899,7 @@ async fn a_script_whose_record_is_not_whole_is_kept_under_an_empty_list_alone() 
         ] {
             let result = &messages[2].ck.content()[0];
             assert_eq!(tools.marks(result), !is_kept, "{record}");
-            if at != 0 && at != last {
+            if at != 0 && at != last && !record.is_null() {
                 continue;
             }
             let (handler, store, _dir, project) =
@@ -1903,12 +1907,22 @@ fn a_row_is_cut_by_the_words_of_its_own_harness() {
     let mut cut = result(VAULT, "other");
     cut["message"].as_object_mut().unwrap().remove("content");
     assert_eq!(tools.without_results(&result(VAULT, "other")), Some(cut));
+    // One that names no tool is of none that is known to be off the list.
+    let mut unnamed = result(VAULT, "other");
+    unnamed["message"]
+        .as_object_mut()
+        .unwrap()
+        .remove("toolName");
+    let cut = tools.without_results(&unnamed).unwrap();
+    assert_eq!(cut["message"].get("content"), None);
+    assert_eq!(listed(&[]).without_results(&unnamed), None);
 }
 
 /// Both adapters: a result of a listed tool is no source unit, whatever its content, and is counted once a pass, also
 /// where it has several texts. The rest of its record is published. An answer that the user typed into a listed
 /// `question` call stands in its result and goes with it. An image in the result of a listed tool is no refusal, and
-/// neither is a result of Pi's that names no tool, where the list holds one.
+/// neither is a result of Pi's that names no tool, where the list holds one. A to-do result that goes with its call counts
+/// once, also where it is a listed tool's by its record or its own name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     let question = || {
@@ -1947,6 +1961,15 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     .push(json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" }));
     let mut no_name = pi_turn();
     no_name.rows[2]["message"]["toolName"].take();
+    let todos = |called: &str| {
+        let mut turn = pi_turn();
+        turn.rows.truncate(5);
+        turn.rows[3]["message"]["content"][0]["name"] = json!("todowrite");
+        turn.rows[4]["message"]["toolName"] = json!("todowrite");
+        turn.rows[4]["message"]["nestedCalls"] =
+            json!({ "calls": [{ "name": called }], "complete": true });
+        turn
+    };
     // Each harness's result says what the other's does of a listed tool, and is of one that is not.
     let mut of_opencode = pi_turn();
     of_opencode.rows[2]["message"]["toolName"] = json!("other");
@@ -1967,6 +1990,22 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ("pi, an image", with_image, vaults(), 5, (1, 0)),
         // The result and the call behind it, which answers it.
         ("pi, no name", no_name, listed(&["other"]), 2, (1, 3)),
+        // A result, the call that answers it, and that call's own result.
+        ("pi, a list", todos("other"), vaults(), 3, (1, 0)),
+        (
+            "pi, a list by a listed tool",
+            todos(VAULT),
+            vaults(),
+            3,
+            (1, 0),
+        ),
+        (
+            "pi, a listed list",
+            todos("other"),
+            listed(&[VAULT, "todowrite"]),
+            3,
+            (1, 0),
+        ),
         // Two results, and the call between them, which answers the first of these.
         ("pi, a word of opencode", of_opencode, vaults(), 3, (1, 1)),
         ("opencode, words of pi", of_pi, vaults(), 2, (2, 1)),
@@ -2193,6 +2232,16 @@ async fn the_count_of_failed_commands_is_no_function_of_their_results() {
         let facts =
             memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
         assert_eq!(facts.len(), 1 - left_out, "{content}: {facts:?}");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let written: i64 = rusqlite::Connection::open(kernel.db_path_for_test())
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM decisions WHERE decision_kind='TOOL_FAILURE'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(written, i64::from(left_out == 0), "{content}");
         if left_out == 0 {
             continue;
         }
@@ -2987,7 +3036,7 @@ async fn a_transient_shell_line_under_the_numbers_of_a_fold_is_served() {
 }
 
 /// Of the native rows that source capture is handed, the answers are cut and counted and a shell line is not. A to-do result
-/// that a caller sends without its `content` keeps no list in its `details` either.
+/// goes whole, also one that a caller sends without its `content`.
 #[test]
 fn the_cut_for_source_capture_counts_no_shell_line() {
     let bash = listed(&["bash"]);
@@ -3006,7 +3055,7 @@ fn the_cut_for_source_capture_counts_no_shell_line() {
     assert_eq!(left_out, 2);
     assert_eq!(cut[2], rows[2]);
     assert_eq!(cut[4]["message"]["content"], json!([]));
-    assert_eq!(cut[5]["message"]["details"], Value::Null);
+    assert_eq!(cut.len(), 5);
 }
 
 /// What source capture is handed loses the output of Pi's own row of a shell line where the list takes `bash`, and of no
@@ -3061,7 +3110,13 @@ fn an_answer_of_opencode_is_cut_whatever_its_row_holds_beside_its_parts() {
     let vault = listed(&[VAULT]);
     let line = json!({ "role": "bashExecution" });
     let bare = json!({ "role": "assistant", "content": "I go on." });
-    for (message, has_an_id) in [(&line, true), (&line, false), (&bare, true)] {
+    let result = json!({ "role": "toolResult" });
+    for (message, has_an_id) in [
+        (&line, true),
+        (&line, false),
+        (&bare, true),
+        (&result, true),
+    ] {
         let case = format!("{message} {has_an_id}");
         let state = json!({ "status": "completed", "input": {}, "output": "made",
             "time": { "start": AT_MS, "end": AT_MS } });

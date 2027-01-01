@@ -211,7 +211,7 @@ impl TransientTools {
         .then(|| without(self, record, false, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode of one of these tools.
+    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
         (says("type", "tool") || says("role", "toolResult"))
@@ -407,6 +407,15 @@ impl TransientAnswers {
         if self.is_empty() {
             return (window, answers);
         }
+        // No unit comes of a result of Pi's that goes with its call, so its row goes whole, with the list that it keeps in its
+        // `details`, and is counted here alone.
+        let all = window.len();
+        window.retain(|row| {
+            row.pointer("/message/role") != Some(&Value::from("toolResult"))
+                || row.get("parts").is_some()
+                || !row_id(row, tools).is_some_and(|id| self.include(&id))
+        });
+        answers += all - window.len();
         for row in &mut window {
             if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
@@ -419,16 +428,6 @@ impl TransientAnswers {
             }
             answers += 1;
             let row = Arc::make_mut(row);
-            // Pi's to-do tool keeps the list here too.
-            if let Some(details) = row.pointer_mut("/message/details") {
-                *details = Value::Null;
-            }
-            // The names stay: without them the record reads as a listed tool's, and the row would count twice.
-            let calls = row.pointer_mut("/message/nestedCalls/calls");
-            let calls = calls.and_then(Value::as_array_mut).into_iter().flatten();
-            for call in calls.filter_map(Value::as_object_mut) {
-                call.retain(|key, _| key == "name");
-            }
             if let Some(said) = row.pointer_mut("/message/content")
                 && said.is_string()
             {
