@@ -1122,8 +1122,8 @@ export interface TransformPassSource {
     /** `false` where the harness's own array goes out on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
-     * The instance's own reading of `memory.enabled`. At `false` the last applied output goes out without the
-     * `<project-memory>` block that `textAhead` shows in it, or not at all.
+     * The instance's own reading of `memory.enabled`. At `false` the last applied output goes out with no mark of a
+     * `<project-memory>` block in what `textAhead` reads of it, or not at all, as where there is no `textAhead`.
      */
     readonly memoryEnabled?: boolean;
     /**
@@ -2261,10 +2261,16 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                const [m0 = ""] = textsAhead(served);
+                // What stands behind the prefix is the harness's own, whatever it says.
+                const front = served.slice(0, Math.min(prefix, MESSAGES_AHEAD));
                 // With memory off a text without a mark of the block goes out as it is, also one that `cutMemory` would not take.
-                const holdsBarred = source.memoryEnabled === false && holdsMemory(m0);
-                if ((isWithoutMemory || holdsBarred) && !cutMemory(source, served)) return false;
+                const holdsBarred = (): boolean =>
+                    source.memoryEnabled === false &&
+                    (!source.textAhead || textsAhead(front).some(holdsMemory));
+                if ((isWithoutMemory || holdsBarred()) && !cutMemory(source, front)) return false;
+                // The cut is made in the first of the daemon's texts alone. A mark that is left is a doubt.
+                if (holdsBarred()) return false;
+                served.splice(0, front.length, ...front);
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;

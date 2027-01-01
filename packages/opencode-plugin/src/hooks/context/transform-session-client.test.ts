@@ -4715,6 +4715,28 @@ describe("an answer with a placeholder in the place of the history", () => {
             }
     });
 
+    it("serves with memory off nothing of it where the source has no reader for the daemon's messages", async () => {
+        const told = answer(["<session-history>\nsummary\n</session-history>"], FIRST);
+        const busy: Reply = () => ({ status: "session_busy" });
+        for (const [changes, servedLastApplied] of [
+            [{ memoryEnabled: false, textAhead: undefined }, false],
+            [{ memoryEnabled: false }, true],
+            [{ memoryEnabled: false, textAhead: () => undefined }, true],
+            [{ memoryEnabled: true, textAhead: undefined }, true],
+            [{ textAhead: undefined }, true],
+        ] as const) {
+            const { send, say, published } = talk(6, [told, told, busy]);
+            for (const count of [6, 7]) {
+                say(count);
+                expect((await send(changes)).kind).toBe("applied");
+            }
+            say(8);
+            const before = published();
+            expect(await send(changes)).toMatchObject({ kind: "declined", servedLastApplied });
+            expect(published() - before).toBe(servedLastApplied ? 1 : 0);
+        }
+    });
+
     it("puts what it served last there, while the model takes that", async () => {
         const told = answer(
             ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],

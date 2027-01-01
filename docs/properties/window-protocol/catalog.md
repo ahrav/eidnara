@@ -1333,16 +1333,20 @@ terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
 No new acknowledgment basis is promoted. Otherwise serve raw. Where
 `answersLater` reads the failed call as `failed`, or the instance's own reading
-of `memory.enabled` is `false` and the first message of the daemon's holds the
-opening or the closing tag of the `<project-memory>` block
+of `memory.enabled` is `false` and a message of the daemon's among the first
+three reused values holds the opening tag of the `<project-memory>` block at the
+end of a line, or its closing tag at the beginning of one
 (`packages/opencode-plugin/src/hooks/context/history-blocks.ts#holdsMemory`), the
 first history message of the reused values goes out as a copy that ends with its
 history, ahead of the block; where the block has no opening tag, where what is
 left ahead of it does not end with the history, where a history opens or another
 memory ends inside it, or where a text that does not end with the block does not
-end with the history either, serve raw. With `memory.enabled` at `false` alone, a
-text with neither tag goes out as it is. A
-message that is a placeholder as a whole stays
+end with the history either, serve raw. With `memory.enabled` at `false`, serve
+raw also where one of these messages still holds such a tag behind the cut, and
+where the source has no `textAhead`; unless the call is read as `failed`, a text
+with neither tag goes out as it is.
+What stands behind the reused values is neither judged nor cut. A message that
+is a placeholder as a whole stays
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
 The retained values stay as they are. Falsifier: reuse tapes from anchor A
 after the pass declares anchor B.

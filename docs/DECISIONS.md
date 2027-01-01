@@ -3158,18 +3158,19 @@ serve versions 1 and 2 already.
 - State: in force with the pull request of ticket #1904. It widens D129, whose cut it uses.
 - Choice: where an OpenCode instance read `memory.enabled` as `false` when it opened the project and a pass fails or is
   declined, the form that the plugin sends again goes out without the `<project-memory>` block, by the cut of D129.
-  Where a tag of the block is in doubt, OpenCode's own messages go out. With memory on, D129 stands as it was. The
-  notice behind repeated refusals, in OpenCode and in Pi, and the answer to a mark in OpenCode tell such a person of no
-  memory that goes out.
+  Where a tag of the block is in doubt, also where one is left behind the cut or stands in another message of the
+  daemon's, OpenCode's own messages go out. With memory on, D129 stands as it was. The notice behind repeated refusals,
+  in OpenCode and in Pi, and the answer to a mark in OpenCode tell such a person of no memory that goes out.
 - Reason: the switch is the person's word on whether a project's memory is reached, and a form kept from before was one
   more road to it.
 - What was dropped: the ticket's own form, by which such an instance sends OpenCode's own messages on each failed pass.
-  Its rule RO2 ruled a cut out, since the client only reads what the harness and the daemon wrote. That reason was
-  untrue by the time of the change: commits `76f90b7d53` and `11decb1c3b` had given the client that cut, for D129. With
-  it the session keeps its summaries on a failed pass, and the tree has one cutter.
-- Known limits: a block that lost both its tags to two masks of a secret is not recognized, and its rows go out. An
-  answer of the daemon goes out as it came, also where an earlier build puts a block into it. A user's profile that an
-  earlier build put into the same message stays.
+  That is the whole conversation, which can be longer than the model takes. Its rule RO2 ruled a cut out, since the
+  client only reads what the harness and the daemon wrote. That reason was untrue by the time of the change: commits
+  `76f90b7d53` and `11decb1c3b` had given the client that cut, for D129. With it the session keeps its summaries on a
+  failed pass, and the tree has one cutter.
+- Known limits: a block that lost both its tags to two masks of a secret is not recognized, and its rows go out
+  unless the failure is a refusal that stays. An answer of the daemon goes out as it came, also where an earlier build
+  puts a block into it. A user's profile that an earlier build put into the same message stays.
 - Evidence: `serves no retained output that holds a project-memory block once the instance's memory is off` and
   `serves a retained output whole while the instance's memory is on, and with memory off one that holds no
   project-memory block` in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`. For the words,

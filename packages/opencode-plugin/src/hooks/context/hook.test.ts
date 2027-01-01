@@ -12407,6 +12407,14 @@ describe("eidnara hook", () => {
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary from here on; the conversation itself stays as it was. Without that extension the session has summaries again.",
             "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries. The conversation itself stays as it was. Where a message in it is the cause, a new session has summaries again. Eidnara's log has the reason.",
         ]);
+        for (const refusedFor of ["half", "form", "large", "changed", "failed"] as const)
+            for (const servedLastApplied of [false, true])
+                for (const harness of ["opencode", "pi"] as const) {
+                    const outcome = { kind: "declined", servedLastApplied, refusedFor } as const;
+                    const notice = refusedNotice(outcome, harness, false);
+                    expect(notice).toMatch(/\bsummar(?:y|ies)\b/);
+                    expect(notice).not.toMatch(/memory|\bboth\b|\bmark|erase/);
+                }
     });
 
     describe("a session whose summaries keep failing", () => {
@@ -13088,7 +13096,9 @@ describe("eidnara hook", () => {
             expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
             for (const _ of [1, 2]) await ask(false);
             const behind = await mark(`mark_stale ${object_id}`);
+            expect(behind).toContain("Unchanged");
             expect(behind.endsWith(`\n\n${BLOCK_STAYS}`)).toBe(keeps);
+            expect(behind.includes(BLOCK_STAYS)).toBe(keeps);
             await ask(true);
             expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
         } finally {

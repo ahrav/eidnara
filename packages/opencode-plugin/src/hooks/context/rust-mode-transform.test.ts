@@ -5122,9 +5122,9 @@ describe("fail-open after an applied pass", () => {
     }
 
     /** A message that the daemon puts ahead of OpenCode's own: it has no id. */
-    const ahead = (text: string) => ({
+    const ahead = (...texts: string[]) => ({
         info: { role: "user" },
-        parts: [{ type: "text", text, synthetic: true }],
+        parts: texts.map((text) => ({ type: "text", text, synthetic: true })),
     });
     const HISTORY = "<session-history>\n## 1-3 · A title\nTags ship.\n</session-history>";
     const BLOCK = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
@@ -5185,16 +5185,43 @@ describe("fail-open after an applied pass", () => {
         const other = { info: { id: "s-1", role: "user" }, parts: [{ type: "text", text: "A." }] };
         for (const [front, cut] of [
             [[ahead(whole)], [ahead(HISTORY)]],
+            // The daemon's second message tells what came since.
+            [
+                [ahead(whole), ahead("Since.")],
+                [ahead(HISTORY), ahead("Since.")],
+            ],
             [
                 [other, ahead(whole)],
                 [other, ahead(HISTORY)],
             ],
             // A subagent's message holds the block alone, and OpenCode's own messages do without it.
             [[ahead(BLOCK)], undefined],
+            // The cut is made in the first of the daemon's messages alone, so a mark in another one is a doubt.
+            [[ahead(HISTORY), ahead(`It quotes:\n\n${BLOCK}`)], undefined],
+            [[ahead(whole), ahead(`It quotes:\n\n${BLOCK}`)], undefined],
+            // So is the opening line in a covered system message, and a block between two other parts.
+            [[ahead(`It quotes:\n\n<project-memory>\n\n${HISTORY}`)], undefined],
+            [[ahead(HISTORY, BLOCK, "It goes on.")], undefined],
+            [[ahead(HISTORY, `<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
+            [
+                [
+                    ahead(
+                        `${HISTORY}\n\n<REDACTED:secret>\n${RULE}\n</project-memory>`,
+                        "It goes on.",
+                    ),
+                ],
+                undefined,
+            ],
             // A mask over a secret has taken the end of the block along, or its beginning.
             [[ahead(`${HISTORY}\n\n<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
             [[ahead(`<project-memory>\n${RULE}\n<REDACTED:secret>`)], undefined],
-            [[ahead(`${HISTORY}\n\n<REDACTED:secret>\n${RULE}\n</project-memory>`)], undefined],
+            [
+                [
+                    ahead(`${HISTORY}\n\n<REDACTED:secret>\n${RULE}\n</project-memory>`),
+                    ahead("Since."),
+                ],
+                undefined,
+            ],
         ] as const) {
             for (const [road, fail] of FAILURES) {
                 const { own, served } = await behindFailure(front, fail, false);
@@ -5223,11 +5250,44 @@ describe("fail-open after an applied pass", () => {
     });
 
     // The limit of "recognizes by a tag" in the wire document: nothing tells these rows from the rest of the message.
-    it("serves with memory off the rows of a retained block whose two tags two masks have taken", async () => {
+    it("serves with memory off the rows of a retained block whose two tags two masks have taken, but not behind a refusal that stays", async () => {
         const m0 = `${HISTORY}\n\n<REDACTED:secret>\nmem_1: Deploy from main.\n<REDACTED:secret>`;
         for (const [road, fail] of FAILURES) {
             const { own, served } = await behindFailure([ahead(m0)], fail, false);
             expect(served, road).toEqual([ahead(m0), own[3], own[4]]);
+        }
+        const refuse = () => {
+            throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+        };
+        const { own, served } = await behindFailure([ahead(m0)], refuse, false);
+        expect(served).toHaveLength(own.length);
+        for (const [index, message] of own.entries()) expect(served[index]).toBe(message);
+    });
+
+    // OpenCode gives each of its messages an id, and another plugin can put one without an id into the array.
+    it("neither judges nor cuts a message behind the retained ones, whatever it says", async () => {
+        const said = ahead(`${HISTORY}\n\n${BLOCK}`);
+        const applied = {
+            info: { id: "s-1", role: "user" },
+            parts: [{ type: "text", text: "A." }],
+        };
+        for (const [memoryEnabled, code] of [
+            [false, "transform_failed"],
+            [true, "native_payload_invalid"],
+        ] as const) {
+            const { client } = recordingClient((request, index) => {
+                if (index > 0) throw Object.assign(new Error("refused"), { code });
+                return recipeResponse(request, [applied]);
+            });
+            const deps = { ...makeDeps(), memoryEnabled };
+            const transform = createRustModeTransform(deps, { moduleClient: client });
+            const id = `rust-fail-open-behind-${crypto.randomUUID()}`;
+            const own = rowMessages(id, rawRows(4));
+            await transform.run(id, { messages: own.slice(0, 3) as unknown[] });
+            const output = { messages: [...own.slice(0, 3), said, own[3]] as unknown[] };
+            await transform.run(id, output);
+            expect(output.messages, code).toEqual([applied, said, own[3]]);
+            expect(output.messages[1]).toBe(said);
         }
     });
 

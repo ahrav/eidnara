@@ -349,5 +349,7 @@ out of the last applied output while memory is off. No recorded run yet.
 | --- | --- | --- | --- | --- |
 | "serves no retained output that holds a project-memory block once the instance's memory is off" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
 | "serves a retained output whole while the instance's memory is on, and with memory off one that holds no project-memory block" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
-| "serves with memory off the rows of a retained block whose two tags two masks have taken" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves with memory off the rows of a retained block whose two tags two masks have taken, but not behind a refusal that stays" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
 | "leaves a retained project-memory block out where memory is off and the daemon refuses the discovery" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "neither judges nor cuts a message behind the retained ones, whatever it says" | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` | WP-P11 | none | unaudited |
+| "serves with memory off nothing of it where the source has no reader for the daemon's messages" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P11 | none | unaudited |
