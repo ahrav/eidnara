@@ -1,0 +1,58 @@
+OUTSIDE explore: a rename is one commit: a renamed project keeps every key, revision and text by one act of the operator, with no row rewritten and no table added
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h515 (explore, fields; O2.1), host x86_64, 1 January 2027. A prototype on my branch `eid-outside/eid-1/outside-h515-fields` (commit `3237122c32` over the default branch's `4f7f3d729b`; no pull request), run against the tip on the same data roots. Debug builds for the scenario rows (the tip's sha256 `fba3181a06ee...`, the prototype's `607ddc2a81d1...`), release builds for every time (started with a payload manifest in the pinned build's shape). Every line stands whole in `~/research/outside/records/runs.log` under the heading named, and on the branch under `outside-h515-fields/`.
+
+**The idea, from three other fields.** PostgreSQL renames a table by one row of its catalog, because every reference is the table's OID. A kernel renames a file by one directory entry, because the blocks hang on the inode; a second entry is a link, and a name that is freed and taken again gets a new inode. A linker moves code through one table of relocations. Each keeps the name in one place. The finding `OUTSIDE-explore-name-in-4n-rows` shows that this product keeps the name (the digest of the root's path) in 4N+4 rows, which is why the README says "within one data root no command moves them". The prototype gives the name its one place without touching those rows.
+
+**What the prototype is (431 code lines in 11 files, two of them new, and 6 unit tests).**
+- One act of the operator: `eidnara-host workspace rename --workspace <id> --from <old dir> --to <dir> --operator <id>`, and `workspace link` with the same arguments. The host command opens a route at the folder that stands and sends one `kernel.commit` with the new operation `name_project` (`known_as`: the SHA-256 of the old root's bytes; `link`).
+- The catalog is the Kernel's own commit log, as a project's archive already is (`crates/daemon/src/kernel_routes/archive.rs`: "Each change of the state is one commit of the daemon's own ... it changes no row"). `crates/daemon/src/kernel_routes/names.rs` writes one commit of the producer `eidnara-daemon/kernel-names` whose key reads `<identity>:project_name:<name>:<retired name or ->:<nonce>`; all three are digests, so no path enters the store. No table, column, index or trigger: the stop of #1622 (KTD5) holds.
+- One place reads it: `bind_route_by` (`crates/daemon/src/lib.rs`) asks the names that `RouteBindings` holds (loaded at the store's open beside the archives) and gives the route's `ProjectBinding` the identity's digest (`ProjectBinding::known_as`); the root stays the place of the project's files and configuration. Every kernel route, delivery and capture of that route then reads and writes under the identity. With no name stored the bind returns before it hashes anything.
+- A rename retires the old name: whatever stands at the old path later reaches an identity of its own (the SHA-256 of a tag, the old name and the commit's sequence), as a freed file name gets a new inode. A link retires nothing: two folders, one memory.
+- The gateway no longer derives the project's shared scope from the path where the daemon tells it: `kernel.project.show`, which the gateway already sends behind every open (`Route::held`), answers one more member, `scope_id`.
+
+**What I saw (headings `P0` to `P10`, `ROWS`).** `answers` sends one gateway a mapped Bind, a Find of "rule" and a Read of each kept pair; `cmp` compares the answers behind the Bind's own byte for byte with the tip's answers before the folder moved (T0, 4,062 bytes).
+
+| Row | Act | The tip (rows T of the other finding) | The prototype |
+| --- | --- | --- | --- |
+| P0 | nothing moved, no name stored | 10 of 10 | 10 of 10, equal to T0 by `cmp`; the neighbour equal too |
+| P1 | `mv alpha alpha-renamed`, no act | 0 of 10, `complete` with no result | 0 of 10, the same |
+| P2 | the operator's one act | no such command; the export and import stop ("this data root already holds that memory's id") | `{"state":"named","memories":10,"retired":true,"root":"$S/p/alpha-renamed"}`; 10 of 10 keys, revisions and texts, equal to T0 by `cmp` (4,062 bytes) |
+| P3 | a new, empty folder at the old path, bound as another workspace id, principal and session, and as the same | given all 10 (T3) | 0 of 10: a project of its own |
+| P4 | the neighbour `beta` | equal | equal (1,266 bytes) |
+| P5 | the daemon stopped and started | | 10 of 10, equal; the new folder at the old path still 0 |
+| P5b | a Bind of version 1 alone at the new path | | bound, Find `complete` 10, Read `content` |
+| P6 | writes at the new path: an eleventh memory, a correction of the first | | both land in the project: Find 12 (see the duplicate below), the first pair's Read answers `changed` to revision 2 |
+| P7 | the rename taken back, then the act the other way | 10 again without any act (the path is the identity) | 0 until the act, then 12 of 12, equal to P6 |
+| P7b | the same act sent again | | `{"state":"named","memories":12,"retired":false,...}`, nothing written |
+| P8 | `cp -a alpha alpha-copy` | 0 at the copy | 0 at the copy; `rename` refused ("a folder stands at the old path; remove it, or give --link ..."); `link` gives both 12, equal by `cmp` |
+| P9 | `beta` named for `alpha`'s memory | | refused: "the folder that stands holds 3 memories of its own, which the name would hide; nothing was named"; `beta` equal to its T0 |
+| P10 | a chain: renamed, then moved under another parent, two acts by two operators | | 12 of 12, equal |
+
+**What one rename writes (`ROWS` and `ROWS, second look`).** Rows of every table of both SQLite files before and behind the act: `commit_log` 17 to 19 and `operation_receipts` 42 to 44, nothing else; the two commits are the operator's order (`eidnara-host`, cause `workspace_rename`) and the daemon's name. The Kernel store's dump compared line by line: of 253 rows before, the one that differs behind is SQLite's own counter (`sqlite_sequence` of `commit_log`), and 4 rows are new. So of the 44 rows that hold the project's digest, 0 were rewritten. The write-ahead log grew by 65,920 bytes.
+
+**What it costs (`RENAME TIME`, `SHOW TIME`, `BIND TIME`; release builds; one data root with projects of 10, 100 and 1,000 memories).**
+- The act, 20 renames a project (there and back ten times), three rounds, median wall time of the whole command: 16.8, 16.4, 16.5 ms at N=10; 17.0, 16.5, 17.0 ms at N=100; 19.1, 18.3, 19.1 ms at N=1,000. The same build against itself differs by 0.4 to 0.8 ms between rounds. The 2.0 to 2.6 ms between N=10 and N=1,000 is the count that `kernel.project.show` takes behind every open and at the act's end, which the tip has too: `workspace show` alone takes 8.5 to 8.6 ms at N=10, 8.7 to 8.8 ms at N=100 and 10.0 to 10.1 ms at N=1,000 (20 a project, three rounds), and a rename holds two such counts of the project, one behind the open of its closing read and that read itself. Behind 60 renames of the 1,000-memory project its Find and 20 Reads were equal by `cmp` (9,742 bytes).
+- A bound mapped Bind of version 2 (the gateway's `duration_us`, medians of three sets of 30, two rounds, the builds in turn, 180 name commits in the log): at N=1,000 the tip 3,467 to 3,580 µs, the prototype 3,474 to 3,579 µs; at N=10 the tip 2,662 to 2,805 µs, the prototype 2,691 to 2,873 µs. The tip against itself spreads 3.2 and 5.3 percent; the prototype lies inside that spread at N=1,000 and 2.4 percent above its upper end at N=10 in one of two rounds, which I cannot tell from the drift between rounds.
+- Against the documented road: the README's way for a moved project is to state each rule again in the new folder (N acts, N new keys; seat h454 read 0 of 2 keys kept on 31 December), and T7 shows that the export and the import store 0 lines inside one data root.
+
+**A harness's project (headings `PI-T0` to `PI-P4`; a real Pi process with the built extension and the e2e package's scripted model, the harness of seat h454).** A Pi session wrote three memories of the project and one of alice's own with the memory tool. At the tip a new session in the renamed folder answered `"memories":[],"missingObjectIds":[...]` for all four. Behind the prototype's one act a new session there read all four, equal to the unmoved tip's answer (740 bytes with `knownAsOf` taken out, alice's own among them), created a fifth and revised the first (`"outcome":"applied"`).
+
+**What the prototype gets wrong or leaves, each run or read.**
+1. A name written again behind a rename is a second record (P6): the seeding statement with the name `a2` and its text at the new path answered a new object id, where the tip at an unmoved root answers the first one (control on `beta`: `mem_90271ef7...` again). Writers hash the root's path into their ids (#1622, NM1), and the catalog holds the old root's digest alone, so the gateway cannot derive the old id. A ticket chooses: the name's commit carries what writers need, or writers ask the daemon for the id.
+2. A session that began at the old path is not resumed at the new one (PI-P4): "Eidnara leaves this session's requests as they are ... (session_unresolved): this session is not open on this route; start a new session." The Memory Store keys a session's state by the path (`transform_session_roots`: 2 rows a session hold the path by value; `cache_state` and the Kernel's `use_outcome_sessions` and `use_outcomes` hold the digest). The memory tool still answered on that route. I did not run the same at the tip.
+3. Two further places hash the root's path and were left as they are: the projects list (`crates/daemon/src/projects.rs:74`, so `eidnara projects` will show the new path with no memory and the identity with no path) and the reviewer's later-statement commit (`crates/daemon/src/memory_reviewer/review_cycle.rs:1924`). I read them and ran neither.
+4. Routes that are bound when the act lands keep what they were bound to; a host ends the gateway and binds a new one, as for a changed configuration.
+5. The refusal of a folder that holds memories of its own is decided by the daemon behind the operator's commit, so that commit stands in the log though nothing was named; the folder at the old path is looked at by the host command alone.
+6. The wire document does not state `name_project` or the member `scope_id`, and no TypeScript peer sends the operation; the gateway takes the daemon's word for the shared scope where it used to recompute it, which leaves the check of `project_mismatch` behind the open as the one that holds the route to its root.
+7. The old path is named by the operator as the product knew it; a path that led through a link that is gone since names another digest, and the act then finds an empty project and names it (it says `"memories":0`).
+
+**Checks on the prototype's commit.** `cargo fmt --all -- --check` clean; 4 unit tests of `names.rs` (expected values worked by hand: the retired identity from the rule's bytes, a chain of three renames, a link, keys of another family) and 2 of `rename.rs` pass; the gateway's library tests 47 passed. The daemon's test targets and clippy are in `OUTSIDE-explore-table-1` with their counts.
+
+**What I would change.** Land the idea as a ticket of its own under O2.1 with these decisions open: the home of the name (the log, as here), what a writer's id hashes behind a rename (1), whether a session follows (2), and the sentence of the contract on a mapped directory, which can then say that a renamed project is reached once the operator has named its folder.
