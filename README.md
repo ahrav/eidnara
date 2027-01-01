@@ -2458,6 +2458,7 @@ Of a file that you give with a message, while the list names `read`, some is sti
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`.
 In OpenCode it keeps a digest of a picture or a PDF that you paste into the prompt or send with `opencode run --attach`, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt.
 While you list a tool, or your list cannot be read, you are told of these two and of a file beside Pi's piped input once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
+Of a slash command that a skill or a prompt of an MCP server brings, OpenCode's notice looks at the words that you type behind it alone.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for

@@ -370,7 +370,7 @@ const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
 /** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
 const PIPED_FILE_KEPT =
-    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep it out, list `read` and give the file with nothing piped, or give the piped text as a file too.";
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -1344,16 +1344,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // alone. Such a run has no interface, and its standard output carries the answer.
     pi.on("input", ({ text }, ctx) => {
         try {
-            const at = text.indexOf('<file name="/');
+            const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
             const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
             const sessionId = sessionIdFromContext(ctx) ?? "";
             if (!isBeside || pipedFileNoticed.has(sessionId)) return;
             const deps = resolveProjectDepsOrRefusal(ctx);
             if (typeof deps === "string" || !deps.withholdsResults) return;
-            pipedFileNoticed.add(sessionId);
             console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
-        } catch (error) {
-            warnFailed(readableSessionId(ctx), "piped file notice not shown:", error);
+            pipedFileNoticed.add(sessionId);
+        } catch {
+            // Nothing of what was thrown is logged: it can quote the message.
+            warn("the notice of a file beside piped input was not shown");
         }
     });
 

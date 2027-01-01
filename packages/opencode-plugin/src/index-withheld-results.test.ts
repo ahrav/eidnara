@@ -7,6 +7,10 @@ import type { KernelTransportCall } from "./shared/kernel-client";
 import { FakeKernel } from "./shared/kernel-client-testing/fake-kernel";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { __blankScreenForTest, inTurn } from "./shared/notice-turn";
+import {
+    __resetNotificationStateForTests,
+    registerNotificationSink,
+} from "./shared/rpc-notifications";
 import * as rpcServer from "./shared/rpc-server";
 import { everyLogCall } from "./testing/every-log-call";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "./testing/plugin-server";
@@ -111,23 +115,28 @@ const SHELL_LINE_KEPT =
     "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
 const RESOURCE_KEPT =
     "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
+const NOT_SHOWN = "a notice of what the list does not reach was not shown";
 /** What the shell line printed and what the resource holds, as OpenCode 1.19.6 hands them to the two hooks. */
 const PRINTED = "a made up vermilion lantern by the quay";
 const HELD = "a made up saffron anchor in the shed";
 const READS = "Reading MCP resource: ledger (harbor://ledger)";
 
-// Rejects a notice under no list, for a command without a shell line, for a file that the prompt names or for a typed line that
-// begins as OpenCode's own; a shell line looked for in the template alone or in the typed words alone; a second notice of a kind in a
-// session; a mark that holds for every session or for both kinds; a hook that fails where no terminal takes the notice or where
-// the look at a part fails; and a notice or a log line with a word of what was given.
+// Rejects a notice under no list or with Eidnara off, for a command without a shell line, for a file that the prompt names,
+// for a typed line that begins as OpenCode's own or for a line typed behind one of Eidnara's commands; a shell line looked
+// for in the template alone or in the typed words alone; a second notice of a kind in a session; a mark that holds for every
+// session or for both kinds, or that stays where no terminal took the notice; a notice in a terminal of another session; a
+// hook that fails where no terminal takes the notice, where a template cannot be read or where the look at a part fails; and
+// a notice or a log line with a word of what was given or of what was thrown.
 test.each([
-    ["a tool is listed", ["vault"], 1],
-    ["the list cannot be read", "vault", 1],
-    ["none is listed", [], 0],
-] as const)("OpenCode says once in a session what the list does not reach of a command's shell line and of a resource while %s", async (_when, transient_tools, told) => {
+    ["a tool is listed", ["vault"], true, 1],
+    ["the list cannot be read", "vault", true, 1],
+    ["none is listed", [], true, 0],
+    ["a tool is listed and Eidnara is off", ["vault"], false, 0],
+] as const)("OpenCode says once in a session what the list does not reach of a command's shell line and of a resource while %s", async (_when, transient_tools, enabled, told) => {
     const directory = join(root, "project");
     // With capture on, the instance's end waits for a daemon, and none runs here.
     const settings = {
+        enabled,
         history_summarizer: { model: "fixture/made" },
         memory: { auto_capture: false },
         retention: { transient_tools },
@@ -153,22 +162,39 @@ test.each([
     // Each notice has the screen for its time, and the next one waits for it.
     let now = 0;
     __blankScreenForTest({ now: () => now, wait: async (ms) => void (now += ms) });
+    /** Settles behind every notice that waits for the screen. */
+    const settled = () => inTurn(client, { isAhead: false, holds: () => false }, () => false);
     const server = await freshPluginServer();
     const hooks = (await server({ directory, client })) as Record<
         string,
         (input: object, output?: object) => Promise<void>
     >;
     const logs = everyLogCall(spyOn);
+    /** The warnings of the log that speak of what the list does not reach. */
+    const said = () => logs.warned.flat().filter((line) => String(line).includes("does not reach"));
     try {
         const shell = "Sum up !`cat ledger` and $ARGUMENTS";
-        await hooks.config?.({
-            command: { pier: { template: shell }, plain: { template: "Say $ARGUMENTS" } },
+        // A template that cannot be read, and an error whose own name cannot be read either.
+        const unread = Object.defineProperty(new Error(PRINTED), "name", {
+            get: () => {
+                throw new Error(HELD);
+            },
         });
-        const run = (sessionID: string, command: string, typed = "words") =>
-            hooks["command.execute.before"]?.(
+        const trap = Object.defineProperty({}, "template", {
+            get: () => {
+                throw unread;
+            },
+        });
+        const commands = { pier: { template: shell }, plain: { template: "Say $ARGUMENTS" }, trap };
+        await hooks.config?.({ command: commands });
+        const run = async (sessionID: string, command: string, typed = "words") => {
+            const output = { parts: [{ type: "text", text: `Sum up ${PRINTED} and ${typed}` }] };
+            await hooks["command.execute.before"]?.(
                 { command, sessionID, arguments: typed },
-                { parts: [{ type: "text", text: `Sum up ${PRINTED} and ${typed}` }] },
+                output,
             );
+            return output.parts;
+        };
         const say = (sessionID: string, ...read: string[]) =>
             hooks["chat.message"]?.(
                 { sessionID },
@@ -187,30 +213,57 @@ test.each([
             'Called the Read tool with the following input: {"filePath":"/ledger"}',
             HELD,
         );
+        expect(said()).toEqual([]);
         for (const _again of [1, 2]) await run("ses-a", "pier");
         for (const _again of [1, 2]) await say("ses-a", READS, HELD);
+        // No terminal takes the first notice of the second session, and one takes the next.
         hasTerminal = false;
         await run("ses-b", "plain", "!`cat ledger`");
-        await say("ses-b", READS, HELD);
-        // A part that OpenCode's own schema does not allow: the look at it fails, and the message goes on.
+        await settled();
+        hasTerminal = true;
+        for (const _again of [1, 2]) await run("ses-b", "plain", "!`cat ledger`");
+        // Neither a template that cannot be read nor a part without its text holds its message back.
+        const behindTrap = await run("ses-c", "trap");
+        if (enabled)
+            expect(behindTrap).toEqual([expect.objectContaining({ metadata: expect.anything() })]);
         const lacksText = { message: {}, parts: [{ type: "text", synthetic: true }] };
         await hooks["chat.message"]?.({ sessionID: "ses-c" }, lacksText);
-        // Its turn comes behind every notice that waits for the screen.
-        await inTurn(client, { isAhead: false, holds: () => false }, () => false);
-        const both = [SHELL_LINE_KEPT, RESOURCE_KEPT].slice(0, 2 * told);
+        await settled();
         const title = "⚠️ Eidnara keeps this text";
-        expect(toasts).toEqual(both.map((message) => expect.objectContaining({ title, message })));
-        const failed = ["a notice was not shown: TypeError"].slice(0, told);
-        expect(logs.warned).toEqual(
-            [...both, ...both, ...failed].map((message) => [`[eidnara] ${message}`]),
+        const shown = [SHELL_LINE_KEPT, RESOURCE_KEPT, SHELL_LINE_KEPT].slice(0, 3 * told);
+        expect(toasts).toEqual(shown.map((message) => expect.objectContaining({ title, message })));
+        expect(said()).toEqual(
+            [...shown, NOT_SHOWN, NOT_SHOWN].slice(0, 5 * told).map((line) => `[eidnara] ${line}`),
         );
-        for (const text of [logs.text(), JSON.stringify(toasts)])
+        // Two terminals with Eidnara's part: the one that shows the session takes its notice, and the other gets none.
+        const seen: Record<string, unknown[]> = { "ses-d": [], "ses-e": [] };
+        for (const sessionId of Object.keys(seen))
+            registerNotificationSink({
+                sessionId,
+                protocol: 2,
+                send: (sent) => seen[sessionId]?.push(sent.payload),
+            });
+        await say("ses-d", READS, HELD);
+        // No terminal shows this session, so its notice waits for the next such message.
+        for (const _again of [1, 2]) await say("ses-f", READS, HELD);
+        // One of Eidnara's own commands takes the typed words as they stand: what a line in them printed is lost.
+        await run("ses-g", "eidnara-status", "!`cat ledger`").catch(() => undefined);
+        await settled();
+        const inOwn = [RESOURCE_KEPT].slice(0, told);
+        expect(seen).toEqual({
+            "ses-d": inOwn.map((message) => expect.objectContaining({ title, message })),
+            "ses-e": [],
+        });
+        expect(toasts).toHaveLength(shown.length);
+        expect(said()).toHaveLength(7 * told);
+        for (const text of [logs.text(), JSON.stringify([toasts, seen])])
             for (const given of [PRINTED, HELD, "cat ledger", "harbor://"])
                 expect(text).not.toContain(given);
-        for (const message of both) expect(wordsIn(message)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        for (const message of shown) expect(wordsIn(message)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
     } finally {
         logs.restore();
         __blankScreenForTest();
+        __resetNotificationStateForTests();
         await (hooks.dispose as () => Promise<void>)();
     }
 });

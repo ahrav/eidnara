@@ -78,7 +78,7 @@ import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
-import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
+import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
@@ -512,20 +512,28 @@ const server: Plugin = async (ctx) => {
     /** OpenCode's configuration as its `config` hook was handed it: a command's template is read there as it runs. */
     let hostConfig: Parameters<NonNullable<Hooks["config"]>>[0] | undefined;
     const toldKept = new Set<string>();
-    /** Says `message` once in a session where `isGiven`, while the list names a tool or cannot be read. It holds nothing of
-     * what was given, and a notice that fails holds no prompt back. */
+    const loggedKept = new Set<string>();
+    /** Says `message` where `isGiven`, while the list names a tool or cannot be read: once in the log, and in the session's
+     * terminal until one has taken it. It holds nothing of what was given, and a notice that fails holds no prompt back. */
     const tellKept = (sessionId: string, message: string, isGiven: () => unknown): void => {
         try {
             const told = `${sessionId} ${message}`;
             const isOff = !eidnara || !loadedPluginConfig.withholdsResults;
             if (isOff || toldKept.has(told) || !isGiven()) return;
             addBoundedSession(toldKept, told);
-            log.warn(`[eidnara] ${message}`);
+            if (!loggedKept.has(told)) log.warn(`[eidnara] ${message}`);
+            addBoundedSession(loggedKept, told);
             const lasts = { variant: "warning", duration: LONG_NOTICE_DURATION_MS } as const;
-            void showHostToast(ctx.client, { title: KEPT_TITLE, message, ...lasts }, atItsTurn);
-        } catch (error) {
-            // The error's own message can quote what was given.
-            log.warn(`[eidnara] a notice was not shown: ${(error as Error)?.name}`);
+            const toast = { title: KEPT_TITLE, message, ...lasts };
+            // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
+            const show = () =>
+                (notifySession("toast", toast, sessionId) && holdScreen(toast.duration)) ||
+                (!isTuiConnected() && showHostToast(ctx.client, toast));
+            // One that no terminal took is tried again at the next such message.
+            void inTurn(ctx.client, atItsTurn, show).then((took) => took || toldKept.delete(told));
+        } catch {
+            // Nothing of what was thrown is logged: it can quote what was given.
+            log.warn("[eidnara] a notice of what the list does not reach was not shown");
         }
     };
 
@@ -655,9 +663,12 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
-            const template = hostConfig?.command?.[input.command]?.template;
-            const ran = () => SHELL_LINE.test(`${template} ${input.arguments}`);
-            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
+            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+                // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
+                if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
+                const template = hostConfig?.command?.[input.command]?.template;
+                return SHELL_LINE.test(`${template} ${input.arguments}`);
+            });
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {

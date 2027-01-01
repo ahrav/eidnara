@@ -138,12 +138,12 @@ it("a miss in a session of Pi goes by the list that each checkout's own load rea
 });
 
 const PIPED_FILE_KEPT =
-    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep it out, list `read` and give the file with nothing piped, or give the piped text as a file too.";
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
 
 // Rejects a word under no list, one for a file at the start of a message, which the daemon knows, one for an opening with
 // no closing behind it, one in a session with an interface, where nothing is piped, a second one in a session, a mark of the
-// runtime in the place of the session's, a word on standard output, which carries the run's answer, and one that quotes the
-// message.
+// runtime in the place of the session's or one set ahead of a write that failed, a word on standard output, which carries
+// the run's answer, a handler that takes the prompt, and a word or a log line that quotes the message or what was thrown.
 for (const [when, transient_tools, told] of [
     ["a tool is listed", ["vault"], 1],
     ["the list cannot be read", "vault", 1],
@@ -156,26 +156,39 @@ for (const [when, transient_tools, told] of [
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';
+        /** Gives `text` as Pi's `input` event, and holds each handler to leaving the prompt as it is. */
         const give = (text: string, session: string, hasUI = false) => {
             const ctx = { ...fakeContext(session, process.cwd()), hasUI };
             const event = { type: "input", text, source: "interactive" };
             for (const handler of allHandlers.get("input") ?? [])
-                (handler as (event: object, ctx: object) => unknown)(event, ctx);
+                expect(
+                    (handler as (event: object, ctx: object) => unknown)(event, ctx),
+                ).toBeUndefined();
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);
         /** What any writer was given of the notice: the log, the console and the two standard streams. */
         const said = () => logs.calls.filter(([text]) => String(text).includes("does not reach"));
+        const line = [`[eidnara] ${PIPED_FILE_KEPT}`];
         try {
             give(given, "ses-a");
             give(`piped words${given}`, "ses-a", true);
             give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
             expect(said()).toEqual([]);
             for (const session of ["ses-a", "ses-a", "ses-b"]) give(`piped words${given}`, session);
-            expect(errors.mock.calls).toEqual(
-                Array(2 * told).fill([`[eidnara] ${PIPED_FILE_KEPT}`]),
+            expect(said()).toEqual(Array(2 * told).fill(line));
+            // A write that fails tells nobody, so the next such message of the session is told, and the one behind it is not.
+            errors.mockImplementationOnce(() => {
+                throw new Error("a lantern hums in /notes.md");
+            });
+            for (const _again of [1, 2, 3]) give(`piped words${given}`, "ses-c");
+            expect(errors.mock.calls).toEqual(Array(4 * told).fill(line));
+            expect(said()).toEqual(Array(3 * told).fill(line));
+            const failed =
+                "[eidnara][pi] WARN the notice of a file beside piped input was not shown";
+            expect(logs.calls.filter(([text]) => String(text).includes("was not shown"))).toEqual(
+                Array(told).fill([failed]),
             );
-            expect(said()).toEqual(errors.mock.calls);
             for (const word of ["lantern", "notes.md", "piped words"])
                 expect(logs.text()).not.toContain(word);
             expect(wordsIn(PIPED_FILE_KEPT)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
