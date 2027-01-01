@@ -30969,7 +30969,10 @@ pub(crate) mod tests {
                 ..message
             });
             let mut request = active_opencode_req("ses", "cfg0", messages);
-            request.auto_search_score_threshold = 0.1;
+            // The words typed beside a file count in the score too, so a match by the others alone is a weaker one.
+            if !message_is_a_line {
+                request.auto_search_score_threshold = 0.1;
+            }
             let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
             ctx.transient_tools = &tools;
             transform(&s, &request, &ctx).unwrap();

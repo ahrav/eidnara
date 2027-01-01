@@ -3648,6 +3648,11 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     let (shown, beside) = (["[output withheld; bytes=115]", TYPED], vec![COMET, SENT]);
     let turn = given_turn(opencode_turn(), parts, shown, &both[..1], beside);
     turns.push((turn, 3));
+    // An editor attaches a file as a text of the message's own, which the plugin has a record of.
+    let attached = json!({ "type": "text", "text": format!("[/w/a:4]\n{WHISTLE}\n{KETTLE}"), "metadata": { "eidnara-attachment": true } });
+    let shown = ["[/w/a:4]\n[output withheld; bytes=81]", TYPED];
+    let parts = json!([typed, attached]);
+    turns.push((given_turn(opencode_turn(), parts, shown, both, vec![]), 2));
     for (case, (turn, marked)) in turns.iter().enumerate() {
         let native = |kept: &Kept| {
             let served: Value = serde_json::from_str(&kept.served).unwrap();
@@ -3696,14 +3701,17 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
             other.prompts.contains(turn.beside.last().unwrap()),
             "{case}"
         );
-        // The source of the message is what was typed, and of one of OpenCode it never was more.
+        // The source of the message is what was typed, and of one of OpenCode it never was more but for what an editor attached.
         let source = |found: &BTreeSet<String>, text: &str| {
             let mut objects = found.iter().filter(|found| found.contains("/objects/"));
             objects.any(|found| found.ends_with(&format!(": {text}")))
         };
-        assert!(source(&kept.sized[0], TYPED), "{case}: {:#?}", kept.sized);
+        // A job of source capture can come to its own deadline, and a later pass makes the source then.
+        let has_it = kept.sized.iter().any(|found| source(found, TYPED));
+        assert!(has_it, "{case}: {:#?}", kept.sized);
         let line = format!("{:?}", turn.results[0]);
-        assert_eq!(source(&other.found, &line), turn.harness == "pi", "{case}");
+        let is_own = turn.harness == "pi" || *marked == 2;
+        assert_eq!(source(&other.found, &line), is_own, "{case}");
         // The scan sees what it has cleared above: a row of the text, and each block with a file in it and the answer's.
         let row = format!("tags.source_bytes: {line}");
         assert!(

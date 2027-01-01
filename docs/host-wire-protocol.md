@@ -2588,8 +2588,8 @@ retaining the exact bytes of user and completed assistant message text, tool out
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
 supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no transient
 result and no text of a transient answer or of a withheld summary of the harness's own, as described under
-`retention.transient_tools` below; a Pi message with a transient given file it retains with the placeholder in the file's
-place, as described there. Of an OpenCode message's
+`retention.transient_tools` below; a Pi message with a transient given file, and the text of one that an editor attached,
+it retains with the placeholder in the file's place, as described there. Of an OpenCode message's
 text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
 that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
 a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
@@ -3365,7 +3365,8 @@ What was read of a file that the user gave with a message is taken for a result 
 alone: the first answer behind it is a transient answer, and the user's message is none. In a `user` message of OpenCode
 it is the `synthetic` text part directly behind a `synthetic` one whose text begins
 `Called the Read tool with the following input: `, and the one file part directly behind either, if its `url` begins with
-`data:`; a file part whose `mime` is `text/plain` and whose `url` begins so is one at any place. In a `user` message of Pi
+`data:`; a file part whose `mime` is `text/plain` and whose `url` begins so is one at any place, and so is a text part that
+holds `true` under `eidnara-attachment` in its `metadata`, from behind its first line. In a `user` message of Pi
 whose first text begins with `<file name="/`, it is one place in that text, and the
 message's images. The place runs from behind the opening to the `</file>` that closes the block, or the last of the
 blocks where others of this form directly follow, without one line feed at each end, but with the one behind the opening
@@ -3376,9 +3377,10 @@ behind the opening, the next line that is `</file>` and a line feed alone, or `<
 of the text, closes a block, and else the first `</file>` at the end of a line; a text whose first block nothing closes
 holds no given file, and its message's images stay. In the row and for the History Summarizer,
 `[output withheld; bytes=N]` stands for the N bytes of a text part or place that is
-not empty, and nothing for a file part or an image. What source capture retains of a Pi message and what `memory.capture`
-queues of one have it too; of an OpenCode message both take its own text alone, in which no such part stands. All else in the message is kept, each typed word with it; only a
-message typed in Pi's form is itself read as a given file.
+not empty, and nothing for a file part or an image. What source capture retains of a Pi message or of such an attachment, and what
+`memory.capture` queues of a Pi message, have it too; no other such part of an OpenCode message comes to either. All else
+in the message is kept, each typed word with it; only a message typed in Pi's form, or one sent from an editor whose first
+line is that of an attachment, is itself read as a given file.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
