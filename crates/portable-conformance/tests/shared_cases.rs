@@ -314,6 +314,7 @@ statement {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "sum
 /// The loader takes a pause that a later step lets go, with a Find, a Read and a named `write` between and the `write`
 /// sent again behind the release, and refuses each case that differs from it in the one way named: a case that ends
 /// paused, a release with nothing paused, a second pause, a pause of a lost store, each other step at a paused store, a
+/// call there on a gateway that was bound ahead of a restart, a
 /// Find there that expects a result, and a `write` that met the pause and is not sent again first, or is sent again as
 /// `denied` or for another principal.
 #[test]
@@ -338,6 +339,10 @@ fn the_loader_takes_a_pause_that_is_let_go_and_refuses_each_that_no_answer_can_m
         ("bind paused paused resumed", "a paused store is sent"),
         ("bind unavailable paused", "a store that answers is paused"),
         ("bind paused restarted", "a paused store is sent"),
+        (
+            "bind restarted paused lost resumed",
+            "a paused store is sent",
+        ),
         ("bind paused statement resumed", "a paused store is sent"),
         ("bind paused other resumed", "a paused store is sent"),
         ("bind paused put resumed", "a paused store is sent"),

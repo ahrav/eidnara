@@ -2447,8 +2447,8 @@ impl Case {
                     .into(),
             );
         }
-        // A paused store is sent what ends at a deadline of its own and reads the store, on a gateway that is bound.
-        let bound = |gateway: &String| declared.bound.contains_key(gateway);
+        // A paused store is sent what ends at a deadline of its own and reads the store, on a gateway whose binding stands.
+        let bound = |gateway: &String| declared.bound.get(gateway).is_some_and(|it| !it.lost);
         let meets = match step {
             Step::Store(StoreState::Resumed) => true,
             Step::Find(find) => {
@@ -2463,7 +2463,7 @@ impl Case {
             _ => false,
         };
         if declared.paused && !meets {
-            return Err("a paused store is sent a Find with a term of sources of records, a Read and a named `write` of `memory` that expects `unavailable`, each on a bound gateway, and is then resumed".into());
+            return Err("a paused store is sent a Find with a term of sources of records, a Read and a named `write` of `memory` that expects `unavailable`, each on a gateway whose binding stands, and is then resumed".into());
         }
         let settles = matches!(step, Step::Write(WriteStep::Again(again)) if declared.held.contains_key(&again.again));
         if !declared.paused && !settles && !declared.held.is_empty() {
