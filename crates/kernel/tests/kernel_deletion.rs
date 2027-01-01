@@ -715,7 +715,8 @@ fn a_stored_length_below_zero_is_no_size() {
 }
 
 /// `has_live_evidence` ends at the first live capture of a digest, behind an ended one that sorts ahead of it. It
-/// rejects a read of the id of each live capture, and one that looks at the first row alone.
+/// rejects a read of the id of each live capture, and one that looks at the first row alone. Over the ended capture
+/// alone it answers that none is live, which rejects a read that does not ask for liveness.
 #[test]
 fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_bytes() {
     let steps = |captures: usize| {
@@ -728,6 +729,9 @@ fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_byte
             Ok(String::new())
         });
         retired.unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let ended = store.preview(deadline, |preview| preview.has_live_evidence(&digest));
+        assert!(!ended.unwrap().1);
         for index in 0..captures {
             digest = ingest(&store, &format!("held-{index}"), b"one text").digest;
         }

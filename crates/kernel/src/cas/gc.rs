@@ -979,3 +979,66 @@ fn stat_modified_ms(stat: &rfs::Stat) -> Option<i64> {
     let nanos = i128::from(stat.st_mtime_nsec);
     i64::try_from(seconds * 1_000 + nanos / 1_000_000).ok()
 }
+
+#[cfg(test)]
+mod reclaim_ended_tests {
+    use std::sync::{Arc, atomic::AtomicU64};
+
+    use super::super::ingest::tests::{intent, request, store_of_one_reference};
+    use super::*;
+
+    /// The engine's steps in the pass's look at the one file that it owes, which an ended capture named and `live`
+    /// captures hold. A first pass walks the commit log and keeps the file, and the count starts where the second comes
+    /// to the file.
+    fn steps_of_a_look(live: usize) -> u64 {
+        let (_root, store) = store_of_one_reference();
+        for index in 0..live {
+            let held = request(&format!("held-{index}"));
+            store.ingest_artifact(held).unwrap();
+        }
+        let ended = store.commit(intent("end:1"), |envelope| {
+            envelope.retire_evidence("object-first")?;
+            Ok(String::new())
+        });
+        ended.unwrap();
+        let ended_by = [("test", "end")];
+        assert_eq!(store.reclaim_ended(&ended_by, 0, &|| false), Ok((0, 0)));
+        let owed = || store.ended_artifacts.lock().unwrap().owed.clone();
+        let kept = owed();
+        assert_eq!(kept.len(), 1);
+
+        let steps = Arc::new(AtomicU64::new(0));
+        for reader in &store.readers {
+            let steps = Arc::clone(&steps);
+            let count = move || {
+                steps.fetch_add(1, Ordering::Relaxed);
+                false
+            };
+            let reader = reader.lock().unwrap();
+            reader.progress_handler(1, Some(count)).unwrap();
+        }
+        let from_here = || {
+            steps.store(0, Ordering::Relaxed);
+            false
+        };
+        assert_eq!(store.reclaim_ended(&ended_by, 0, &from_here), Ok((0, 0)));
+        let steps = steps.load(Ordering::Relaxed);
+        assert_eq!(owed(), kept);
+        assert_eq!(
+            store.artifact_object_presence(&kept[0]),
+            ObjectPresence::Present
+        );
+        steps
+    }
+
+    /// The pass's look at a file that live captures keep costs the same however many they are. It rejects a pass that
+    /// reads the id of each.
+    #[test]
+    fn a_pass_looks_at_a_kept_file_at_one_cost_however_many_captures_hold_it() {
+        let (one, many) = (steps_of_a_look(1), steps_of_a_look(200));
+        assert!(
+            0 < one && many <= one + one / 4,
+            "a look over 200 live captures took {many} SQLite steps; over 1, {one}"
+        );
+    }
+}
