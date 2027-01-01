@@ -3,7 +3,8 @@
  * behind a fold. It goes the way of OpenCode's own plugin from the typed message on. No recorded session of the
  * replay runs in OpenCode, so a rule that is lost there alone changes no count of it.
  *
- * One more session runs with `eidnara_reduce` turned off in OpenCode's configuration, which leaves the tags.
+ * A session with `eidnara_reduce` turned off in OpenCode's configuration is asked the same: it is summarized all the
+ * same.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -34,7 +35,6 @@ import {
     memoryBlock,
     RULE,
     RULES,
-    requestsFor,
     shownAs,
     standingRules,
     state,
@@ -127,18 +127,27 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         }
     });
 
-    // A gap and no wanted result: in the user's own session the plugin goes by the tools of the first prompt, which hold
-    // no such entry. A subagent's rules hold it.
-    it("keeps the tags in each request where OpenCode's configuration turns the reduce tool off", async () => {
+    // OpenCode hands the plugin's `config` hook that entry, and the plugin takes the tool as absent from then on. The
+    // daemon's a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce holds the results of tools.
+    it("is summarized with neither the reduce tool nor a tag where OpenCode's configuration turns the tool off", async () => {
+        const TAG = /§\d+§/;
+        // The peer sees each where it is: the tool, a tag in a message, and the tag that the guidance on the tool shows.
         expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
+        expect(later.first.request?.system).toMatch(TAG);
         const talk = await start({ tools: { [EIDNARA_REDUCE]: false } });
-        await talk.open();
-        for (const text of ["What is open?", "What is behind that?", "What is last?"]) {
-            await talk.prompt(text);
-            const requests = requestsFor(talk.peer, text);
-            expect(requests).toHaveLength(1);
-            expect(dropsIn(requests)).toEqual({ tool: false, tag: true });
-            expect(requests[0]?.toolNames).toContain("eidnara_search");
+        // It throws where fewer than two requests use a summary.
+        const { requests } = await laterSession(talk);
+        expect(dropsIn(requests)).toEqual({ tool: false, tag: false });
+        for (const request of requests) {
+            expect(request.toolNames).toContain("eidnara_search");
+            expect(request.request?.system).not.toMatch(TAG);
+            // No drop was applied: the daemon writes this marker into a message in the place of what it dropped.
+            expect(request.request?.messages).not.toContain("[dropped");
+        }
+        const firstFold = requests.findIndex((request) => foldHeading(request) !== undefined);
+        for (const request of requests.slice(firstFold)) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).toContain(shownAs(RULE));
         }
     }, 600_000);
 });
