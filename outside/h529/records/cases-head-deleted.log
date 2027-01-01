@@ -1,0 +1,17 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.70s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-2cf84bb0c33c00f8)
+
+running 1 test
+test outside_h529::h529_cases_behind_a_restart ... H529	bin	/data/tsw/checkout/target/debug/eidnara-host
+H529	case	emptied	behind a restart over emptied stores and the host's replay, 0 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	rec-000001 does not stand; rec-000002 does not stand; rec-000003 does not stand; rec-000004 does not stand; rec-000005 does not stand; rec-000006 does not stand; rec-000007 does not stand; rec-000008 does not stand; rec-000009 does not stand; rec-000010 does not stand; rec-000011 does not stand; rec-000012 does not stand
+H529	case	deleted	ahead of the operator's delete	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	[{"freshness":"current","outcome":"complete","source":"host_references"}]	
+H529	note	deleted	exit status: 0	eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/.tmpqN3L5Z/data
+H529	case	deleted	behind `workspace delete-memory` under the running daemon and the host's replay, 0 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	rec-000001 does not stand; rec-000002 does not stand; rec-000003 does not stand; rec-000004 does not stand; rec-000005 does not stand; rec-000006 does not stand; rec-000007 does not stand; rec-000008 does not stand; rec-000009 does not stand; rec-000010 does not stand; rec-000011 does not stand; rec-000012 does not stand
+H529	note	deleted	a hand-in of rec-000001 again at its old order	missing
+H529	note	deleted	the same at a new order	written
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 6.81s
+
+exit 0

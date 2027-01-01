@@ -15,7 +15,10 @@ build --release`.
 | `costs-tip-1000-a.log`, `-b`, `costs-tip-10000-a.log`, `-b`, `costs-tip-100000-a.log` | the cost run | the default branch at `e2a98aa3ad` |
 | `costs-proto-1000-1.log`, `-a`, `-b`, `costs-proto-10000-a.log` | the cost run | the branch at `9bd7b50cc7`, whose ask also counted the project's memories |
 | `costs-proto-1000-c.log`, `-d`, `costs-proto-10000-b.log`, `costs-proto-100000-a.log` | the cost run | the branch at `6e1b1863ec`, one lock for the process |
-| `costs-proto-1000-e.log`, `-f`, `costs-proto-10000-c.log`, `costs-proto-100000-b.log` | the cost run | the branch at `991cb3e4c0`, the final form |
+| `costs-proto-1000-e.log`, `-f`, `costs-proto-10000-c.log`, `costs-proto-100000-b.log`, `costs-proto-100000-c.log` | the cost run | the branch at `991cb3e4c0`, the final form |
+| `costs-tip-100000-b.log` | the cost run, a second time at 100,000 | the default branch at `e2a98aa3ad` |
+| `cases-head-deleted.log` | the cases `deleted` and `emptied`, with a hand-in at its old order and at a new one behind the operator's delete | the branch's head, debug profile |
+| `rule-tests-head.log` | the three tests of `workspace_lifecycle/outside_h529.rs` | the test's own process at the branch's head, release profile |
 | `two-writers-run1.log`, `two-writers-6e1b1863ec.log`, `two-writers-991cb3e4c0.log` | two writers and an asker | `9bd7b50cc7`, `6e1b1863ec`, `991cb3e4c0` |
 | `rule-tests-run1.log`, `rule-tests-6e1b1863ec.log`, `rule-tests-991cb3e4c0.log` | the two tests of `workspace_lifecycle/outside_h529.rs` | the test's own process, release profile |
 | `gates-991cb3e4c0.txt` | the repository's gates and the landed suites, by command, with the counts of their tests | the tree of `991cb3e4c0`, and the branch's head for the part added at 12:37 UTC |

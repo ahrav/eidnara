@@ -67,3 +67,18 @@ fmt-last: exit 0 12:36:24
 
 clippy-last: exit 0 12:36:25
   command: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+# Added 13:02 UTC, at the branch's head with its third test of the rule in workspace_lifecycle (a restore of the store).
+
+rule-tests-head: exit 0
+  command: cargo test --release --locked -p daemon --all-features --test workspace_lifecycle outside_h529
+  tests: passed 3, failed 0
+
+lifecycle-head: exit 0
+  command: cargo test --release --locked -p daemon --all-features --test workspace_lifecycle
+  tests: passed 254, failed 0
+
+clippy-head: exit 0
+fmt-head: exit 0
+markers-head: exit 0
+literals-head: exit 0

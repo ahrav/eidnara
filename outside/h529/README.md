@@ -25,7 +25,7 @@ they were not or where the Find states none.
 - `crates/portable-gateway/src/serve.rs`: a Find's member `level` is read ahead of the contract's decoder.
   `lib.rs`: `Gateway::find_stating`. `find.rs`: the ask ahead of the first page and the word of the report.
   `route.rs`: `Daemon::level`, with a default for an implementation that keeps none.
-- `crates/daemon/tests/workspace_lifecycle/outside_h529.rs`: two tests of the rule, which run with the suite.
+- `crates/daemon/tests/workspace_lifecycle/outside_h529.rs`: three tests of the rule, which run with the suite.
 - `crates/daemon/tests/portable_build/outside_h529.rs`: one test of the rule on real processes, which runs with the
   suite, and three ignored runs that print rows behind `H529`.
 

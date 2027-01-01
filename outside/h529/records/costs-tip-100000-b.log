@@ -1,0 +1,20 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/tip-bin/eidnara-host-e2a98aa3ad-debug-assertions
+H529	cost	100000	first hand-in of every record	100000 writes	507.6 s	median 4.22 ms	p99 20.25 ms	store 671026132 bytes	6710 a reference
+H529	cost	100000	Find of one record's word, no level	9 Finds	median 112.13 ms	max 175.79 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	100000	the same behind a daemon's restart	9 Finds	median 103.31 ms	max 111.11 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	100000	the host works the level of its records	100000 records	9.64 ms
+H529	cost	100000	the first Find that states the level	1 Find	0.11 ms		{"refusal":"malformed_request"}
+H529	cost	100000	Find of one record's word, no level, again	9 Finds	median 105.91 ms	max 108.33 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	100000	first hand-in of 200 further records	200 writes	median 4.24 ms	p99 21.36 ms
+H529	cost	100000	the first Find behind them, no level	1 Find	169.17 ms		[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	100000	each handed in again as it stands	1000 writes	median 2.02 ms	p99 20.92 ms	store 1708 bytes a write
+H529	cost	100000	each handed in again under a new order	1000 writes	median 12.41 ms	p99 22.56 ms	store 8481 bytes a write
+H529	cost	100000	one Find of the word that every record holds	1 Find	1967.09 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 531.20s
+
+exit 0
+12:49:35

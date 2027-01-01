@@ -525,6 +525,12 @@ fn h529_cases_behind_a_restart() {
             "behind `workspace delete-memory` under the running daemon and the host's replay, {sent} writes"
         );
         row("deleted", &moment, &host, &mut gateway);
+        // The lead's fact of 12:53 UTC: the delete keeps each reference's order, so a hand-in at that order says so.
+        let (key, (_, revision, fields)) = (key_of(1), &host.records[&key_of(1)]);
+        let (told, _) = gateway.refer(&key, *revision, host.orders[&key], fields);
+        println!("H529\tnote\tdeleted\ta hand-in of {key} again at its old order\t{told}");
+        let (told, _) = gateway.refer(&key, *revision, host.order + 1, fields);
+        println!("H529\tnote\tdeleted\tthe same at a new order\t{told}");
     }
     if runs("second-writer") {
         let (rig, host) = levelled();

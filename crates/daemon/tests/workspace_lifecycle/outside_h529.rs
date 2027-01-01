@@ -195,3 +195,47 @@ async fn the_kept_level_is_the_level_of_the_rows_behind_each_operation() {
         "read behind the delete"
     );
 }
+
+/// Behind a restore of the store under a daemon that runs, the level is that of the rows which the restore brought back,
+/// and a hand-in behind it moves that one. The level that the daemon kept ahead of the restore is of a history that the
+/// store no longer has.
+///
+/// Rejects a level that is kept across a restore.
+#[tokio::test]
+async fn a_restore_of_the_store_leaves_no_level_of_the_rows_it_took() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let daemon = KernelDaemon::start().await;
+    let route = alice(&daemon).await;
+    let first = refer("lanternquay", 1, 5, &["cobaltmooring"]);
+    assert_eq!(sent(&daemon, route, "first", first).await, "done");
+    let mut standing = Standing::from([("lanternquay", vec!["cobaltmooring"])]);
+    let of_the_copy = level_of(&standing);
+    assert_eq!(asked(&daemon, route).await, of_the_copy);
+    let destination = tempfile::tempdir().unwrap();
+    let private = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(destination.path(), private).unwrap();
+    let backup = daemon
+        .store()
+        .backup(kernel::BackupRequest {
+            destination_directory: destination.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    let second = refer("russethalyard", 1, 6, &["mapleoar"]);
+    assert_eq!(sent(&daemon, route, "second", second.clone()).await, "done");
+    standing.insert("russethalyard", vec!["mapleoar"]);
+    assert_eq!(asked(&daemon, route).await, level_of(&standing));
+    daemon.store().restore(&backup.destination_path).unwrap();
+    assert_eq!(
+        asked(&daemon, route).await,
+        of_the_copy,
+        "behind the restore"
+    );
+    assert_eq!(sent(&daemon, route, "third", second).await, "done");
+    assert_eq!(
+        asked(&daemon, route).await,
+        level_of(&standing),
+        "behind a hand-in"
+    );
+}
