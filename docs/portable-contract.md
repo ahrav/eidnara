@@ -2147,10 +2147,10 @@ says so.
   behind them, that ends in a line feed, and a closing three backticks, and the build takes no other. The part can
   come back alone or beside other parts than before.
   The parts of an extraction that ends with `cancelled` come again, as a rule in one piece and as often as it is called
-  off, until they expire. Behind a `failed`, a `refused` or an unusable `output` they come one to a piece, each with
-  the whole `system`; behind the third such end of a part it can come beside others again. Such a `refused` is a
-  counted failure of every part of its piece. A part that is given up comes in no later `work`, and handed in again
-  unchanged it is `accepted` and not read while the build knows it.
+  off, until they expire. Behind a `failed`, a `refused` or an unusable `output` they come as a rule one to a piece,
+  each with the whole `system`; behind the third such end of a part it can come beside others again. Such a `refused`
+  is a counted failure of every part of its piece. A part that is given up comes in no later `work`, and handed in
+  again unchanged it is `accepted` and not read while the build knows it.
   A part that
   has waited more than seven
   days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the
