@@ -41,7 +41,7 @@ import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore, memoryId, occurrences, textOf, untagged } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { parseRustPassLine, RustTestHarness, requestSessionId } from "../src/rust-harness";
-import { requireShortRoot } from "../src/rust-runner/data-root";
+import { INSTRUCTION_FILES, requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
@@ -59,13 +59,6 @@ type Pair = (typeof PAIRS)[number];
 const PLAYS = ["stored", "taken-back"] as const;
 type Play = (typeof PLAYS)[number];
 const REPORTS = ["requests.jsonl", "passes.log", "summary.json"] as const;
-export const INSTRUCTION_FILES = [
-    "AGENTS.override.md",
-    "AGENTS.md",
-    "AGENTS.MD",
-    "CLAUDE.md",
-    "CLAUDE.MD",
-];
 
 /** Each rule holds its made-up word once, so the word shows where a request holds the rule. */
 const RULES = {

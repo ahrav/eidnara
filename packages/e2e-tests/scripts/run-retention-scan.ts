@@ -8,7 +8,7 @@
  *
  * Run it with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most and does not lie below `/tmp`,
  * whose files a host may keep in memory. Neither it nor a directory above it holds a repository or what Pi or OpenCode
- * would read, or can be written by the group or others unless it is sticky. From the repository's root:
+ * would read, or can be written by the group or others. From the repository's root:
  *
  *     bun packages/e2e-tests/scripts/run-retention-scan.ts
  *
@@ -54,7 +54,8 @@ function makeOwn(): string {
     const shared = existsSync("/tmp") ? realpathSync("/tmp") : "/tmp";
     if (`${parent}/`.startsWith(`${shared}/`))
         throw new Error(`TMPDIR is ${parent}: name a directory that does not lie below /tmp`);
-    requireTrustedAncestors(parent);
+    // Another user could add a file there that the harnesses read, also while the sessions run.
+    requireTrustedAncestors(parent, false);
     return noteFixtureRoot(mkdtempSync(join(parent, "rs-")));
 }
 
@@ -64,7 +65,8 @@ function payloadManifest(): string | undefined {
     const dir = resolve(named || join(import.meta.dir, "../../host-linux-x64-gnu"));
     const missing = missingPayloadFiles(dir);
     if (missing.length === 0) return join(dir, "payload-manifest.json");
-    if (named) throw new Error(`${dir} holds no ${missing.join(", ")}`);
+    if (named || !missing.includes("payload-manifest.json"))
+        throw new Error(`${dir} holds no ${missing.join(", ")}`);
     return undefined;
 }
 

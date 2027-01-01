@@ -29,14 +29,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    symlinkSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -57,7 +50,7 @@ import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-run
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
-import { requireShortRoot } from "../src/rust-runner/data-root";
+import { requireNothingAbove, requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
@@ -70,7 +63,7 @@ import {
     storedStatements,
     type Talk,
 } from "../src/standing-rules";
-import { INSTRUCTION_FILES, isolate } from "./pair-memory";
+import { isolate } from "./pair-memory";
 
 const OLD_VALUE = "zq17";
 const NEW_VALUE = "kw83";
@@ -760,19 +753,6 @@ export function enterOwn(own: string): void {
     requireTrustedAncestors(own);
     // Four cells want no repository above them, and the harnesses would go by a person's own files there.
     requireNothingAbove(own);
-}
-
-/** Throws where a directory at or above `own` holds a repository or what Pi or OpenCode would read there. */
-export function requireNothingAbove(own: string): void {
-    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
-    const above = [realpathSync(own)];
-    for (let dir = above[0] as string; dir !== dirname(dir); ) above.unshift((dir = dirname(dir)));
-    for (const dir of above)
-        for (const name of [...names, ...INSTRUCTION_FILES])
-            if (existsSync(join(dir, name)))
-                throw new Error(
-                    `TMPDIR lies below ${join(dir, name)}, which the harnesses would meet`,
-                );
 }
 
 async function main(): Promise<number> {

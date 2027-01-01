@@ -13,7 +13,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { requireNothingAbove } from "../src/rust-runner/data-root";
 import { RULE as DECISION, shownAs } from "../src/standing-rules";
 import {
     asksOfDecision,
@@ -26,7 +28,6 @@ import {
     makePlace,
     nameOf,
     readAll,
-    requireNothingAbove,
     runCells,
     type World,
 } from "./typed-walk";
@@ -631,7 +632,7 @@ describe("the typed walk's refusals", () => {
     const short = realpathSync(tmpdir()).length > 30 ? "/tmp" : realpathSync(tmpdir());
 
     it("take the caller's repository out of the environment, and look above a relative path", () => {
-        const { TMPDIR } = process.env;
+        const before = { ...process.env };
         const base = realpathSync(mkdtempSync(join(short, "a-")));
         try {
             process.env.GIT_DIR = base;
@@ -644,8 +645,8 @@ describe("the typed walk's refusals", () => {
             writeFileSync(join(base, "AGENTS.md"), "");
             expect(() => requireNothingAbove(named)).toThrow(`below ${join(base, "AGENTS.md")}`);
         } finally {
-            if (TMPDIR === undefined) delete process.env.TMPDIR;
-            else process.env.TMPDIR = TMPDIR;
+            for (const name of ["GIT_DIR", "TMPDIR"]) delete process.env[name];
+            Object.assign(process.env, before);
             rmSync(base, { recursive: true, force: true });
         }
     });
@@ -656,7 +657,10 @@ describe("the typed walk's refusals", () => {
         try {
             const mark = join(dir, "started");
             for (const name of ["cargo", "git", "node", "npm", "opencode"]) {
-                writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${mark}'\nexit 1\n`);
+                writeFileSync(
+                    join(dir, name),
+                    `#!/bin/sh\necho ${name} >> ${shellQuote(mark)}\nexit 1\n`,
+                );
                 chmodSync(join(dir, name), 0o700);
             }
             if (above) mkdirSync(join(dir, above));

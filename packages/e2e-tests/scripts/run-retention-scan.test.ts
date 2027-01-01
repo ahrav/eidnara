@@ -10,14 +10,28 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { requireTrustedAncestors } from "../src/atomic-publish";
+import { requireNothingAbove } from "../src/rust-runner/data-root";
 
 /** What a session's data root adds to `TMPDIR`: `/rs-` and 6, `/opencode-e2e-` and 12, `/data`. */
 const ADDED = 41;
-const OWN = realpathSync(tmpdir());
-/** Not below `/tmp`, and short enough for a data root of 82 bytes. */
-const OUTSIDE = OWN.length > 30 || `${OWN}/`.startsWith("/tmp/") ? "/var/tmp" : OWN;
+/** Not below `/tmp`, closed to other users, and short enough for a data root of 82 bytes. */
+const OUTSIDE = [tmpdir(), homedir()]
+    .map((dir) => realpathSync(dir))
+    .find((dir) => {
+        try {
+            requireTrustedAncestors(dir, false);
+            requireNothingAbove(dir);
+        } catch {
+            return false;
+        }
+        return dir.length <= 30 && !`${dir}/`.startsWith("/tmp/");
+    });
+if (!OUTSIDE)
+    throw new Error("these tests need TMPDIR or the home to be a short, closed directory");
 
 describe("the retention scan's refusals", () => {
     /**
@@ -29,10 +43,14 @@ describe("the retention scan's refusals", () => {
         try {
             const mark = join(own, "started");
             for (const name of ["cargo", "node", "npm", "opencode"]) {
-                writeFileSync(join(own, name), `#!/bin/sh\necho ${name} >> '${mark}'\nexit 1\n`);
+                writeFileSync(
+                    join(own, name),
+                    `#!/bin/sh\necho ${name} >> ${shellQuote(mark)}\nexit 1\n`,
+                );
                 chmodSync(join(own, name), 0o700);
             }
-            chmodSync(own, mode);
+            // Bun's own `chmod` leaves the sticky bit out.
+            expect(Bun.spawnSync(["chmod", mode.toString(8), own]).exitCode).toBe(0);
             const { TMPDIR: _, ...env } = process.env;
             const dir = room?.(own);
             if (dir) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -71,11 +89,11 @@ describe("the retention scan's refusals", () => {
             [ofLength(83 - ADDED), OUTSIDE],
             "has 83 bytes, over the 82",
         ],
-        [
-            "where its group can swap it",
-            [(own) => join(own, "room"), OUTSIDE, 0o770],
+        ...[0o770, 0o1777].map((mode): [string, Parameters<typeof start>, string] => [
+            `below a directory of others, mode ${mode.toString(8)}`,
+            [(own) => join(own, "room"), OUTSIDE, mode],
             "is writable by others",
-        ],
+        ]),
         ["below AGENTS.md", [below("AGENTS.md"), OUTSIDE], "TMPDIR lies below"],
         ["below opencode.json", [below("opencode.json"), OUTSIDE], "TMPDIR lies below"],
     ])("end it %s before it starts a program", (_name, args, reason) => {
