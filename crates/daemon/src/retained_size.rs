@@ -327,15 +327,22 @@ mod tests {
         );
     }
 
-    /// The names stand in no byte of the wire and take no part in equality, so an estimate by the typed payload alone leaves them out.
+    /// The names stand in no byte of the wire and take no part in equality, so an estimate by the typed payload alone leaves them out. An edit of the payload keeps them.
     #[test]
     fn a_block_is_charged_for_the_tools_that_its_tool_called() {
-        let bare = WireBlock::bare(BlockKind::Text { text: "a".into() });
+        let text = || BlockKind::Text { text: "a".into() };
+        let bare = WireBlock::bare(text());
         let mut block = bare.clone();
-        block.called_tools = ["vault".into(), "ledger".into()].into();
+        let mut spare = String::with_capacity(40);
+        spare.push_str("vault");
+        let names = spare.capacity() + "ledger".len();
+        assert!(names > "vaultledger".len());
+        block.called_tools = [spare, "ledger".into()].into();
+        *block.kind_mut() = text();
         assert_eq!(block, bare);
         let bare = wire_block_retained_bytes(&bare);
-        assert_eq!(wire_block_retained_bytes(&block), bare + 2 * 24 + 5 + 6);
+        let headers = 2 * size_of::<String>();
+        assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
     }
 
     #[test]

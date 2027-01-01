@@ -1,14 +1,16 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
-//! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
+//! `reach`, answers Find and Read over the memory the binding reaches, Find over the records its host sends with it and
+//! Find over the references that hosts handed in for its principal,
 //! takes what a `capture` hands in to the daemon's one capture queue and leases the queue's model work to the host,
-//! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace by a `write`,
+//! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace or to those
+//! references by a `write`,
 //! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
 //! file, or stores those of such a file, for an operator, through the daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
-//! two tools of the Model Context Protocol.
+//! two tools of the Model Context Protocol, and `write` as a third where the binding serves it.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
@@ -35,8 +37,12 @@
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
-//! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A `capture` takes at
-//! most one step of the capture queue, on the route of Bind's own workspace. No path calls the
+//! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
+//! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them. The
+//! daemon tests at most 8,192 live records of the route for a page, those of every domain, so these pages grow in number
+//! with the workspace's memory as well as with the references, and those of the memory with both. A
+//! `refer` and a `retire` of that source send one `kernel.commit` and no Read. A `capture` takes at most one step of the
+//! capture queue, on the route of Bind's own workspace. No path calls the
 //! daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
@@ -51,8 +57,9 @@
 //! gateway's process, each until an `end` names it, and end with the binding. A source that an `end` named is as one that
 //! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
-//! binding whose Bind listed it and allows Find, which has no route and which the tool mode serves on none. No member of
-//! either changes the
+//! binding whose Bind listed it and allows Find, which has no route, and, on version 2, for a Find of `host_references`
+//! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves neither source. No member of
+//! a Find or a Read changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
 //! daemon lost, and so does the end of the connection that a `reach`, or the close behind an `end`, meets or causes.
@@ -185,8 +192,8 @@
 //! version 2
 //! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
 //! principal's own by its own root; a page with none reads as one of a workspace with no record; a `put` is stored in
-//! the project that the daemon resolved and answers `written`, and a `correct` or a `retire` answers from that
-//! project's state.
+//! the project that the daemon resolved and answers `written`, as a `refer` is, and a `correct` or a `retire` answers from
+//! that project's state.
 //! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
@@ -236,10 +243,10 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Coverage, EndAnswer,
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
-    Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, has_host_prefix,
+    HOST_REFERENCES_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
+    SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -487,11 +494,14 @@ impl<D: Daemon> Binding<D> {
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
     /// operation, and the build serves it. A `write` is served on a binding of version 2 alone, and of [`MEMORY_SOURCE`]
-    /// alone.
+    /// and [`HOST_REFERENCES_SOURCE`] alone, each in its own forms.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
         // [`HOST_RECORDS_SOURCE`] has no route.
         self.source(source, operation).is_some()
             || operation == Operation::Write && self.write_source(source).is_some()
+            || source == HOST_REFERENCES_SOURCE
+                && operation == Operation::Find
+                && self.references_to_find().is_some()
             || source == HOST_RECORDS_SOURCE
                 && operation == Operation::Find
                 && self.served.contains(&operation)
@@ -507,14 +517,34 @@ impl<D: Daemon> Binding<D> {
         self.memory_of(name)
     }
 
-    /// The source of memory `name`, where the binding takes a `write` of it, by its own fields: it is of version 2, Bind
-    /// listed `write`, and the source is [`MEMORY_SOURCE`] as the binding lists it, and so no alias.
+    /// The source `name`, where the binding takes a `write` of it, by its own fields: it is of version 2, Bind listed
+    /// `write`, and the source is [`MEMORY_SOURCE`] as the binding lists it, and so no alias, or the references.
     fn write_source<'a>(&'a self, name: &'a str) -> Option<Source<'a, D::Route>> {
         let serves_write = self.version == CONTRACT_VERSION_2 && self.lists_write;
-        if !serves_write || name != MEMORY_SOURCE {
-            return None;
+        match name {
+            _ if !serves_write => None,
+            MEMORY_SOURCE => self.memory_of(name),
+            HOST_REFERENCES_SOURCE => self.references(),
+            _ => None,
         }
-        self.memory_of(name)
+    }
+
+    /// [`HOST_REFERENCES_SOURCE`], where the binding is of version 2 and lists it: rows of the principal's own that Bind's
+    /// own route reads.
+    fn references(&self) -> Option<Source<'_, D::Route>> {
+        let is_reached = self.version == CONTRACT_VERSION_2 && self.lists(HOST_REFERENCES_SOURCE);
+        is_reached.then_some(Source {
+            name: HOST_REFERENCES_SOURCE,
+            route: &self.memory.route,
+            is_own: true,
+            shared_scope: self.memory.shared_scope.as_deref(),
+        })
+    }
+
+    /// The references, where the binding serves Find.
+    fn references_to_find(&self) -> Option<Source<'_, D::Route>> {
+        self.references()
+            .filter(|_| self.served.contains(&Operation::Find))
     }
 
     /// The source of memory `name`, where the binding reaches it.
@@ -566,14 +596,15 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 }
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
-/// with Find, Read, Capture and `write`, of which no binding of version 1 has the last two, and [`HOST_RECORDS_SOURCE`]
-/// with Find over the candidates a request carries. No capability lists an alias, `reach`, `end` or `infer`, nor an
+/// with Find, Read, Capture and `write`, of which no binding of version 1 has the last two, [`HOST_RECORDS_SOURCE`]
+/// with Find over the candidates a request carries, and under version 2 alone [`HOST_REFERENCES_SOURCE`] with Find and
+/// `write`. No capability lists an alias, `reach`, `end` or `infer`, nor an
 /// operation that this build does not serve. Under version 2 each capability
 /// names its retention class, a constant of the build; version 1 has
-/// no such member. The two versions list the same sources, operations and `candidates`.
+/// no such member. The two versions list the same sources with `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
-    vec![
+    let mut capabilities = vec![
         Capability {
             source: MEMORY_SOURCE.to_owned(),
             operations: [&SERVED_OPERATIONS[..], &[Operation::Write]].concat(),
@@ -586,7 +617,16 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
             candidates: true,
             retention: class(Retention::Transient),
         },
-    ]
+    ];
+    if version == CONTRACT_VERSION_2 {
+        capabilities.push(Capability {
+            source: HOST_REFERENCES_SOURCE.to_owned(),
+            operations: vec![Operation::Find, Operation::Write],
+            candidates: false,
+            retention: Some(Retention::Reference),
+        });
+    }
+    capabilities
 }
 
 /// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
@@ -691,7 +731,8 @@ impl<D: Daemon> Gateway<D> {
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
     /// hold every such term, in the summary and the answered rationale together, and that next row is of an
     /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or served text
-    /// is past its bound do not count; a row counts whatever its key. The bound is no promise about time.
+    /// is past its bound do not count; a row counts whatever its key. The references of a Find are counted by themselves, each
+    /// that holds a term of the query, and the next one behind `rows` of them sets the gap. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -945,8 +986,8 @@ impl<D: Daemon> Gateway<D> {
 
     /// Answers a `write` received at `received`, an instant of the gateway's clock. It answers `malformed_request` for a
     /// request the contract's decoder would refuse. An unknown handle, a `write` before
-    /// Bind, one that the binding does not take ([`Binding::allows`]) and a `refer`, which is no form of `memory`, answer
-    /// `denied`, decided from the binding's fields and the form
+    /// Bind, one that the binding does not take ([`Binding::allows`]), a `refer` of `memory`, and a `put` and a `correct` of
+    /// [`HOST_REFERENCES_SOURCE`] answer `denied`, decided from the binding's fields and the form
     /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, and so does one of a
     /// workspace that is archived, which each `write` asks the daemon ahead of its commit. One whose question fails, or
     /// comes too late to be asked, is `unavailable` and sends no commit.
@@ -964,6 +1005,14 @@ impl<D: Daemon> Gateway<D> {
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
     /// its store does not take.
     ///
+    /// Of [`HOST_REFERENCES_SOURCE`] a `refer` keeps the reference and a `retire` takes it out, each by one `kernel.commit`
+    /// under an operation key of its own, so the `write_id` tells nothing and each send is judged by what stands: `written`
+    /// where the store holds what it asks for, `changed` with the revision that stands, or `missing`. A `refer` whose key or
+    /// field, or whose principal's name, the store would mask answers `denied`, and so does one whose key holds a mark of the
+    /// store's, which no Find could tell from a masked key. The daemon can work on behind a commit that
+    /// overwrote an earlier text, past the deadline too: the answer is then `unavailable`, and the same `write` sent again
+    /// tells what stands. A `retire` sent again takes out a later hand-in of its revision too.
+    ///
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
     /// commit too. The gateway keeps
     /// nothing of the request.
@@ -980,12 +1029,12 @@ impl<D: Daemon> Gateway<D> {
     /// whose record a person's mark hid between the Read of its pair and its commit takes effect.
     ///
     /// A caller that drops the future this returns gets no answer, and the write may stand all the same: a commit
-    /// that was sent is taken back by nothing. It is to be read as `unavailable`, and the same write sent again under
-    /// the same `write_id` settles it.
+    /// that was sent is taken back by nothing. It is to be read as `unavailable`.
     ///
     /// # Panics
     ///
-    /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled.
+    /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled, and a
+    /// `refer` or a `retire` of [`HOST_REFERENCES_SOURCE`] where the operating system's random source fails.
     #[must_use = "the answer is the only output of a `write`"]
     pub async fn write(&self, request: &WriteRequest, received: std::time::Instant) -> WriteAnswer {
         if let Err(Malformed { request_id }) = identity::decodes(&Request::Write(request.clone())) {
@@ -1003,9 +1052,13 @@ impl<D: Daemon> Gateway<D> {
         received: std::time::Instant,
     ) -> WriteAnswer {
         let binding = self.binding(&request.handle).ok();
-        // A `refer` is a form of `host_references` alone, which this build lists for no binding: step 4 denies it of
-        // `memory` by the form, as it denies a source.
-        let binding = binding.filter(|_| !matches!(request.form, WriteForm::Refer(_)));
+        // Step 4 denies a form that is none of the source's as it denies a source.
+        let is_of_source = match request.form {
+            WriteForm::Put(_) | WriteForm::Correct(_) => request.source == MEMORY_SOURCE,
+            WriteForm::Refer(_) => request.source == HOST_REFERENCES_SOURCE,
+            WriteForm::Retire(_) => true,
+        };
+        let binding = binding.filter(|_| is_of_source);
         let allowed = binding.and_then(|it| Some((it, it.write_source(&request.source)?)));
         let body = match allowed {
             None => WriteBody::Answered(WriteOutcome::Denied),
@@ -1112,8 +1165,8 @@ impl<D: Daemon> Gateway<D> {
     /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
     /// capabilities do not take is refused with `malformed_request`; an unknown handle, a Find before Bind and a
     /// binding that does not allow Find answer `denied` for every requested source; then each source the binding does
-    /// not serve Find on answers `denied`, and the others are searched. A Find sends the daemon nothing before it
-    /// searches a source of memory, and nothing at all where it searches none.
+    /// not serve Find on answers `denied`, and the others are searched. A Find sends the daemon nothing where it searches
+    /// neither a source of memory nor [`HOST_REFERENCES_SOURCE`].
     ///
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Under version 2 a
@@ -1128,6 +1181,14 @@ impl<D: Daemon> Gateway<D> {
     /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
     /// `unavailable`. A daemon lost during
     /// the search answers no result, the candidates' among them, and `unavailable` for each source that was searched.
+    ///
+    /// The references of the binding's principal are read next, by their pages at the tip, and ranked as the candidates are,
+    /// by their fields alone and against the same terms. Their source reports `stale` wherever a term was searched. The scan
+    /// bound counts those whose key, revision or fields hold a term, the newest first. The memory is then searched at the
+    /// state that they
+    /// were read at, and behind it one read tells which references of the cut still stand: another is left out, with
+    /// `read_interrupted`. All are left out where that read fails, with the same gap, and where the budget has ended by then,
+    /// with `deadline`. A gap that was set earlier stays.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads each
@@ -1184,14 +1245,18 @@ impl<D: Daemon> Gateway<D> {
         // Under version 2 a Find with no `candidates` member offers no record to search.
         let has_candidates =
             asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
+        let candidates = has_candidates.then(|| request.candidates.as_deref().unwrap_or_default());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
+        let references =
+            (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);
         let searched = find::search(
             &self.daemon,
             &memories,
-            has_candidates,
+            references.as_ref(),
             &self.clock,
             &self.met,
-            &find::Query::new(request, received, orders_by_key),
+            &find::Query::new(request, received, candidates, orders_by_key),
             self.scan_bound,
         )
         .await;
@@ -1201,6 +1266,9 @@ impl<D: Daemon> Gateway<D> {
                 Some(position) => searched.coverages[position],
                 None if asks_host_records && source == HOST_RECORDS_SOURCE => {
                     searched.of_candidates
+                }
+                None if references.is_some() && source == HOST_REFERENCES_SOURCE => {
+                    searched.of_references
                 }
                 None => Coverage::Denied,
             };

@@ -2,7 +2,9 @@
  * OpenCode 1.19.6 shortens a large result, saves the whole to a file and names that file in the result. What the agent
  * reads from the file is the result of another tool, and a subagent that is handed the path reads it in a session that holds
  * no result which named it. With the first tool in `retention.transient_tools`, no file below Eidnara's data directory holds
- * a line that either read there. With no tool listed one does, which also shows that the search sees it.
+ * a line that either read there. With no tool listed one does, which also shows that the search sees it, and so does one that
+ * the agent read where the list names another tool alone: a rule by the directory of the saved files, or for each later read,
+ * keeps nothing there. Of a subagent's read nothing tells whose result the file holds, so any list withholds it.
  */
 
 import { describe, expect, it } from "bun:test";
@@ -45,12 +47,15 @@ function filesWith(root: string, text: string): string[] {
 
 describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a result", () => {
     it.each([
-        { reader: "the agent", listed: ["bash"] },
-        { reader: "the agent", listed: [] },
-        { reader: "a subagent", listed: ["bash"] },
-        { reader: "a subagent", listed: [] },
-    ])("leaves its text in a file of Eidnara's only where no tool is listed: $reader, $listed", async ({
+        { reader: "the agent", listed: ["bash"], isKept: false },
+        { reader: "the agent", listed: ["glob"], isKept: true },
+        { reader: "the agent", listed: [], isKept: true },
+        { reader: "a subagent", listed: ["bash"], isKept: false },
+        { reader: "a subagent", listed: ["glob"], isKept: false },
+        { reader: "a subagent", listed: [], isKept: true },
+    ])("leaves its text in a file of Eidnara's only where nothing withholds it: $reader, $listed", async ({
         reader,
+        isKept,
         listed,
     }) => {
         const config = {
@@ -144,7 +149,6 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
             };
             // The turn behind the read is stored and captured, so its pass, which offers what this session read or was told, was.
             expect(placesOf("close the session")).toMatchObject({ row: true, source: true });
-            const isKept = listed.length === 0;
             const planted = placesOf(PLANTED);
             expect(planted).toMatchObject({ row: isKept, source: isKept });
             expect(planted.files.length > 0, planted.files.join("\n")).toBe(isKept);

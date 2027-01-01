@@ -241,7 +241,7 @@ struct Candidate<'a> {
     output: &'a OutputKind,
     /// When the harness began the message that holds the call, in milliseconds.
     called_at_ms: Option<i64>,
-    /// The result is a transient one or is withheld as one, or the call stands in the answer to one, so its command is of what that withholds.
+    /// The result is a transient one or is withheld itself, or the call stands in the answer to one, so its command is of what that withholds.
     is_withheld: bool,
     /// What the output repeats of a transient result. A command that repeats such a line counts as withheld: two that differ in the line alone would be one command here.
     repeated: Option<&'a Arc<[String]>>,

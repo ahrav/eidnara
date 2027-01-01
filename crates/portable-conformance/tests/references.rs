@@ -150,6 +150,12 @@ enum Fault {
     CountsEveryPrincipal,
     CountsEveryWorkspace,
     CountsRetired,
+    /// A delete of a workspace leaves what was handed in for it, takes what was handed in for another too, takes the orders
+    /// too, or bars the keys for good.
+    LeavesPointersAtADelete,
+    TakesEveryPointerAtADelete,
+    ForgetsTheOrderAtADelete,
+    BarsAKeyAtADelete,
 }
 
 /// The scripted provider with the fault, and what it was sent.
@@ -169,6 +175,8 @@ struct Faulty {
     stored: Option<Stored>,
     /// How many `write`s came ahead of the latest restart.
     restarted: Option<usize>,
+    /// The workspace of the latest delete, and how many came ahead of it.
+    deleted: Option<(String, usize)>,
 }
 
 impl Faulty {
@@ -184,6 +192,7 @@ impl Faulty {
             scan_bound: usize::MAX,
             stored: None,
             restarted: None,
+            deleted: None,
         }
     }
 
@@ -265,6 +274,9 @@ impl Provider for Faulty {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let stored = self.inner.seed(statement)?;
+        if let Statement::Delete { workspace } = statement {
+            self.deleted = Some((workspace.clone(), self.writes.len()));
+        }
         if !self.shares_a_key() {
             return Ok(stored);
         }
@@ -458,6 +470,7 @@ impl Provider for Faulty {
         let is_restarted = self.restarted.is_some();
         let forgets = match self.fault {
             Fault::ForgetsTheOrder => answer.body == missing,
+            Fault::ForgetsTheOrderAtADelete => answer.body == missing && self.deleted.is_some(),
             Fault::ForgetsAtARestart => answer.body == missing && is_restarted,
             Fault::ForgetsAStandingOrderAtARestart => is_changed && is_restarted,
             Fault::OrdersForItsSessionAlone => {
@@ -565,6 +578,9 @@ impl Provider for Faulty {
                     }
                 }
             }
+            Fault::BarsAKeyAtADelete if is_written && self.deleted.is_some() => {
+                answer.body = missing;
+            }
             Fault::MissesARetired if is_retire && is_again && is_written => answer.body = missing,
             Fault::RetiresAtAnyRevision if is_retire && is_changed => answer.body = written,
             Fault::RetiresByTheName
@@ -655,6 +671,31 @@ impl Provider for Faulty {
             Fault::CutsAheadOfTheOwner if theirs.len() < sent.request.limit as usize => {}
             Fault::CutsAheadOfTheOwner => results.clear(),
             Fault::LosesAtARestart if self.restarted == Some(self.writes.len()) => results.clear(),
+            Fault::TakesEveryPointerAtADelete
+                if (self.deleted.iter()).any(|(deleted, _)| *deleted != own.workspace) =>
+            {
+                results.clear();
+            }
+            Fault::LeavesPointersAtADelete
+                if (self.deleted.iter()).any(|(_, ahead)| *ahead == self.writes.len()) =>
+            {
+                let deleted = |on: &str| {
+                    let of = &self.binds[on].0.workspace;
+                    (self.deleted.iter()).any(|(deleted, _)| deleted == of)
+                };
+                let left = self.writes.iter().filter(|(on, ..)| deleted(on));
+                let left = left.filter_map(|(_, write, _)| match &write.form {
+                    WriteForm::Refer(it) => Some((it.key.clone(), it.revision)),
+                    _ => None,
+                });
+                results.extend(left.map(|(key, revision)| FindResult {
+                    source: SOURCE.to_owned(),
+                    key,
+                    revision,
+                    label: None,
+                    provenance: None,
+                }));
+            }
             _ => results.extend(theirs),
         }
         let referred = |write: &&(String, WriteRequest, WriteBody)| {
@@ -792,7 +833,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 86] = {
+const ROWS: [(Fault, &str, usize); 90] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -806,6 +847,7 @@ const ROWS: [(Fault, &str, usize); 86] = {
     let read = "reference-read";
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
+    let delete = "reference-behind-a-delete";
     [
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
@@ -901,6 +943,10 @@ const ROWS: [(Fault, &str, usize); 86] = {
         (Fault::SaysCurrent, scan, 6),
         (Fault::RetiresAcrossSources("memory"), beside, 6),
         (Fault::RetiresAcrossSources(SOURCE), beside, 6),
+        (Fault::LeavesPointersAtADelete, delete, 11),
+        (Fault::ForgetsTheOrderAtADelete, delete, 12),
+        (Fault::BarsAKeyAtADelete, delete, 13),
+        (Fault::TakesEveryPointerAtADelete, delete, 16),
     ]
 };
 
@@ -1010,6 +1056,13 @@ fn a_wrong_result_fails_a_find_that_states_a_count_alone() {
         (Fault::FindsTheFirstRevision, order, 10, 1, "no pair"),
         (Fault::KeepsARetired, again, 6, 1, "no pair"),
         (Fault::PassesOverTheLoss, stale, 10, 0, "unavailable store"),
+        (
+            Fault::LeavesPointersAtADelete,
+            "reference-behind-a-delete",
+            11,
+            0,
+            "no pair",
+        ),
     ];
     for (fault, file, step, count, words) in rows {
         let at = format!("/steps/{step}/find/expect");
