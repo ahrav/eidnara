@@ -2,7 +2,7 @@
 //! on the daemon's bound project, or one over a `daemon::Handler` that a stop shuts down as the shipped daemon's.
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -70,6 +70,8 @@ impl HostHandler for Hosted {
 pub struct Host {
     pub client: Client,
     pub route: ClientRoute,
+    /// The host's publication, for a client of the test's own.
+    pub connection_file: PathBuf,
     join: tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
     stop: CancellationToken,
     _dir: tempfile::TempDir,
@@ -180,7 +182,7 @@ impl Host {
             }
         })
         .await;
-        let client = watchdog(Client::connect(publication)).await.unwrap();
+        let client = watchdog(Client::connect(&publication)).await.unwrap();
         let route = watchdog(client.open_route(
             RouteTarget {
                 module_id,
@@ -204,6 +206,7 @@ impl Host {
         Self {
             client,
             route,
+            connection_file: publication,
             join,
             stop,
             _dir: dir,
