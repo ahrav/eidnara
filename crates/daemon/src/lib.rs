@@ -64757,6 +64757,9 @@ mod tests {
             "{title:?}"
         );
         assert_eq!(producer.prompts.lock().unwrap().len(), 8);
+        // The note asked no model, so it ends no cooldown of one.
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(row.failure_backoff_at_ms.is_some(), "{row:?}");
     }
 
     /// The count of a part holds under the limits that the session's passes bring. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. The person raises the limit, and the next pass drops what was counted under the old one: the model is asked with the whole part again, and the session folds by its summary.

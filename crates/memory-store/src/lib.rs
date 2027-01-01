@@ -16519,7 +16519,10 @@ impl MemoryStore {
                 if published_legacy > 0 {
                     meta.legacy_history_segment_seqs = None;
                 }
+                // A cooldown that stood through the run stands behind its publication: only a run that asked no model has one.
+                let cooldown = meta.history_summarizer.failure_backoff_at_ms;
                 meta.history_summarizer = meta.history_summarizer.cleared_of_in_flight_firing();
+                meta.history_summarizer.failure_backoff_at_ms = cooldown;
                 let first_appended_sequence = next_history_segment_sequence_tx(tx, session_id)?;
                 let published_sequence = (!history_segments.is_empty())
                     .then(|| first_appended_sequence - 1 + history_segments.len() as i64);

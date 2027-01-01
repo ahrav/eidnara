@@ -396,7 +396,7 @@ impl Run {
             {
                 return None;
             }
-            if batch == 0 && !self.crowds_a_block().await {
+            if (batch == 0 && !self.crowds_a_block().await) || !self.has_open_route(bindings) {
                 return None;
             }
             let answer = match self.ask(&slot.judging, factory, usage, batch, None).await {
