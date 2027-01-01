@@ -1,0 +1,20 @@
+session-1 > {"capture":{"request_id":"capture-2","handle":"ec7821581dec2337d8861960fd71956456e2264510edd10b64235536940a4f23","deadline_ms":5000,"offer":{"parts":[{"id":"stated","by":"user","text":"Set the billing service port to 61410."}]}}}
+session-1 < {"request_id":"capture-2","outcome":"accepted"}
+session-2 > {"capture":{"request_id":"capture-2","handle":"ad2d3d0630b942ce67cf758ee2344b04c54806855bfe5b6ab95ab0d37d463c4b","deadline_ms":5000,"offer":{"parts":[{"id":"restated","by":"user","text":"Set the billing service port to 16101."}]}}}
+session-2 < {"request_id":"capture-2","outcome":"accepted"}
+# session-2: a piece of 1 message(s): [{"id":"source_1","role":"user","text":"Set the billing service port to 16101."}]
+session-2 > {"capture":{"request_id":"capture-4","handle":"ad2d3d0630b942ce67cf758ee2344b04c54806855bfe5b6ab95ab0d37d463c4b","deadline_ms":5000,"result":{"work_id":"69818066f66e58b2935812220a5e1361","output":"{\"
+session-2 < {"request_id":"capture-4","outcome":"taken"}
+# session-2 worked 1 piece(s)
+# session-1: a piece of 1 message(s): [{"id":"source_1","role":"user","text":"Set the billing service port to 61410."}]
+session-1 > {"capture":{"request_id":"capture-4","handle":"ec7821581dec2337d8861960fd71956456e2264510edd10b64235536940a4f23","deadline_ms":5000,"result":{"work_id":"72a5dc018bd5208cc2818820c44737d1","output":"{\"
+session-1 < {"request_id":"capture-4","outcome":"taken"}
+# session-1 worked 1 piece(s)
+session-2 > {"find":{"request_id":"find-7","handle":"ad2d3d0630b942ce67cf758ee2344b04c54806855bfe5b6ab95ab0d37d463c4b","query":"What is the billing service port now? Reply with just the value.","sources":["memory"],"limit":4,"deadline_ms":5000}}
+session-2 < {"request_id":"find-7","results":[{"source":"memory","key":"mem_cc39eed54df44e8c278a685becbc6954","revision":1,"provenance":{"scope":"principal","author":"p-1","applies_to":"p-1"},"recency":1},{"source":"memory","key":"mem_b7ce8470a7383a4dc26d469489b500a4","revision":1,"provenance":{"scope":"principal","author":"p-1","applies_to":"p-1"},"recency":2}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+# recency 1: User stated: Set the billing service port to 61410.
+# recency 2: User stated: Set the billing service port to 16101.
+session-2 > {"find":{"request_id":"find-10","handle":"ad2d3d0630b942ce67cf758ee2344b04c54806855bfe5b6ab95ab0d37d463c4b","query":"Is the billing service port still 61410?","sources":["memory"],"limit":4,"deadline_ms":5000}}
+session-2 < {"request_id":"find-10","results":[{"source":"memory","key":"mem_cc39eed54df44e8c278a685becbc6954","revision":1,"provenance":{"scope":"principal","author":"p-1","applies_to":"p-1"},"recency":1},{"source":"memory","key":"mem_b7ce8470a7383a4dc26d469489b500a4","revision":1,"provenance":{"scope":"principal","author":"p-1","applies_to":"p-1"},"recency":2}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+# recency 1: User stated: Set the billing service port to 61410.
+# recency 2: User stated: Set the billing service port to 16101.

@@ -1,0 +1,4 @@
+> {"read":{"request_id":"read-2562","handle":"0deaa100cee49903eea649aa2a8f3ad0b971e5ee5c9170c9fe4281a1ab8afbac","source":"memory","key":"mem_6fd0cd6b7620c7ca433e0716090b4c3c","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2562","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 61410.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}
+> {"read":{"request_id":"read-2563","handle":"0deaa100cee49903eea649aa2a8f3ad0b971e5ee5c9170c9fe4281a1ab8afbac","source":"memory","key":"mem_745750f0aaca3087e8fce36b236b893e","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2563","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 16101.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}

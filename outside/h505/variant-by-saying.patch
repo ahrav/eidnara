@@ -1,0 +1,91 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index 0a1d71e979..5a47c66468 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -248,6 +248,17 @@ impl Payload {
+         let rationale = said(&self.rationale).unwrap_or(self.rationale);
+         (self.summary, rationale)
+     }
++
++    /// Variant of seat h505: the `said_at_ms` of a rationale that is a capture's record ([`said`] tells one), where it
++    /// decodes as an unsigned number. `None` for every other rationale.
++    fn said_at_ms(&self) -> Option<u64> {
++        let record: BTreeMap<String, &RawValue> = serde_json::from_str(&self.rationale).ok()?;
++        let source: String = serde_json::from_str(record.get("source")?.get()).ok()?;
++        if source != "memory_capture" {
++            return None;
++        }
++        serde_json::from_str(record.get("said_at_ms")?.get()).ok()
++    }
+ }
+ 
+ /// What was said, for a `rationale` that is the record the product's capture keeps of a memory: a JSON object
+@@ -472,6 +483,8 @@ struct Memory {
+     /// ([`Payload::answered`]) contain.
+     matched: usize,
+     recency: u64,
++    /// Variant of seat h505: when the part of a captured statement was said, as its record holds it.
++    said_at_ms: Option<u64>,
+     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
+     object_id: String,
+     revision: u64,
+@@ -502,6 +515,7 @@ impl Memory {
+             return None;
+         }
+         let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
++        let said_at_ms = decision.payload.said_at_ms();
+         let (mut text, rationale) = decision.payload.answered();
+         text.reserve_exact(1 + rationale.len());
+         text.push('\n');
+@@ -510,6 +524,7 @@ impl Memory {
+         (matched > 0).then_some(Self {
+             matched,
+             recency: row.object.created_commit_seq,
++            said_at_ms,
+             object_id: row.object.object_id,
+             revision,
+             attribution,
+@@ -863,7 +878,7 @@ pub(crate) async fn search<D: Daemon>(
+     };
+     let mut places: Vec<Option<FindResult>> = list.into_iter().enumerate().map(place).collect();
+     // The creating commit of the ranked revision of each memory among the results, for the places by writing order.
+-    let mut written: Vec<Option<u64>> = vec![None; places.len()];
++    let mut written: Vec<Option<(u64, Option<u64>)>> = vec![None; places.len()];
+     let mut behind = waiting.iter().filter(|kept| !kept.is_empty()).count();
+     let mut longest = Duration::ZERO;
+     // The sources whose rows were confirmed while time was left, each beside the state that its heads were read at.
+@@ -923,7 +938,7 @@ pub(crate) async fn search<D: Daemon>(
+             }
+         }
+         for keyed in keyed {
+-            written[keyed.rank] = query.orders_by_key.then_some(keyed.memory.recency);
++            written[keyed.rank] = (query.orders_by_key).then_some((keyed.memory.recency, keyed.memory.said_at_ms));
+             places[keyed.rank] = Some(FindResult {
+                 source: source.name.to_owned(),
+                 key: keyed.first_id,
+@@ -951,14 +966,17 @@ pub(crate) async fn search<D: Daemon>(
+ /// commit share a place and the places have no gap, so a result says how it stands to the others of its answer and
+ /// nothing of a record that is no result: no commit sequence and no count of what lies between two of them. A result
+ /// that `written` holds no commit for, a candidate's and every one of a version 1 binding, gets none.
+-fn place_by_writing(places: &mut [Option<FindResult>], written: &[Option<u64>]) {
+-    let commits = places.iter().zip(written);
+-    let commits = commits.filter_map(|(place, commit)| place.as_ref().and(*commit));
+-    let commits: std::collections::BTreeSet<u64> = commits.collect();
+-    for (place, commit) in places.iter_mut().zip(written) {
+-        if let (Some(result), Some(commit)) = (place, commit) {
+-            // At most as many commits as a Find's largest limit stand among the results.
+-            result.recency = u32::try_from(commits.range(*commit..).count()).ok();
++fn place_by_writing(places: &mut [Option<FindResult>], written: &[Option<(u64, Option<u64>)>]) {
++    let held = || places.iter().zip(written).filter_map(|(place, at)| place.as_ref().and(*at));
++    // The variant's rule: where every result of memory holds a time of saying, that time and then the creating commit,
++    // which tells two parts of one `offer` apart (they hold one time); the creating commit alone otherwise.
++    let by_saying = held().all(|(_, said)| said.is_some());
++    let key = move |(commit, said): (u64, Option<u64>)| (said.filter(|_| by_saying), commit);
++    let keys: std::collections::BTreeSet<(Option<u64>, u64)> = held().map(key).collect();
++    for (place, at) in places.iter_mut().zip(written) {
++        if let (Some(result), Some(at)) = (place, at) {
++            // At most as many keys as a Find's largest limit stand among the results.
++            result.recency = u32::try_from(keys.range(key(*at)..).count()).ok();
+         }
+     }
+ }

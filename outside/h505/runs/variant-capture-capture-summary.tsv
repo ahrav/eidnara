@@ -1,0 +1,4 @@
+pairs: 128; offers: 256; pieces of work: 256; results taken: 256
+wording	both_earlier_first	both_later_first	later_alone	earlier_alone	other	recency_names_later	recency_names_earlier	results	uncautioned_user_statements
+question	0	126	0	0	2	126	0	256	256
+held-stale	126	0	0	0	2	126	0	256	256
