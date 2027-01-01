@@ -108,3 +108,13 @@ B26 r5 (prog/run-compare-search.ts: the scripted model asks `eidnara_search` for
     The page, made by the whole command with the prototype in it, holds
     "| misses | (task-003 at capture), (task-004 at capture; a replaced value entered at capture), (task-005 at
     final_action) |" in both cells, equal to the hand list (6 of 6 lines).
+B27 r6 (prog/run-compare-late.ts: the answer to task-007 is held 120 s, `task_deadline_ms` 5000, `--means none`):
+    00:48:08 to 00:49:25, exit 1. The command's last lines: "opencode-fresh-none: 1 of 8 probes got no answer;
+    task-007: stopped at the deadline" and the same for the aged arm. The page (by the tip's scoring and report
+    steps over the run's directory): "tasks: 7 answered, 1 not answered", "1 of 8 tasks was stopped at
+    `hard_deadline_ms`", `lost` "capture 6, final_action 0, indeterminate 1, ...", latency "p95 at least 5000 ms (8
+    tasks, 1 stopped)"; 0 task ids. The row of task-007: answer null, censored hard_deadline_ms, model input 10,823
+    bytes that hold the value, final_action unseen ("stopped at the deadline"). By hand: indeterminate. 14 misses.
+B28 Over the six runs: 195 misses (34, 37, 34, 70, 6, 14); each count of a page equals the hand list; the tip's
+    pages and scores name 0 of 195 tasks; the prototype's name 195 of 195 at the hand list's stage. All six cells of
+    `lost` were met; a loss at retrieval under `eidnara` was not.

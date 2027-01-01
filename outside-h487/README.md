@@ -29,3 +29,5 @@ Added behind the first push:
 - `diary.md`: each step of the seat with its time and what it printed.
 - `prog/run-compare-search.ts`, `r5/`: a trial on this branch's head with a scripted model that asks
   `eidnara_search` before it answers, so its report and scores are the prototype's own.
+- `prog/run-compare-late.ts`, `r6/`: a trial in which one answer comes behind the task's deadline. `report-tip.md`
+  and `scores-tip.json` are the tip's steps over the run's directory; `r5/report-tip.md` likewise.
