@@ -926,9 +926,10 @@ async fn a_correct_of_the_content_of_a_disputed_record_is_refused_and_its_retire
 }
 
 /// Each member of the content counts, also beside a rationale in capture's form: a `correct` of a marked record that
-/// changes its category alone, or its rationale alone, sends another content and is written as its next revision, with
-/// the label of a new one. Rejects a build that compares the summaries alone, one that takes every rationale of capture's
-/// form for the record's, and one that compares no category beside such a rationale.
+/// changes its category alone, its rationale alone, or its summary beside such a rationale, sends another content and is
+/// written as its next revision, with the label of a new one. Rejects a build that compares the summaries alone, one
+/// that takes every rationale of capture's form for the record's, and one that compares no category, or no summary,
+/// beside such a rationale.
 #[tokio::test]
 async fn a_correct_of_a_marked_record_in_another_category_or_rationale_is_written() {
     let daemon = Daemon::start().await;
@@ -944,6 +945,7 @@ async fn a_correct_of_a_marked_record_in_another_category_or_rationale_is_writte
             "a tin reason",
         ),
         (twice, "category", "CONSTRAINTS", "CONSTRAINTS"),
+        (twice, "summary", "a paper lantern", "a paper lantern"),
         (twice, "rationale", thrice, "thrice"),
     ];
     for mark in MARKS {
