@@ -225,6 +225,14 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
             "--directory",
             old,
         );
+
+        // The hand-over's last step at the old path, and what it does to the messages that wait there.
+        await opencode?.kill();
+        const order = ["--workspace", "x", "--directory", old, "--operator", "me"];
+        workspace("6b the hand-over's last step at the old path", "delete-memory", ...order);
+        workspace("6b the hand-over's last step at the old path", "restore", ...order);
+        projects("6b behind delete-memory and restore at the old path");
+        await session("6b behind delete-memory and restore, a new session", old);
     }, 1_500_000);
 
     it("is walked for a plain folder above which a .git comes to stand", async () => {
