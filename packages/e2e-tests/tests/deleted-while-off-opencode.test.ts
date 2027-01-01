@@ -114,6 +114,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
 
         const model = new ScriptedModel([...RULES, KEPT]);
         model.install(h.mock);
+        const before = h.requests().length;
         await h.restart({ eidnaraConfig: CONFIG.plugin });
         const next = await h.createSession();
         const identity = { project_root: h.env.workdir, harness: "opencode", session: next };
@@ -134,7 +135,9 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
         );
         const ofThese = (text: string) => WORDS.some((word) => text.includes(word));
         expect(held.filter(ofThese)).toEqual([`User stated: ${KEPT}`]);
-        expect([...model.offered.keys()].filter((text) => RULES.includes(text))).toEqual([]);
+        // Every request that a model got behind the return, whole: the kept word is the control.
+        const sent = JSON.stringify(h.requests().slice(before));
+        expect(WORDS.map((word) => sent.includes(word))).toEqual([false, false, true]);
         expect(places().filter((place) => !place.startsWith("kp93"))).toEqual([]);
         expect(places()).toContain("kp93 tags");
         expect(noted()).toEqual([]);
