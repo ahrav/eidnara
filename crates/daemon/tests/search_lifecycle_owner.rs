@@ -2279,6 +2279,60 @@ async fn a_restore_predating_the_current_consumer_still_rebuilds_to_current() {
     owner.shutdown().await.unwrap();
 }
 
+/// Outside seat h491: a restore to a backup that was taken ahead of a replacement of the family. The backup holds the
+/// consumer of the first family; the history behind it replaced that family and retired its consumer; the restore brings
+/// the consumer's row back. The rebuild that the restore earns reaches Current all the same, as it does in the two tests
+/// above, whose backups hold the current consumer or none. It rejects a selection that takes the consumer's row in the
+/// restored store for a retirement that has not ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_restore_behind_an_earlier_replacement_still_rebuilds_to_current() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let owner = current_owner(home, &corpus);
+    let (first, _) = current_attempt(home).unwrap();
+    let backup_dir = tempfile::tempdir().unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(backup_dir.path(), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+    }
+    let manifest = corpus
+        .kernel
+        .backup(kernel::BackupRequest {
+            destination_directory: backup_dir.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(10),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+    recorded
+        .unwrap()
+        .expect("a Current record takes the rebuild");
+    let slices = drive_recording(&owner, 20, || {
+        current_attempt(home).is_some_and(|(attempt, _)| attempt != first)
+    })
+    .await;
+    assert!(slices < 20, "the replacement reached Current");
+    let (before, _) = current_attempt(home).unwrap();
+    eprintln!("h491r | replaced: first attempt {first}, current attempt {before}");
+    corpus.kernel.restore(&manifest.destination_path).unwrap();
+
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(outcome, SliceOutcome::Rebuild(Cause::KernelRestored)),
+        "a restored kernel earns a rebuild: {outcome:?}"
+    );
+    let slices = drive_recording(&owner, 20, || {
+        current_attempt(home).is_some_and(|(attempt, _)| attempt != before)
+    })
+    .await;
+    assert!(slices < 20, "the rebuild reached Current");
+    assert!(owner.pin(&slice_budget()).is_ok());
+    owner.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_current_family_whose_coverage_turns_corrupt_records_its_corruption_rebuild() {
     let root = tempfile::tempdir().unwrap();
