@@ -2231,8 +2231,7 @@ async fn source_capture_reads_a_row_of_opencode_by_its_parts() {
 }
 
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
-/// count says so. It stays none under another list, since what was withheld when it came stays so while a tool is listed.
-/// Without a list it is read as any other's.
+/// count says so. It stays none under another list and under an empty one, since what was withheld when it came stays so.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_failed_command_is_no_fact() {
     let (handler, store, _dir, project) =
@@ -2276,7 +2275,14 @@ async fn a_listed_tools_failed_command_is_no_fact() {
             0,
             false,
         ),
-        ("it passes", listed(&[]), &then_passed, 4, 1, true),
+        (
+            "it passes, behind no list",
+            listed(&[]),
+            &then_passed,
+            5,
+            0,
+            false,
+        ),
     ] {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
         bound.config = keeping(tools);
@@ -2303,6 +2309,20 @@ async fn a_listed_tools_failed_command_is_no_fact() {
             "{step}: {served:?}"
         );
     }
+    // Where the tool was never listed the same two runs leave one fact, resolved by the second.
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    bound.config = keeping(listed(&[]));
+    handler.bind_route(test_route(7), bound);
+    let mut request = pi_turn().request(0, 1_000);
+    request["native_messages"] = json!(then_passed);
+    source_capture_tests::pass(&handler, request).await;
+    settled(&handler).await;
+    let served =
+        memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
+    assert_eq!(served.len(), 1, "{served:?}");
+    assert!(json!(served).to_string().contains("Resolved"));
 }
 
 /// A failed command of a listed tool counts by the mark that Pi gives it, whatever its result holds: a count that asked
@@ -3054,10 +3074,10 @@ async fn behind_a_pass(
     (handler, store, dir)
 }
 
-/// A session that the harness folds has no row of a transient result that stands in a message of its own: neither a tag, nor
-/// an identity.
+/// A session that the harness folds has no tag of a transient result that stands in a message of its own. Its identity
+/// holds the fixed word in both kinds of session: by it a later pass knows the result once the list names its tool no more.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_session_that_the_harness_folds_has_no_row_of_a_transient_result() {
+async fn a_session_that_the_harness_folds_has_no_tag_of_a_transient_result() {
     let mut turn = pi_turn();
     turn.rows.truncate(3);
     for has_summarizer in [true, false] {
@@ -3069,8 +3089,7 @@ async fn a_session_that_the_harness_folds_has_no_row_of_a_transient_result() {
         );
         let identities = store.all_block_identities_for_test(SESSION);
         assert_eq!(
-            identities.contains_key("r1"),
-            has_summarizer,
+            identities["r1"][0].byte_fingerprint, TRANSIENT_DIGEST,
             "{identities:?}"
         );
     }
@@ -3248,20 +3267,54 @@ async fn a_summary_is_told_by_the_codec_of_its_window_alone() {
     assert_eq!(user.source_bytes, b"go on");
 }
 
-/// The class of a window asks for the list itself: without one there is no summary to withhold, whoever asks.
+/// The class of a window asks for the list itself, and for whether the session has withheld something: without either there
+/// is no summary to withhold, whoever asks. In a session that has withheld something a summary is withheld under an empty
+/// list too, since it can repeat what a pass withheld.
 #[test]
 fn a_window_on_a_route_without_a_list_withholds_nothing() {
     let turn = behind_a_summary("compactionSummary", RETOLD[0]);
     let dir = tempfile::tempdir().unwrap();
     let store = crate::transform::tests::store(dir.path());
     let mut request: TransformRequest = serde_json::from_value(turn.request(0, 1_000)).unwrap();
-    for (tools, is_listed) in [(listed(&[]), false), (listed(&[VAULT]), true)] {
+    let has_withheld = ModuleMeta {
+        has_withheld: true,
+        ..Default::default()
+    };
+    for (tools, meta, is_withheld) in [
+        (listed(&[]), ModuleMeta::default(), false),
+        (listed(&[VAULT]), ModuleMeta::default(), true),
+        (listed(&[]), has_withheld, true),
+    ] {
         request.transient_tools = tools;
-        let found = TransientAnswers::in_window(&store, &request, &Default::default()).unwrap();
+        let found = TransientAnswers::in_window(&store, &request, &meta).unwrap();
         assert_eq!(
             found.is_a_summary("eidnara:compactionSummary:c0ffee00"),
-            is_listed
+            is_withheld
         );
+    }
+}
+
+/// A summary that the harness makes behind an emptied list can repeat what a pass of its session withheld. So in a session
+/// that has withheld something no file and no cell holds a word of it, as while the tool was listed. In a session that
+/// withheld nothing the same summary is kept, which also shows that the scan sees its places. A daemon that asks the route's
+/// list alone keeps the summary of the first session too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_harnesss_own_summary_stays_out_behind_an_emptied_list_where_a_pass_has_withheld() {
+    // The summary repeats the listed tool's last result and says more of its own, which stands nowhere else.
+    let texts = [(RETOLD[2].to_owned(), RETOLD[2].as_bytes().to_vec())];
+    for (of, turn) in [
+        ("compactionSummary", pi_turn as fn() -> Turn),
+        ("a summary", opencode_turn),
+    ] {
+        for first in [&[VAULT][..], &[]] {
+            let (turn, summary) = (turn(), behind_a_summary(of, &RETOLD.join("\n")));
+            let (handler, _store, dir, project) = handler_for(&turn, first, false).await;
+            pass_over(&handler, &turn, &turn.rows).await;
+            bind_list(&handler, &turn, &project, &[], false);
+            pass_over(&handler, &summary, &summary.rows).await;
+            let found = found_below(dir.path(), &texts);
+            assert_eq!(found.is_empty(), !first.is_empty(), "{of}: {found:#?}");
+        }
     }
 }
 
@@ -3733,6 +3786,15 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
 fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
     for (turn, of_a_file) in turns_with("ten").iter().zip([vec![0], vec![2, 3]]) {
         let messages = turn.messages();
+        let stored = |tools: &TransientTools, known: &_| {
+            let answers = TransientAnswers::of(&messages, &[], tools, known, Default::default());
+            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+            (projection.project(tools).unwrap().identity_by_mid, answers)
+        };
+        // What was withheld for want of a readable list alone is taken up again behind its repair, with the answer.
+        let (unread, _) = stored(&TransientTools::every(), &BTreeMap::new());
+        let (_, answers) = stored(&listed(&["bash"]), &unread);
+        assert!(!answers.include("lu101") && !answers.include("la101"));
         let mut known = BTreeMap::new();
         for (tools, withheld) in [
             (TransientTools::every(), &of_a_file),
@@ -3755,9 +3817,7 @@ fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
                     .map(|block| block.block_index);
                 assert_eq!(own.collect::<Vec<_>>(), *withheld, "{tools:?}");
             }
-            let answers = TransientAnswers::of(&messages, &[], &tools, &known, Default::default());
-            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
-            known = projection.project(&tools).unwrap().identity_by_mid;
+            (known, _) = stored(&tools, &known);
         }
     }
 }
@@ -3771,6 +3831,7 @@ fn a_stored_answer_stays_one_beside_a_given_file() {
     let word = |kind: &str, print: &str| memory_store::BlockIdentity {
         kind_tag: kind.to_owned(),
         byte_fingerprint: print.to_owned(),
+        unread_list: false,
     };
     let (typed, given) = (word("text", "a digest"), word("text", TRANSIENT_DIGEST));
     let with_thought = vec![word("reasoning", TRANSIENT_DIGEST), given.clone()];
@@ -3960,8 +4021,25 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     }
 }
 
+/// The call and the result `id` of a tool that is on no list, in Pi.
+fn unlisted_exchange(id: &str) -> [Value; 2] {
+    let call = json!([{ "type": "toolCall", "id": "c-made", "name": "lathe", "arguments": {} }]);
+    let made = json!([{ "type": "text", "text": "made" }]);
+    [
+        pi_row(
+            "made",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS, "content": call }),
+        ),
+        pi_row(
+            id,
+            json!({ "role": "toolResult", "toolCallId": "c-made", "toolName": "lathe", "isError": false,
+                "content": made, "timestamp": AT_MS }),
+        ),
+    ]
+}
+
 /// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
-/// answer behind it stays withheld while any tool is listed. The line alone goes by the list: the word of a line and of an
+/// answer behind it stays withheld, whatever the list names. The line alone goes by the list: the word of a line and of an
 /// answer are one, so each other message under an id that holds it is withheld, whatever its role. A rule that reads the
 /// word under an assistant's message alone keeps an answer that comes again under another role.
 #[test]
@@ -3971,6 +4049,7 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         let word = memory_store::BlockIdentity {
             kind_tag: "text".to_owned(),
             byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+            ..Default::default()
         };
         (mid.to_owned(), vec![word])
     });
@@ -4002,6 +4081,282 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         answers(&listed(&[VAULT])).mids().collect::<Vec<_>>(),
         ["a2"]
     );
+    // Where both were withheld for want of a readable list alone, the answer goes by the repaired list as the line does.
+    let unread = words.clone().map(|(mid, mut word)| {
+        word[0].unread_list = true;
+        (mid, word)
+    });
+    for (tools, expected) in [(&[VAULT], &[][..]), (&["bash"], &["a2", "b1"])] {
+        let (last, known) = (Default::default(), BTreeMap::from(unread.clone()));
+        let answers = TransientAnswers::of(&messages, &[], &listed(tools), &known, last);
+        assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
+    }
+    // The line that the repaired list names stays withheld behind another result that is let go of too.
+    let mut both = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    let ahead = unlisted_exchange("r0");
+    both.rows.splice(2..2, ahead);
+    let mut known = BTreeMap::from(unread.clone());
+    let result = memory_store::BlockIdentity {
+        kind_tag: "tool_result".to_owned(),
+        ..unread[0].1[0].clone()
+    };
+    known.insert("r0".to_owned(), vec![result]);
+    let answers = TransientAnswers::of(
+        &both.messages(),
+        &[],
+        &listed(&["bash"]),
+        &known,
+        Default::default(),
+    );
+    assert_eq!(answers.mids().collect::<Vec<_>>(), ["a2", "b1"]);
+    // Ahead of the line stands nothing of the model's here. Where the session begins with it nothing can have left the window,
+    // and where it does not, nobody can tell what the answer was to.
+    let first = crate::injection::id_digest("b1");
+    // A beginning of its digest that no build stores tells nothing.
+    for (first, expected) in [
+        (Some(&*first), &[][..]),
+        (Some(&first[..8]), &[]),
+        (Some(&first[..7]), &["a2"]),
+        (Some(""), &["a2"]),
+        (None, &["a2"]),
+    ] {
+        let meta = ModuleMeta {
+            first_message_digest: first.map(str::to_owned),
+            ..Default::default()
+        };
+        let last = crate::transient::LastWindow::of(&meta);
+        let known = BTreeMap::from(unread.clone());
+        let answers = TransientAnswers::of(&messages[2..], &[], &listed(&[VAULT]), &known, last);
+        assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
+    }
+}
+
+/// Under a list that cannot be read each word has the mark that no readable entry and nothing else withholds its block, and
+/// it is written over no digest that still is the block's unless a readable entry or another rule withholds the block too. Each case names what the mark is not to go by: the name of the
+/// result's tool alone, also where a script of Pi's called the tool that is named, or the place of a block in a message to which one came since.
+#[test]
+fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
+    let every = TransientTools::every;
+    let mut beside = listed(&[VAULT]);
+    beside.add(&every());
+    let known = |mid: &str, blocks: Value| -> BTreeMap<String, Vec<memory_store::BlockIdentity>> {
+        serde_json::from_value(json!({ mid: blocks })).unwrap()
+    };
+    let block = |kind: &str, digest: &str| json!({ "kind_tag": kind, "byte_fingerprint": digest });
+    let copy = copy_turn("a command that ended");
+    let mut own_copy = copy_turn("opencode");
+    own_copy.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
+    let script = script_turn(json!({ "calls": [{ "name": VAULT }], "complete": true }));
+    let plain = pi_turn();
+    let [named, own] = [0, 1].map(|at| hex(&plain.digests()[at]));
+    let beside_too = beside.clone();
+    // The answer's own digest stands between the two.
+    let [saved, read] = [0, 2].map(|at| hex(&copy.digests()[at]));
+    let kept = |digest: &str| json!([block("tool_result", digest)]);
+    let known_too =
+        serde_json::from_value(json!({ "r1": kept(&saved), "r2": kept(&read) })).unwrap();
+    let mut two = opencode_turn();
+    two.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
+    let held = [block("text", "a digest"), block("tool_result", "transient")];
+    for (case, turn, tools, known, id, digest, is_marked) in [
+        (
+            "new",
+            &plain,
+            every(),
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "the readable part names it",
+            &plain,
+            beside.clone(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
+            "the readable part names a tool that its script called",
+            &script,
+            beside.clone(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
+            "its script called a tool, and no part is readable",
+            &script,
+            every(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            true,
+        ),
+        (
+            "the readable part names another",
+            &plain,
+            beside,
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "withheld ahead of that",
+            &plain,
+            every(),
+            known("r2", json!([held[1]])),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+        (
+            "kept ahead of that",
+            &plain,
+            every(),
+            known("r2", json!([block("tool_result", &own)])),
+            ("r2", 0),
+            &own,
+            true,
+        ),
+        (
+            "kept, and changed since",
+            &plain,
+            every(),
+            known("r2", json!([block("tool_result", "other")])),
+            ("r2", 0),
+            "transient",
+            true,
+        ),
+        (
+            "kept ahead of that, and the readable part names it",
+            &plain,
+            beside_too,
+            known("r1", json!([block("tool_result", &named)])),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
+            "a part was put in ahead of a withheld one",
+            &two,
+            every(),
+            known("a1", json!(held)),
+            ("a1", 2),
+            "transient",
+            false,
+        ),
+        (
+            "it was read from the copy of a new one",
+            &copy,
+            every(),
+            BTreeMap::new(),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+        (
+            "it was read from the copy of one that was kept",
+            &copy,
+            every(),
+            known_too,
+            ("r2", 0),
+            &*read,
+            true,
+        ),
+        (
+            "its own call names the file to which it was saved",
+            &own_copy,
+            every(),
+            BTreeMap::new(),
+            ("a1", 1),
+            "transient",
+            true,
+        ),
+        (
+            "it was read from the copy of one that was changed since",
+            &copy,
+            every(),
+            known("r1", json!([block("tool_result", "other")])),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+        (
+            "it was read from the copy of a withheld one",
+            &copy,
+            every(),
+            known("r1", json!([held[1]])),
+            ("r2", 0),
+            "transient",
+            false,
+        ),
+    ] {
+        let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
+        let messages = turn.messages();
+        let answers = TransientAnswers::of(&messages, &rows, &tools, &known, Default::default());
+        let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+        let stored = projection.project(&tools).unwrap().identity_by_mid;
+        let block = &stored[id.0][id.1];
+        assert_eq!(
+            (&*block.byte_fingerprint, block.unread_list),
+            (digest, is_marked),
+            "{case}"
+        );
+    }
+}
+
+/// A result whose own call names the file to which the harness saved it was read from no earlier one. So it comes back behind
+/// the repair of an unreadable list, with its answer: each is a source then, and has its digest where Eidnara folds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_result_whose_call_names_its_own_file_comes_back_behind_the_repair() {
+    let mut turn = copy_turn("opencode");
+    turn.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
+    turn.rows.truncate(4);
+    for is_native in [false, true] {
+        let (handler, store, dir, project) = handler_for(&turn, &[], is_native).await;
+        let is_source = |text: &str| {
+            let half = hex(&sha2::Sha256::digest(text.as_bytes())[1..16]);
+            let found = found_below(dir.path(), &[("it".to_owned(), half.into_bytes())]);
+            let mut found = found.iter();
+            found.any(|found| found.ends_with("evidence_meta.artifact_digest: it"))
+        };
+        let mut held = Vec::new();
+        for tools in [TransientTools::every(), listed(&[])] {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(tools);
+            if is_native {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(7), bound);
+            pass_over(&handler, &turn, &turn.rows).await;
+            let rows = store.all_block_identities_for_test(SESSION).into_iter();
+            let is_word =
+                |block: &memory_store::BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
+            let words = rows.filter(|(_, row)| row.iter().any(is_word));
+            let sources = [turn.results[0], "It is long."].map(is_source);
+            held.push((words.map(|(mid, _)| mid).collect::<Vec<_>>(), sources));
+        }
+        let expected = [(vec!["a1", "a2"], [false; 2]), (vec![], [true; 2])];
+        assert_eq!(
+            held,
+            expected.map(|(mids, are)| (mids.into_iter().map(str::to_owned).collect(), are)),
+            "{is_native}"
+        );
+        let rows = store.all_block_identities_for_test(SESSION);
+        let of_both = ["a1", "a2"]
+            .into_iter()
+            .filter_map(|mid| rows.get(mid)?.last());
+        let stored: Vec<_> = of_both
+            .map(|block| block.byte_fingerprint.clone())
+            .collect();
+        let digests = turn.digests().into_iter().map(|digest| hex(&digest));
+        let digests: Vec<_> = digests.filter(|_| !is_native).collect();
+        assert_eq!(stored, digests, "{is_native}");
+    }
 }
 
 /// The answer behind the line, in each form that Pi can give it, is withheld whole and ends the wait, and it is known again
@@ -4946,7 +5301,7 @@ fn of_two_calls_under_one_id_either_names_the_saved_copy() {
 
 /// A to-do list or a question in the first answer is withheld with it, and Pi can shorten its result and save it as any
 /// other's. A read of that file is withheld too. A walk that takes the file down only of a result that brings a transient
-/// one keeps the read. So it is once another list alone names a tool and the first result has left the window.
+/// one keeps the read. So it is once another list, or none, names a tool and the first result has left the window.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_read_of_the_copy_of_a_repeating_result_is_withheld() {
     for name in ["todowrite", "question"] {
@@ -4969,13 +5324,13 @@ async fn a_read_of_the_copy_of_a_repeating_result_is_withheld() {
         assert_eq!(withheld_in(&turn), ["a3", "a6", "r2", "r5"], "{name}");
 
         // A first pass over the turn up to that result, and one behind it that has the read and the shortened result no more.
-        for (tools, is_kept) in [(&["other"][..], false), (&[], true)] {
+        for tools in [&["other"][..], &[]] {
             let (handler, _store, dir, project) = handler_for(&turn, &[VAULT], false).await;
             pass_over(&handler, &turn, &turn.rows[..5]).await;
             bind_list(&handler, &turn, &project, tools, false);
             pass_over(&handler, &turn, &turn.rows[3..]).await;
             let found = found_below(dir.path(), &[(read.to_owned(), read.as_bytes().to_vec())]);
-            assert_eq!(!found.is_empty(), is_kept, "{name}, {tools:?}: {found:#?}");
+            assert_eq!(found, BTreeSet::new(), "{name}, {tools:?}");
         }
     }
 }
@@ -5025,13 +5380,12 @@ async fn a_failed_command_that_names_the_saved_copy_is_no_fact() {
 }
 
 /// A run that passes while its tool is listed marks no earlier fact resolved, though a run that failed ahead of the list left
-/// one, and neither does it once another tool alone is listed. Without a list it does.
+/// one, and none does once another tool alone is listed, or none, behind that. A run whose tool was never listed does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     let command = json!({ "command": "make coins" });
     let mut turn = copy_turn_by("a command that ended", "bash", command, true);
-    let (handler, _store, _dir, project) = handler_for(&turn, &["other"], false).await;
-    pass_over(&handler, &turn, &turn.rows).await;
+    let failed = turn.rows.clone();
     let [mut calls, mut result] = [turn.rows[5].clone(), turn.rows[6].clone()];
     (calls["id"], result["id"]) = (json!("a5"), json!("r5"));
     calls["message"]["content"][0]["id"] = json!("c5");
@@ -5040,22 +5394,24 @@ async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     result["message"]["timestamp"] = json!(AT_MS + 9);
     turn.rows.extend([calls, result]);
     // Behind another list the run is known by its stored word alone.
-    for (tools, resolved) in [
-        (&["other", "bash"][..], false),
-        (&["other"], false),
-        (&[], true),
-    ] {
-        bind_list(&handler, &turn, &project, tools, false);
-        pass_over(&handler, &turn, &turn.rows).await;
-        let served =
-            memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
-        assert_eq!(served.len(), 1, "{served:?}");
-        assert_eq!(json!(served).to_string().contains("Resolved"), resolved);
+    let once_listed: &[&[&str]] = &[&["other", "bash"], &["other"], &[]];
+    for (lists, resolved) in [(once_listed, false), (&[&[]], true)] {
+        let (handler, _store, _dir, project) = handler_for(&turn, &["other"], false).await;
+        pass_over(&handler, &turn, &failed).await;
+        for tools in lists {
+            bind_list(&handler, &turn, &project, tools, false);
+            pass_over(&handler, &turn, &turn.rows).await;
+            let served =
+                memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project)
+                    .await;
+            assert_eq!(served.len(), 1, "{served:?}");
+            assert_eq!(json!(served).to_string().contains("Resolved"), resolved);
+        }
     }
 }
 
 /// What a person typed into OpenCode's `question` goes by the list alone: once the list names another tool alone, it is a
-/// source as it is with no list, while the tool's own output stays withheld.
+/// source as it is with no list, while the tool's own output stays withheld, also once no tool is listed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld() {
     let typed = "a pale silver one";
@@ -5084,21 +5440,31 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
     for (tools, expected) in [
         (&["question", VAULT][..], [false, false]),
         (&[VAULT], [true, false]),
-        (&[], [true, true]),
+        (&[], [true, false]),
     ] {
         bind_list(&handler, &turn, &project, tools, false);
         pass_over(&handler, &turn, &turn.rows).await;
         assert_eq!(sources(&dir), expected, "{tools:?}");
     }
+    // So they do where the list is emptied at once.
+    let (handler, _store, dir, project) = handler_for(&turn, &["question", VAULT], false).await;
+    pass_over(&handler, &turn, &turn.rows).await;
+    bind_list(&handler, &turn, &project, &[], false);
+    pass_over(&handler, &turn, &turn.rows).await;
+    assert_eq!(sources(&dir), [true, false]);
+    // Where the tool was never listed both are sources.
+    let (handler, _store, dir, _project) = handler_for(&turn, &[], false).await;
+    pass_over(&handler, &turn, &turn.rows).await;
+    assert_eq!(sources(&dir), [true, true]);
 }
 
 /// OpenCode holds a call and its result in one message, which is the turn's newest while the model answers. A listed result
 /// that only that pass has shown stays withheld under another list too, so the pass stores its word though it stores no
-/// other row of a message that the turn can still be writing. With no tool listed it is kept.
+/// other row of a message that the turn can still be writing. So it does with no tool listed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_last_listed_result_of_a_turn_stays_withheld_under_another_list() {
     let turn = copy_turn("opencode");
-    for (tools, is_kept) in [(&["other"][..], false), (&[], true)] {
+    for tools in [&["other"][..], &[]] {
         let (handler, _store, dir, project) = handler_for(&turn, &[VAULT], false).await;
         let mut request = turn.request(0, 1_000);
         request[turn.member] = json!(turn.rows[..2]);
@@ -5108,7 +5474,7 @@ async fn the_last_listed_result_of_a_turn_stays_withheld_under_another_list() {
         bind_list(&handler, &turn, &project, tools, false);
         pass_over(&handler, &turn, &turn.rows[..4]).await;
         let found = found_below(dir.path(), &turn.needles());
-        assert_eq!(!found.is_empty(), is_kept, "{tools:?}: {found:#?}");
+        assert_eq!(found, BTreeSet::new(), "{tools:?}");
     }
 }
 
@@ -5238,38 +5604,37 @@ async fn a_fold_under_another_list_keeps_no_withheld_result_of_a_system_message(
 
 /// The tool that reads the saved copy can be listed too. Once it is off the list and the shortened result has left the
 /// window, the read stays withheld all the same, also where the harness folds. A walk that goes by the list alone there
-/// stores no row of it, so nothing tells the next pass. With no tool listed it is kept.
+/// stores no row of it, so nothing tells the next pass. So it does with no tool listed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list() {
     let turn = copy_turn("a command that ended");
     for is_native in [false, true] {
-        for (tools, is_kept) in [(&[VAULT][..], false), (&[], true)] {
+        for tools in [&[VAULT][..], &[]] {
             let case = format!("native: {is_native}, {tools:?}");
             let (handler, store, dir, project) =
                 handler_for(&turn, &[VAULT, "read"], is_native).await;
             pass_over(&handler, &turn, &turn.rows).await;
             let stored = store.all_block_identities_for_test(SESSION);
-            // Where the harness folds, the plain result of a listed tool still has no row.
-            assert_eq!(stored.contains_key("r1"), !is_native, "{case}");
+            assert_eq!(stored["r1"][0].byte_fingerprint, TRANSIENT_DIGEST, "{case}");
             assert_eq!(stored["r2"][0].byte_fingerprint, TRANSIENT_DIGEST, "{case}");
             bind_list(&handler, &turn, &project, tools, is_native);
             pass_over(&handler, &turn, &turn.rows[4..]).await;
             let found = found_below(dir.path(), &turn.needles());
-            assert_eq!(!found.is_empty(), is_kept, "{case}: {found:#?}");
+            assert_eq!(found, BTreeSet::new(), "{case}");
         }
     }
 }
 
 /// What a pass has withheld stays withheld, in a session that Eidnara folds and in one that its harness folds: behind the
 /// same pass again and a reset, whose rows are the same, once the harness's compaction has taken the shortened result, and
-/// where the list names other tools alone, here the old name with one letter changed. A daemon that asks anew at
-/// each pass keeps the read at the first window without the file's name. With no tool listed all is kept.
+/// where the list names other tools alone, here the old name with one letter changed, or none. A daemon that asks anew at
+/// each pass keeps the read at the first window without the file's name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed() {
+async fn what_a_pass_has_withheld_stays_withheld_whatever_the_list_names() {
     let turn = copy_turn("a command that ended");
     let compacted = &turn.rows[4..];
     for is_native in [false, true] {
-        for (tools, is_kept) in [(&["vaulr"][..], false), (&[], true)] {
+        for tools in [&["vaulr"][..], &[]] {
             let case = format!("native: {is_native}, {tools:?}");
             let (handler, store, dir, project) = handler_for(&turn, &[VAULT], is_native).await;
             let rows = || {
@@ -5290,22 +5655,539 @@ async fn what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed() {
             pass_over(&handler, &turn, &turn.rows).await;
             assert_eq!(rows(), first, "{case}, behind a reset");
 
+            let needles = turn.needles();
             pass_over(&handler, &turn, compacted).await;
-            let mut needles = turn.needles();
             assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
-            // Where the harness folds, no row is of the listed result itself, and another list takes that as any other.
-            needles
-                .retain(|(of, _)| !is_native || !(of.contains("hollow") || of.contains("block 0")));
             bind_list(&handler, &turn, &project, tools, is_native);
             for window in [&turn.rows[..], compacted] {
                 pass_over(&handler, &turn, window).await;
             }
-            let found = found_below(dir.path(), &needles);
-            assert_eq!(found.is_empty(), !is_kept, "{case}: {found:#?}");
-            for text in [turn.results[1], turn.beside[0]] {
-                let place = format!(": {text:?}");
-                let is_found = found.iter().any(|found| found.ends_with(&place));
-                assert_eq!(is_found, is_kept, "{case}: {text}: {found:#?}");
+            assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
+        }
+    }
+}
+
+/// What a pass withheld of a listed tool stays out of every row, file, source and summary once the list is empty, and once it
+/// names the tool again behind that: of one result that nobody has answered yet and of several, in a session that Eidnara
+/// folds and in one that its harness folds, and behind a reset of the folds. A pass run again leaves the same rows. It rejects a daemon that holds a stored
+/// word only while the list names some tool, one that knows a withheld result by the rows of its own folds alone, and one
+/// whose reset forgets that the session has withheld something.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
+    let first: &[&str] = &[VAULT, LEDGER];
+    for (harness, whole, first_result) in [
+        ("pi", pi_turn as fn() -> Turn, 3),
+        ("opencode", opencode_turn, 2),
+    ] {
+        let one = || {
+            let mut turn = whole();
+            turn.rows.truncate(first_result);
+            if harness == "opencode" {
+                turn.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
+            }
+            turn.results.truncate(1);
+            turn.beside.truncate(usize::from(harness == "opencode"));
+            turn
+        };
+        for (window, turn) in [("one", one()), ("several", whole())] {
+            for is_native in [false, true] {
+                for later in [&[&[][..]][..], &[&[], first]] {
+                    let case = format!("{harness}, {window}, native: {is_native}, {later:?}");
+                    let producer = Arc::new(ProducerState::default());
+                    let unlisted = keeping(listed(&[]));
+                    let (handler, store, dir, project) =
+                        handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+                    bind_list(&handler, &turn, &project, first, is_native);
+                    pass_over(&handler, &turn, &turn.rows).await;
+                    let rows = || {
+                        let tags = store.load_tags_for_session(SESSION).unwrap().into_iter();
+                        let tags: Vec<_> =
+                            tags.map(|tag| (tag.block_id, tag.source_bytes)).collect();
+                        (store.all_block_identities_for_test(SESSION), tags)
+                    };
+                    let withheld = rows();
+                    if window == "several" {
+                        let version = store.load(SESSION).unwrap().row_version;
+                        store.reset_session_for_recomp(SESSION, version).unwrap();
+                    }
+                    // A pass over a turn that was taken back withholds nothing, and forgets nothing of what came before.
+                    pass_over(&handler, &turn, &turn.rows[..1]).await;
+                    for tools in later {
+                        bind_list(&handler, &turn, &project, tools, is_native);
+                        for _ in 0..2 {
+                            pass_over(&handler, &turn, &turn.rows).await;
+                            assert_eq!(rows(), withheld, "{case}");
+                        }
+                    }
+                    let folding =
+                        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+                    assert_eq!(folding["history_summarizer"]["fired"], !is_native, "{case}");
+                    if !is_native {
+                        wait_for_count(&producer.starts, 1).await;
+                        wait_for_idle(&store).await;
+                        assert!(
+                            !store.load_history_segments(SESSION).unwrap().is_empty(),
+                            "{case}"
+                        );
+                    }
+                    source_capture_tests::pass(&handler, turn.request(41, 48_000)).await;
+                    settled(&handler).await;
+                    let found = found_below(dir.path(), &turn.needles());
+                    assert_eq!(found, BTreeSet::new(), "{case}");
+                    let prompts = producer.prompts.lock().unwrap().concat();
+                    assert_eq!(prompts.contains("output withheld"), !is_native, "{case}");
+                    for text in turn.results.iter().chain(&turn.beside) {
+                        assert!(!prompts.contains(text), "{case}: {prompts}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A state of the session that does not decode can hide that an answer is awaited. So behind an emptied list nothing is made of
+/// the window of such a pass, no source and no fact, also of an answer that no stored row tells of. A walk that goes by the
+/// stored rows alone keeps the failed command of that answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
+    for is_native in [false, true] {
+        let turn = pi_turn();
+        let (handler, store, dir, project) = handler_for(&turn, &[VAULT, LEDGER], is_native).await;
+        pass_over(&handler, &turn, &turn.rows).await;
+        let foreign = r#"UPDATE cache_state SET meta=json_remove(meta,'$.initialized'), row_version=row_version+1"#;
+        let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+        assert_eq!(changed.unwrap(), 1);
+        assert!(store.load_meta(SESSION).is_err());
+        bind_list(&handler, &turn, &project, &[], is_native);
+        // The window behind the harness's compaction holds an answer that no pass has shown, to a result that is gone. The
+        // state alone tells of that, so nothing of the window is taken.
+        let mut compacted = turn.request(0, 1_000);
+        let run = json!([{ "type": "toolCall", "id": "cn", "name": "bash", "arguments": { "command": "make coins" } }]);
+        let run = json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": now_ms(), "content": run });
+        let failed = format!("error: {}\n\nCommand exited with code 2", turn.results[0]);
+        let failed = json!([{ "type": "text", "text": failed }]);
+        let failed = json!({ "role": "toolResult", "toolCallId": "cn", "toolName": "bash", "isError": true,
+            "content": failed, "timestamp": now_ms() });
+        compacted["native_messages"] = json!([pi_row("new1", run), pi_row("new2", failed)]);
+        // In a session that has withheld nothing the failed command is a fact.
+        let (other, _store, other_dir, _project) = handler_for(&turn, &[], is_native).await;
+        source_capture_tests::pass(&other, compacted.clone()).await;
+        settled(&other).await;
+        let command = [(String::new(), turn.results[0].as_bytes().to_vec())];
+        let facts = found_below(other_dir.path(), &command);
+        assert!(
+            (facts.iter()).any(|place| place.contains("decisions.decision_payload")),
+            "{facts:#?}"
+        );
+        for boundary in [Value::Null, json!({ "mid": "r1", "sequence": 99 })] {
+            for mut request in [turn.request(1, 1_000), compacted.clone()] {
+                request["boundary"] = boundary.clone();
+                let asked = handler.handle_transform_for_test(test_route(7), request);
+                let told = match asked.await {
+                    PreparedOutcome::Error { code, .. } => code,
+                    answer => tool_body(answer).to_string(),
+                };
+                assert_eq!(told, "session_state_unsupported", "{is_native}");
+                settled(&handler).await;
+            }
+        }
+        assert_eq!(
+            found_below(dir.path(), &turn.needles()),
+            BTreeSet::new(),
+            "{is_native}"
+        );
+        // A window that the daemon does not place is answered ahead of the state, and source capture follows that answer.
+        let said = json!([{ "type": "text", "text": turn.results[0] }]);
+        let said = json!({ "role": "assistant", "stopReason": "stop", "timestamp": now_ms(), "content": said });
+        let asked = json!({ "role": "user", "content": "go on", "timestamp": now_ms() });
+        let mut unplaced = turn.request(0, 1_000);
+        unplaced["native_messages"] = json!([pi_row("new1", said), pi_row("new2", asked)]);
+        unplaced["boundary"] = json!({ "mid": "new1", "sequence": 99 });
+        let half = hex(&sha2::Sha256::digest(turn.results[0].as_bytes())[1..16]);
+        let source = [(String::new(), half.into_bytes())];
+        for (handler, dir, is_source) in [(&other, &other_dir, true), (&handler, &dir, false)] {
+            if !is_source {
+                let foreign = "UPDATE cache_state SET meta=json_set(meta,'$.initialized',json('true'),'$.last_render_config',5), row_version=row_version+1";
+                let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+                assert_eq!(changed.unwrap(), 1);
+                assert!(store.load_meta(SESSION).is_err());
+            }
+            let served = source_capture_tests::pass(handler, unplaced.clone()).await;
+            assert_eq!(
+                served["status"], "boundary_unknown",
+                "{is_native}: {served}"
+            );
+            settled(handler).await;
+            let found = found_below(dir.path(), &source);
+            assert_eq!(!found.is_empty(), is_source, "{is_native}: {found:#?}");
+        }
+    }
+}
+
+/// The row by which a withheld result is known again stands behind each change that is not of it: a window whose message has
+/// lost its parts for a pass, also where the row holds a mark beside the permanent word, and the adoption of the harness's
+/// folds by a window that does not show the message. A daemon that deletes the row with the mark, or each row at the
+/// adoption, keeps the listed tool's results once the list is empty.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
+    let mut beside = listed(&[VAULT]);
+    beside.add(&TransientTools::every());
+    // The parts of the message that the edit leaves, or none where a pass adopts the folds.
+    for (turn, tools, left) in [
+        (opencode_turn(), beside, Some(&[0][..])),
+        (opencode_turn(), listed(&[VAULT]), None),
+        (pi_turn(), listed(&[VAULT]), None),
+    ] {
+        let case = format!("{}, left: {left:?}", turn.harness);
+        let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+        bound.config = keeping(tools);
+        bound.config.model_chain.clear();
+        handler.bind_route(test_route(7), bound);
+        pass_over(&handler, &turn, &turn.rows).await;
+        let mut other = turn.rows.clone();
+        if let Some(left) = left {
+            other[1]["parts"] = left
+                .iter()
+                .map(|at| turn.rows[1]["parts"][at].clone())
+                .collect();
+        } else {
+            other.truncate(1);
+            let loaded = store.load(SESSION).unwrap();
+            let mut legacy = loaded.meta.clone();
+            assert_eq!(legacy.eidnara_folds.take(), Some(false), "{case}");
+            store
+                .commit(SESSION, loaded.row_version, &loaded.core, &legacy)
+                .unwrap();
+        }
+        bind_list(&handler, &turn, &project, &[], true);
+        pass_over(&handler, &turn, &other).await;
+        assert_eq!(
+            store.load(SESSION).unwrap().meta.eidnara_folds,
+            Some(false),
+            "{case}"
+        );
+        let rows = store.all_block_identities_for_test(SESSION).into_values();
+        let held = rows.flatten().filter(crate::transient::is_held).count();
+        assert!(held >= 2, "{case}: {held}");
+        pass_over(&handler, &turn, &turn.rows).await;
+        // Each row that the adoption left has its place in the order of the passes again.
+        let unplaced = "SELECT count(*) FROM block_identities WHERE scan_version<0";
+        let unplaced = store.with_fenced_conn_for_test(|conn| {
+            conn.query_row(unplaced, [], |row| row.get::<_, i64>(0))
+        });
+        assert_eq!(unplaced.unwrap(), 0, "{case}");
+        let ledger = turn.results[1];
+        let texts = turn
+            .results
+            .iter()
+            .chain(&turn.beside)
+            .filter(|text| **text != ledger);
+        let texts = texts.filter(|text| !text.starts_with("velvet"));
+        let texts: Vec<_> = texts
+            .map(|text| (text.to_string(), text.as_bytes().to_vec()))
+            .collect();
+        assert_eq!(found_below(dir.path(), &texts), BTreeSet::new(), "{case}");
+        let source = hex(&sha2::Sha256::digest(texts[0].1.as_slice())[1..16]);
+        let source = [("the source".to_owned(), source.into_bytes())];
+        assert_eq!(found_below(dir.path(), &source), BTreeSet::new(), "{case}");
+    }
+}
+
+/// A message of OpenCode can lose parts and gain the result of a listed tool. Its row is the one of what it shows then, so that
+/// result stays withheld once the list is empty. A daemon that keeps the longer row of before has no word of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_result_that_came_as_other_parts_went_stays_withheld_behind_an_empty_list() {
+    let mut beside = listed(&[VAULT]);
+    beside.add(&TransientTools::every());
+    let turn = opencode_turn();
+    let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+    bound.config = keeping(beside);
+    bound.config.model_chain.clear();
+    handler.bind_route(test_route(7), bound);
+    let [mut before, mut behind] = [turn.rows.clone(), turn.rows.clone()];
+    let parts = &turn.rows[1]["parts"];
+    before[1]["parts"] = json!([parts[0], parts[2], parts[0], parts[0]]);
+    behind[1]["parts"] = json!([parts[0], parts[3]]);
+    pass_over(&handler, &turn, &before).await;
+    let row = || store.all_block_identities_for_test(SESSION)["a1"].clone();
+    assert!(row().len() == 5 && row()[2].unread_list, "{:?}", row());
+    let listed_one = turn.results[2];
+    let half = hex(&sha2::Sha256::digest(listed_one.as_bytes())[1..16]);
+    let needles = [
+        (listed_one.to_owned(), listed_one.as_bytes().to_vec()),
+        ("its digest".to_owned(), half.into_bytes()),
+    ];
+    for tools in [&[VAULT][..], &[], &[]] {
+        bind_list(&handler, &turn, &project, tools, true);
+        pass_over(&handler, &turn, &behind).await;
+        assert_eq!(row().len(), 3, "{tools:?}");
+        assert!(crate::transient::is_held(&row()[2]), "{tools:?}");
+        assert_eq!(
+            found_below(dir.path(), &needles),
+            BTreeSet::new(),
+            "{tools:?}"
+        );
+    }
+}
+
+/// A digest that stands beside the mark outlives a reset of the folds and a pass that takes its message for the one which
+/// the turn can still be writing, so the repair behind either takes the answer up with its result. A reset, or such a pass,
+/// that keeps the rows with the fixed word alone writes the word over the digest at the next pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_digest_with_the_mark_outlives_a_reset_and_the_turns_newest_message() {
+    let mut turn = pi_turn();
+    turn.rows.truncate(5);
+    for is_reset in [true, false] {
+        let (handler, store, _dir, project) = handler_for(&turn, &[], false).await;
+        pass_over(&handler, &turn, &turn.rows).await;
+        let digests = |mark: bool| {
+            let mut rows = store.all_block_identities_for_test(SESSION);
+            rows.values_mut()
+                .flatten()
+                .for_each(|block| block.unread_list &= mark);
+            rows
+        };
+        let kept = digests(true);
+        let bind = |tools: TransientTools| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+        };
+        bind(TransientTools::every());
+        for _ in 0..2 {
+            let mut request = turn.request(0, 1_000);
+            request["mid_turn"] = json!(!is_reset);
+            source_capture_tests::pass(&handler, request).await;
+            settled(&handler).await;
+            let rows = digests(true);
+            let marked: Vec<_> = rows.iter().filter(|(_, row)| row[0].unread_list).collect();
+            assert_eq!(marked.len(), 3, "{is_reset}: {rows:?}");
+            assert_eq!(digests(false), kept, "{is_reset}");
+            // Each row has its place in the order of the passes again.
+            let unplaced = "SELECT count(*) FROM block_identities WHERE scan_version<0";
+            let unplaced = store.with_fenced_conn_for_test(|conn| {
+                conn.query_row(unplaced, [], |row| row.get::<_, i64>(0))
+            });
+            assert_eq!(unplaced.unwrap(), 0, "{is_reset}");
+            if is_reset {
+                let version = store.load(SESSION).unwrap().row_version;
+                store.reset_session_for_recomp(SESSION, version).unwrap();
+                let left = digests(true);
+                assert!(
+                    marked.iter().all(|(mid, row)| left[*mid] == **row),
+                    "{left:?}"
+                );
+            }
+        }
+        bind(listed(&[]));
+        pass_over(&handler, &turn, &turn.rows).await;
+        assert_eq!(digests(true), kept, "{is_reset}");
+        assert_eq!(store.load(SESSION).unwrap().meta.transient_behind, None);
+    }
+}
+
+/// An empty list costs a session that withheld nothing no statement and no byte: a pass asks for the stored identities twice
+/// where Eidnara folds and never where the harness does, as it did before a session had the mark, and no row holds the mark.
+/// Its statements on the session's state are as many as they were. The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
+/// a walk on every pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
+    let turn = pi_turn();
+    for (is_native, asked, behind_a_withheld_one) in [(false, 2, 3), (true, 0, 3)] {
+        for (tools, expected) in [(&[][..], asked), (&[VAULT], behind_a_withheld_one)] {
+            let case = format!("native: {is_native}, {tools:?}");
+            let (handler, store, dir, project) = handler_for(&turn, tools, is_native).await;
+            pass_over(&handler, &turn, &turn.rows).await;
+            if !tools.is_empty() {
+                bind_list(&handler, &turn, &project, &[], is_native);
+            }
+            store.start_statement_work_ledger();
+            source_capture_tests::pass(&handler, turn.request(1, 1_000)).await;
+            let work = store.take_statement_work();
+            let reads = work
+                .iter()
+                .filter(|work| work.sql.contains("SELECT mid, identities"));
+            assert_eq!(reads.count(), expected, "{case}");
+            if tools.is_empty() {
+                let of_the_state = work.iter().filter(|work| work.sql.contains("cache_state"));
+                assert_eq!(
+                    of_the_state.count(),
+                    if is_native { 12 } else { 13 },
+                    "{case}"
+                );
+            }
+            settled(&handler).await;
+            let marks = ["has_withheld", "unread_list"].map(|mark| (mark.to_owned(), mark.into()));
+            let found = found_below(&dir.path().join("data"), &marks);
+            assert_eq!(found.is_empty(), tools.is_empty(), "{case}: {found:#?}");
+        }
+    }
+}
+
+/// What a pass withheld only because the list could not be read comes back behind the repair: the result of a tool that the
+/// repaired list does not name has its digest again, is a source and is shown to the summarizer, and so is the answer to it.
+/// The result of a tool that it names stays out for good, also under a later empty list, and so does one that a list had
+/// named before it could not be read, or beside that. Under a list that cannot be read at all no word is written over a digest that
+/// stands, and a run that begins there still publishes. Each pass run again leaves the same rows. It rejects a word without its
+/// cause, a cause that a new daemon over the same store forgets, one that a list which names the tool leaves standing, and a
+/// row that withholds the answer once more when a compaction has taken its result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
+    let (unread, none, vault) = (TransientTools::every, || listed(&[]), || listed(&[VAULT]));
+    let beside = || {
+        let mut tools = vault();
+        tools.add(&unread());
+        tools
+    };
+    // The lists of the binds in their order, and whether what the listed tool gave stays out.
+    let cases = [
+        ("named by the repair", vec![unread(), vault()], true),
+        ("not named", vec![unread(), none()], false),
+        ("named, then empty", vec![unread(), vault(), none()], true),
+        ("named ahead", vec![vault(), unread(), none()], true),
+        ("named beside", vec![beside(), none()], true),
+        ("twice", vec![unread(), none(), unread(), none()], false),
+        ("kept ahead", vec![none(), unread()], false),
+    ];
+    let pi = (pi_turn as fn() -> Turn, ["a2#0", "r1#0", "r3#0"].as_slice());
+    let opencode = (opencode_turn as fn() -> Turn, ["a1#2", "a1#6"].as_slice());
+    for (turn, of_the_vault) in [pi, opencode] {
+        let turn = turn();
+        // The second tool's result, and what the listed one gave.
+        let (ledger, mut vaults) = (turn.results[1], turn.results.clone());
+        vaults.retain(|text| *text != ledger && !text.starts_with("velvet"));
+        vaults.extend(&turn.beside);
+        for ((case, lists, is_out), is_native) in
+            (cases.iter()).flat_map(|case| [(case, false), (case, true)])
+        {
+            // The last list comes to a second handler over the same store, but where each comes in one process.
+            let is_restarted = !["twice", "kept ahead"].contains(case);
+            let case = format!("{}, {case}, native: {is_native}", turn.harness);
+            let producer = Arc::new(ProducerState::default());
+            let (first, store, dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), keeping(none())).await;
+            let second = Handler::with_producer_factory_config_resolver(
+                Arc::new(TestProducerFactory {
+                    state: Arc::clone(&producer),
+                }),
+                keeping(none()),
+                Arc::new(MissingSessionResolver),
+            );
+            second.install_store_for_test(Arc::clone(&store));
+            second.kernel.set_expected(true);
+            let root = dir.path().join("second");
+            (second.kernel)
+                .open(root, StoreOpenPolicy::default(), second.cancel.clone())
+                .await;
+            let mut handler = &first;
+            let rows = || store.all_block_identities_for_test(SESSION);
+            let mut earlier = None;
+            for (at, tools) in lists.iter().enumerate() {
+                if is_restarted && at + 1 == lists.len() {
+                    handler = &second;
+                }
+                let mut bound =
+                    binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+                bound.config = keeping(tools.clone());
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+                pass_over(handler, &turn, &turn.rows).await;
+                let stored = rows();
+                pass_over(handler, &turn, &turn.rows).await;
+                assert_eq!(rows(), stored, "{case}, {at}, again");
+                // Where Eidnara folds, the digests of a list that names no tool stand under one that cannot be read.
+                let of_the_blocks = stored
+                    .values()
+                    .flatten()
+                    .map(|block| block.byte_fingerprint.clone());
+                let digests: Vec<_> = of_the_blocks.collect();
+                if let Some((true, earlier)) = &earlier
+                    && !is_native
+                {
+                    assert_eq!(&digests, earlier, "{case}, {at}: a digest stands");
+                }
+                earlier = Some((*tools == none() && !is_out, digests));
+            }
+            let is_unread = lists.last() == Some(&unread());
+            let words = |is_word: &dyn Fn(&memory_store::BlockIdentity) -> bool| -> Vec<String> {
+                let rows = rows().into_iter();
+                let ids = rows.flat_map(|(mid, blocks)| {
+                    let own = blocks
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, block)| is_word(block));
+                    own.map(|(index, _)| format!("{mid}#{index}"))
+                        .collect::<Vec<_>>()
+                });
+                ids.collect()
+            };
+            if !(is_native && is_unread) {
+                let expected = if *is_out { of_the_vault } else { &[] };
+                let stored = words(&|block| block.byte_fingerprint == TRANSIENT_DIGEST);
+                assert_eq!(stored, expected, "{case}");
+                // Each result and each answer has the mark there, and nothing else.
+                let marked = match (is_unread, turn.harness) {
+                    (false, _) => vec![],
+                    (_, "pi") => vec!["a2#0", "a3#0", "r1#0", "r2#0", "r3#0"],
+                    _ => vec!["a1#2", "a1#4", "a1#6"],
+                };
+                assert_eq!(words(&|block| block.unread_list), marked, "{case}");
+                let digest = hex(&turn.digests()[1]);
+                let has_its_digest = words(&|block| block.byte_fingerprint == digest).len() == 1;
+                assert_eq!(
+                    has_its_digest,
+                    !is_native || turn.harness == "opencode" && *is_out,
+                    "{case}"
+                );
+            }
+            if turn.harness == "pi" && is_native && !is_unread {
+                // Pi's compaction takes the second result and leaves the answer to it, which is no answer any more.
+                pass_over(handler, &turn, &turn.rows[5..]).await;
+                assert!(!rows().contains_key("a3"), "{case}");
+            }
+            if !is_native {
+                let folding = source_capture_tests::pass(handler, turn.request(40, 48_000)).await;
+                assert_eq!(folding["history_summarizer"]["fired"], true, "{case}");
+                wait_for_count(&producer.starts, 1).await;
+                wait_for_idle(&store).await;
+                assert!(
+                    !store.load_history_segments(SESSION).unwrap().is_empty(),
+                    "{case}"
+                );
+                source_capture_tests::pass(handler, turn.request(41, 48_000)).await;
+                let prompts = producer.prompts.lock().unwrap().concat();
+                assert_eq!(prompts.contains(ledger), !is_unread, "{case}: {prompts}");
+                let is_shown = !is_out && !is_unread;
+                // The turn ends on a result of the listed tool, which the model answers in the first later exchange.
+                let is_answer = rows()["la1"][0].byte_fingerprint == TRANSIENT_DIGEST;
+                assert_eq!(is_answer, !is_shown, "{case}");
+                assert_eq!(
+                    prompts.contains(turn.results[0]),
+                    is_shown,
+                    "{case}: {prompts}"
+                );
+            }
+            settled(handler).await;
+            let sources = |text: &str| {
+                let half = hex(&sha2::Sha256::digest(text.as_bytes())[1..16]);
+                let found = found_below(dir.path(), &[("it".to_owned(), half.into_bytes())]);
+                found
+                    .iter()
+                    .any(|found| found.ends_with("evidence_meta.artifact_digest: it"))
+            };
+            assert!(sources(ledger), "{case}");
+            if *is_out {
+                let texts = vaults
+                    .iter()
+                    .map(|text| (text.to_string(), text.as_bytes().to_vec()));
+                let found = found_below(dir.path(), &texts.collect::<Vec<_>>());
+                assert_eq!(found, BTreeSet::new(), "{case}");
+            } else {
+                assert!(sources(turn.results[0]), "{case}");
             }
         }
     }

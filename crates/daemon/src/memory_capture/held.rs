@@ -1,4 +1,5 @@
-//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), until a pass has shown whose
+//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), in a session that has withheld
+//! something, or where the session has lineage on another root or for another person alone, until a pass has shown whose
 //! words it holds.
 //!
 //! The model's first answer to a transient result is kept nowhere, and a plugin offers it as any other message. So an
@@ -290,7 +291,16 @@ impl Queue {
 }
 
 impl HandlerCore {
-    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
+    /// Whether something waits for a pass on a route of the session of `binding` that has the same list and person.
+    pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let holds = bindings.holds_of(binding);
+        holds
+            .iter()
+            .any(|hold| !lock_hold(hold).fragments.is_empty())
+    }
+
+    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
         let session = binding.session.clone();
@@ -299,7 +309,7 @@ impl HandlerCore {
         {
             // A route that binds meanwhile waits here, and then begins with what is shown now.
             let bindings = self.bindings.lock().expect("bindings mutex");
-            for hold in bindings.holds_of(&session, &binding.config.transient_tools) {
+            for hold in bindings.holds_of(binding) {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
                 let shown = held.show(&shown);

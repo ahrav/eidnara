@@ -185,8 +185,9 @@ Dependencies:
   summarizer is shown the call, the status, the size and the fixed words
   `output withheld` (#2491), which an edit cannot make stale. Where a pass
   between the fire and the commit changes the entry between a digest and the word, as under a list that newly takes a
-  result that was kept, or under an empty one, the entries differ and the commit is rejected. A result that already has the
-  word keeps it when its tool is named, and since #2396 while the list names any tool; a shell line that the user ran in
+  result that was kept, the entries differ and the commit is rejected. A result that already has the
+  word keeps it when its tool is named, and since #2423 whatever the list names, but for a word that has the mark of an
+  unreadable list, whose repair changes the word or the mark and so rejects the commit; a shell line that the user ran in
   Pi, and what was read of a file that they gave with a message, go by the list alone. A pass
   that meets the message with a late blank stores the entries of the new list
   too, without the blank
