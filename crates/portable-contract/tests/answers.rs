@@ -1473,6 +1473,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut bound = 0;
     let mut reached = 0;
     let mut ended = 0;
+    let mut found = 0;
     let mut asked = None;
     let mut refused = Vec::new();
     for line in document.lines() {
@@ -1551,6 +1552,32 @@ fn each_example_line_of_the_document_decodes() {
                     assert_eq!(answer.body, EndBody::Answered { outcome }, "{line}");
                     ended += 1;
                 }
+                // The example of a host's own records: each result is an entry that the Find carried, with its key
+                // and its revision as sent, and the answer holds one report for the one source.
+                Some(Request::Find(request)) => {
+                    let answer: FindAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    let FindBody::Found { results, sources } = answer.body else {
+                        panic!("{line} is no found answer");
+                    };
+                    let sent = request.candidates.expect("the example carries a set");
+                    let carried = |result: &FindResult| {
+                        (sent.iter()).any(|entry| {
+                            (&entry.source, &entry.key, entry.revision)
+                                == (&result.source, &result.key, result.revision)
+                        })
+                    };
+                    assert!(results.iter().all(carried), "{line}");
+                    assert!(
+                        (1..=request.limit as usize).contains(&results.len()),
+                        "{line}"
+                    );
+                    let reported: Vec<&str> = (sources.iter())
+                        .map(|report| report.source.as_str())
+                        .collect();
+                    assert_eq!(reported, request.sources, "{line}");
+                    found += 1;
+                }
                 other => panic!("{line} answers {other:?}, which has no arm here"),
             }
         }
@@ -1560,10 +1587,14 @@ fn each_example_line_of_the_document_decodes() {
     };
     assert_eq!(write.source, "host_references");
     assert!(matches!(write.form, WriteForm::Refer(_)));
-    assert_eq!(lines, 10, "the document's example lines");
+    assert_eq!(lines, 12, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");
     assert_eq!(ended, 1, "the document's answer to an `end`");
+    assert_eq!(
+        found, 1,
+        "the document's answer to a Find of a host's records"
+    );
     assert_eq!(
         refused,
         [Some("r-7".to_owned()), None],

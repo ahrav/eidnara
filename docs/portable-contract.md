@@ -674,6 +674,16 @@ of records tells them apart in its keys. A build that serves it lists it in Bind
 own, and a result returns both as they were sent: the host rereads a selected record through its own access and
 compares that record's revision with the result's.
 
+In this example `9c1f…` stands for the handle of a binding whose Bind listed `host_records`. The host sends the three
+records that the person may read. Two hold a term of the query, and the answer returns their keys and revisions as
+sent, as this repository's build ranks them, the record that holds both terms first; the third holds none and is no
+result:
+
+```json
+{"find":{"request_id":"f-1","handle":"9c1f…","query":"harbor plan","sources":["host_records"],"limit":2,"deadline_ms":500,"candidates":[{"source":"host_records","key":"docs/plan-7","revision":4,"fields":["Harbor plan","team north"]},{"source":"host_records","key":"docs/tide-table","revision":12,"fields":["tide table for the harbor"]},{"source":"host_records","key":"docs/menu","revision":1,"fields":["lunch"]}]}}
+{"request_id":"f-1","results":[{"source":"host_records","key":"docs/plan-7","revision":4},{"source":"host_records","key":"docs/tide-table","revision":12}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+```
+
 No capability lists `read` for `host_references`, so a Read of it answers `denied`, also for a reference that lies past
 the scan bound. A host hands a record in for a
 principal whenever that principal comes to be able to read it, at the record's creation, at a grant and at a grant
