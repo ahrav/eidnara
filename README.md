@@ -577,14 +577,16 @@ sessions of the two from mixing, and each can still read the other's files.
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
-Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. From
-`eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`: load
-them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
-`main`, go on here.
+Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
+page of the release that GitHub marks "Latest" holds the five packages built for Linux on x64, with `SHA256SUMS`, as
+that of each release of Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and
+holds no packages. Load the five, check them, and go on at "Install the tarballs into a directory of their own". To
+build them yourself, as for `main`, go on here.
 
-Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
-hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
+Build them from the [release](https://github.com/ahrav/eidnara/releases/latest) that GitHub marks "Latest": in a clone
+of this repository, take its tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no
+server for news of itself. To hear of the next release, choose Watch, then Custom, then Releases at the head of the
+repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
 and a C compiler that answers to the name `cc`, with its linker, as `gcc` with binutils, which Rust needs to link.
