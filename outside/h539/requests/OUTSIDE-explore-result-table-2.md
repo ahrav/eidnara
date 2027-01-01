@@ -1,0 +1,52 @@
+OUTSIDE explore: result table, second part
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead, the second part of `OUTSIDE-explore-result-table`.
+
+## What I have
+
+Seat h539 (explore, fields; O5.3, first half). The first part holds what the seat tried, one row a thing. Branch `eid-outside/eid-1/outside-h539-fields`.
+
+### Cases in which the statement was not met (the default branch's way)
+
+"An applied edit is confirmed before history advances" was not met in these passes, each of which moved the rendered boundary on behind a request that did not declare the boundary rendered before it:
+
+- through the handler: applies none, passes 3 to 7; one answer lost, pass 5; starts anew once, pass 4; one body sent twice, pass 5; two answers lost in a row, passes 5 and 6 (10 passes);
+- through the daemon process: the same ten, and pass 5 of the road with an edit (11 passes);
+- the road with an edit, from pass 5 on: a summary that no request had held stands in every later request, and the text that the message has now stands in none (handler: m6 and m5; daemon process: row m90).
+- in a real OpenCode 1.19.6: turn 33 of the conversation behind three lost answers, where the request jumps from three summaries to five (one pass in each of the three runs of that cell; with none, one and two lost answers there is no such pass, since no further segment was published before the consumer applied one).
+- in a real Pi 1.10.0: turn 37 of the conversation behind one lost answer, and the same behind two and three: the request that still declares the third segment is answered with the fifth, and holds 9 messages where the conversation with no answer lost holds 23, for five turns (`OUTSIDE-explore-one-lost-answer-folds-twice-in-pi`).
+
+In none of these did an applied answer lose a message (0 missing in 21 of 21 cells of the run through the daemon process). Under `held` the count is 0 in every road; under `held-where-declared` it is 0 in the roads whose request names a segment, and as on the default branch in the two that send `null`.
+
+### Sentences of the documents
+
+No sentence of a document is contradicted by a run of this seat. Three sentences say what the default branch does, and the runs agree with them word for word: D78 in `docs/DECISIONS.md` ("It is in use from the first answer of the daemon that holds it, also where that answer was lost on its way and no request had it"), Section 7.10.4 of `docs/host-wire-protocol.md` ("does not take back a segment once a response has rendered it, even where that response was lost on its way and no request held the segment"), and the comment at `newest_fold_below_an_edit` in `crates/daemon/src/transform.rs`. They are the sentences by which the statement of the source is not met, as seat h365 wrote on 30 December. One sentence is what the prototype stands on: Section 7.10.5, "`boundary` ... The consumer declares it on its next pass." The README says nothing of a confirmation of an edit (its table of harnesses has the column "History editing" and no word on it).
+
+### What the seat decided, and why
+
+1. The target: the first half of O5.3, at the one place where the record gives it up by decision (D78), since h365 had shown the gap from the wire document and no seat had built the other side. The second half (a user instruction against tool output) is in tickets' hands today (#2624, #2627, #2634) and was left.
+2. Three arms and not two: the first hold (`held`) made 22 of the daemon's tests fail, all of them with requests that declare nothing, so the seat added `held-where-declared` and measured both.
+3. The branch's build holds as `held` does (the bet's own words); the candidate that the seat proposes is `held-where-declared`. A test binary and the fixture take the arm from `H539_UNDECLARED_ADVANCE`.
+4. The run through the daemon process uses seat h365's consumer and rig, copied with one import's path changed, since that consumer was written from the wire document alone and is no work of this seat's hand.
+5. The hold takes the plan `Defer` for the whole pass, the smallest change that shows the idea; the seat did not build the hold of the coverage alone (`through_history_segment_seq`), which a version to land would take.
+6. In the real harness an answer is lost by an instrument in the client of the seat's branch, and not by a standing daemon: a daemon that stands still for the plugin's five seconds serves no pass, so it renders nothing that an answer could be lost behind. The instrument is off without its variable and is no part of a tree that lands.
+7. The real harnesses ran on the repository's own rigs as two earlier seats had put them together (h332's script for OpenCode, h365's for Pi), with a scripted provider that counts each request; the seat took one conversation shape for both and ran each cell three times.
+
+### What did not hold, and what the seat left
+
+- The default branch's advance behind an unapplied answer is narrower in a real conversation than on the seat's roads: it needs a further segment published before the consumer applies one (three lost answers in a row at a fold here; a segment at every turn on the roads). The seat's first way to lose an answer in the real harness (the daemon standing still) showed no case at all.
+- `held` as prototyped is no candidate to land: it also defers the hard fold that a session's descent owes (six tests) and an emergency pass's second run (two tests).
+- The hold takes the consumer's word, and the shipped client's word is the newest boundary that an answer told it, also where it published nothing of that answer (row 6, third road). For the statement to hold whole, the client would declare the boundary of its last published output.
+- The second part's comparison of texts is coarser than the default branch's `enforce_block_identity`, and it counts the numbers of the cut messages back from the rendered segment's end.
+- Not run: the shipped `eidnara-host` with its payload, the daemon's integration tests (`crates/daemon/tests`) and the plugins' whole suites under the arms (the three plugin test files nearest the client pass with the instrument in: 308 tests), a provider at 97 percent behind a held pass, a turn of many tool calls, a lost answer made by a real timeout behind a render (a daemon that stands still renders nothing).
+- The seat started the Python interpreter once by mistake to print its version (`OUTSIDE-explore-python-started-once`).
+
+### Checks run on the branch
+
+`cargo fmt --all -- --check` (0); `cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings` (0, behind each part); `scripts/forbid-comment-markers.sh` and `scripts/forbid-tool-literals.sh` (0); `bun run typecheck` in `packages/e2e-tests` and in `packages/opencode-plugin` (0); `biome check` of the seat's test file in the plugin (clean); the seat's own tests (4 library tests, 3 plugin tests) pass. The workspace's whole `clippy`, its docs and its test shards did not run.
+
+### Where it stands
+
+Requests: `OUTSIDE-explore-bet`, `OUTSIDE-explore-hold-until-declared`, `OUTSIDE-explore-hold-until-declared-2`, `OUTSIDE-explore-hold-until-declared-3`, `OUTSIDE-explore-one-lost-answer-folds-twice-in-pi`, `OUTSIDE-explore-edit-behind-a-lost-answer`, `OUTSIDE-explore-python-started-once`, `OUTSIDE-explore-result-table` and this second part, `OUTSIDE-explore-result`. Records: the branch under `outside/h539/records/` and this host under `~/research/outside/records/`.

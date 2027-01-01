@@ -61,3 +61,8 @@ Added with the run in a real Pi:
 - `outside/h539/records/real-pi/`: the lines of 36 runs (three arms, no answer lost and one, two and three lost,
   three runs each) and `table.txt`; `outside/h539/records/real-opencode/lines-advances-daemon-stands-still-three-turns.txt`
   is the OpenCode run in which the daemon stood still for three prompts.
+
+The requests of the seat (`outside/h539/requests/`), as they stood when the seat ended, with the lead's answers:
+`OUTSIDE-explore-bet`, `OUTSIDE-explore-hold-until-declared` with its parts `-2` and `-3`,
+`OUTSIDE-explore-one-lost-answer-folds-twice-in-pi`, `OUTSIDE-explore-edit-behind-a-lost-answer`,
+`OUTSIDE-explore-result-table` with `-2`, `OUTSIDE-explore-result`, `OUTSIDE-explore-python-started-once`.
