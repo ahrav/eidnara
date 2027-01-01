@@ -1,7 +1,7 @@
 # What the passive monitor measured
 
-Outside seat h527 (explore, fields; statement O1.6), 1 January 2027, 10:20 to 10:45 UTC, on one host: x86_64 Linux
-(`uname -m`), 96 cores, rustc 1.98.1, Bun 1.3.14, Node v24.24.0. The default branch stood at `8b7de089e4`.
+Outside seat h527 (explore, fields; statement O1.6), 1 January 2027, 10:20 to 12:00 UTC, on one host: x86_64 Linux
+(`uname -m`), 96 cores, rustc 1.98.1, Bun 1.3.14, Node v24.24.0, Perl 5.32.1. The default branch stood at `8b7de089e4`.
 
 ## What ran
 
@@ -324,9 +324,12 @@ Bind on purpose).
 
 ## What these runs leave open
 
-- One host, one run of each row but the seven alternating runs of section 1's timing. The builds are debug builds;
+- One host, one run of each row but the timings (seven alternating runs of the release set, five of a round, three
+  sessions of the largest Find). The builds are debug builds;
   the pinned build is the release's own.
-- The scripted provider and a development payload stand behind sections 1, 2 and 3 to 5. No model, no harness and no
+- The scripted provider stands behind sections 1 and 2 but for the rows on the pinned build, and a development
+  payload behind every run on a build of the checkout. Version 2's cases ran on a real build for four programs,
+  with three files left out. No model, no harness and no
   tool caller took part, so no row speaks of a host that forwards a tool caller's lines.
 - A pass of the checker says that the recorded lines broke no rule that a wire decides. It says nothing of the eight
   client rules of the reading side, of a Read that was never sent, or of a run that was not recorded.

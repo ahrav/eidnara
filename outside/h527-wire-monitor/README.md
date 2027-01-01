@@ -94,7 +94,9 @@ no daemon. `suite-through` is seat h461's `suite-run` with version 2's cases add
 program beside the run at the interface.
 
 `wiretap strict -- <gateway command>` is the writing side of a client by itself: it hands on only the lines that a
-client may write and answers the others itself, and passes every published case (`RESULTS.md`, section 11).
+client may write and answers the others itself. It gives every published case its result on the scripted provider
+and on the pinned build, and on a real build of the tip all but the three files that were not run there
+(`RESULTS.md`, section 11).
 
 `wiretap inject <fault> -- <gateway command>` is a client's fault on its gateway's side, for the measurement alone: it
 stands between a client and its gateway, so that the two together are a client with one fault in what it writes, and
