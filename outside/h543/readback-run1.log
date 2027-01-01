@@ -1,0 +1,13 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 1.35s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+tip: read back from the index behind the end: "the vault phrase quixomblatte opens the zorvexquill mill after dusk"
+secure_delete, cleanup of every class: read back from the index behind the end: "the vault phrase quixomblatte opens the zorvexquill mill after dusk"
+secure_delete, FTS5 secure-delete, cleanup of every class: read back from the index behind the end: ""
+test the_index_alone_gives_an_ended_rows_words_back_in_order_until_its_terms_are_taken_out ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.19s
+
+exit 0

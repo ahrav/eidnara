@@ -1,0 +1,52 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 4.24s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows | arm | run | window us an end | window log bytes an end | cleanup us a row | cleanup log bytes a row | rows taken |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1000 | tip | 0 | 158.2 | 9929 | 85.1 | 13142 | 100 |
+| 1000 | tip, cleanup of every class | 0 | 159.2 | 9929 | 80.1 | 13142 | 100 |
+| 1000 | secure_delete, cleanup of every class | 0 | 158.8 | 10259 | 84.8 | 13142 | 100 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 291.9 | 10259 | 87.3 | 13101 | 100 |
+| 1000 | tip | 1 | 157.5 | 9764 | 82.3 | 13225 | 100 |
+| 1000 | tip, cleanup of every class | 1 | 159.3 | 9764 | 84.0 | 13225 | 100 |
+| 1000 | secure_delete, cleanup of every class | 1 | 161.0 | 10094 | 85.5 | 13225 | 100 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 289.1 | 10135 | 85.7 | 13184 | 100 |
+| 1000 | tip | 2 | 159.6 | 9929 | 86.4 | 13225 | 100 |
+| 1000 | tip, cleanup of every class | 2 | 160.2 | 9929 | 86.0 | 13225 | 100 |
+| 1000 | secure_delete, cleanup of every class | 2 | 158.8 | 10259 | 86.3 | 13225 | 100 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 291.2 | 10259 | 91.1 | 13184 | 100 |
+| 1000 | tip | 3 | 159.4 | 9847 | 85.7 | 13307 | 100 |
+| 1000 | tip, cleanup of every class | 3 | 161.7 | 9847 | 79.0 | 13307 | 100 |
+| 1000 | secure_delete, cleanup of every class | 3 | 161.3 | 10176 | 84.1 | 13307 | 100 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 292.0 | 10259 | 86.4 | 13266 | 100 |
+| 1000 | tip | 4 | 159.1 | 9929 | 80.5 | 13225 | 100 |
+| 1000 | tip, cleanup of every class | 4 | 156.3 | 9929 | 85.8 | 13225 | 100 |
+| 1000 | secure_delete, cleanup of every class | 4 | 159.7 | 10259 | 85.7 | 13225 | 100 |
+| 1000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 290.4 | 10300 | 86.1 | 13184 | 100 |
+| 10000 | tip | 0 | 173.3 | 23813 | 135.7 | 36544 | 100 |
+| 10000 | tip, cleanup of every class | 0 | 177.6 | 23813 | 136.6 | 36544 | 100 |
+| 10000 | secure_delete, cleanup of every class | 0 | 176.0 | 23813 | 137.5 | 36544 | 100 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 337.2 | 39593 | 141.6 | 36544 | 100 |
+| 10000 | tip | 1 | 177.8 | 23772 | 137.6 | 36214 | 100 |
+| 10000 | tip, cleanup of every class | 1 | 175.9 | 23772 | 136.3 | 36214 | 100 |
+| 10000 | secure_delete, cleanup of every class | 1 | 175.9 | 23772 | 135.3 | 36214 | 100 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 343.7 | 40129 | 140.9 | 36214 | 100 |
+| 10000 | tip | 2 | 177.8 | 23813 | 137.0 | 36050 | 100 |
+| 10000 | tip, cleanup of every class | 2 | 179.0 | 23813 | 134.9 | 36050 | 100 |
+| 10000 | secure_delete, cleanup of every class | 2 | 176.9 | 23813 | 136.4 | 36050 | 100 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 339.6 | 39923 | 140.7 | 36050 | 100 |
+| 10000 | tip | 3 | 176.0 | 23649 | 137.8 | 36544 | 100 |
+| 10000 | tip, cleanup of every class | 3 | 175.1 | 23649 | 136.2 | 36544 | 100 |
+| 10000 | secure_delete, cleanup of every class | 3 | 177.6 | 23649 | 137.0 | 36544 | 100 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 338.1 | 40129 | 142.0 | 36544 | 100 |
+| 10000 | tip | 4 | 174.7 | 23566 | 137.5 | 36626 | 100 |
+| 10000 | tip, cleanup of every class | 4 | 174.0 | 23566 | 136.0 | 36626 | 100 |
+| 10000 | secure_delete, cleanup of every class | 4 | 178.2 | 23566 | 138.0 | 36626 | 100 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 341.0 | 40170 | 143.6 | 36626 | 100 |
+test the_cost_of_an_end_in_one_window_of_a_hundred ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 34.72s
+
+exit 0

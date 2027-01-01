@@ -988,21 +988,38 @@ fn the_standing_cleanup_takes_no_row_of_another_class() {
 fn how_many_one_row_windows_the_terms_of_an_ended_row_outlast() {
     let cap = list("H543_WINDOWS", &[3_000])[0];
     println!(
-        "| rows at the end | arm | segment entries of the ended word behind the end | windows until none | entries at the last look | text in `payloads` at the last look |\n| --- | --- | --- | --- | --- | --- |"
+        "| rows at the end | arm | the ended row is the family's | segment entries of the ended word behind the end | windows until the index no longer gives the row back whole | windows until it gives none of its words | windows until no entry of the ended word | entries at the last look | text in `payloads` at the last look |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
     );
     for base in list("H543_BASES", &[300, 5_000, 20_000]) {
-        for arm in [Arm::Tip, Arm::ZeroingAndTerms] {
+        for (arm, oldest) in [
+            (Arm::Tip, true),
+            (Arm::Tip, false),
+            (Arm::ZeroingAndTerms, true),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let store = arm.open(dir.path());
             let mut rows = filler("canonical_claims", base, 0x5eed);
-            rows.push(Row::new("canonical_claims", "twin", twin_text()));
             let ended = Row::new("canonical_claims", "ended", ended_text());
-            rows.push(ended.clone());
+            let twin = Row::new("canonical_claims", "twin", twin_text());
+            // The ended row stands in the first batch, and so in the index's oldest segment, or in the last.
+            if oldest {
+                rows.insert(0, twin);
+                rows.insert(0, ended.clone());
+            } else {
+                rows.push(twin);
+                rows.push(ended.clone());
+            }
             let mut through = apply_rows(&store, &rows, 2, true) + 1;
             end_rows(&store, &[&ended], through, TombstoneReason::Purged);
             let behind = in_segments(&segment_leaves(&store), ENDED_WORD).0;
+            let rowid = retrieval::lexical::rowid(&ended.occurrence_id()).unwrap();
+            let text = ended_text();
             let mut lcg = Lcg(0xfeed);
             let (mut windows, mut left_at, mut last) = (0, None, behind);
+            // Behind the end itself: does the index still give the row back, whole or in part?
+            let back = read_back(&store, rowid, 0);
+            let (mut not_whole_at, mut none_at) =
+                ((back != text).then_some(0), back.is_empty().then_some(0));
             while windows < cap && last > 0 {
                 let later = Row::new(
                     "canonical_claims",
@@ -1016,15 +1033,34 @@ fn how_many_one_row_windows_the_terms_of_an_ended_row_outlast() {
                     if last == 0 {
                         left_at = Some(windows);
                     }
+                    if none_at.is_none() {
+                        let back = read_back(&store, rowid, 0);
+                        if not_whole_at.is_none() && back != text {
+                            not_whole_at = Some(windows);
+                        }
+                        if back.is_empty() {
+                            none_at = Some(windows);
+                        }
+                    }
                 }
             }
             let seen = look(&store, dir.path(), &ended);
+            let at = |found: Option<usize>| {
+                found.map_or(format!("more than {windows}"), |at| {
+                    if at == 0 {
+                        "0".to_string()
+                    } else {
+                        format!("{at} (to within 5)")
+                    }
+                })
+            };
             println!(
-                "| {base} | {} | {behind} | {} | {last} | {} |",
+                "| {base} | {} | {} | {behind} | {} | {} | {} | {last} | {} |",
                 arm.name(),
-                left_at.map_or(format!("more than {windows}"), |at| format!(
-                    "{at} (to within 5)"
-                )),
+                if oldest { "oldest" } else { "newest" },
+                at(not_whole_at),
+                at(none_at),
+                at(left_at),
                 seen.payload,
             );
         }
@@ -1078,4 +1114,221 @@ fn a_family_installed_by_this_build_takes_terms_out_at_delete() {
         })
         .unwrap();
     assert_eq!(set, 1);
+}
+
+/// The same family as [`timed`], with the hundred rows ended in one window, one transaction and one sync, so that
+/// the line shows what an end costs where the sync is shared: the time and the log bytes of the window by its rows.
+fn timed_window(arm: Arm, size: usize, repeat: usize) -> String {
+    const ENDS: usize = 100;
+    let dir = tempfile::tempdir().unwrap();
+    let store = arm.open(dir.path());
+    let rows = filler("messages", size, 0x71ed + repeat as u64);
+    let through = apply_rows(&store, &rows, 2, true) + 1;
+    truncate_log(&store);
+    store
+        .with_conn_unfenced(|conn| conn.pragma_update(None, "wal_autocheckpoint", 0_i64))
+        .unwrap();
+    let step = (size / ENDS).max(1);
+    let ending: Vec<&Row> = rows.iter().step_by(step).take(ENDS).collect();
+    let began = std::time::Instant::now();
+    end_rows(
+        &store,
+        &ending,
+        through,
+        TombstoneReason::EvidenceInvalidated,
+    );
+    let window = began.elapsed();
+    let window_log = file_len(&wal_path(dir.path()));
+    let began = std::time::Instant::now();
+    let taken = arm.cleanup(&store, through);
+    let cleanup = began.elapsed();
+    let all_log = file_len(&wal_path(dir.path()));
+    format!(
+        "| {size} | {} | {repeat} | {:.1} | {} | {:.1} | {} | {} |",
+        arm.name(),
+        window.as_secs_f64() * 1e6 / ending.len() as f64,
+        window_log / ending.len() as u64,
+        cleanup.as_secs_f64() * 1e6 / taken.max(1) as f64,
+        (all_log - window_log.min(all_log)) / taken.max(1) as u64,
+        taken,
+    )
+}
+
+/// Prints the table of one window of a hundred ends. Run by name and in a release build:
+/// `cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture one_window`.
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table of times"]
+fn the_cost_of_an_end_in_one_window_of_a_hundred() {
+    let sizes = list("H543_SIZES", &[1_000, 10_000]);
+    let repeats = list("H543_REPEATS", &[5])[0];
+    println!(
+        "| rows | arm | run | window us an end | window log bytes an end | cleanup us a row | cleanup log bytes a row | rows taken |\n| --- | --- | --- | --- | --- | --- | --- | --- |"
+    );
+    for size in sizes {
+        for repeat in 0..repeats {
+            for arm in Arm::ALL {
+                println!("{}", timed_window(arm, size, repeat));
+            }
+        }
+    }
+}
+
+/// One entry of a term's doclist on a leaf: the row, whether it is a delete key, and its positions by column.
+struct Posting {
+    term: Vec<u8>,
+    rowid: i64,
+    delete_key: bool,
+    /// `(column, offset)` of each occurrence of the term in the row.
+    places: Vec<(u64, u64)>,
+}
+
+/// The doclist entries of every term that starts on `block`, read as FTS5 lays them out under `detail = full`: the
+/// first rowid whole and each later one as a difference, and behind each rowid the size of its position list (twice
+/// the bytes, plus one for a delete key) and the list itself, whose values are offsets plus two, with a byte 0x01
+/// ahead of a column's number. A doclist that runs on to another leaf is read as far as this leaf holds it.
+fn leaf_postings(block: &[u8]) -> Vec<Posting> {
+    let mut postings = Vec::new();
+    if block.len() < 4 {
+        return postings;
+    }
+    let footer = usize::from(u16::from_be_bytes([block[2], block[3]]));
+    if footer > block.len() {
+        return postings;
+    }
+    // The start of each term from the footer, and the end of its doclist: the next term's start, or the footer.
+    let mut starts = Vec::new();
+    let (mut at, mut offset) = (footer, 0usize);
+    while at < block.len() {
+        let Some(delta) = varint(block, &mut at) else {
+            break;
+        };
+        offset += delta as usize;
+        starts.push(offset);
+    }
+    let mut previous: Vec<u8> = Vec::new();
+    for (index, start) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(footer);
+        let mut cursor = *start;
+        let keep = if index == 0 {
+            0
+        } else {
+            match varint(block, &mut cursor) {
+                Some(keep) => keep as usize,
+                None => break,
+            }
+        };
+        let Some(new) = varint(block, &mut cursor) else {
+            break;
+        };
+        let new = new as usize;
+        if keep > previous.len() || cursor + new > end {
+            break;
+        }
+        let mut term = previous[..keep].to_vec();
+        term.extend_from_slice(&block[cursor..cursor + new]);
+        cursor += new;
+        previous.clone_from(&term);
+        let mut rowid = 0i64;
+        while cursor < end {
+            let Some(step) = varint(block, &mut cursor) else {
+                break;
+            };
+            rowid = rowid.wrapping_add(step as i64);
+            let Some(size) = varint(block, &mut cursor) else {
+                break;
+            };
+            let (bytes, delete_key) = ((size >> 1) as usize, size & 1 == 1);
+            let list_end = (cursor + bytes).min(end);
+            let (mut column, mut place) = (0u64, 0u64);
+            let mut places = Vec::new();
+            while cursor < list_end {
+                let Some(value) = varint(block, &mut cursor) else {
+                    break;
+                };
+                if value == 1 {
+                    column = varint(block, &mut cursor).unwrap_or(0);
+                    place = 0;
+                } else {
+                    place += value.saturating_sub(2);
+                    places.push((column, place));
+                }
+            }
+            cursor = list_end;
+            postings.push(Posting {
+                term: term.clone(),
+                rowid,
+                delete_key,
+                places,
+            });
+        }
+    }
+    postings
+}
+
+/// The words of column `column` that the index's segments still hold for the lexical row `rowid`, in their order in
+/// the row: what a holder of the file reads back of a row from the index alone.
+fn read_back(store: &SqliteStore, rowid: i64, column: u64) -> String {
+    let mut words: Vec<(u64, String)> = Vec::new();
+    for leaf in segment_leaves(store) {
+        for posting in leaf_postings(&leaf) {
+            if posting.rowid != rowid || posting.delete_key {
+                continue;
+            }
+            let word = String::from_utf8_lossy(&posting.term[1..]).into_owned();
+            for (at_column, place) in &posting.places {
+                if *at_column == column {
+                    words.push((*place, word.clone()));
+                }
+            }
+        }
+    }
+    words.sort();
+    words.dedup();
+    words
+        .into_iter()
+        .map(|(_, word)| word)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What a holder of the file reads back of an ended row from the index alone. On the tip, and with `secure_delete`
+/// alone behind a cleanup that took the row, its payload and its vector, the index gives the row's words back in
+/// their order; with FTS5's option it gives nothing.
+#[test]
+fn the_index_alone_gives_an_ended_rows_words_back_in_order_until_its_terms_are_taken_out() {
+    let text = ended_text();
+    for (arm, reads_back) in [
+        (Arm::Tip, true),
+        (Arm::Zeroing, true),
+        (Arm::ZeroingAndTerms, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = arm.open(dir.path());
+        let (rows, ended) = walk_rows("canonical_claims");
+        let through = apply_rows(&store, &rows, 2, true) + 1;
+        let rowid = retrieval::lexical::rowid(&ended.occurrence_id()).unwrap();
+        assert_eq!(read_back(&store, rowid, 0), text, "{arm:?}: the live row");
+        end_rows(&store, &[&ended], through, TombstoneReason::Purged);
+        arm.cleanup(&store, through);
+        truncate_log(&store);
+        let seen = look(&store, dir.path(), &ended);
+        assert_eq!(seen.matched, 0, "{arm:?}: no search finds the ended row");
+        let back = read_back(&store, rowid, 0);
+        println!(
+            "{}: read back from the index behind the end: {back:?}",
+            arm.name()
+        );
+        if reads_back {
+            assert_eq!(back, text, "{arm:?}");
+        } else {
+            assert_eq!(back, "", "{arm:?}");
+        }
+        if arm == Arm::Zeroing {
+            assert_eq!(
+                (seen.payload, seen.main[0], seen.log[0]),
+                (0, 0, 0),
+                "the text itself is gone from the tables, the file and the log"
+            );
+        }
+    }
 }

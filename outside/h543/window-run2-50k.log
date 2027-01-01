@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 0.13s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows | arm | run | window us an end | window log bytes an end | cleanup us a row | cleanup log bytes a row | rows taken |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 50000 | tip | 0 | 206.3 | 29293 | 154.6 | 40664 | 100 |
+test the_cost_of_an_end_in_one_window_of_a_hundred has been running for over 60 seconds
+| 50000 | tip, cleanup of every class | 0 | 205.3 | 29293 | 153.9 | 40664 | 100 |
+| 50000 | secure_delete, cleanup of every class | 0 | 206.7 | 29293 | 151.1 | 40664 | 100 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 577.1 | 67650 | 171.9 | 40664 | 100 |
+| 50000 | tip | 1 | 203.2 | 29252 | 154.7 | 40829 | 100 |
+| 50000 | tip, cleanup of every class | 1 | 209.0 | 29252 | 156.5 | 40829 | 100 |
+| 50000 | secure_delete, cleanup of every class | 1 | 206.7 | 29252 | 154.0 | 40829 | 100 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 580.4 | 69051 | 169.5 | 40829 | 100 |
+| 50000 | tip | 2 | 206.7 | 29334 | 152.6 | 40746 | 100 |
+| 50000 | tip, cleanup of every class | 2 | 207.5 | 29334 | 152.6 | 40746 | 100 |
+| 50000 | secure_delete, cleanup of every class | 2 | 210.1 | 29334 | 154.8 | 40746 | 100 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 568.5 | 67897 | 174.1 | 40746 | 100 |
+test the_cost_of_an_end_in_one_window_of_a_hundred ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 455.68s
+

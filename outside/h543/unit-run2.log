@@ -1,0 +1,18 @@
+    Finished `release` profile [optimized] target(s) in 0.14s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 10 tests
+test how_many_one_row_windows_the_terms_of_an_ended_row_outlast ... ignored, a measurement of the outside seat h543; it prints a table
+test the_cost_of_an_end_in_one_window_of_a_hundred ... ignored, a measurement of the outside seat h543; it prints a table of times
+test the_cost_of_an_end_in_place_beside_a_family_built_anew ... ignored, a measurement of the outside seat h543; it prints a table of times
+test the_keys_that_exact_lookup_holds_of_an_ended_claim ... ignored, a measurement of the outside seat h543; it prints the exact-lookup rows of an ended claim
+test the_table_of_what_stands_of_an_ended_row_by_state ... ignored, a measurement of the outside seat h543; it prints a table and asserts nothing of the tip
+test a_family_installed_by_this_build_takes_terms_out_at_delete ... ok
+test the_reader_finds_a_term_that_a_search_for_its_bytes_in_the_segments_misses ... ok
+test the_standing_cleanup_takes_no_row_of_another_class ... ok
+test the_index_alone_gives_an_ended_rows_words_back_in_order_until_its_terms_are_taken_out ... ok
+test an_ended_row_of_any_class_leaves_no_form_of_its_text_in_the_file_under_the_three_parts ... ok
+
+test result: ok. 5 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+exit 0
