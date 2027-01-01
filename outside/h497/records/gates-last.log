@@ -1,0 +1,10 @@
+# outside seat h497: at the seat's last source (the commit behind 55a37ee45e), which differs from f11e2260e7 by what h497_pages_meanwhile prints
+== cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.15s
+exit=0
+== cargo fmt --all -- --check: exit 0
+== scripts/forbid-comment-markers.sh: exit 0
+== scripts/forbid-tool-literals.sh: exit 0
+== cargo test --release --locked -p daemon --all-features --test workspace_lifecycle
+test result: ok. 249 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 33.08s
+exit=0

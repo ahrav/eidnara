@@ -33,3 +33,14 @@ So under the landed rule each changed pointer waits for the page that is under w
 **Limits.** One query that one reference holds; a page that serves many rows was not run. The pages are sent to the daemon's route in the test's process, with no gateway in front, so a Find's own work between two pages is not in it and the pages here follow each other more closely than a Find's would. 2,000, 20,000 and 131,072 references; one run of each rule at the last, and none with the checkpoint refused. Two runs of each rule at 20,000, which agree within 2 percent on the medians of the hand-ins.
 
 **Records.** `~/research/outside/q-pages-*.tsv`; on the branch under `outside/h497/` with the seat's last commit.
+
+**Added by the seat at 05:04 UTC: what the debt pays for that, measured later on the same build.** The test now also tells how long each change's earlier text stood behind its answer under the debt, and how many of the payer's checkpoints a page held back (`~/research/outside/q-pages-debt100-20k-run4.tsv`, `q-pages-debt20-20k-run4.tsv`, and the two `-wait60-` runs; 20,000 references, 300 changes, one run each):
+
+| period; wait for a reader | checkpoints during the 300 changes beside the pages | of them held back | the earlier text stood behind its answer: median, 95th, largest | the same with no pages |
+| --- | --- | --- | --- | --- |
+| 100 ms; 25 ms | 17 | 8 | 176 ms, 429 ms, 503 ms | 68 ms, 125 ms, 207 ms |
+| 20 ms; 25 ms | 45 | 21 | 80 ms, 207 ms, 281 ms | 21 ms, 32 ms, 48 ms |
+| 100 ms; 60 ms | 15 | 5 | 127 ms, 570 ms, 638 ms | 66 ms, 108 ms, 207 ms |
+| 20 ms; 60 ms | 41 | 18 | 123 ms, 319 ms, 454 ms | 22 ms, 33 ms, 49 ms |
+
+So beside pages that follow each other without a gap, a third to a half of the debt's checkpoints are held back and run again, whatever of the two waits they are given, and an earlier text stands up to 0.3 to 0.6 s behind its answer where it stands two periods at the most with no reader. Every debt was paid once the pages had ended (the test waits for that). The landed rule has no such time: it pays by making each change wait for the page. A ticket of the debt would want a bound here that the prototype lacks, for one a request that waits as the landed one does once the oldest debt is older than a set time.

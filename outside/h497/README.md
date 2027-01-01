@@ -49,7 +49,8 @@ that a run prints begins `h497`.
 | `left-*`, `t-*` | `a3b5d832aa`, whose product code is that of `95c4e12492` |
 | `q-*` | `f11e2260e7`, the same product code |
 | `under-the-rule-run1.txt` | `a3b5d832aa` with an edit of `crates/daemon/tests/support/kernel_daemon.rs` that is not committed: the rule on for every daemon of the suite |
-| `gates-a3b5d832aa.log`, `gates-f11e2260e7.log` | the repository's gates at those commits |
+| `q-pages-*-run3`, `-run4`, `-wait60-*` | the seat's last source, whose test `h497_pages_meanwhile` also prints the payer's counts and how long a text stood unpaid |
+| `gates-a3b5d832aa.log`, `gates-f11e2260e7.log`, `gates-last.log` | the repository's gates at those commits and at the seat's last source |
 
 The host is x86_64 with 96 cores; the data roots stood on xfs over an NVMe device, where a 4 KiB write with
 `oflag=dsync` takes 1.9 ms and an overwrite in place 0.88 ms.

@@ -835,11 +835,14 @@ async fn h497_pages_meanwhile() {
     if arm() == "debt" {
         paid(&daemon).await;
     }
-    println!("h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\trows_of_the_last_page");
+    println!(
+        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tthe_payer_or_the_last_pages_rows"
+    );
     for (phase, revision, with_pages) in [("alone", 2, false), ("beside pages", 3, true)] {
         let ended = std::sync::atomic::AtomicBool::new(false);
+        let owed_ahead = daemon.store().purge_debt().owed;
         let host = async {
-            let mut took = Vec::new();
+            let (mut took, mut answered) = (Vec::new(), Vec::new());
             for index in 0..over {
                 let operation = refer(
                     &format!("ledger-{index:06}"),
@@ -851,9 +854,10 @@ async fn h497_pages_meanwhile() {
                     timed(&daemon, alice, &format!("{phase}-{index}"), operation).await;
                 assert_eq!(answer["outcome"], "done", "{answer}");
                 took.push(call);
+                answered.push(Instant::now());
             }
             ended.store(true, SeqCst);
-            took
+            (took, answered)
         };
         let pages = async {
             let (mut took, mut rows) = (Vec::new(), 0);
@@ -869,10 +873,26 @@ async fn h497_pages_meanwhile() {
             }
             (took, rows)
         };
-        let (mut host, (mut pages, rows)) = tokio::join!(host, pages);
-        row(&format!("hand-ins over, {phase}"), &mut host, "");
+        let ((mut host, answered), (mut pages, rows)) = tokio::join!(host, pages);
+        // What the payer had come to when the host's last call was answered, ahead of any wait for it.
+        let debt = daemon.store().purge_debt();
+        let payer = format!(
+            "owed {} paid {} runs {} in a request {} held back {}",
+            debt.owed, debt.paid, debt.runs, debt.runs_in_a_request, debt.held_back
+        );
+        row(&format!("hand-ins over, {phase}"), &mut host, &payer);
         if with_pages {
             row("the pages beside them", &mut pages, &rows.to_string());
+        }
+        // Under the debt: how long each change stood unpaid behind its answer, once every debt is paid.
+        let stood = unpaid(&daemon, owed_ahead, &answered).await;
+        if let (Some(largest), Some(median)) = (stood.last(), stood.get(stood.len() / 2)) {
+            let at_95 = stood[(stood.len() - 1) * 95 / 100];
+            println!(
+                "h497\t{}\tunpaid behind the answers, {phase}\t{}\t{median:.0}\t{at_95:.0}\t{largest:.0}",
+                arm(),
+                stood.len()
+            );
         }
     }
 }

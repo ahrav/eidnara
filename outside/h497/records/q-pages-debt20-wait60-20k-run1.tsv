@@ -1,0 +1,8 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	the_payer_or_the_last_pages_rows
+h497	debt	hand-ins over, alone	300	4731	13885	15357	1.919	owed 301 paid 296 runs 51 in a request 50 held back 0
+h497	debt	unpaid behind the answers, alone	300	21960	32567	48908
+h497	debt	hand-ins over, beside pages	300	4898	65502	96178	3.094	owed 601 paid 587 runs 92 in a request 67 held back 18
+h497	debt	the pages beside them	267	11393	16509	33556	3.102	1
+h497	debt	unpaid behind the answers, beside pages	300	123187	319105	453741
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 92.80s
+exit=0
