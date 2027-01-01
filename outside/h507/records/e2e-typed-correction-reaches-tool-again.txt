@@ -1,0 +1,20 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-typed-correction-reaches-tool.test.ts:
+h507 storedFirst: [["User stated: Name every log file with the prefix kx42.","visible"]]
+h507 toolFindBefore: {"structured":{"request_id":"call-1","results":[{"key":"mem_4e99d33640103c00d664ed089cf0cfa5","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 toolReadBefore: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Name every log file with the prefix kx42.","summary":"User stated: Name every log file with the prefix kx42."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 storedBehind: [["User stated: Name every log file with the prefix kx43.","visible"]]
+h507 rowsBehind: [{"id":"mem_b4d7c1b0f4f630809d53f4871d5dd98d","summary":"User stated: Name every log file with the prefix kx43.","visibility":"visible"}]
+h507 toolReadKeptPair: {"structured":{"key":"mem_4e99d33640103c00d664ed089cf0cfa5","outcome":"changed","request_id":"call-1","revision":2},"texts":["Read again with the key and revision it names, at most three times for one Read."]}
+h507 toolReadNextRevision: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Name every log file with the prefix kx43.","summary":"User stated: Name every log file with the prefix kx43."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":2},"texts":["Use the content; it is current at the revision asked for."]}
+h507 toolFindOldWord: {"structured":{"request_id":"call-3","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+h507 toolFindNewWord: {"structured":{"request_id":"call-4","results":[{"key":"mem_4e99d33640103c00d664ed089cf0cfa5","provenance":{"scope":"workspace"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 toolFindBoth: {"structured":{"request_id":"call-5","results":[{"key":"mem_4e99d33640103c00d664ed089cf0cfa5","provenance":{"scope":"workspace"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+(pass) a correction typed in Pi, read from a harness with tool access alone > is stored [0.29ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [4.97s]
+exit 0

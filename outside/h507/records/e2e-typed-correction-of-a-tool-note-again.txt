@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-typed-correction-of-a-tool-note.test.ts:
+h507 toolPut: {"structured":{"key":"mem_caaf641a9f3c1917aaa72b6290599a98","outcome":"written","request_id":"call-1","revision":1},"texts":["For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."]}
+h507 toolFindBefore: {"structured":{"request_id":"call-2","results":[{"key":"mem_caaf641a9f3c1917aaa72b6290599a98","label":"inferred","provenance":{"author":"me","scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."]}
+h507 rowsBehind: [{"id":"mem_b02d7b94a9a323518e7137c5ca517bcd","summary":"User stated: Name every cache file with the prefix kq56.","visibility":"visible"}]
+h507 toolReadKeptPair: {"structured":{"outcome":"missing","request_id":"call-1"},"texts":["Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding."]}
+h507 toolFindOldWord: {"structured":{"request_id":"call-2","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+h507 toolFindNewWord: {"structured":{"request_id":"call-3","results":[{"key":"mem_b02d7b94a9a323518e7137c5ca517bcd","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 toolFindBoth: {"structured":{"request_id":"call-4","results":[{"key":"mem_b02d7b94a9a323518e7137c5ca517bcd","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 toolPutAgain: {"structured":{"key":"mem_caaf641a9f3c1917aaa72b6290599a98","outcome":"written","request_id":"call-5","revision":1},"texts":["For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."]}
+(pass) a note of the tool-only harness, corrected by a sentence typed in Pi > is stored [0.31ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [3.87s]
+exit 0

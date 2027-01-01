@@ -58,3 +58,14 @@ TOOL SAID: {"key":"mem_135677f3e4e0f2765f7187b897649052","outcome":"written","re
 TOOL SAID: {"outcome":"missing","request_id":"call-2"}
 status: 0
 count behind: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+## CC9 removing it, as the README gives it, from the project's root
+$ claude mcp remove eidnara --scope local
+Removed MCP server eidnara from local config
+File modified: /data/tsw/tmp/h507.J4b8k6/home/.claude.json [project: /data/tsw/tmp/h507.J4b8k6/ccproj]
+status: 0
+$ claude mcp get eidnara
+No MCP server named "eidnara". Run `claude mcp add` to add one.
+status: 1
+$ claude mcp list
+No MCP servers configured. Use `claude mcp add` to add a server.
+status: 0

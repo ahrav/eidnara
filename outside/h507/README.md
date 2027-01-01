@@ -12,13 +12,13 @@ and belongs to no tree that a ticket lands.
 
 | Path | Holds |
 | --- | --- |
-| `result-table.md` | every cell, rows 1 to 76: what was done, the answer word for word, the count behind it, and the README's sentence that the cell holds or contradicts |
-| `records/*.txt` | the cells as the runs printed them, one file a part; `e2e-*.txt` are the runs of the tests in the real harnesses; `cc01-claude-code.txt` the walk in a real Claude Code 2.1.358, with the scripted model's side in `records/claude-peer/` (the system text left out, long texts cut at 400 characters) |
-| `logs/` | the build and install of the README's Install block, step by step, the checks of the prototypes, and the runs for the lead's question 1 (`17`, `18`, `19`) |
+| `result-table.md` | every cell, rows 1 to 80: what was done, the answer word for word, the count behind it, and the README's sentence that the cell holds or contradicts |
+| `records/*.txt` | the cells as the runs printed them, one file a part; `e2e-*.txt` are the runs of the tests in the real harnesses (`-again` the second run of each research test); `cc01-claude-code.txt` the walk in a real Claude Code 2.1.358, with the scripted model's side in `records/claude-peer/` (the system text left out, long texts cut at 400 characters) |
+| `logs/` | the build and install of the README's Install block, step by step, the checks of the prototypes, the runs for the lead's question 1 (`17` to `20`), and the repository's local checks at the branch's head (`21`, `22`) |
 | `rig/env.sh`, `rig/mcp.ts`, `rig/lines.ts` | the environment of every process of the seat, its client of the real tool mode (`eidnara-host gateway --tools`) in the place of a harness with tool access alone, and a host of the plain gateway |
 | `rig/tool.ts` | the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the mark, list and show of `/eidnara-memory-mark` over the plugins' client, taken from seat h383's rig |
 | `rig/claude-peer.ts` | a scripted model behind Anthropic's Messages API on this host alone, for Claude Code by `ANTHROPIC_BASE_URL`, after the second door of seat h245's `peer.ts`; no provider and no key of any account |
-| `rig/h507-*.test.ts` | six research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server, and with a permission rule for its write tool; a correction typed in Pi of a typed rule and of a tool-written note, read from the tool mode; one name in both houses |
+| `rig/h507-*.test.ts` | seven research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server, and with a permission rule for its write tool; a correction typed in Pi of a typed rule and of a tool-written note, read from the tool mode; one name in both houses; a real Pi agent on the tool's notes |
 | `requests/` | the seat's requests as filed |
 
 In the tree, above `c3e239dc3e`:

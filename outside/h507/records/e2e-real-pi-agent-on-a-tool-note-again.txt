@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-real-pi-agent-on-a-tool-note.test.ts:
+h507 toolPuts: [{"key":"mem_3d198128b2355654067a2233129309d3","outcome":"written","request_id":"call-1","revision":1},{"key":"mem_b3cfadc1cf1f27af8172390fdef0c88b","outcome":"written","request_id":"call-2","revision":1}]
+h507 piReviseNoCategory: "Error: mem_3d198128b2355654067a2233129309d3 is filed under the category FACT, which is none of this tool's: another writer stored it, as a gateway's write does. Nothing was written. To change it here, state in 'category' one of PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, or FINDING with 'evidence'."
+h507 piReviseNaming: "{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_60a9e01266ea0072523d212cfbec0969\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3d198128b2355654067a2233129309d3\",\"mem_60a9e01266ea0072523d212cfbec0969\"]}"
+h507 toolReadABehind: [{"key":"mem_3d198128b2355654067a2233129309d3","outcome":"changed","request_id":"call-1","revision":2},{"content":{"category":"NAMING","rationale":"the hour moved","summary":"The north buoy is lit at sunset."},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":2}]
+h507 personsMark: {"kind":"applied","result":{"object_id":"mem_b3cfadc1cf1f27af8172390fdef0c88b","event":"mark_stale","outcome":"deny","previous_disposition":"active","disposition":"stale","denied":false},"commitSeq":5,"replayed":false,"visibilityChanged":false}
+h507 piReviseEqualWords: "{\"action\":\"revise\",\"outcome\":\"unchanged\",\"objectId\":\"mem_b3cfadc1cf1f27af8172390fdef0c88b\",\"note\":\"mem_b3cfadc1cf1f27af8172390fdef0c88b already reads as this call asks; nothing was written.\"}"
+h507 toolOnB: [{"content":{"category":"PROJECT_RULES","rationale":"","summary":"The south buoy is painted red."},"outcome":"content","provenance":{"author":"me","label":"outdated","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1},{"refusal":"record_protected","request_id":"call-2"},{"content":{"category":"PROJECT_RULES","rationale":"","summary":"The south buoy is painted red."},"outcome":"content","provenance":{"author":"me","label":"outdated","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-3","revision":1}]
+h507 piGet: "{\"action\":\"get\",\"knownAsOf\":5,\"memories\":[{\"objectId\":\"mem_b3cfadc1cf1f27af8172390fdef0c88b\",\"category\":\"PROJECT_RULES\",\"content\":\"The south buoy is painted red.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5},{\"objectId\":\"mem_60a9e01266ea0072523d212cfbec0969\",\"category\":\"NAMING\",\"content\":\"The north buoy is lit at sunset.\",\"rationale\":\"the hour moved\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5}],\"notes\":[\"mem_3d198128b2355654067a2233129309d3 is an earlier version of mem_60a9e01266ea0072523d212cfbec0969; this answer is for the newest.\"],\"missingObjectIds\":[]}"
+(pass) a real Pi agent on notes that the tool-only harness wrote > applies the revise that states a category of the plugin's [0.32ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [2.85s]
+exit 0

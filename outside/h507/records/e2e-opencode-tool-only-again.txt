@@ -1,0 +1,16 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-opencode-tool-only.test.ts:
+h507 put: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-1\",\"outcome\":\"written\",\"key\":\"mem_e71c25091404ac9a4184b9c874f9412a\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 putAgain: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-2\",\"outcome\":\"written\",\"key\":\"mem_e71c25091404ac9a4184b9c874f9412a\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 find: {"tool":"tm_memory_find","asked":[],"status":"completed","given":"{\"request_id\":\"call-3\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_e71c25091404ac9a4184b9c874f9412a\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"me\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."}
+h507 correct: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-4\",\"outcome\":\"written\",\"key\":\"mem_e71c25091404ac9a4184b9c874f9412a\",\"revision\":2}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 pluginSearch: {"tool":"eidnara_search","asked":[],"status":"completed","given":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"lock gate\":\n\n[1] [memory] score=1.00 id=mem_dedc1544694cb6554b31ce98d0a09ecc category=FACT source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The lock gate opens at eight, says the tool mode in OpenCode."}
+h507 reused: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-5\",\"refusal\":\"write_id_reused\"}\n\nNot retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write."}
+(pass) a real OpenCode with the tool mode as its MCP server > calls memory_write itself [7823.52ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [8.22s]
+exit 0

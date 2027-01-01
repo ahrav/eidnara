@@ -1,0 +1,62 @@
+# (the lines of single tests are left out of this copy; the seat's read of the log stands at its end)
+# seat h507: the repository's local checks at the branch's head (5ad18a7558 with the seat's page uncommitted), 1 January 2027
+$ bun run check:repo
+$ scripts/forbid-comment-markers.sh && bun run typecheck && bun run lint && bun run test && bun run build && git diff --exit-code -- packages/opencode-plugin/src/tui-compiled && ! git ls-files --others -- packages/openco
+$ tsc -p tsconfig.json && bun run --cwd packages/shm-native typecheck && bun run --cwd packages/fs-observer typecheck && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin typecheck && bun
+$ tsc --noEmit
+$ tsc --noEmit
+$ tsc -p tsconfig.build.json
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+$ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
+$ tsc --noEmit
+$ tsc --noEmit -p tsconfig.json
+$ bun run --cwd packages/fs-observer lint && bun run --cwd packages/opencode-plugin lint && bun run --cwd packages/pi-plugin lint && bun run --cwd packages/cli lint && bun run --cwd packages/e2e-tests lint
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ bun run --cwd packages/shm-native test && bun run --cwd packages/fs-observer test && bun run --cwd packages/opencode-plugin test && bun run --cwd packages/pi-plugin test && bun run --cwd packages/cli test && bun run --
+$ bun test tests
+ 30 pass
+ 0 fail
+Ran 30 tests across 1 file. [1309.00ms]
+$ bun test
+ 47 pass
+ 0 fail
+Ran 47 tests across 2 files. [2.88s]
+$ bun test
+real-host witness skipped: EIDNARA_REAL_HOST_BIN is unset
+ 7885 pass
+ 2 skip
+ 0 fail
+Ran 7887 tests across 239 files. [221.55s]
+$ bun test
+ 1852 pass
+ 0 fail
+Ran 1852 tests across 60 files. [93.32s]
+$ bun test
+ 1082 pass
+ 3 skip
+ 0 fail
+Ran 1085 tests across 49 files. [97.50s]
+$ bun run ensure:plugin-dist && bun test scripts src
+$ test -f ../opencode-plugin/dist/index.js || bun run --cwd ../opencode-plugin build
+ 1301 pass
+ 18 skip
+ 8 fail
+Ran 1327 tests across 85 files. [164.36s]
+error: script "test" exited with code 1
+error: script "test" exited with code 1
+error: script "check:repo" exited with code 1
+real	10m12.965s
+check:repo exit 1
+$ cargo clippy --workspace --all-targets --all-features --locked
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 02s
+real	2m2.895s
+clippy exit 0
+done
+# seat h507, read of this log: check:repo ended with status 1 in packages/e2e-tests (bun test scripts src: 1301 pass, 18 skip, 8 fail). The 8 are
+# the cases of scripts/typed-walk.test.ts "the typed walk's refusals", each with "error: /tmp is writable by others or not owned by this user
+# or root": the seat had set TMPDIR to a directory of its own below the host's scratch for this run. With the host's own TMPDIR the file
+# passes 42 of 42; log 22 holds the rest of check:repo run again without that setting.

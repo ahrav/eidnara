@@ -1,0 +1,29 @@
+# seat h507: the steps of check:repo from packages/e2e-tests on, with the host's own TMPDIR (/data/tsw/tmp), at d3b760957b
+$ bun run --cwd packages/e2e-tests test
+ 1309 pass
+ 18 skip
+ 0 fail
+Ran 1327 tests across 85 files. [164.56s]
+real	2m44.626s
+$ bun test ./scripts
+ 308 pass
+ 0 fail
+Ran 308 tests across 17 files. [18.27s]
+real	0m18.287s
+$ bun run build
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packag
+$ bun build index.ts --outfile index.js --target node --format esm
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @o
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splittin
+$ rm -rf dist
+$ bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile d
+$ rm -rf dist
+real	0m5.547s
+build exit 0
+$ git diff --exit-code -- packages/opencode-plugin/src/tui-compiled; git ls-files --others -- packages/opencode-plugin/src/tui-compiled
+diff exit 0
+0
+done
