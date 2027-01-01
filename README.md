@@ -2056,6 +2056,10 @@ Where the harness saves a long result
 to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
 result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
+While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
+stores nothing). Where Eidnara summarizes the session, a later request for which it renders the history anew brings the
+newest list from the messages that no summary covers, unless that list was written in an answer that is withheld.
+
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
 letter case and `enabled` also without its last letter. Your own file does so in every project, a project's file in that
