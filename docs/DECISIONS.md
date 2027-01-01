@@ -2380,7 +2380,8 @@ alone. Since the gateway serves version 2, that section says that the build's se
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
-exception and no precedent.
+exception and no precedent. The entry on the product's tags below gives that ruling for them, behind the five tags that
+serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
@@ -2933,7 +2934,8 @@ exception and no precedent.
 ### D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
-  48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
+  48b334984. The campaign runs on; the next entry of this kind is D136, which takes the place of the sentence on a
+  message that capture refuses (#2560).
 - Choice, beyond D24:
   - **Version 2 grows beside version 1.** A build of `main` serves both. The pinned build and each case file that
     release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
@@ -2968,3 +2970,85 @@ exception and no precedent.
   `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
   `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
   of that arm, behind which it still took the first end of a turn.
+
+### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
+  decead2c2. The campaign runs on.
+- Choice, beyond D24 and D135:
+  - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
+    By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
+    measurements left with #2552. An ignored test that reads a clock and ends in a verdict, on the time or on what the
+    product did, is no such test and stays. Among these,
+    `crates/kernel/tests/kernel_backup.rs#threshold_size_restore_rto` asserts a bound on the time that the restore of a
+    store of 1 GiB or more takes, and
+    `crates/daemon/src/lib.rs#a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller` that every other
+    caller is served within eight seconds beside a lookup that is held, and the four ignored tests of
+    `crates/daemon/tests/portable_gateway_hung_project.rs` hold another workspace's Find or Bind to a bound of time
+    while one project does not answer. The ignored tests of `crates/daemon/tests/fold_faults.rs` drive a fault for
+    minutes, and several print the seconds that a run took: each asserts what the product did, that no typed message and
+    no answer of the model is lost or that the session ends as the fault asks.
+    `crates/daemon/tests/fold_faults.rs#a_model_child_that_never_answers` also asserts that the run ends within 800
+    seconds. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is one of them; it prints how many
+    model calls there were and does not assert that one met the fault. One test stays by its name here:
+    `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that whoever runs it
+    names, prints times, and ends at once where no directory is named.
+  - **What a person types under one name, in a session that is captured under another name or under none, is captured
+    under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
+    none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
+    no capture queue of the project takes the same message of that session again. A message is the same by its text as
+    capture stores it, so an edit outside a masked secret is a new message to capture. A fragment that still waits for
+    its class leaves no record.
+  - **A project's own file can take the project out of the memory review and can never put it in.** Of the two files
+    only the user's turns the review of stored memories on; a review of a set of facts waits for the record of the one
+    who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and
+    what is said behind the no, in a session that keeps its text, can be reviewed once the no is taken out.
+  - **A newer plan supersedes the plan that it names, as a corrected rule does,** where the Kernel accepts the newer
+    plan's approval. A further plan that it names is retired with no successor where it is of the first one's category,
+    and stays live where it is of another. A remark that the work is finished, and a newer plan whose approval the
+    Kernel refuses, end the older plan instead, which then stays in explicit search as ended.
+  - **An approval that cites evidence supports nothing once a project that its scope names has given the same bytes a
+    sensitivity above `normal`.** The scope names a project by an exact value or as one of a set; a scope that covers
+    its projects by a range is not asked, and the approval stands. The sensitivity is asked when a memory is served or
+    admitted, and the ingest that raised it writes nothing on the approval. What any other project gives the bytes
+    changes nothing. Whether a provider may be sent the bytes is a second part of their class, and this rule does not
+    ask it.
+  - **A delete of a session cancels the model's run on its summary where this process holds that run, and leaving the
+    session does not.** For a run that this process began, the delete waits for its end for a bounded time and goes on
+    without it; where the runner gives no answer, the log says so. A run that an earlier process began is cancelled
+    without a wait where this process follows it again and its runner has connected, and is not cancelled where no route
+    has taken it up again. Escape, closing the session and quitting the harness end the wait alone.
+- Reason: a test with no verdict fails on no defect, and nobody reads its figure. A capture under the earlier name would
+  keep one person's words as another's, so capture leaves the refused message out instead. A project's file comes with a
+  checkout that others can write, so it may narrow what the user allowed and not widen it. An older plan that read as
+  ended stood in search beside the newer plan of the same work. The class of the bytes can change again, so it is asked
+  at each reading; a mark written on the approval would have to be taken back. The summary of a session that somebody
+  left serves its next opening, and that of a deleted session would be stored nowhere.
+- What D135 names as the cure of the comparison's arm for Pi is on `main` with #2595: the arm records the last end of a
+  run ahead of Pi's word that the run has settled, and no longer the first.
+- Evidence, by choice. The clock: #1322, #2552 and the tests named. The refused message (#2560), with Section 7.9 of
+  `docs/host-wire-protocol.md`:
+  `crates/daemon/src/principal_capture_tests.rs#what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back`
+  and `crates/memory-store/src/memory_capture.rs#an_edit_of_a_refused_message_holds_no_typed_time`. The review (#2206):
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_projects_no_keeps_that_project_alone_out_of_a_pass`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
+  `crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`. The plan
+  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names` and
+  `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names`. The
+  approval (#2606): `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing`.
+  The summary's run (#2143): `crates/daemon/src/lib.rs#a_session_delete_cancels_the_run_of_a_start_under_way`,
+  `crates/daemon/src/lib.rs#a_withdrawn_pass_ends_no_run_that_it_began` and
+  `crates/daemon/src/lib.rs#a_route_that_closes_without_a_delete_ends_no_run`.
+
+### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
+
+- State: in force from the day it lands.
+- Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
+  `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
+  is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
+  build's versions alone.
+- Reason: the text and the cases of a draft can change between two product releases, so a manifest that named them could
+  name another version 2 at each.
+- What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
+- Evidence: the release check.

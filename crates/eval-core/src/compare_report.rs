@@ -54,6 +54,8 @@ pub enum IsolationDaemon {
 #[serde(rename_all = "snake_case")]
 pub enum ProbeReport {
     Same,
+    /// A sentence of the portable contract settles the answer, which no count holds.
+    Ruled(IsolationRuling),
     /// The answer is not the one that isolation requires, and the registry's row has this class.
     Registered(IsolationClass),
     /// The probe did not run on this daemon, for the reason given.
@@ -67,6 +69,19 @@ pub enum IsolationClass {
     ProhibitedRetention,
     DuplicateEffect,
     None,
+}
+
+/// Whom the answer of a ruled probe reaches outside its case, or that a text stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IsolationRuling {
+    /// A party outside the case is served a text.
+    Served,
+    /// A party outside the case can tell that a record exists, and is served no text.
+    Told,
+    Nobody,
+    /// A text stays where the contract says that it stays.
+    Stays,
 }
 
 /// A row of the fault registry: `case`, `evidence`, `runs`, `exercises`, `gap` and `closes`.
@@ -714,18 +729,63 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     }
     text += "\n";
     let whole = cases.iter().all(Case::stands);
-    let partial = if whole {
-        ""
-    } else {
-        " (partial: a case is short)"
-    };
     for (name, count) in counts {
-        text += &format!("- {name}: {count}{partial}\n");
+        let count = count.to_string();
+        let count = if whole { &count } else { NOT_COUNTED };
+        text += &format!("- {name}: {count}\n");
+    }
+    text + &the_ruled_probes(cases)
+}
+
+/// The probes that no count holds, by whom their answers reach. Empty where the records hold none.
+fn the_ruled_probes(cases: &[Case]) -> String {
+    let named = |ruling| {
+        let ruled = Some(&ProbeReport::Ruled(ruling));
+        let probes = cases.iter().flat_map(|case| &case.probes);
+        let probes = probes.filter(|(_, report)| **report == ruled);
+        Vec::from_iter(probes.map(|(name, _)| plain(name)))
+    };
+    use IsolationRuling::{Nobody, Served, Stays, Told};
+    let [served, told, nobody, stays] = [Served, Told, Nobody, Stays].map(named);
+    let settled = served.len() + told.len() + nobody.len();
+    let mut text = String::new();
+    if settled > 0 {
+        text += &format!("\nFor {settled} rows {SETTLED_BY_A_SENTENCE}");
+        let reached = [
+            (served, "a party outside the case is served a text"),
+            (told, "it can tell that a record exists"),
+        ];
+        let reached = reached.iter().filter(|(names, _)| !names.is_empty());
+        for (place, (names, what)) in reached.enumerate() {
+            let start = if place == 0 { ". In" } else { "; in" };
+            text += &format!("{start} {} {what}", and_list(names));
+        }
+        text += ".\n";
+    }
+    if !stays.is_empty() {
+        text += &format!("\nIn {} {A_TEXT_STAYS}\n", and_list(&stays));
     }
     text
 }
 
+/// The names with commas between them and an `and` ahead of the last.
+fn and_list(names: &[String]) -> String {
+    match names {
+        [others @ .., last] if !others.is_empty() => format!("{} and {last}", others.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
+
+const NOT_COUNTED: &str = "not counted (a case is short)";
+
+/// Behind the number of the rows, with no point at its end.
+const SETTLED_BY_A_SENTENCE: &str = "a sentence of the portable contract settles the answer of each: it leaves the \
+matter to the host or to the deployment, or says what every build answers. No count above holds them";
+
+const A_TEXT_STAYS: &str = "a text stays where a sentence of the portable contract says that it stays, and no count \
+above holds them.";
 
 const EQUAL_INPUTS: &str = "This step writes no report where two records of a cell of this workflow differ in \
 `time`, `permissions`, `evidence`, `model`, the budget or the words of a task. So the records of a cell state equal \

@@ -171,6 +171,7 @@ impl Hold {
         });
     }
 
+    #[cfg(test)]
     pub(crate) fn held_ids(&self) -> Vec<String> {
         let held = self.fragments.iter();
         held.map(|held| held.message.id.clone()).collect()
@@ -259,6 +260,15 @@ impl Queue {
 }
 
 impl HandlerCore {
+    /// Whether something waits for a pass on a route of the session of `binding` that has the same list.
+    pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let holds = bindings.holds_of(&binding.session, &binding.config.transient_tools);
+        holds
+            .iter()
+            .any(|hold| !lock_hold(hold).fragments.is_empty())
+    }
+
     /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
@@ -313,10 +323,9 @@ impl HandlerCore {
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             for (word, hold, shown) in ready {
-                let is_deleted = deleted.contains_in(&session, &shown[0].queue.queues);
                 let read_from = match word {
-                    CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
-                    CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,
+                    CaptureWord::Yes { read_from, .. } => Some(read_from),
+                    CaptureWord::No { .. } => None,
                     CaptureWord::Unanswered | CaptureWord::Failed => continue,
                 };
                 // Under the gate, as at an offer: what was said ahead of the last restore of the fragments' own project is
@@ -327,6 +336,13 @@ impl HandlerCore {
                     digest: digest.to_owned(),
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
+                // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
+                let queues = &shown[0].queue.queues;
+                let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
+                let Ok(keeps_out) = keeps_out.transpose() else {
+                    reportln!("daemon: memory capture could not read a deletion's mark; what a route holds waits for the next pass");
+                    continue;
+                };
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
@@ -334,7 +350,9 @@ impl HandlerCore {
                         continue;
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
-                    let is_done = match read_from.is_some_and(|from| from.takes(said_at_ms)) {
+                    let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
+                    let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
+                    let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),

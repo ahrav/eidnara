@@ -2501,10 +2501,11 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         (Some(""), &["a2"]),
         (None, &["a2"]),
     ] {
-        let last = crate::transient::LastWindow {
-            first,
+        let meta = ModuleMeta {
+            first_message_digest: first.map(str::to_owned),
             ..Default::default()
         };
+        let last = crate::transient::LastWindow::of(&meta);
         let known = BTreeMap::from(unread.clone());
         let answers = TransientAnswers::of(&messages[2..], &[], &listed(&[VAULT]), &known, last);
         assert_eq!(answers.mids().collect::<Vec<_>>(), expected);
@@ -3570,7 +3571,7 @@ async fn a_failed_command_that_names_the_saved_copy_is_no_fact() {
 }
 
 /// A run that passes while its tool is listed marks no earlier fact resolved, though a run that failed ahead of the list left
-/// one, and none does once the list is empty behind that. A run whose tool was never listed does.
+/// one, and none does once another tool alone is listed, or none, behind that. A run whose tool was never listed does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     let command = json!({ "command": "make coins" });
@@ -3583,7 +3584,8 @@ async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     result["message"]["isError"] = json!(false);
     result["message"]["timestamp"] = json!(AT_MS + 9);
     turn.rows.extend([calls, result]);
-    let once_listed: &[&[&str]] = &[&["other", "bash"], &[]];
+    // Behind another list the run is known by its stored word alone.
+    let once_listed: &[&[&str]] = &[&["other", "bash"], &["other"], &[]];
     for (lists, resolved) in [(once_listed, false), (&[&[]], true)] {
         let (handler, _store, _dir, project) = handler_for(&turn, &["other"], false).await;
         pass_over(&handler, &turn, &failed).await;
@@ -3928,8 +3930,9 @@ async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
     }
 }
 
-/// A build that wrote the session's state in a way that this one does not decode leaves its rows, by which what it withheld is
-/// known all the same: a pass behind an emptied list that is answered ahead of the state makes no source and no fact of it.
+/// A state of the session that does not decode can hide that an answer is awaited. So behind an emptied list nothing is made of
+/// the window of such a pass, no source and no fact, also of an answer that no stored row tells of. A walk that goes by the
+/// stored rows alone keeps the failed command of that answer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
     for is_native in [false, true] {
@@ -3958,7 +3961,7 @@ async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
         let command = [(String::new(), turn.results[0].as_bytes().to_vec())];
         let facts = found_below(other_dir.path(), &command);
         assert!(
-            facts.iter().any(|place| place.contains("kernel")),
+            (facts.iter()).any(|place| place.contains("decisions.decision_payload")),
             "{facts:#?}"
         );
         for boundary in [Value::Null, json!({ "mid": "r1", "sequence": 99 })] {
@@ -3978,6 +3981,31 @@ async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
             BTreeSet::new(),
             "{is_native}"
         );
+        // A window that the daemon does not place is answered ahead of the state, and source capture follows that answer.
+        let said = json!([{ "type": "text", "text": turn.results[0] }]);
+        let said = json!({ "role": "assistant", "stopReason": "stop", "timestamp": now_ms(), "content": said });
+        let asked = json!({ "role": "user", "content": "go on", "timestamp": now_ms() });
+        let mut unplaced = turn.request(0, 1_000);
+        unplaced["native_messages"] = json!([pi_row("new1", said), pi_row("new2", asked)]);
+        unplaced["boundary"] = json!({ "mid": "new1", "sequence": 99 });
+        let half = hex(&sha2::Sha256::digest(turn.results[0].as_bytes())[1..16]);
+        let source = [(String::new(), half.into_bytes())];
+        for (handler, dir, is_source) in [(&other, &other_dir, true), (&handler, &dir, false)] {
+            if !is_source {
+                let foreign = "UPDATE cache_state SET meta=json_set(meta,'$.initialized',json('true'),'$.last_render_config',5), row_version=row_version+1";
+                let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+                assert_eq!(changed.unwrap(), 1);
+                assert!(store.load_meta(SESSION).is_err());
+            }
+            let served = source_capture_tests::pass(handler, unplaced.clone()).await;
+            assert_eq!(
+                served["status"], "boundary_unknown",
+                "{is_native}: {served}"
+            );
+            settled(handler).await;
+            let found = found_below(dir.path(), &source);
+            assert_eq!(!found.is_empty(), is_source, "{is_native}: {found:#?}");
+        }
     }
 }
 
@@ -3991,8 +4019,7 @@ async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
     beside.add(&TransientTools::every());
     // The parts of the message that the edit leaves, or none where a pass adopts the folds.
     for (turn, tools, left) in [
-        (opencode_turn(), beside.clone(), Some(&[0][..])),
-        (opencode_turn(), beside, Some(&[0, 2, 3])),
+        (opencode_turn(), beside, Some(&[0][..])),
         (opencode_turn(), listed(&[VAULT]), None),
         (pi_turn(), listed(&[VAULT]), None),
     ] {
@@ -4025,6 +4052,9 @@ async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
             Some(false),
             "{case}"
         );
+        let rows = store.all_block_identities_for_test(SESSION).into_values();
+        let held = rows.flatten().filter(crate::transient::is_held).count();
+        assert!(held >= 2, "{case}: {held}");
         pass_over(&handler, &turn, &turn.rows).await;
         let ledger = turn.results[1];
         let texts = turn
@@ -4076,12 +4106,18 @@ async fn a_digest_with_the_mark_outlives_a_reset_and_the_turns_newest_message() 
             let marked: Vec<_> = rows.iter().filter(|(_, row)| row[0].unread_list).collect();
             assert_eq!(marked.len(), 3, "{is_reset}: {rows:?}");
             assert_eq!(digests(false), kept, "{is_reset}");
+            // Each row has its place in the order of the passes again.
+            let unplaced = "SELECT count(*) FROM block_identities WHERE scan_version<0";
+            let unplaced = store.with_fenced_conn_for_test(|conn| {
+                conn.query_row(unplaced, [], |row| row.get::<_, i64>(0))
+            });
+            assert_eq!(unplaced.unwrap(), 0, "{is_reset}");
             if is_reset {
                 let version = store.load(SESSION).unwrap().row_version;
                 store.reset_session_for_recomp(SESSION, version).unwrap();
-                let left = digests(false);
+                let left = digests(true);
                 assert!(
-                    marked.iter().all(|(mid, _)| left[*mid] == kept[*mid]),
+                    marked.iter().all(|(mid, row)| left[*mid] == **row),
                     "{left:?}"
                 );
             }

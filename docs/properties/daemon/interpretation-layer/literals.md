@@ -88,8 +88,8 @@ It equals the literal set of `PATTERN` in `scripts/forbid-tool-literals.sh:16`
 
 ## Vocabulary outside the module
 
-Every distinctive vocabulary literal is in `tool_vocabulary.rs`. Three groups of
-generic vocabulary literals are not:
+Every distinctive vocabulary literal but those of the last point is in
+`tool_vocabulary.rs`. Three groups of vocabulary literals are not:
 
 - `injection.rs:21-24`, `:407-409`, `:465` read the `todowrite` input schema:
   `todos`, `content`, `status`, `priority`, the status values `completed` and
@@ -101,7 +101,8 @@ generic vocabulary literals are not:
   `fullOutputPath` in the `details` of a tool result (`saved_copy`,
   `reporting_session` and `saved_copies`).
 
-The gate does not see them because they are generic words. The record
+The gate does not see the first two groups because they are generic words, nor
+the third because its pattern does not hold those spellings. The record
 [`il-vocabulary-literals-live-in-one-module`](catalog.md#il-vocabulary-literals-live-in-one-module)
 carries the finding.
 

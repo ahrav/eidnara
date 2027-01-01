@@ -1901,7 +1901,9 @@ after both checks that return `Replay` (row-version CAS and history-segment
 sequence, `crates/memory-store/src/lib.rs:11146-11176`) and after the
 `cache_state` write, inside the same transaction (`:11204-11206`); the only
 per-mid delete is the delta's `deletes` set (`:4973-4978`), which the
-transform fills only for the provisional tail
+transform fills only for the provisional tail and, since #2423 and in a
+session that the harness folds, for each message that the repair of an
+unreadable list takes up again
 (`crates/daemon/src/transform.rs:5620-5622`); requested-mid reads run inside
 the snapshot read (`crates/memory-store/src/lib.rs:8859`); publication
 refuses a selected mid whose row is absent or differs
