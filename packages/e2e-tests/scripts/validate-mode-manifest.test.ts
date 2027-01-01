@@ -43,6 +43,7 @@ describe("mode manifest validator", () => {
             "tests/installed-start.test.ts",
             "tests/keyed-arm-pi.test.ts",
             "tests/memory-epoch-pi.test.ts",
+            "tests/off-is-not-read-later-pi.test.ts",
             "tests/other-root-reads-pi.test.ts",
             "tests/pair-memory.test.ts",
             "tests/payload-fused-search.test.ts",

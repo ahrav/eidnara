@@ -647,9 +647,14 @@ async fn erased(
     let limit = Instant::now() + Duration::from_secs(60);
     let file = &captured_at(text)[0];
     let mut sent = 0;
+    let mut commit = None;
     loop {
-        site.plugin_erase(project, key, memory).await;
+        let receipt = site.plugin_erase(project, key, memory).await;
         sent += 1;
+        // The erase is one commit, which each repeat of it replays.
+        let commit = commit.get_or_insert_with(|| receipt["commit_seq"].clone());
+        let one = json!({"commit_seq": commit, "replayed": sent > 1});
+        assert_eq!(receipt, one, "erase {sent}");
         let left = standing(site, text);
         let beside = |place: &&String| *place != file && !kept(place);
         let beside = left.iter().find(beside);
@@ -725,7 +730,7 @@ async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
     let memory = site.captured_memory();
     let pass = served.pass().await.to_string();
     assert!(pass.contains(SPOKEN.1), "{pass}");
-    site.plugin_erase(project, "erase-typed", &memory).await;
+    let first = site.plugin_erase(project, "erase-typed", &memory).await;
     assert_eq!(look(), [shown_state()], "at the first `done`");
     // While an erase is `pending`, another pass of the daemon can empty the log. This call writes the row of the session's
     // state, and the rule with it, into the log again, so that the same erase has to empty it ahead of its next `done`.
@@ -734,7 +739,9 @@ async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
     assert_eq!(listed.expect("an answer")["ok"], true);
     let log = format!("{MEMORY_STORE}-wal: bytes: value");
     assert_eq!(look(), [log.clone(), shown_state()], "ahead of the repeat");
-    site.plugin_erase(project, "erase-typed", &memory).await;
+    let repeat = site.plugin_erase(project, "erase-typed", &memory).await;
+    let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
+    assert_eq!((first["replayed"].clone(), repeat), (json!(false), replay));
     assert_eq!(look(), [shown_state()], "at `done`");
     let pass = served.pass().await.to_string();
     assert!(!pass.contains(SPOKEN.1), "{pass}");
@@ -753,7 +760,8 @@ async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
          it; a plugin's commit erases the memory, and is sent again behind a write to the second session's state; that \
          session then sends its next pass, and a real build's daemon is stopped and started; behind each the data root is \
          searched for the rule",
-        "at each `done` the second session's stored state holds the rule and no log does; its next pass is not served the \
+        "at each `done` the second session's stored state holds the rule and no log does, and the repeat replays the \
+         erase's one commit; its next pass is not served the \
          rule, and behind it no cell holds it, nor does a log or a cell behind the start",
         &format!("the text is gone but for the session's state until its next pass and a moved row's gap: \"{ERASE_DOES_NOT_REACH}\""),
     );

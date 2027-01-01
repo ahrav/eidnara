@@ -46,11 +46,8 @@ use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
-/// The pause between two stage-1 attempts of one run after one ended without an answer.
-#[cfg(not(test))]
+/// The pause between two stage-1 attempts of one run after one ended without an answer, but for a transient one.
 const STAGE_ONE_RETRY_PAUSE: Duration = Duration::from_secs(2);
-#[cfg(test)]
-const STAGE_ONE_RETRY_PAUSE: Duration = Duration::from_millis(20);
 /// Derived stage-1 defaults remembered at once; the map starts over past this.
 const MAX_REMEMBERED_DEFAULTS: usize = 64;
 /// This limit bounds the set of roots tracked for once-per-root `Grant::LeftToOwner` logging.

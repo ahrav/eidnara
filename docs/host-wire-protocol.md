@@ -724,7 +724,7 @@ payload, a reason string, or a project.
 | `latest_nonadmission_memory_reviewer_unavailable`, `latest_nonadmission_capacity_full`, `latest_nonadmission_evidence_unavailable`, `latest_nonadmission_fact_set_rejected`, `latest_nonadmission_subject_refused` | unsigned integer | sessions whose latest nonadmission carries each closed code |
 | `session_passes` | unsigned integer | passes of the session review that read a session and went on with it, whether or not they sent a request; a pass is not counted if it finds the session still waiting after a failed attempt, or if at the session read it finds the project archived (Section 7.20), cannot tell whether the project is archived, gets no answer about capture from the user's configuration, or cannot settle the capture time with the store |
 | `session_requests` | unsigned integer | requests of those passes that went to a model; a request that failed is counted unless the daemon judges that no model received it, as where the daemon could not connect to the host or open its route, the harness could not reach its provider, a check held the request back, or the host refused it before a run; a request that the daemon's own stop cut off is not counted even if a model received it |
-| `sessions_given_up` | unsigned integer | times the session review gave up messages of a session: it recorded the messages a pass considered as covered without completing their review, after reaching the limit of counted failures at the pass's receipt block (see "Change detection at a session's end" in Section 2 of `docs/memory-reviewer-operations.md`); one session can be given up more than once |
+| `sessions_given_up` | unsigned integer | times the session review gave up messages of a session: it recorded the messages a pass considered as covered without completing their review, after reaching the limit of counted failures at the pass's receipt block, or behind one provider's error that can be about the content of the request (see "Change detection at a session's end" in Section 2 of `docs/memory-reviewer-operations.md`); one session can be given up more than once |
 
 The same integer rules as `kernel` apply: every counter MUST be no greater
 than 2^53; a larger, negative, non-integer, or `null` counter is dropped to
@@ -1891,6 +1891,11 @@ decisions alone; those further decisions count toward the document's byte bound 
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 `store_failed`, and, on an observational route (Section 8.2), `unavailable`; mismatched models and malformed envelopes are errors.
+If the daemon finds that the lease stands for this caller but an earlier
+submission has taken its work and is still being settled, it drops the later
+submission and answers `pending` with `settling` set to `true`. It records
+nothing from the later submission; the earlier one can end the lease or leave
+it standing. No other answer holds `settling`.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue without a
