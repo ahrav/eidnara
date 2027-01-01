@@ -2087,9 +2087,11 @@ says so.
   messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
   digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
   the result can be kept as any message is. A later message, a later tool call or a summary of the harness's own that
-  repeats the content is kept as any text is if it is not itself withheld, but for the result of a to-do call in the
-  transient answer or of its call of a tool named `question`: such a result can repeat what the call was given, and it
-  is withheld with the answer.
+  repeats the content is kept as any text is if it is not itself withheld, but for a line of such a result, of 24 bytes
+  or more, that the model or a tool repeats byte for byte while the result stands in the conversation: the daemon keeps
+  the words around the line and not the line, as Section 7.9 of the host wire protocol states. Another exception is the
+  result of a to-do call in the transient answer or of its call of a tool named `question`: such a result can repeat
+  what the call was given, and it is withheld with the answer.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
