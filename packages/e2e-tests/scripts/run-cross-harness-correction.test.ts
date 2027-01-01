@@ -152,9 +152,11 @@ async function run(fault: Fault = {}) {
     };
 
     /** The harness's headless run: it asks the scripted model until that calls nothing more. */
-    const turn = async (model: string): Promise<string> => {
-        const connected = [{ name: "eidnara", status: "connected", source: "local" }];
-        const events: Json[] = [{ type: "system", mcp_servers: fault.servers ?? connected }];
+    const turn = async (model: string, wait: unknown): Promise<string> => {
+        // The tool server takes 6 seconds here, the README's figure, and the run's first event comes behind its wait.
+        const status = Number(wait) > 6000 ? "connected" : "pending";
+        const servers = [{ name: "eidnara", status, source: "local" }];
+        const events: Json[] = [{ type: "system", mcp_servers: fault.servers ?? servers }];
         const offered = ["Bash", "ToolSearch"];
         for (;;) {
             const messages = events.flatMap(({ message }) => (message ? [message] : []));
@@ -192,9 +194,9 @@ async function run(fault: Fault = {}) {
             writeFileSync(join(bin, "claude"), program("claude"), { mode: 0o755 });
             return {};
         },
-        async claude(args, { model }) {
+        async claude(args, { model, wait }) {
             if (args[0] === "--version") return { out: `${VERSION} (Claude Code)` };
-            if (args[0] === "-p") return { out: await turn(model) };
+            if (args[0] === "-p") return { out: await turn(model, wait) };
             registered = JSON.parse(args.at(-1) ?? "");
             return {};
         },
@@ -242,7 +244,8 @@ async function run(fault: Fault = {}) {
         "program.ts",
         `const args = process.argv.slice(2);
 const lines = args[0] === "gateway" ? (await Bun.stdin.text()).trimEnd().split("\\n") : [];
-const body = JSON.stringify({ args, lines, model: process.env.ANTHROPIC_BASE_URL });
+const { ANTHROPIC_BASE_URL: model, CLAUDE_CODE_MCP_STARTUP_WAIT_MS: wait } = process.env;
+const body = JSON.stringify({ args, lines, model, wait });
 const said = await (await fetch("${server.url}", { method: "POST", body })).json();
 process.stdout.write(said.out ?? "");
 process.stderr.write(said.err ?? "");

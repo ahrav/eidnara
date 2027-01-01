@@ -265,6 +265,8 @@ async function harnessTurn(
     const flags = "--setting-sources local --output-format stream-json --verbose";
     const stream = await output(["bash", "-c", `${run} ${flags}`], project, {
         ...env,
+        // The README's value: a headless run's first turn waits this long for the tool server, and not about 2 seconds.
+        CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "20000",
         ANTHROPIC_BASE_URL: baseURL,
         ANTHROPIC_API_KEY: `placeholder-${crypto.randomUUID()}`,
     }).finally(() => endpoint.stop());
