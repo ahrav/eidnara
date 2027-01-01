@@ -1068,7 +1068,10 @@ form, or any other field these sentences do not list, is refused with `malformed
 
 `order` is the host's own count of its hand-ins of the key for that workspace identity and principal, and rises with
 each new hand-in, also where the revision stays. A host takes it from a count that does not fall back while the store
-stands. The `order` of a `retire` is that of the host's newest hand-in of the key at the time it decides to take the
+stands. Two hosts that hand in the same key for the same workspace identity and principal are judged by one last order,
+so they take `order` from one count or keep their keys apart. Where they share one count, a host's newest hand-in, and
+every order that it can have sent, are read in these rules as those of that count.
+The `order` of a `retire` is that of the host's newest hand-in of the key at the time it decides to take the
 reference out, whatever that hand-in was answered, and a `retire` sent again keeps it, also behind a later hand-in. The
 host keeps the last `order` of each key, and each `refer` and `retire` of it whose outcome is unknown or that is still
 owed, also across its own restarts. No answer of this contract names an order, so a host whose count fell back learns
