@@ -92,6 +92,8 @@ export interface RustTestHarnessOptions extends SharedHarnessOptions {
     installedPluginEntry?: string;
     /** The directories to run in, which the caller owns and removes; new ones when absent. */
     env?: IsolatedEnv;
+    /** Variables for OpenCode over those of its isolated environment, as a home of the run's own. */
+    openCodeEnv?: Record<string, string>;
 }
 
 export interface SdkClient extends SdkClientCore {
@@ -253,6 +255,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     private readonly modelId: string;
     private readonly mockBaseURL: string;
     private readonly installedPluginEntry: string | undefined;
+    private readonly openCodeEnv: Record<string, string> | undefined;
     private readonly ownsEnv: boolean;
 
     private constructor(args: {
@@ -269,6 +272,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         serveAuth: ServeAuth | undefined;
         modelId: string;
         installedPluginEntry: string | undefined;
+        openCodeEnv: Record<string, string> | undefined;
         ownsEnv: boolean;
     }) {
         this.mock = args.mock;
@@ -284,6 +288,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         this.serveAuth = args.serveAuth;
         this.modelId = args.modelId;
         this.installedPluginEntry = args.installedPluginEntry;
+        this.openCodeEnv = args.openCodeEnv;
         this.ownsEnv = args.ownsEnv;
     }
 
@@ -377,6 +382,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             serveAuth,
             modelId,
             installedPluginEntry: options.installedPluginEntry,
+            openCodeEnv: options.openCodeEnv,
             ownsEnv,
         });
     }
@@ -406,7 +412,11 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             ...(args.options.installedPluginEntry === undefined
                 ? { userHostConnectionFile: args.connectionFile }
                 : { pluginEntry: args.options.installedPluginEntry, provisionHost: false }),
-            extraEnv: { EIDNARA_LOG_PATH: args.logPath, ...(args.serveAuth?.env ?? {}) },
+            extraEnv: {
+                ...args.options.openCodeEnv,
+                EIDNARA_LOG_PATH: args.logPath,
+                ...(args.serveAuth?.env ?? {}),
+            },
         });
     }
 
@@ -442,6 +452,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
                 omitModelLimit: this.omitModelLimit,
                 eidnaraConfig: opts.eidnaraConfig,
                 installedPluginEntry: this.installedPluginEntry,
+                openCodeEnv: this.openCodeEnv,
             },
             modelOutputLimit: this.modelOutputLimit,
             serveAuth: this.serveAuth,

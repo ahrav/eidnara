@@ -570,15 +570,28 @@ async function openPlugin(
         stop: async () => undefined,
     };
     const opencode = await RustTestHarness.createWithHost(
-        { env, eidnaraConfig: { memory } },
+        { env, eidnaraConfig: { memory }, openCodeEnv: own },
         async () => kept,
     );
-    const session = await opencode.createSession().catch(async (error) => {
+    let session: string;
+    try {
+        // What the process was started with, as the kernel holds it.
+        const given = readFileSync(`/proc/${opencode.opencode.pid}/environ`, "utf8").split("\0");
+        const unset = Object.entries(own).filter((entry) => !given.includes(entry.join("=")));
+        if (unset.length > 0)
+            throw new Error(
+                `OpenCode was started without the run's own ${unset.map(([name]) => name)}`,
+            );
+        session = await opencode.createSession();
+    } catch (error) {
         await opencode.dispose();
         throw error;
-    });
+    }
     return {
         async call(tool, input) {
+    // A home and a state directory of the run's own, so that no session touches those of whoever runs this.
+    const home = dirname(env.dataDir);
+    const own = { HOME: home, OPENCODE_TEST_HOME: home, XDG_STATE_HOME: join(home, "state") };
             const prompt = `Run ${tool}.`;
             const { resultText } = await runScriptedToolCall(opencode, session, {
                 tool,
