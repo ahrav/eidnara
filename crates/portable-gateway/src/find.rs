@@ -821,6 +821,7 @@ async fn read_references<D: Daemon>(
     };
     let is_short = withheld > 0 || !fits && snapshot.is_some();
     let gap = is_short.then_some(Gap::ReadInterrupted).or(gap);
+    let (ids, read) = shadowed(query.candidates.filter(|_| shadows()), ids, read);
     let ranked = candidates(query, budget, &read).filter(|_| gap != Some(Gap::Deadline));
     let gap = gap.or(ranked.is_none().then_some(Gap::Deadline));
     let keys = read.into_iter().map(|reference| reference.key);
@@ -831,6 +832,36 @@ async fn read_references<D: Daemon>(
         snapshot: *snapshot,
         withheld,
     })
+}
+
+/// Whether the live copy of a record speaks for it in a Find. A prototype of the outside seat h525, for measurement
+/// alone: where the gateway's process holds the variable `EIDNARA_PROTOTYPE_SHADOW`, a reference whose key stands among
+/// the candidates that the Find searches is no result of that Find. With no such variable every answer is the one the
+/// contract document states of this build.
+fn shadows() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("EIDNARA_PROTOTYPE_SHADOW").is_some())
+}
+
+/// The references that were read, `ids` beside `read`, less each whose key one of `sent` has, the candidates that the
+/// Find searches where [`shadows`] says so: the host fetched that record for this Find, so its candidate is ranked in the
+/// reference's place, also where the candidate holds no term of the query. A reference that is left out was still counted
+/// toward the scan bound, and it takes no place in the references' own cut at the limit.
+fn shadowed(
+    sent: Option<&[Candidate]>,
+    ids: Vec<String>,
+    read: Vec<Candidate>,
+) -> (Vec<String>, Vec<Candidate>) {
+    let Some(sent) = sent else {
+        return (ids, read);
+    };
+    let live: HashSet<&str> = sent
+        .iter()
+        .map(|candidate| candidate.key.as_str())
+        .collect();
+    let kept = ids.into_iter().zip(read);
+    kept.filter(|(_, reference)| !live.contains(reference.key.as_str()))
+        .unzip()
 }
 
 /// What one pass of a scan holds of the pages it used.
@@ -1918,5 +1949,41 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// The prototype of the outside seat h525. A reference is left out exactly where a candidate of the Find has its key,
+    /// whatever the candidate's fields and revision, and its id goes with it; a version that asks whether the candidate
+    /// holds a term, or that compares revisions, keeps `pr/1` here. With no candidates searched every reference stays.
+    #[test]
+    fn a_candidate_speaks_for_the_reference_of_its_key() {
+        let record = |source: &str, key: &str, revision, fields: &[&str]| Candidate {
+            source: source.to_owned(),
+            key: key.to_owned(),
+            revision,
+            fields: fields.iter().map(|&field| field.to_owned()).collect(),
+        };
+        let read = || {
+            let first = record(
+                HOST_REFERENCES_SOURCE,
+                "pr/1",
+                7,
+                &["harbor plan", "state: open"],
+            );
+            let second = record(HOST_REFERENCES_SOURCE, "pr/2", 3, &["harbor crane"]);
+            (
+                vec!["id-1".to_owned(), "id-2".to_owned()],
+                vec![first, second],
+            )
+        };
+        let sent = [record("host_records", "pr/1", 2, &[])];
+        let (ids, read_on) = read();
+        let (ids, kept) = shadowed(Some(&sent), ids, read_on);
+        assert_eq!(ids, ["id-2"]);
+        assert_eq!(
+            kept,
+            [record(HOST_REFERENCES_SOURCE, "pr/2", 3, &["harbor crane"])]
+        );
+        let (ids, read_on) = read();
+        assert_eq!(shadowed(None, ids.clone(), read_on.clone()), (ids, read_on));
     }
 }
