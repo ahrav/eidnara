@@ -243,9 +243,7 @@ pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
     let called_tools = size_of_val(&*block.called_tools)
         + (block.called_tools.iter().map(String::capacity)).sum::<usize>();
     let places = block.typed_answers.as_deref();
-    let places = places.map_or(0, |places| {
-        size_of_val(places) + size_of_val(places.as_slice())
-    });
+    let places = places.map_or(0, |held| size_of_val(held) + size_of_val(&held[..]));
     size_of::<WireBlock>()
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
