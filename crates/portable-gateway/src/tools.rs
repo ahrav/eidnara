@@ -113,8 +113,8 @@ pub async fn serve_tools<D: Daemon>(
                     "ping" => Ok(json!({})),
                     "tools/list" => Ok(json!({"tools": tools()})),
                     // A request of this class is a client's, sent on a person's act: no tool call reaches this arm.
-                    "prompts/list" if states => Ok(json!({"prompts": [remember()]})),
-                    "prompts/get" if states => match Statement::of(params) {
+                    "prompts/list" if states => Ok(json!({"prompts": prompts()})),
+                    "prompts/get" if states => match Stated::of(params) {
                         Ok(statement) => {
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
@@ -267,6 +267,19 @@ const STATEMENT_ERASED: ProtocolError = (
     -32003,
     "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again",
 );
+/// The answers of a mark that was not set, each a word of the contract's `write` in a sentence.
+const MARK_CHANGED: ProtocolError = (
+    -32004,
+    "Not marked: the memory is current under another revision; find it again and mark that one",
+);
+const MARK_MISSING: ProtocolError = (
+    -32005,
+    "Not marked: the workspace that this server is bound to holds no such memory for this binding",
+);
+const MARK_REFUSED: ProtocolError = (
+    -32006,
+    "Not marked: the store does not take this mark of this memory",
+);
 /// A client that splits a command's arguments at spaces hands in the first word of an unquoted statement alone.
 const STATEMENT_ONE_WORD: ProtocolError = (
     -32602,
@@ -362,114 +375,172 @@ fn initialized(states: bool) -> Value {
     })
 }
 
-/// The name of the one prompt, by which a person hands in a statement of their own, and of its one argument.
+/// The names of the two prompts, by which a person hands in a statement of their own and their mark on a memory.
 const REMEMBER: &str = "remember";
-const STATEMENT: &str = "text";
+const MARK_STALE: &str = "mark_stale";
 
 /// The category of a statement that a person hands in.
 const STATED_CATEGORY: &str = "USER_DIRECTIVES";
 
-/// The domain tag of the digest that names a statement's write: the same words are the same write.
+/// The domain tags of the digests that name a statement's write and a mark's: the same words are the same write, and
+/// the same pair the same mark.
 const STATED_TAG: &[u8] = b"eidnara.portable.stated.v1";
+const MARKED_TAG: &[u8] = b"eidnara.portable.marked.v1";
 
-/// The prompt's entry in the listing.
-fn remember() -> Value {
-    json!({
-        "name": REMEMBER,
-        "title": "Remember a rule of mine",
-        "description": "Record one statement of yours, word for word, in the memory of the workspace bound when this \
-            server started, as your own statement. A client sends this on your act alone: no tool call reaches it.",
-        "arguments": [{
-            "name": STATEMENT,
-            "description": "The statement, in your own words: one rule, preference or decision. Write no secret.",
-            "required": true,
-        }],
-    })
+/// The listing of the prompts. A client sends a request of a prompt on a person's act alone: no tool call reaches one.
+fn prompts() -> Value {
+    json!([
+        {
+            "name": REMEMBER,
+            "title": "Remember a rule of mine",
+            "description": "Record one statement of yours, word for word, in the memory of the workspace bound when \
+                this server started, as your own statement. A client sends this on your act alone: no tool call \
+                reaches it.",
+            "arguments": [{
+                "name": "text",
+                "description": "The statement, in your own words: one rule, preference or decision. Write no secret.",
+                "required": true,
+            }],
+        },
+        {
+            "name": MARK_STALE,
+            "title": "A memory no longer applies",
+            "description": "Mark one memory of the workspace bound when this server started as stale, as your own \
+                mark: it stays in the store, is served as outdated and is given to no session unasked. A client \
+                sends this on your act alone: no tool call reaches it.",
+            "arguments": [
+                {
+                    "name": "key",
+                    "description": "The `key` of the memory, as a search result or the answer of `remember` names it.",
+                    "required": true,
+                },
+                {
+                    "name": "revision",
+                    "description": "The `revision` that came with that `key`.",
+                    "required": true,
+                },
+            ],
+        },
+    ])
 }
 
-/// A statement that a person hands in through the prompt.
-struct Statement {
-    text: String,
+/// What a person hands in through a prompt: a statement of their own, or their mark on the memory of a pair.
+enum Stated {
+    Statement(String),
+    Mark { key: String, revision: u64 },
 }
 
-impl Statement {
+impl Stated {
     fn of(params: Option<&RawValue>) -> Result<Self, ProtocolError> {
         #[derive(Deserialize)]
-        struct Params {
-            name: String,
-            #[serde(default)]
-            arguments: Option<Arguments>,
+        #[serde(deny_unknown_fields)]
+        struct Statement {
+            text: String,
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        struct Arguments {
-            text: String,
+        struct Mark {
+            key: String,
+            /// A prompt's arguments are strings; a client that sends a number is taken at its word.
+            revision: Value,
         }
-        let params = params
+        let mut params = params
             .filter(|params| is_object(params.get()))
             .and_then(|params| serde_json::from_str::<Value>(params.get()).ok())
             .ok_or(INVALID_PARAMS)?;
-        if params["name"] != REMEMBER {
-            let named = params["name"].is_string();
-            return Err(if named {
-                UNKNOWN_PROMPT
-            } else {
-                INVALID_PARAMS
-            });
+        let arguments = params["arguments"].take();
+        match params["name"].as_str().ok_or(INVALID_PARAMS)? {
+            REMEMBER => {
+                let stated: Statement =
+                    serde_json::from_value(arguments).map_err(|_| INVALID_PARAMS)?;
+                let text = stated.text.trim();
+                if text.is_empty() {
+                    return Err(INVALID_PARAMS);
+                }
+                if !text.contains(char::is_whitespace) {
+                    return Err(STATEMENT_ONE_WORD);
+                }
+                Ok(Self::Statement(text.to_owned()))
+            }
+            MARK_STALE => {
+                let mark: Mark = serde_json::from_value(arguments).map_err(|_| INVALID_PARAMS)?;
+                let revision = match &mark.revision {
+                    Value::String(digits) => digits.trim().parse().ok(),
+                    number => number.as_u64(),
+                };
+                let key = mark.key.trim().to_owned();
+                let revision = revision.filter(|_| !key.is_empty()).ok_or(INVALID_PARAMS)?;
+                Ok(Self::Mark { key, revision })
+            }
+            _ => Err(UNKNOWN_PROMPT),
         }
-        let params: Params = serde_json::from_value(params).map_err(|_| INVALID_PARAMS)?;
-        debug_assert_eq!(params.name, REMEMBER);
-        let text = params.arguments.ok_or(INVALID_PARAMS)?.text;
-        let text = text.trim();
-        if text.is_empty() {
-            return Err(INVALID_PARAMS);
-        }
-        if !text.contains(char::is_whitespace) {
-            return Err(STATEMENT_ONE_WORD);
-        }
-        Ok(Self {
-            text: text.to_owned(),
-        })
     }
 
-    /// The statement as a `write` line of the contract: a `put` under a `write_id` that the words alone give.
+    /// What was handed in as a `write` line of the contract: a statement as a `put` under a `write_id` that its words
+    /// alone give, and a mark as a `retire` of its pair, which the flag around the line makes the person's mark.
     fn line(&self, request_id: &str, handle: &str, deadline_ms: u32) -> String {
-        let digest = crate::identity::tagged_digest(STATED_TAG, &[&self.text]);
-        json!({"write": {
+        let digest = |tag, parts: &[&str]| crate::identity::tagged_digest(tag, parts);
+        let (write_id, form, body) = match self {
+            Self::Statement(text) => (
+                format!("stated-{}", digest(STATED_TAG, &[text])),
+                "put",
+                json!({"content": {"category": STATED_CATEGORY, "summary": text, "rationale": ""}}),
+            ),
+            Self::Mark { key, revision } => (
+                format!(
+                    "marked-{}",
+                    digest(MARKED_TAG, &[key, &revision.to_string()])
+                ),
+                "retire",
+                json!({"key": key, "revision": revision}),
+            ),
+        };
+        let mut write = json!({
             "request_id": request_id,
             "handle": handle,
             "source": MEMORY_SOURCE,
-            "write_id": format!("stated-{digest}"),
+            "write_id": write_id,
             "deadline_ms": deadline_ms,
-            "put": {"content": {"category": STATED_CATEGORY, "summary": self.text, "rationale": ""}},
-        }})
-        .to_string()
+        });
+        write[form] = body;
+        json!({"write": write}).to_string()
     }
 }
 
-/// The result of a `prompts/get`: where the statement is recorded, one message of the user's that holds it and names
-/// its record; else an error that says what the `write` answered.
-fn stated(answered: &Answered, statement: &Statement) -> Result<Value, ProtocolError> {
+/// The result of a `prompts/get`: where the `write` took effect, one message of the user's that holds what was handed
+/// in and names its record; else an error that says what the `write` answered.
+fn stated(answered: &Answered, stated: &Stated) -> Result<Value, ProtocolError> {
     let answer: Value = serde_json::from_slice(&answered.line).unwrap_or_default();
     let pair = answer["key"].as_str().zip(answer["revision"].as_u64());
-    match (answer["outcome"].as_str(), pair) {
-        (Some("written"), Some((key, revision))) => {
-            let text = format!(
-                "{}\n\n(I handed this statement in through the `{REMEMBER}` prompt of the Eidnara server. It is \
-                 recorded as my own statement in the memory of the workspace that the server is bound to, under the \
-                 key `{key}` at revision {revision}. Follow it from now on.)",
-                statement.text
-            );
-            Ok(json!({
-                "description": "A statement of yours, recorded in the memory of the bound workspace.",
-                "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
-            }))
-        }
-        (Some("denied"), _) => Err(STATEMENT_DENIED),
-        _ if answer["refusal"] == "write_id_reused" => Err(STATEMENT_ERASED),
-        _ if answer["refusal"] == "malformed_request" => Err(INVALID_PARAMS),
-        _ => Err(STATEMENT_UNAVAILABLE),
-    }
+    let (description, text) = match (answer["outcome"].as_str(), pair, stated) {
+        (Some("written"), Some((key, revision)), Stated::Statement(statement)) => (
+            "A statement of yours, recorded in the memory of the bound workspace.",
+            format!(
+                "{statement}\n\n(I handed this statement in through the `{REMEMBER}` prompt of the Eidnara server. It \
+                 is recorded as my own statement in the memory of the workspace that the server is bound to, under \
+                 the key `{key}` at revision {revision}. Follow it from now on.)"
+            ),
+        ),
+        (Some("written"), Some((key, revision)), Stated::Mark { .. }) => (
+            "Your mark on a memory of the bound workspace.",
+            format!(
+                "I marked the memory under the key `{key}` at revision {revision} as stale, through the \
+                 `{MARK_STALE}` prompt of the Eidnara server: what it says no longer applies. Do not follow it from \
+                 now on."
+            ),
+        ),
+        (Some("denied"), ..) => return Err(STATEMENT_DENIED),
+        (Some("changed"), ..) => return Err(MARK_CHANGED),
+        (Some("missing"), ..) => return Err(MARK_MISSING),
+        _ if answer["refusal"] == "record_protected" => return Err(MARK_REFUSED),
+        _ if answer["refusal"] == "write_id_reused" => return Err(STATEMENT_ERASED),
+        _ if answer["refusal"] == "malformed_request" => return Err(INVALID_PARAMS),
+        _ => return Err(STATEMENT_UNAVAILABLE),
+    };
+    Ok(json!({
+        "description": description,
+        "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+    }))
 }
 
 /// The revision an `initialize` offers, where it has a revision's form, `YYYY-MM-DD`: the log repeats no other text.

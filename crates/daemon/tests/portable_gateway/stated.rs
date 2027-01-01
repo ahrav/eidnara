@@ -1,14 +1,16 @@
 //! Outside seat h484's prototype, and no test of the repository's: a statement that a person hands in through the
-//! tool mode's prompt `remember`, over the fixture daemon, and the block that the next session of the harness `pi` is
-//! given. On the default branch the first reply is `Method not found`. With the gateway's half alone the statement is
-//! stored under the kind `user` and stays out of the block. With the daemon's half it stands there as a rule that the
-//! person typed in Pi stands.
+//! tool mode's prompt `remember` and the mark that the person sets through its prompt `mark_stale`, over the fixture
+//! daemon, and what the next session of the harness `pi` is given. On the default branch the first reply is `Method
+//! not found`. With the gateway's half alone the statement is stored under the kind `user` and the next session is
+//! given no block. With the daemon's half it stands there as a rule that the person typed in Pi stands.
 
 use serde_json::{Value, json};
 
 use super::Daemon;
 use super::process::started;
-use super::write_effects::{WORKSPACE, Writer, correct, first_pass, pair_of, put, refused, retire};
+use super::write_effects::{
+    WORKSPACE, Writer, correct, first_pass, first_pass_whole, pair_of, put, refused, retire,
+};
 
 const STATEMENT: &str = "Always run the unit tests before a commit.";
 
@@ -25,8 +27,9 @@ fn line(id: u64, method: &str, params: Value) -> String {
 
 /// The person's statement stands in the next session's block, word for word behind the user's label. The model's
 /// road, the contract's `write`, can neither correct nor retire it, and a `put` of its own in a category that the
-/// block shows stays out of the session, as the repository's own test of a typed rule holds it. A tool call under
-/// the prompt's name reaches nothing.
+/// block shows stays out of the session, as the repository's own test of a typed rule holds it. The person's mark
+/// takes the statement out of the session after that. A tool call under either prompt's name reaches nothing, and a
+/// statement of one word stores nothing.
 #[tokio::test]
 async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block() {
     let daemon = Daemon::start().await;
@@ -45,16 +48,13 @@ async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_bl
     // A client that splits at spaces hands in one word of an unquoted statement: nothing is stored of it.
     let tip = daemon.tip().await;
     let one_word = json!({"name": "remember", "arguments": {"text": "Always"}});
-    server.send(line(3, "prompts/get", one_word).as_bytes());
+    server.send(line(2, "prompts/get", one_word).as_bytes());
     let refused_word = server.answer();
     assert_eq!(refused_word["error"]["code"], -32602, "{refused_word}");
-    assert_eq!(daemon.tip().await, tip);
-
     let call = json!({"name": "remember", "arguments": arguments});
-    server.send(line(2, "tools/call", call).as_bytes());
+    server.send(line(3, "tools/call", call).as_bytes());
     assert_eq!(server.answer()["error"]["message"], "Unknown tool");
-    let (status, _, log) = server.finish();
-    assert_eq!(status, 0, "{log}");
+    assert_eq!(daemon.tip().await, tip);
 
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let stated = (key, 1);
@@ -72,4 +72,21 @@ async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_bl
         "{block}"
     );
     assert!(!pass.contains("velvet"), "{pass}");
+
+    // The person takes the statement back by a mark of their own: a later session is not given it.
+    let pair = json!({"key": stated.0, "revision": "1"});
+    let call = json!({"name": "mark_stale", "arguments": pair});
+    server.send(line(4, "tools/call", call).as_bytes());
+    assert_eq!(server.answer()["error"]["message"], "Unknown tool");
+    let unmarked = first_pass(&daemon, "a-session-behind-the-tool-call", None).await;
+    assert!(unmarked.1.contains(STATEMENT), "{}", unmarked.1);
+    let mark = json!({"name": "mark_stale", "arguments": pair});
+    server.send(line(5, "prompts/get", mark).as_bytes());
+    let reply = server.answer();
+    assert!(reply["error"].is_null(), "{reply}");
+    let later = first_pass_whole(&daemon, "a-later-session", None).await;
+    assert!(!later.contains(STATEMENT), "{later}");
+
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
 }

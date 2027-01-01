@@ -603,6 +603,19 @@ pub(super) async fn first_pass(
     session: &str,
     principal: Option<&str>,
 ) -> (String, String) {
+    let answer = first_pass_whole(daemon, session, principal).await;
+    let from = answer.split_once("<project-memory>");
+    let block = from.and_then(|(_, from)| from.split_once("</project-memory>"));
+    let block = block.expect("the memory's block").0.to_owned();
+    (answer, block)
+}
+
+/// The whole answer of that first pass, which holds no block where the session is given no memory.
+pub(super) async fn first_pass_whole(
+    daemon: &Daemon,
+    session: &str,
+    principal: Option<&str>,
+) -> String {
     let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({
@@ -616,11 +629,7 @@ pub(super) async fn first_pass(
     });
     let answer = request_json(&daemon.client, route, pass).await;
     assert_eq!(answer["committed"], true, "{answer}");
-    let answer = answer.to_string();
-    let from = answer.split_once("<project-memory>");
-    let block = from.and_then(|(_, from)| from.split_once("</project-memory>"));
-    let block = block.expect("the memory's block").0.to_owned();
-    (answer, block)
+    answer.to_string()
 }
 
 /// KTD10, I1: no `write` changes what capture recorded, whether the person typed it or the assistant reported it, nor what

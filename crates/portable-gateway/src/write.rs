@@ -187,7 +187,10 @@ impl<D: Daemon> Sending<'_, D> {
             WriteForm::Put(PutForm { content }) if self.writer.by_person => {
                 return self.state(content).await;
             }
-            // A person hands in a statement and nothing else.
+            WriteForm::Retire(it) if self.writer.by_person => {
+                return self.mark_stale(&it.key, it.revision).await;
+            }
+            // A person hands in a statement or a mark and nothing else.
             _ if self.writer.by_person => return Some(WriteBody::Answered(WriteOutcome::Denied)),
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
@@ -271,6 +274,33 @@ impl<D: Daemon> Sending<'_, D> {
                 Some(written(memories.next()?, 1))
             }
         }
+    }
+
+    /// Commits a person's own mark on the record of the pair: the disposition `mark_stale` of its head under the kind
+    /// [`PERSON_KIND`], as a plugin sends the mark of a person's command. The record stays and reads as stale from then on.
+    /// A pair that a Read would not answer `content` is answered as that Read answers, and nothing is marked.
+    async fn mark_stale(&self, key: &str, revision: u64) -> Option<WriteBody> {
+        let pair = (key, revision);
+        let (outcome, head) = judged(self.daemon, &self.writer.source, self.budget, pair).await?;
+        let outcome = match outcome {
+            ReadOutcome::Content { .. } => {
+                let operation =
+                    json!({"op": "disposition", "object_id": head, "event": "mark_stale"});
+                let marked = written(key, revision);
+                let said = self.commit(operation, PERSON_KIND, Some(&head), false, marked);
+                return match said.await? {
+                    Ok(answer) => Some(answer),
+                    Err(reason) if reason == "invalid:admission_policy" => {
+                        Some(refused(Refusal::RecordProtected))
+                    }
+                    Err(_) => None,
+                };
+            }
+            ReadOutcome::Changed { key, revision } => WriteOutcome::Changed { key, revision },
+            ReadOutcome::Missing => WriteOutcome::Missing,
+            _ => return None,
+        };
+        Some(WriteBody::Answered(outcome))
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
