@@ -46,6 +46,7 @@ import {
 } from "../eidnara-search/bounds";
 import {
     CAPTURE_LABEL,
+    contestMemoryId,
     isCaptureRow,
     PASTED_LABEL,
     readObjectRowsChunked,
@@ -230,8 +231,9 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
  * such a build delivered a call first and this build delivers it again:
- * - a create derives another id under the same operation key, so the daemon
- *   answers `operation_key_reused` and writes nothing;
+ * - a create of `content` that the record still holds is answered with it, where
+ *   `findEqualMemory` finds it; any other create derives another id under the same
+ *   operation key, so the daemon answers `operation_key_reused` and writes nothing;
  * - an archive has no derived id in its operation, so it replays and reports
  *   success;
  * - a revise or a merge never reaches the commit: it looks for its successor
@@ -409,8 +411,11 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
-/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+/** What the answer to a create, a revise and a merge says of a memory: its id, where it is served, and on a route that names a person whom it is kept for. The memory is the one that the call wrote, or for a create the one that stands already with its words. That goes by the row's own members, and never by the text. Called behind the commit or the look for an equal memory, each of which can have opened the route. */
+function writtenMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "principal_only">,
+) {
     const person = client.person();
     let kept = "Stored for search.";
     if (person !== undefined) {
@@ -424,6 +429,14 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
         note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.`,
     };
 }
+
+/** What the `note` of a create says behind its other words where the look for an equal memory could not compare the project's. */
+const NOT_COMPARED =
+    " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
+
+/** The answer to a create whose route came to name another person than the one whom the create is kept for while the call ran. This delivery sent no commit. */
+const MOVED_ROUTE =
+    "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
 
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =
@@ -806,6 +819,111 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, writte
     });
 }
 
+/** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
+const EQUAL_ROWS_ASKED = 64;
+
+/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. U+FEFF counts as white space at the two ends alone, where a stored text has lost it. */
+function foldedText(text: string): string {
+    return text
+        .split(/\p{White_Space}+/u)
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+}
+
+/** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
+function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
+    return keptFor(row) === "project" || (isOwn && isOwnRow(row));
+}
+
+/**
+ * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
+ * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category and the text of
+ * `spec`, whatever its reason, that the route is served, that reaches everyone whom the new memory would reach, that no
+ * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
+ * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
+ * The answer is "not_compared" where the daemon did not serve every row or every mark that it
+ * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
+ * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
+ */
+async function findEqualMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind" | "payload">,
+    keptForPerson: () => boolean,
+    signal?: AbortSignal,
+): Promise<ReadRow | "not_compared" | undefined> {
+    // The rows are compared and dropped, so their tokens stay out of the cache.
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    if (!isAvailable(read)) return "not_compared";
+    if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
+    if (read.truncated) return "not_compared";
+    const text = foldedText(spec.payload.summary);
+    const isOwn = keptForPerson();
+    const equal = read.rows.filter(
+        (row) =>
+            isMemoryDecisionRow(row) &&
+            row.object.source_id === spec.source_id &&
+            row.decision.decision_kind === spec.decision_kind &&
+            foldedText(row.decision.payload.summary) === text &&
+            reachesReadersOf(isOwn, row),
+    );
+    // Only a labeled row can be marked.
+    const unlabeled = equal.find((row) => !row.labeled);
+    if (unlabeled) return unlabeled;
+    const asked = equal.slice(0, EQUAL_ROWS_ASKED);
+    if (asked.length === 0) return undefined;
+    // One question says of each row whether it is still the live head of its own chain and whether a mark is on it. A row that was retired or replaced since the read is not one that stands, and an answer of another daemon or for another reader says nothing of these rows.
+    const connection = client.connectionIdentity();
+    const objectIds = asked.map((row) => row.object.object_id);
+    const marks = await client.contestMarks({ objectIds, ...(signal ? { signal } : {}) });
+    if (!isAvailable(marks) || client.connectionIdentity() !== connection) return "not_compared";
+    const { marked, unread } = marks;
+    const stands = asked.find(
+        ({ object: { object_id: id } }) => !marked.includes(id) && !unread.includes(id),
+    );
+    const isWhole = unread.length === 0 && asked.length === equal.length;
+    return stands ?? (isWhole ? undefined : "not_compared");
+}
+
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone. */
+function renderStoredOutcome(
+    client: KernelClient,
+    action: EidnaraMemoryAction,
+    row: ReadRow,
+    isOwn: boolean,
+): string {
+    const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
+    const id = contestMemoryId(objectId);
+    const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name.
+    const isFinding = rowCategory(row) === FINDING_CATEGORY;
+    const needsWord = client.person() !== undefined && !isOwnRow(row);
+    const needed = [
+        ...(isFinding ? ["evidence"] : []),
+        ...(needsWord ? ["forProject: true"] : []),
+    ].join(" and ");
+    const asks =
+        isOwn && !isOwnRow(row)
+            ? " That gives the reason to every session of the project, so ask the user first."
+            : "";
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
+    return JSON.stringify({
+        action,
+        outcome: "already stored",
+        commitSeq,
+        knownAsOf: row.token.known_as_of,
+        ...written,
+        rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
+        note: `${written.note} These words are stored already as ${id}; nothing was written. ${reason}`,
+        objects: [objectId],
+    });
+}
+
 /** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
 async function readNewestVersions(
     client: KernelClient,
@@ -999,16 +1117,40 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // The executor is the last check before the kernel commits: the generic client accepts any decision kind, so taxonomy membership and positive/anti-memory exclusivity are enforced here regardless of which harness wrapper called.
         assertEidnaraMemoryWriteShape({ ...args, action: "create" });
         const category = args.category?.trim() ?? "";
-        // The session's route decides, also where the schema of this install shows no `forProject`.
-        const isOwn = client.person() !== undefined && args.forProject !== true;
+        // The person whom the new memory is kept for is the first whom the session's route names while the call runs, unless the call says `forProject`; that holds also where the schema of this install shows no `forProject`. It is asked at the start, behind the read of the look for an equal memory, which can open the route, as a revise asks it behind its read, and behind the look. A create that is kept for a person is never widened to the project, and where the route has come to name another person than the one whom the create is kept for, at one of these places or at the commit, nothing is sent, since the note would be kept for that one.
+        let owner: string | undefined;
+        let isMoved = false;
+        const keptForPerson = (): boolean => {
+            const name = args.forProject === true ? undefined : client.person()?.name;
+            isMoved ||= name !== undefined && owner !== undefined && name !== owner;
+            owner ??= name;
+            return owner !== undefined;
+        };
+        keptForPerson();
         const spec = decisionSpec(args, category, identity, {
             sourceId: EIDNARA_MEMORY_SOURCE_ID,
             sourceRevision: 1,
         });
-        if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        const result = await client.create(spec, createMutation);
+        // An anti-memory is stored with no look for an equal one: the look compares the text of a memory in plain words, and an anti-memory's text is rendered from its fields and its expiry.
+        const equal = args.antiMemory
+            ? undefined
+            : await findEqualMemory(client, spec, keptForPerson, signal);
+        const isOwn = keptForPerson();
+        if (isMoved) return MOVED_ROUTE;
+        if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
+        if (isOwn) spec.principal_only = true;
+        // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
+        const expectedPerson = args.forProject === true ? undefined : { name: owner };
+        const result = await client.commit({
+            ...createMutation,
+            operations: [{ op: "insert_decision", spec }],
+            ...(expectedPerson && { expectedPerson }),
+        });
+        const isDiverged = stateKey(result.state) === "unavailable:snapshot_diverged";
+        if (isDiverged && expectedPerson && client.person()?.name !== owner) return MOVED_ROUTE;
         const written = writtenMemory(client, spec);
+        if (equal === "not_compared") written.note += NOT_COMPARED;
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
@@ -1029,7 +1171,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
         }
         const answer = renderCommit(action, result, [], written);
-        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        // A create sent again as a new call stores a second memory where no look for an equal one was made or it could not compare, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
         const outcomeUnknown = stateKey(result.state) === "unavailable:outcome_unknown";
         return isOwn && result.state.kind === "unavailable" && !outcomeUnknown

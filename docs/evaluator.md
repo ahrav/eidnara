@@ -5008,62 +5008,96 @@ by the task whose prompt differs or that one of them lacks.
 
 ### The report of a run
 
-`eval_runner compare-report --run <dir> --scores <file> --out <dir>` writes a run's
-report and, for a run of record, the gate's report object, from the run's directory
-and its scores alone. The directory holds `records/` with the manifest and the
-records, `isolation/` with the isolation target's case records, and
-`fault-cases.tsv`, a copy of the fault registry; the last two may be absent. The
-step reads no file of a checkout and refuses a file that stands in `--out`.
+`eval_runner compare-report --run <dir> --scores <file> --out <dir>` writes a
+run's report and, for a run of record, the gate's report object, from the run's
+directory and its scores alone. The directory holds `records/` with the manifest
+and the records, `isolation/` with the isolation target's case records,
+`fault-cases.tsv`, a copy of the fault registry, and `older-store.xml`, the
+older-store test's result; the last three may be absent. An entry of
+`isolation/` that is no `.json` is refused by its name, and an `older-store.xml`
+that holds no test case that passed or failed is no result. The step reads no
+file of a checkout, refuses a file that stands in `--out`, and refuses two
+records of one case on one daemon by the case and the daemon.
 
 The report (`report.md`) says what the run was, from the manifest's members, and
-prints "not stated" for one that the manifest lacks. A manifest that states a host
-revision and no contract version is refused by that member's name. A cell of the
-scores' workflow that is asked for with no means is refused by `means`. It reports
-the one workflow of the scores, so a run of several workflows takes one call for
-each. For each cell asked for it names three kinds of means: those that ran, those
-asked for that left no record, and those that the cell was not asked for, for which
-the manifest gives no reason. Behind the list it counts the arms of that workflow
-that left a record out of those asked for in it, and says so where all that left one
-are of one means. It says that the records of a cell state equal inputs and the same
-tasks, since the step refuses a run in which two records of a cell of that workflow
-disagree (`cell_agreement`). It neither measures what an arm did with those inputs
-nor holds a head's fixed inputs against the manifest's. For each harness with a
-record at both ages it names the inputs in which the two are equal and those in
-which they are not. It says of each arm what its head's `run` holds and which limit
-(`censored`) stopped how many of its tasks; says how to read the scores; prints each
-share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
-denominator, each percentile of a latency whose `bound` is `lower` as "at least",
-and each other score as the count, the sum or the reading that the scores hold; and
-prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. Where a case is short, the three counts are printed
-as not counted, and where no case left a record the section says `not stated`. Where
-the records hold a ruled probe, it says behind the counts for how many probes of the
-records a sentence of the contract settles the answer, and names those that serve or
-tell a party outside the case; those of a text that stays have a sentence of their
-own. It takes no answer, no stage text, no label and no value of a bound from its
-inputs; the names, keys, reasons and open values that it prints are unscreened.
+prints "not stated" for one that the manifest lacks. A manifest that states a
+host revision and no contract version is refused by that member's name. A cell
+of the scores' workflow that is asked for with no means is refused by `means`.
+It reports the one workflow of the scores, so a run of several workflows takes
+one call for each. For each cell asked for it names three kinds of means: those
+that ran, those asked for that left no record, and those that the cell was not
+asked for, for which the manifest gives no reason. Behind the list it counts the
+arms of that workflow that left a record out of those asked for in it, and says
+so where all that left one are of one means. It says that the records of a cell
+state equal inputs and the same tasks, since the step refuses a run in which two
+records of a cell of that workflow disagree (`cell_agreement`). It neither
+measures what an arm did with those inputs nor holds a head's fixed inputs
+against the manifest's. For each harness with a record at both ages it names the
+inputs in which the two are equal and those in which they are not. It says of
+each arm what its head's `run` holds and which limit (`censored`) stopped how
+many of its tasks; says how to read the scores; prints each share
+(`correctness`, `missed_evidence`, `stale_answers`) as numerator over
+denominator, each percentile of a latency whose `bound` is `lower` as "at
+least", and each other score as the count, the sum or the reading that the
+scores hold; and prints the misses by stage as the scores count them, the fault
+registry's rows, behind a sentence that they are no record of the run and that
+names the isolation cases and the older-store test whose results it found, the
+verdicts and the three counts, and above them the probes that were read from the
+fixture daemon's record and those that looked for what an act leaves. Where a
+case is short, the three counts are printed as not counted, and so are both
+numbers of disclosures, the number of looks that could count and the probes of
+the class `none`; and where no case
+left a record the section says `not stated`, or names the directory under which
+the command set the records aside. The section begins with two numbers for
+disclosures: that of the probes in which a sentence of the contract lets a text
+or a record's existence end with a party outside the case, with their names, and
+that of those that depart from the contract. The first is not stated where no
+probe's own report is a ruling and a record is of an earlier target. Behind the
+counts it names the probes registered with the class `none`. Where the records
+hold a ruled probe, it says behind the counts for how many probes of the records
+a sentence of the contract settles the answer, and names those that serve or
+tell a party outside the case; those of a text that stays have a sentence of
+their own. It takes no answer, no stage text, no label and no value of a bound
+from its inputs; the names, keys, reasons and open values that it prints are
+unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
 its report (`same`, `ruled` with whom it serves or tells or that a text stays,
-`registered` with its class, or `not_run` with its reason). A record of an earlier
-build says `same` for a ruled probe. No reader checks that the records are of the
+`registered` with its class, or `not_run` with its reason), and, for each probe that
+looks for what an act leaves behind, the places that it reads. A record of an earlier
+build can say `same` for a ruled probe, can hold `not_run`, which the target no longer
+writes, and can name no places; where a report was read from such a record, the line on
+the probes that looked says `not stated`. No reader checks that the records are of the
 run's build: the caller runs the target on that build into a new directory.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
-`prohibited_retention` and `duplicate_effects`. A case stands where its record of
-the real build stands and each probe that it reports as not run was run in a record
-of the fixture daemon; a count is the number of probes that those records report as
-registered in its class, each read from the build's record, or from the fixture's
-where the build did not run it. A probe that the fixture daemon's record names and
-the build's leaves out makes the case short. A pair of harness and workflow stands
-in `combinations` where each means asked for in its cells left a record. No object
-is written where the manifest states no kind, the checkout was not clean or is not
-stated, a case is short, or no pair is whole; the step's line names the cause. The
-line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; with
-none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
+`prohibited_retention` and `duplicate_effects`. A case stands where its record
+of the real build stands and each probe that it reports as not run was run in a
+record of the fixture daemon; a count is the number of probes that those records
+report as registered in its class, each read from the build's record, or from
+the fixture's where the build did not run it or where the fixture's alone
+reports it as registered. The report names how many probes could have counted
+for retention, and which of them were read from the fixture's record. A probe
+could have counted where it looked and no sentence of the contract settles it;
+the page says when the looks come. A probe that either record reports as
+registered counts in that class, also where the other reports it otherwise, and
+the report's table names each probe that both daemons ran and on which the two
+records differ. A probe that the fixture daemon's record names and the build's
+leaves out makes the case short. A pair of harness and workflow stands in
+`combinations` where each means asked for in its cells left a record. No object
+is written where the manifest states no kind, the checkout was not clean or is
+not stated, a case is short, or no pair is whole; the step's line names the
+cause. The line holds `report` and, with an object, `gate`, each a `path` and a
+`sha256`; with none, `no_gate` lists every cause, the directory of records that
+were set aside among them. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
+
+A run of record needs a host with a second system user: probe 5.17 of the isolation
+target runs only where `PORTABLE_ISOLATION_OTHER_USER` names one that the run's user
+reaches by `sudo -n -u`, and without it both records report the probe as not run, the
+case `revoked-membership` is short, and no object is written.
 
 ### A harness as a file
 

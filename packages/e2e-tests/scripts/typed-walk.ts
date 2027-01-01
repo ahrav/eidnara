@@ -111,8 +111,6 @@ export interface Cell {
 
 const RETRIEVED = ["the decision", "the correction", "the correction"] as const;
 const USED: Reading = [...RETRIEVED, ["the correction", "changed"]];
-/** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
-const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
 
 const inBothOrders = (cell: Omit<Cell, "first">): Cell[] =>
     (["Pi", "OpenCode"] as const).map((first) => ({ first, ...cell }));
@@ -121,26 +119,14 @@ export const CELLS: readonly Cell[] = [
     ...inBothOrders({ place: "root", expects: USED }),
     ...inBothOrders({ place: "bare", expects: USED }),
     ...inBothOrders({ place: "link", expects: USED }),
-    {
-        first: "Pi",
-        place: "below",
-        expects: RETRIEVED,
-        limit: { clause: OWN_PROJECT, shows: ["nothing", "the decision", "the decision"] },
-    },
-    {
-        first: "OpenCode",
-        place: "below",
-        expects: RETRIEVED,
-        limit: { clause: OWN_PROJECT, shows: ["nothing", "the decision", "the correction"] },
-    },
+    ...inBothOrders({ place: "below", expects: USED }),
     ...inBothOrders({
         place: "root",
         endsEarly: true,
         expects: ["nothing", "the correction", "the correction"],
         limit: {
-            ticket: 1678,
-            clause: "a statement read late replaced the correction",
-            shows: ["nothing", "the decision", "the decision"],
+            clause: "the tool mode's Read finds a statement read late beside the correction",
+            shows: ["nothing", "the correction", "the decision and the correction"],
         },
     }),
 ];
@@ -561,13 +547,9 @@ export function hostTask(
     };
 }
 
-/**
- * A session's harness. Pi's project is the checkout, and OpenCode's the directory in which it was started, which changes
- * with the limit of the cells below a root.
- */
+/** The harness of the open session. */
 interface Started {
     readonly talk: Talk;
-    readonly project: string;
     end(): Promise<void>;
 }
 
@@ -605,7 +587,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         const start = async (harness: Harness): Promise<Started> => {
             if (harness === "Pi") {
                 const talk = piTalk(product.peers, pi, host);
-                return { talk, project: env.workdir, end: talk.close };
+                return { talk, end: talk.close };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
@@ -635,7 +617,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                     throw error;
                 },
             );
-            return { talk, project: place, end: opencode.kill };
+            return { talk, end: opencode.kill };
         };
 
         let session: Started | undefined;
@@ -664,7 +646,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         };
         const identity = () => ({
             ...running().talk.identity(id),
-            project_root: running().project,
+            project_root: env.workdir,
         });
         const until = async (what: string, holds: () => boolean | Promise<boolean>) => {
             const probe = async () => {

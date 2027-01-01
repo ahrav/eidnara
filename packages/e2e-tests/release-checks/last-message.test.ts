@@ -77,6 +77,8 @@ function handedIn(dataDir: string, sessionId: string): number {
     const db = new Database(storeOf(dataDir), { readonly: true });
     try {
         db.run("PRAGMA busy_timeout = 5000");
+        // The daemon creates the file first and lays all of its tables in one transaction behind that.
+        if (db.query("SELECT 1 FROM sqlite_master LIMIT 1").get() === null) return 0;
         const row = db
             .query<{ count: number }, [string]>(
                 "SELECT count(*) AS count FROM memory_capture_jobs WHERE session_id = ? AND role = 'user'",

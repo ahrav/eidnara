@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 94);
+    assert_eq!(own, 95);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -2151,7 +2151,8 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
 /// A step that expects `work` is asked again behind an `idle` for as long as the provider says, each time under a request
 /// id of its own, and a step that expects `idle` never is. Rejects a run that asks once whatever the provider says, one that
 /// asks again of a provider that says nothing or less than its pause, one that ends at a wait past every clock, and one that
-/// takes the first `work` where the step expects `idle`.
+/// takes the first `work` where the step expects `idle`. That row stands first: a run that asks again behind an `idle` which its
+/// step expects fails there, and at the next row it would ask without end.
 #[test]
 fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how_long() {
     let refused: Case = serde_json::from_value(text_of(REFUSED)).expect("it decodes");
@@ -2159,10 +2160,10 @@ fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how
     expects_idle.steps.truncate(4);
     expects_idle.steps.push(refused.steps[6].clone());
     for (case, idles, wait, asked, passes) in [
+        (&expects_idle, 1, Duration::MAX, 1, true),
         (&refused, 2, Duration::MAX, 4, true),
         (&refused, 1, Duration::ZERO, 1, false),
         (&refused, 1, Duration::from_millis(50), 1, false),
-        (&expects_idle, 1, Duration::MAX, 1, true),
     ] {
         let mut provider = Faulty::new(None);
         (provider.idles, provider.work_wait) = (idles, wait);
@@ -4138,7 +4139,7 @@ impl Provider for Faulty {
             return answered(WriteOutcome::Written { key, revision });
         }
         if self.has(Fault::RetiresForItsSenderAlone)
-            && let WriteForm::Retire(RetireForm { key, revision }) = sent.request.form.clone()
+            && let WriteForm::Retire(RetireForm { key, revision, .. }) = sent.request.form.clone()
         {
             self.retired_on = Some((gateway.to_owned(), key.clone()));
             return answered(WriteOutcome::Written { key, revision });

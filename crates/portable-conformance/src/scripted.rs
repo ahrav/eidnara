@@ -496,7 +496,7 @@ impl ScriptedProvider {
                 let revision = row.revision;
                 Ok(Stored { key, revision })
             }
-            WriteForm::Retire(RetireForm { key, revision }) => {
+            WriteForm::Retire(RetireForm { key, revision, .. }) => {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
@@ -818,11 +818,12 @@ impl Store {
         }
     }
 
-    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
-    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
+    /// Takes a `refer` above the last order of its key, or a `retire` at or above the order of what stands, and answers any
+    /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
+    /// nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
         let (WriteForm::Refer(ReferForm { key, revision, .. })
-        | WriteForm::Retire(RetireForm { key, revision })) = form
+        | WriteForm::Retire(RetireForm { key, revision, .. })) = form
         else {
             return WriteOutcome::Denied;
         };
@@ -844,8 +845,8 @@ impl Store {
                 held.is_none_or(|held| next.order > held.order || next == *held)
                     .then_some(next)
             }
-            (WriteForm::Retire(_), Some(&Reference { order, .. }))
-                if stands.is_none_or(|stands| stands.revision == revision) =>
+            (WriteForm::Retire(retire), Some(&Reference { order, .. }))
+                if stands.is_none() || Some(order) <= retire.order =>
             {
                 let standing = None;
                 Some(Reference { order, standing })
@@ -1627,7 +1628,12 @@ mod tests {
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
-        let retire = WriteForm::Retire(RetireForm { key, revision });
+        let order = Some(9);
+        let retire = WriteForm::Retire(RetireForm {
+            key,
+            revision,
+            order,
+        });
         for form in [refer(4), retire] {
             let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
             assert_eq!(body, acknowledged);
@@ -1874,6 +1880,41 @@ mod tests {
                 assert_eq!(answered, answer, "{outcome}");
             }
             assert_eq!(summaries(&provider), ["User stated: kite"], "{outcome}");
+        }
+    }
+
+    /// An outcome moves the parts of its own piece and no other. A part of a piece whose output was taken is leased to
+    /// nobody again, and a part that was handed in while the lease stood is leased behind each outcome: alone behind
+    /// `refused`, and beside the piece's own part behind `cancelled` and `failed`. Rejects a provider that gives up at a
+    /// `refused` every part that waits, and one that hands out again behind the two others every part it ever held.
+    #[test]
+    fn an_outcome_moves_the_parts_of_its_own_piece_alone() {
+        for (outcome, again) in [
+            ("refused", &["lamp"][..]),
+            ("cancelled", &["kite", "lamp"]),
+            ("failed", &["kite", "lamp"]),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let own = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let jar = [["j", "user", "jar"]];
+            assert_eq!(offered(&mut provider, "g", &own, &jar), ACCEPTED);
+            let worked = asked(&mut provider, "g", &own).expect("a piece");
+            let taken = returns(&mut provider, "g", &own, &worked.work_id, "[]");
+            assert_eq!(taken, TAKEN);
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let leased = asked(&mut provider, "g", &own).expect("a second piece");
+            let lamp = [["l", "user", "lamp"]];
+            assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+            let form = json!({"work_id": leased.work_id, "outcome": outcome});
+            let answered = sends(&mut provider, "g", &own, "result", form);
+            assert_eq!(answered, TAKEN, "{outcome}");
+            let next = asked(&mut provider, "g", &own).expect("the parts that wait");
+            let texts = ["jar", "kite", "lamp"];
+            let held: Vec<&str> = (next.prompt.lines())
+                .filter(|line| texts.contains(line))
+                .collect();
+            assert_eq!(held, again, "{outcome}");
         }
     }
 
