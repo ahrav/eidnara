@@ -535,8 +535,10 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "`work`",
         "`taken`",
         "`expired`",
+        "`unsupported_use`",
         "an unknown refusal",
     ];
+    let refusals = [&refusals[..], &["`unsupported_use`"]].concat();
     let capturing = rows_naming::<CaptureAnswer>("`capture`", &actions, &refusals);
     assert_eq!(capturing, with_capture);
 }

@@ -938,10 +938,9 @@ impl Paired for WriteAnswer {
                     ("memory", WriteForm::Correct(_) | WriteForm::Retire(_)) => {
                         form.pair() != Some((key, *revision))
                     }
-                    (HOST_REFERENCES_SOURCE, WriteForm::Retire(it)) => {
-                        *key == it.key && *revision != it.revision
+                    (HOST_REFERENCES_SOURCE, WriteForm::Retire(_) | WriteForm::Refer(_)) => {
+                        form.pair().is_some_and(|(sent, _)| key == sent)
                     }
-                    (HOST_REFERENCES_SOURCE, WriteForm::Refer(it)) => *key == it.key,
                     _ => false,
                 }
             }
@@ -1550,6 +1549,7 @@ mod tests {
             form: WriteForm::Retire(RetireForm {
                 key: "k-1".to_owned(),
                 revision: 4,
+                order: None,
             }),
         });
         answering.join().unwrap();

@@ -222,11 +222,14 @@ the submission-before-charge crash window, and full acceptance trace are absent.
 Guarantee: Every product batch dispatch is backed by durable pending work and
 uses the existing JobTable admission and result-lifetime authority. The durable
 attempt charge applies only to the episode identity submitted as the host item.
-Check: `always` - each new batch worker has a preceding durable Pending(K) and
-one `Admitted` result from the component's JobTable; `Existing` creates no
-worker; refusal or lost response does not erase Pending(K); accepted pending
-mutations and resident admissions stay within their separate approved limits;
-check each transition because durable discovery is not a second runnable queue.
+Check: `always` - a batch worker starts ahead of its admission and runs native
+work only behind a handoff: one handoff for each `Admitted` result from the
+component's JobTable, which a durable Pending(K) precedes, and none otherwise.
+A worker started for `Existing`, a full table, a conflict or a key mismatch
+ends when its handoff is dropped; refusal or lost response does not erase
+Pending(K); accepted pending mutations and resident admissions stay within
+their separate approved limits; check each transition because durable discovery
+is not a second runnable queue.
 Before charging or recognizing an existing charge, the ledger episode equals
 the submitted item identity. If recovery replaces episode A with B before A is
 charged, B remains pending with zero attempts and no A host job identity.
@@ -458,7 +461,7 @@ Reachability: test-only - no production RP2.1 embedding supervisor slice exists.
 The fused route now awaits in-process query embedding under its request budget
 before any scan unit (`crates/daemon/src/query_route.rs:1974-1999`, `:836-858`), and a
 started native call keeps its grant and admission permit after its caller's
-deadline (`crates/host-runtime/src/local_embeddings/mod.rs:1133-1189`). The
+deadline (`crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`). The
 existing scheduler and kernel budget are separate paths
 (`crates/daemon/src/memory_classifier_scheduler.rs:163-220`;
 `crates/kernel/src/applicability/checkout.rs:146-203`).
@@ -485,8 +488,9 @@ P2 line 53 and P7 line 81 require composition; existing ownership paths are
 source-verified but not composed for RP2.1.
 Existing check: `crates/host-runtime/tests/local_embeddings_protocol.rs:240-313` and
 `crates/daemon/src/memory_classifier_scheduler.rs:1180-1254` are unaudited cancellation
-checks. `crates/host-runtime/src/local_embeddings/mod.rs:1869-1905` asserts a timed-out
-query keeps its grant and permit until the native call returns;
+checks.
+`crates/host-runtime/src/local_embeddings/mod.rs#a_timed_out_query_keeps_its_grant_and_permit_until_the_native_call_returns`
+asserts a timed-out query keeps its grant and permit until the native call returns;
 `crates/host-runtime/src/local_embeddings/scheduler.rs:318-375` and `scheduler.rs:427-458` asserts cancelled,
 handed-but-untaken, and closed waiters release exactly once. No shared
 embedding/SQLite/dense budget check exists.
@@ -536,12 +540,10 @@ Confidence: high -
 [evidence](evidence/embedding-dispatch-scan-makes-bounded-progress.md). The SQL
 order, private two-page cap, cursor reset and commit points, tail wrap, and
 integration tests were verified together.
-Existing check: `project_scan_cursor_advances_across_more_than_two_wrong_scope_pages`
-at `crates/daemon/tests/embedding_dispatch.rs:2822-2855`,
-`deferred_row_is_revisited_when_its_retry_becomes_due` at
-`crates/daemon/tests/embedding_dispatch.rs:2922-2977`, and
-`terminal_search_deadline_preserves_the_candidate_for_retry` at
-`crates/daemon/tests/embedding_dispatch.rs:1973-2021`;
+Existing check:
+`crates/daemon/tests/embedding_dispatch.rs#project_scan_cursor_advances_across_more_than_two_wrong_scope_pages`,
+`crates/daemon/tests/embedding_dispatch.rs#deferred_row_is_revisited_when_its_retry_becomes_due`, and
+`crates/daemon/tests/embedding_dispatch.rs#terminal_search_deadline_preserves_the_candidate_for_retry`;
 `eligible_rows_are_taken_oldest_first_not_by_identifier` checks the keyset order.
 `foreign_retries_do_not_restart_another_projects_scan` in
 `crates/daemon/tests/embedding_dispatch.rs` verifies progress across repeated

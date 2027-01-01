@@ -44,10 +44,8 @@ describe("README network claim", () => {
     });
 });
 
-// The README states what `eidnara_search` reaches as the code does: on OpenCode the tool binds the Git
-// worktree root of the session's directory (`resolveProjectRootDirectory` in
-// `packages/opencode-plugin/src/tools/eidnara-search/execute.ts`), while the block and capture bind the
-// directory OpenCode reports; on Pi every surface binds the Git worktree root of the working directory. The
+// The README states what `eidnara_search` reaches as the code does: on both harnesses it binds the Git worktree root that
+// holds the session's directory. The plugins' tests hold that, and which root the block and capture have. The
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
 // mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route
@@ -67,13 +65,9 @@ describe("README search claim", () => {
         expect(search).toContain("The list of named files is not searchable.");
     });
 
-    test("the Search bullet names the project the tool searches on each harness", () => {
+    test("the Search bullet says that the memory tool binds the project of the search", () => {
         const search = bullet(read("README.md"), "Search");
         expect(search).toContain("including the statements and open work a block leaves out.");
-        expect(search).toContain("On Pi the tool searches the session's project, the one its block and capture use.");
-        expect(search).toContain(
-            "On OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory outside a repository, while the block and capture use the directory itself,",
-        );
         expect(search).toContain("which binds the same project as `eidnara_search`.");
     });
 

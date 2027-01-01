@@ -1582,19 +1582,26 @@ fn lay_row(store: &MemoryStore) {
     store.execute_tag_sql_for_test(&row).unwrap();
 }
 
-/// Rejects a removal of the table's writer alone.
+/// Rejects a removal of the table's writer alone, also where the read that stays stands behind a document of the project
+/// or in the first pass of a subagent.
 #[test]
 fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
-    for (profile, folds) in NATIVE
+    let documented = tempfile::tempdir().unwrap();
+    std::fs::write(documented.path().join("ARCHITECTURE.md"), DOCUMENT).unwrap();
+    let documented = documented.path().to_str().unwrap();
+    for (profile, folds, documents) in NATIVE
         .into_iter()
         .chain(["owned-llmrunner"])
         .flat_map(|profile| [(profile, false), (profile, true)])
+        .flat_map(|(profile, folds)| {
+            ["/nonexistent-docs", documented].map(|at| (profile, folds, at))
+        })
     {
-        let case = format!("{profile}, folds {folds}");
+        let case = format!("{profile}, folds {folds}, documents at {documents}");
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         lay_row(&store);
-        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        let mut ctx = pctx("git:proj", documents, 1);
         ctx.fold_authority.eidnara_folds = folds;
         ctx.project_memory = canonical_read(5, &[FIRST]);
         let mut request = req("new", "cfg", vec![item("u1", 1, "live prompt")]);
@@ -1602,6 +1609,19 @@ fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
         let first = transform(&store, &request, &ctx).unwrap();
         assert_eq!(first.action, "HARD", "{case}");
         let bytes = served(&first);
+        assert!(bytes.contains(FIRST.2), "{case}: {bytes}");
+        assert_eq!(
+            bytes.contains(DOCUMENT),
+            documents == documented,
+            "{case}: {bytes}"
+        );
+        assert!(!bytes.contains(ROW), "{case}: {bytes}");
+        assert!(!bytes.contains("user-profile>"), "{case}: {bytes}");
+
+        let mut child = subagent_req("child", 1_000, vec![item("u1", 1, "live prompt")]);
+        child.serializer_profile = profile.to_string();
+        let child = transform(&store, &child, &ctx).unwrap();
+        let bytes = served(&child);
         assert!(bytes.contains(FIRST.2), "{case}: {bytes}");
         assert!(!bytes.contains(ROW), "{case}: {bytes}");
         assert!(!bytes.contains("user-profile>"), "{case}: {bytes}");
@@ -1648,18 +1668,59 @@ fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
     }
 }
 
-/// The digests are those that commit `f33db02f65` stored for these sessions, whose profile version is 1. The versions of the
-/// second differ, as behind a delta that was empty. Rejects a digest that leaves the version out, or that takes another in
-/// its place: each stored session would render its m1 once more. The number also pins what std's `DefaultHasher` gives, which
-/// no Rust release promises to the next, so behind a new toolchain a failure can mean another hasher.
+/// The in-session digest of m1's inputs as commit `f33db02f65` hashed them, written out so that a test holds it for a
+/// version that no recorded number covers.
+fn digest_of_earlier_builds(
+    memory: Option<u64>,
+    newest_segment: i64,
+    notes: i64,
+    version: u64,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    "eidnara-m1-claim-in-session-v1".hash(&mut hasher);
+    memory.hash(&mut hasher);
+    newest_segment.hash(&mut hasher);
+    notes.hash(&mut hasher);
+    version.hash(&mut hasher);
+    hasher.finish() | 1
+}
+
+/// The digests are those that commit `f33db02f65` stored for these sessions, whose profile version is 1, and those that its
+/// hash gives the same sessions at version 7; the recorded number holds the hash as it is written out here. The versions
+/// of each second session differ, as behind a delta that was empty. Rejects a digest that leaves the version out, that
+/// takes another in its place, or that holds only whether there is one: each stored session would render its m1 once
+/// more. The number also pins what std's `DefaultHasher` gives, which no Rust release promises to the next, so behind a new
+/// toolchain a failure can mean another hasher.
 #[test]
 fn a_stored_profile_version_renders_no_m1_anew() {
     const EARLIER: u64 = 11_430_101_765_323_986_957;
     for profile in NATIVE {
-        for rendered in [1, 0] {
+        for (version, rendered) in [(1, 1), (1, 0), (7, 7), (7, 1)] {
+            let case = format!("{profile}, version {version}, rendered {rendered}");
             let s = Session::folded(profile);
             lay_row(&s.store);
-            s.rewrite_meta(|meta| meta.m1_user_profile_version = rendered);
+            let inputs = s.store.load_m1_revision_snapshot("git:proj", "epoch");
+            let inputs = inputs.unwrap();
+            let digest = |version| {
+                digest_of_earlier_builds(
+                    s.frozen_revision(),
+                    inputs.max_history_segment_seq,
+                    inputs.note_status_version.unwrap_or(0),
+                    version,
+                )
+            };
+            let stored = s.meta();
+            assert_eq!(
+                (stored.m1_revision, stored.user_profile_version, digest(1)),
+                (EARLIER, 1, EARLIER),
+                "{case}"
+            );
+            s.rewrite_meta(|meta| {
+                meta.user_profile_version = version;
+                meta.m1_revision = digest(version);
+                meta.m1_user_profile_version = rendered;
+            });
             let units = s.stored_units();
             let versions = |s: &Session| {
                 let meta = s.meta();
@@ -1669,12 +1730,11 @@ fn a_stored_profile_version_renders_no_m1_anew() {
                     meta.m1_user_profile_version,
                 )
             };
-            assert_eq!(versions(&s), (EARLIER, 1, rendered), "{profile}");
             // 150,000 tokens is a bust opportunity, which a moved digest takes for a `SOFT`.
             let pass = s.pass_over(&WINDOW, 150_000, false);
-            assert_eq!(outcome(&pass), STEADY, "{profile} {rendered}");
-            assert_eq!(s.stored_units(), units, "{profile} {rendered}");
-            assert_eq!(versions(&s), (EARLIER, 1, rendered), "{profile}");
+            assert_eq!(outcome(&pass), STEADY, "{case}");
+            assert_eq!(s.stored_units(), units, "{case}");
+            assert_eq!(versions(&s), (digest(version), version, rendered), "{case}");
         }
     }
 }
@@ -1839,11 +1899,17 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
 }
 
 /// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
-/// the note with no flush. Rejects a digest read behind the claim, which counts the note as shown.
+/// the note with no flush. The session's two profile versions are equal, as every new session's are, or an earlier build's
+/// `state_sync` raised one ahead of that `SOFT`. Rejects a digest read behind the claim, at each `SOFT`, only where the
+/// versions are equal or only where they differ: it counts the note as shown.
 #[test]
 fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
     const ID: &str = "ready-behind-the-claim";
-    for profile in NATIVE {
+    for (profile, raised) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, raised {raised}");
         let dir = tempfile::tempdir().unwrap();
         let store = std::sync::Arc::new(store(dir.path()));
         store
@@ -1859,12 +1925,28 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
             request.serializer_profile = profile.to_string();
             transform(&store, &request, &ctx).unwrap()
         };
-        assert_eq!(pass(1_000).action, "HARD", "{profile}");
+        assert_eq!(pass(1_000).action, "HARD", "{case}");
         super::deferred_notes::ready_note(&store, "git:proj", NOTE);
         store
             .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
             .unwrap();
-        assert!(store.arm_soft_refresh(ID).unwrap(), "{profile}");
+        if raised {
+            let loaded = store.load(ID).unwrap();
+            let mut meta = loaded.meta.clone();
+            meta.user_profile_version = 1;
+            meta.soft_refresh_pending = true;
+            store
+                .commit(ID, loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+        } else {
+            assert!(store.arm_soft_refresh(ID).unwrap(), "{case}");
+        }
+        let versions = store.load(ID).unwrap().meta;
+        assert_eq!(
+            versions.user_profile_version != versions.m1_user_profile_version,
+            raised,
+            "{case}"
+        );
         let turns_ready = std::sync::Arc::clone(&store);
         install_transform_attempt_hook(&format!("m1_composed:{ID}"), move || {
             turns_ready
@@ -1874,13 +1956,13 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
                 .unwrap();
         });
         let empty = pass(150_000);
-        assert_eq!(empty.action, "SOFT", "{profile}");
-        assert!(!served(&empty).contains(SHOWN_NOTE), "{profile}");
+        assert_eq!(empty.action, "SOFT", "{case}");
+        assert!(!served(&empty).contains(SHOWN_NOTE), "{case}");
         let meta = store.load(ID).unwrap().meta;
-        assert!(!meta.soft_refresh_pending, "{profile}");
+        assert!(!meta.soft_refresh_pending, "{case}");
         let next = pass(150_000);
-        assert_eq!(next.action, "SOFT", "{profile}");
-        assert!(served(&next).contains(SHOWN_NOTE), "{profile}");
+        assert_eq!(next.action, "SOFT", "{case}");
+        assert!(served(&next).contains(SHOWN_NOTE), "{case}");
     }
 }
 

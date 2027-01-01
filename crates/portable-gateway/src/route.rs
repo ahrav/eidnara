@@ -330,8 +330,12 @@ pub enum CaptureStep<'a> {
     HandIn(&'a [HandedIn<'a>]),
     /// `memory.capture.next`: leases a piece of the model work that the queue needs.
     Next,
-    /// `memory.capture.submit`: hands back what a model answered to the piece under `lease`.
-    Submit { lease: &'a str, output: &'a str },
+    /// `memory.capture.submit`: hands back what came of the piece under `lease`, a model's output or, as the error, the
+    /// daemon's word for why there is none.
+    Submit {
+        lease: &'a str,
+        result: Result<&'a str, &'static str>,
+    },
 }
 
 /// A message as `memory.capture` takes it.
@@ -577,11 +581,14 @@ impl Daemon for Wire {
                 body["unattended"] = json!(true);
                 body
             }
-            CaptureStep::Submit { lease, output } => {
+            CaptureStep::Submit { lease, result } => {
                 let mut body = route.body("memory.capture.submit");
                 body["unattended"] = json!(true);
                 body["lease"] = json!(lease);
-                body["output"] = json!(output);
+                match result {
+                    Ok(output) => body["output"] = json!(output),
+                    Err(error) => body["error"] = json!(error),
+                }
                 body
             }
         };
