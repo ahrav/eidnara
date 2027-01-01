@@ -12,7 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::captures::offer;
+use super::captures::{capture_of, work};
 use super::process::started;
 use super::reach::{
     AtClose, AtOpen, Bound, HOST, Workspaces, bind_of, complete, find_over, found, lines, reach_of,
@@ -399,7 +399,7 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
         read(&bound.handle, "memory", "k"),
         end(&bound.handle, Some("a")),
         writes(&bound.handle, "memory", "k")[0].clone(),
-        offer(&bound.handle),
+        Request::Capture(capture_of(&bound.handle, work())),
     ];
     let arrivals = lines.map(|line| {
         Ok(Arrival {
