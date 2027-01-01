@@ -1766,6 +1766,33 @@ mod tests {
         assert!(admitted.two_pass_batch_can_apply);
     }
 
+    /// The refusal is of an agent's request alone, and the daemon's own selection stays as it was. A selection by age or at
+    /// an emergency that leaves an answer to the question tool in the window fails here. The window's one exchange is old
+    /// and large, so each selection takes its call and its result.
+    #[test]
+    fn an_agent_drop_of_an_answer_is_refused_and_the_daemons_own_selection_still_takes_it() {
+        let mut answer = tool_result("asked", 1, "question", 40_000);
+        answer.token_count = Some(10_000);
+        let items = vec![
+            tool_call("asked", 1, "question", serde_json::json!({}), 160_000),
+            answer,
+        ];
+        let taken = |ctx: &SelectionContext| {
+            let out = select_reductions(&items, &HashSet::new(), ctx, &SelectionConfig::default());
+            let mut targets: Vec<_> = out.into_iter().map(|taken| taken.target_id).collect();
+            targets.sort();
+            targets
+        };
+        let mut by_age = base_ctx(PassClass::EmergencyForce);
+        by_age.last_execute_ordinal = 1;
+        by_age.scheduler_pressure_execute = true;
+        assert_eq!(taken(&by_age), ["asked#0", "asked#1"], "by age");
+        let mut emergency = base_ctx(PassClass::EmergencyForce);
+        emergency.current_total_input_tokens = 90_000.0;
+        emergency.ceiling_tokens = 100_000.0;
+        assert_eq!(taken(&emergency), ["asked#0", "asked#1"], "at an emergency");
+    }
+
     #[test]
     fn force_band_two_pass_batch_carries_pending_supersession() {
         let mut aged_result = tool_result("aged", 1, "read", 2_000);

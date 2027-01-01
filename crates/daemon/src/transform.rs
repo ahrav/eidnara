@@ -32704,13 +32704,15 @@ pub(crate) mod tests {
     /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
     /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
     /// another tool, that goes by OpenCode's sentence or by the result's own name alone, or that drops the call and its
-    /// result with it.
+    /// result with it. The rule goes by the tool's name and by no harness, so one that holds it for OpenCode and Pi alone
+    /// fails under the third profile.
     #[test]
     fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
         for (profile, answered_as) in [
             (SerializerProfile::OpencodeAiSdk, "question"),
             (SerializerProfile::Pi, "question"),
             (SerializerProfile::Pi, "tool"),
+            (SerializerProfile::ClaudeCodeAnthropic, "question"),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -32862,7 +32864,10 @@ pub(crate) mod tests {
     }
 
     /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
-    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`.
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`. One message
+    /// of the assistant's can ask the person and read a file, and a daemon that refuses each tool block of such a message
+    /// refuses the call of that `read` too. Text is refused in a message of any role but the assistant's, and a daemon that
+    /// refuses it in the user's alone leaves out `told`.
     #[test]
     fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
         let mut messages = Vec::new();
@@ -32873,6 +32878,15 @@ pub(crate) mod tests {
             ("list", ["tool", "read"]),
         ] {
             messages.extend(under_one_id(mid, names, "text"));
+        }
+        let [mut both, answer] = answered_call("both", "both-answer", ["question"; 2], "text");
+        let [mut beside, output] = answered_call("beside", "beside-output", ["read"; 2], "text");
+        both.ck.content_mut().append(beside.ck.content_mut());
+        messages.extend([both, answer, output]);
+        for (mid, role) in [("told", "system"), ("said", "assistant")] {
+            let mut text = item(mid, 0, "text");
+            text.ck.role = role.to_string();
+            messages.push(text);
         }
         for (ordinal, message) in (1..).zip(&mut messages) {
             message.ordinal = ordinal;
@@ -32891,7 +32905,41 @@ pub(crate) mod tests {
             });
         let (refused, _) = split_user_text_drops(queued.collect(), &projection);
         let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
-        assert_eq!(refused, ["ask#0", "ask-result#0", "odd#0", "odd-result#0"]);
+        assert_eq!(
+            refused,
+            [
+                "ask#0",
+                "ask-result#0",
+                "odd#0",
+                "odd-result#0",
+                "both#0",
+                "both-answer#0",
+                "told#0"
+            ]
+        );
+    }
+
+    /// A dropped result leaves its call where that call stands as a skeleton, and takes it along otherwise. Two exchanges can
+    /// have one call id. A daemon that reads the call's kind under that id spares the later exchange for the skeleton of the
+    /// earlier one, and one that finds no call's kind takes the skeleton out.
+    #[test]
+    fn an_agent_drop_of_a_result_goes_by_the_kind_of_its_own_call() {
+        let mut messages = Vec::new();
+        for mid in ["early", "late"] {
+            messages.extend(under_one_id(mid, ["read"; 2], "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("kinds", "cfg0", messages).messages).unwrap();
+        let frozen = [
+            red_unit("early#0", "skeleton", "[skeleton]"),
+            red_unit("early-result#0", "drop", "[dropped]"),
+            red_unit("late-result#0", "drop", "[dropped]"),
+        ];
+        let frozen = FrozenUnitLookup::Scan(&frozen);
+        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
+        assert_eq!(taken, HashSet::from(["late#0".to_string()]));
     }
 
     /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
