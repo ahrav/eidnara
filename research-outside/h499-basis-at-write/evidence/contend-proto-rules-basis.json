@@ -1,0 +1,79 @@
+{
+ "host": "/data/tsw/tmp/h499.9AiLas/bin/eidnara-host-proto",
+ "mode": "rules+basis",
+ "seconds": 5,
+ "table": {
+  "hosts=2, think=0 ms": {
+   "written": 724,
+   "attempts": 1439,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 144.8,
+   "attempts_for_one_written": {
+    "mean": 1.9875690607734806,
+    "p95": 3,
+    "most": 68
+   }
+  },
+  "hosts=2, think=20 ms": {
+   "written": 202,
+   "attempts": 334,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 40.4,
+   "attempts_for_one_written": {
+    "mean": 1.6534653465346534,
+    "p95": 3,
+    "most": 6
+   }
+  },
+  "hosts=3, think=0 ms": {
+   "written": 260,
+   "attempts": 745,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 52,
+   "attempts_for_one_written": {
+    "mean": 2.8653846153846154,
+    "p95": 12,
+    "most": 21
+   }
+  },
+  "hosts=3, think=20 ms": {
+   "written": 226,
+   "attempts": 554,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 45.2,
+   "attempts_for_one_written": {
+    "mean": 2.4513274336283186,
+    "p95": 6,
+    "most": 16
+   }
+  },
+  "hosts=4, think=0 ms": {
+   "written": 264,
+   "attempts": 1013,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 52.8,
+   "attempts_for_one_written": {
+    "mean": 3.837121212121212,
+    "p95": 14,
+    "most": 42
+   }
+  },
+  "hosts=4, think=20 ms": {
+   "written": 437,
+   "attempts": 1113,
+   "written_over_a_replaced_pair": 0,
+   "other": 0,
+   "written_a_second": 87.4,
+   "attempts_for_one_written": {
+    "mean": 2.5469107551487413,
+    "p95": 6,
+    "most": 14
+   }
+  }
+ }
+}
