@@ -212,8 +212,8 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
  * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
  * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so,
- * `undefined` where both names lead to one file. The loaders drop it where the text gives no JSON object as it is written: memory
- * is off whole then, and the load says so.
+ * `undefined` where `unreadBesideLine` finds both names to lead to one file. The loaders drop it where the text gives no JSON object
+ * as it is written: memory is off whole then, and the load says so.
  */
 export function readTierFile(
     path: string,
@@ -238,8 +238,8 @@ export function readTierFile(
 /**
  * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless both names lead to one file: its
  * settings are in force then. A look that fails refuses nothing. None follows a link of the `eidnara.json`, whose target can be on a
- * disk that does not answer: the text of each link is compared by name. So names that meet by a further link keep the line, and a
- * `..` behind a linked directory can take it from another file.
+ * disk that does not answer: the text of each link is compared by name, as it is written where a `..` or a last `/` or `/.` leaves
+ * the name to the disk, and not at all where it is no UTF-8. So names that meet by a further link or by such a text can keep the line.
  */
 function unreadBesideLine(path: string): string | undefined {
     if (!path.endsWith(".jsonc")) return undefined;
@@ -247,18 +247,20 @@ function unreadBesideLine(path: string): string | undefined {
     try {
         const entry = lstatSync(beside, { bigint: true });
         const read = statSync(path, { bigint: true });
-        const names = namesOf(beside);
+        const names = linkedNames(beside);
         if (entry.dev === read.dev && entry.ino === read.ino) return undefined;
-        if (namesOf(path).some((name) => names.includes(name))) return undefined;
+        if (linkedNames(path).some((name) => names.includes(name))) return undefined;
         return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
     } catch {
         return undefined;
     }
 }
 
-function namesOf(path: string): string[] {
+function linkedNames(path: string): string[] {
     try {
-        return [path, resolve(dirname(path), readlinkSync(path))];
+        const text = readlinkSync(path);
+        if (text.includes("\uFFFD")) return [path];
+        return [path, /(^|\/)\.\.(\/|$)|\/\.?$/.test(text) ? text : resolve(dirname(path), text)];
     } catch {
         return [path];
     }

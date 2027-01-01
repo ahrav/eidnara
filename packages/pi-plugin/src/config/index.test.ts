@@ -2415,6 +2415,8 @@ describe("what a file turns off stays off in both loaders", () => {
                 ? writeUserConfig(home, noCapture, "json")
                 : writeProjectConfig(cwd, noCapture, "json");
         writeConfig(join(json, "../kept/eidnara.json"), '{ "memory": { "auto_promote": false } }');
+        symlinkSync("eidnara.json", join(json, "../to-json"));
+        symlinkSync("eidnara.jsonc", join(json, "../to-jsonc"));
         make(`${json}c`, home);
         const { config, warnings } = load(cwd);
         const line = `[${tier} config] ${json}c: the eidnara.json beside it is not read. Move what it sets into this file.`;
@@ -2444,6 +2446,7 @@ describe("what a file turns off stays off in both loaders", () => {
                 expect(repeats).toHaveLength(5 * pairs);
                 const named = warnings.filter((warning) => /beside it/.test(warning));
                 expect(named).toHaveLength(pairs);
+                expect(named[0]).toStartWith("[user config]");
                 expect(named.at(-1)).toBe(line);
                 expect(warnings.slice(0, pairs)).toEqual(named);
             }
@@ -2459,13 +2462,19 @@ describe("what a file turns off stays off in both loaders", () => {
 
     // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that finds nothing at a
     // link that leads nowhere, a line on an `eidnara.json` that leads to the file that was read, whose settings are in force, and a
-    // look that waits for the target of a link at the `eidnara.json`.
+    // stat, an open, or a look by `existsSync` or `realpathSync.native` at the `eidnara.json` where the `eidnara.jsonc` was read.
     it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
         const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
         const kept = "kept/eidnara.json";
+        const up = `kept/../${kept}`;
+        const latin = (name: string) => Buffer.from(name, "latin1");
+        const byLatin = (path: string) => {
+            writeFileSync(latin(join(path, "../\u00e8")), "{}");
+            symlinkSync(latin("\u00e8"), path);
+        };
         const link = (to: string) => (path: string) => symlinkSync(join(path, "..", to), path);
         const besideLink =
-            (target: string, make = text("{}")) =>
+            (target: string | Buffer, make = text("{}")) =>
             (path: string) => {
                 rmSync(path.slice(0, -1));
                 symlinkSync(target, path.slice(0, -1));
@@ -2494,18 +2503,27 @@ describe("what a file turns off stays off in both loaders", () => {
                 "",
             ],
             ["no object", text("[]"), "refusal", "refusal", ""],
-            ["no UTF-8", text(Buffer.from("{/*\u00e9*/}", "latin1")), "refusal", "refusal", "cp"],
+            ["no UTF-8", text(latin("{/*\u00e9*/}")), "refusal", "refusal", "cp"],
             ["over 1 MiB", text(`{}${" ".repeat(1 << 20)}`), "refusal", "refusal", ""],
             ["a directory", (path) => mkdirSync(path), "refusal", "refusal", ""],
             ["a link to nothing", link("gone"), "refusal", "refusal", ""],
             ["one file", (path) => linkSync(path.slice(0, -1), path), "", "", "p"],
             ["a link to it", link("eidnara.json"), "", "refusal", "p"],
-            ["beside a link to it", besideLink("eidnara.jsonc"), "", "", "cp"],
+            ["beside a link to it", besideLink("./eidnara.jsonc"), "", "", "cp"],
+            ["a link to a link to it", link("to-json"), "", "refusal", "p"],
+            // The limit: which file a further link leads to is not asked.
+            ["beside a link to a link to it", besideLink("to-jsonc"), "line", "line", "cp"],
+            ["beside a link up", besideLink("gone/../eidnara.jsonc"), "line", "line", "cp"],
+            ["beside a link below it", besideLink("eidnara.jsonc/"), "line", "line", "cp"],
+            ["beside a link into it", besideLink("eidnara.jsonc/."), "line", "line", "cp"],
+            ["both by one text", besideLink(up, (p) => symlinkSync(up, p)), "", "refusal", "c"],
+            ["by texts not UTF-8", besideLink(latin("\u00e9"), byLatin), "line", "refusal", "cp"],
             ["a link to a link", besideLink(kept, link("eidnara.json")), "", "refusal", "c"],
             ["both links to one", besideLink(kept, link(kept)), "", "refusal", "c"],
             // A look beside the `eidnara.json` would find this `eidnara.jso`.
             ["absent", (path) => writeFileSync(path.slice(0, -2), ""), "", "", "p"],
         ];
+        const readsTheJson = ["over 1 MiB", "a directory", "a link to nothing", "absent"];
         const follows = [
             spyOn(fs, "statSync"),
             spyOn(fs, "existsSync"),
@@ -2521,24 +2539,31 @@ describe("what a file turns off stays off in both loaders", () => {
                         for (const follow of follows) follow.mockClear();
                         const { on, warnings, line } = loadPair(load, tier, make);
                         const followed = follows.flatMap(({ mock }) => mock.calls.map(String));
-                        const waits = said === "line" && /\.json(,|$)/.test(followed.join());
-                        const named = warnings.filter((warning) => warning.includes("beside it"));
+                        const asks = /\.json(,|$)/.test(followed.join());
+                        const named = warnings.filter(
+                            (w) => said === "" || w.includes("beside it"),
+                        );
                         const refused = warnings.some((w) =>
                             w.includes("configuration unresolved"),
                         );
-                        expect({ loader, state, tier, on, waits, named, refused }).toEqual({
+                        expect({ loader, state, tier, on, asks, named, refused }).toEqual({
                             loader,
                             state,
                             tier,
                             on: counts,
-                            waits: false,
+                            asks: readsTheJson.includes(state),
                             named: /line|both/.test(said) ? [line] : [],
                             refused: /refusal|both/.test(said),
                         });
                     }
-                    const unknown = text('{ "no_such_key": 1 }');
-                    expect(() => loadPair(load, tier, unknown)).toThrow(
-                        /"no_such_key" in \S+eidnara\.jsonc\./,
+                    const unknown = () => loadPair(load, tier, text('{ "no_such_key": 1 }'));
+                    const file =
+                        tier === "user"
+                            ? /\.config\/eidnara\/eidnara\.jsonc$/
+                            : /\.eidnara\/eidnara\.jsonc$/;
+                    const configPath = expect.stringMatching(file);
+                    expect(unknown).toThrow(
+                        expect.objectContaining({ configPath, keys: ["no_such_key"] }),
                     );
                 }
             }
