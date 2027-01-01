@@ -108,7 +108,7 @@ Other backlogs: `refused` on the tip beside a stated room on each form (bytes in
 | 32 parts of 200 bytes | 16,384 | 435,458 in 32 | 44,501 in 3 | 31,463 in 2 | 150,299 in 10 | 9.8 |
 | 8 parts of 4,000 bytes | 16,384 | 7 stored; the eighth, 16,481 bytes with its 1,388 bytes of stored rows, paused behind 3 counted failures | 125,040 in 8, 8 stored | the same | the same | |
 
-On each form's build a host that states no room got what the tip gives, to the byte: `none` 42,128 in one call,
+On the builds of `b` and `c` a host that states no room got what the tip gives, to the byte: `none` 42,128 in one call,
 `refused` 446,988 and 483,688, and 793,862 on the store of 64.
 
 **Where the cut is made decides what a correction costs.** A store of 64 memories, then 32 parts of which the first 16
