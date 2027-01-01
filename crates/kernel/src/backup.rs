@@ -497,13 +497,36 @@ impl KernelStore {
         #[cfg(not(feature = "test-support"))] fault: Option<std::convert::Infallible>,
         hook: Option<&mut dyn FnMut(RestorePhase)>,
     ) -> Result<i64, KernelError> {
-        let source_seq = self.install_backup(backup_path, fault, hook)?;
+        let mut displaced = Vec::new();
+        let source_seq = self.install_backup(backup_path, fault, hook, &mut displaced)?;
         // The installed history carries its own interrupted work, such as a purge that committed without unlinking its bytes; the connection guards are released here, so recovery can take them.
         // A purge the restored history owes whose bytes are still readable is a failure of this restore, not a deferred chore, because the caller was promised those bytes are gone before the call returns.
         if self.recover_interrupted_work(None)? > 0 {
             return Err(KernelError::Io);
         }
+        self.end_displaced_artifacts(&displaced);
         Ok(source_seq)
+    }
+
+    /// Ends the artifacts that the displaced history named and the installed one does not: what a commit of the history
+    /// that the restore took back published, which no row of the installed store names and the collector would take an
+    /// hour behind its last change at the earliest. Each goes by the collector's own step ([`Self::reclaim_artifact`]),
+    /// which waives the clocks alone. An artifact that a row of the installed store names, live or ended, stays for that
+    /// row's own end. A step that fails leaves its artifact to the collector.
+    fn end_displaced_artifacts(&self, named: &[String]) {
+        let now = current_time_ms();
+        for digest in named {
+            let deadline = Instant::now() + std::time::Duration::from_secs(2);
+            let limit = super::open::AcquireLimit::until(deadline);
+            let kept = self.lock_reader_within(&limit).and_then(|reader| {
+                let named = "SELECT EXISTS(SELECT 1 FROM evidence_meta WHERE artifact_digest=?1)";
+                (reader.query_row(named, [digest], |row| row.get::<_, bool>(0)))
+                    .map_err(|_| KernelError::Io)
+            });
+            if matches!(kept, Ok(false)) {
+                let _ = self.reclaim_artifact(digest, now, deadline);
+            }
+        }
     }
 
     fn install_backup(
@@ -512,6 +535,7 @@ impl KernelStore {
         #[cfg(feature = "test-support")] fault: Option<RestoreFault>,
         #[cfg(not(feature = "test-support"))] fault: Option<std::convert::Infallible>,
         mut hook: Option<&mut dyn FnMut(RestorePhase)>,
+        displaced: &mut Vec<String>,
     ) -> Result<i64, KernelError> {
         #[cfg(feature = "test-support")]
         let fault_before_displace = fault == Some(RestoreFault::BeforeDisplace);
@@ -610,6 +634,7 @@ impl KernelStore {
             assert_purges_carried(&writer, &staged_contents.purged_digests)?;
             self.assert_artifacts_verified(&staged_contents.required_artifacts)?;
             let given_out = sequences(&writer)?;
+            *displaced = artifacts_named(&writer)?;
             let temporary = (0..=readers.len())
                 .map(|_| Connection::open_in_memory().map_err(|_| KernelError::Io))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -1420,6 +1445,17 @@ struct RestoreMarker {
     database_path: Vec<u8>,
     recovery_directory: Vec<u8>,
     marker_digest: String,
+}
+
+/// The digests of the artifacts that an evidence row of the store behind `conn` names, live or ended.
+fn artifacts_named(conn: &Connection) -> Result<Vec<String>, KernelError> {
+    let mut statement = conn
+        .prepare("SELECT DISTINCT artifact_digest FROM evidence_meta")
+        .map_err(|_| KernelError::Io)?;
+    let rows = statement
+        .query_map([], |row| row.get(0))
+        .map_err(|_| KernelError::Io)?;
+    rows.collect::<Result<_, _>>().map_err(|_| KernelError::Io)
 }
 
 /// The numbers that the `AUTOINCREMENT` tables of the store behind `conn` have given out, by table.

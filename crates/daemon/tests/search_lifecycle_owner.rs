@@ -2557,6 +2557,94 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
     assert_eq!(ends, [(true, true), (false, true)]);
 }
 
+/// Outside seat h491: the restore that a person can make in this milestone, a copy of the closed Kernel directory put
+/// back while no daemon runs (`docs/memory-reviewer-operations.md`, section 5, "a whole copy of
+/// `<data home>/eidnara/context/`"). The copy is taken ahead of the family's consumer, and a row is published behind
+/// it, so the family and its seed, which stand outside that directory, hold a row of a history that the copy does not.
+/// No restore of the store's own runs, so nothing names this one. Each slice of the owner that then opens the home
+/// prints one line to standard error, opening `h491p`. Its rebuild reaches Current.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_kernel_put_back_from_a_copy_while_no_owner_runs_still_rebuilds_to_current() {
+    fn copy_directory(from: &Path, to: &Path) {
+        std::fs::create_dir(to).unwrap();
+        let mode = std::fs::metadata(from).unwrap().permissions();
+        std::fs::set_permissions(to, mode).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_directory(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), &target).unwrap();
+            }
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    drop(corpus);
+    let copies = tempfile::tempdir().unwrap();
+    copy_directory(&home.join("kernel"), &copies.path().join("kernel"));
+    let corpus = Corpus::open(home);
+    let owner = current_owner(home, &corpus);
+    corpus.publish(
+        "taken-back",
+        "text of the history that the copy does not hold",
+    );
+    let caught_up = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(caught_up, SliceOutcome::CaughtUp(_)),
+        "{caught_up:?}"
+    );
+    let (before, _) = current_attempt(home).unwrap();
+    owner.shutdown().await.unwrap();
+    drop(owner);
+    drop(corpus);
+    std::fs::remove_dir_all(home.join("kernel")).unwrap();
+    copy_directory(&copies.path().join("kernel"), &home.join("kernel"));
+
+    let corpus = Corpus::open(home);
+    let owner = self::owner(home, &corpus.kernel);
+    let mut reached = false;
+    for slice in 1..=12 {
+        let outcome = match owner.run_slice(&slice_budget()) {
+            SliceOutcome::Rebuild(cause) => {
+                let recorded = owner.request_rebuild(cause, now(), &slice_budget());
+                let recorded = recorded.map(|recorded| recorded.is_some());
+                format!("Rebuild({cause:?}), recorded {recorded:?}")
+            }
+            SliceOutcome::RotateMaintenance(handle) => {
+                owner.stop_maintenance(&handle).await.unwrap();
+                "RotateMaintenance".to_owned()
+            }
+            outcome => format!("{outcome:?}"),
+        };
+        let record = match control(home) {
+            ControlState::Current(intent) => {
+                format!("current {} {:?}", intent.attempt_id, intent.cause)
+            }
+            ControlState::Intent(intent) => {
+                format!("intent {} {:?}", intent.attempt_id, intent.cause)
+            }
+            other => format!("{other:?}").chars().take(60).collect(),
+        };
+        let reader = owner.pin(&slice_budget()).map(|_| "given a family");
+        let outcome: String = outcome.chars().take(200).collect();
+        eprintln!(
+            "h491p | slice {slice} | tip {:?} | record {record} | reader {reader:?} | {outcome}",
+            corpus.kernel.tip()
+        );
+        reached = current_attempt(home).is_some_and(|(attempt, _)| attempt != before);
+        if reached {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    owner.shutdown().await.unwrap();
+    assert!(reached, "the rebuild behind the copy did not reach Current");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_current_family_whose_coverage_turns_corrupt_records_its_corruption_rebuild() {
     let root = tempfile::tempdir().unwrap();

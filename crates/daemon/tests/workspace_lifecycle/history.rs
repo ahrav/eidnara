@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::intent;
+use daemon::projection_lifecycle::ControlState;
+use daemon::search_lifecycle_owner::SearchLifecycleOwner;
 use kernel::{BackupRequest, KernelStore};
 use serde_json::{Value, json};
 
@@ -86,6 +88,24 @@ fn line(daemon: &KernelDaemon, step: &str, answer: Option<&Value>, text: &str) -
     places
 }
 
+/// The daemon of `projection::start` once its first family stands: the loop is held at the first slice that finds the
+/// lifecycle's record Current, so that a backup taken next holds that family's consumer, as a daemon that has run for a
+/// minute holds one. Without the wait the backup falls ahead of or behind the registration by the host's load.
+async fn started() -> KernelDaemon {
+    let daemon = projection::start().await;
+    let current = |owner: &SearchLifecycleOwner| {
+        matches!(owner.lifecycle_record(), ControlState::Current(_)).then_some(())
+    };
+    daemon.hold_slice(current).await;
+    let held = consumers(daemon.data_home());
+    assert!(
+        held.iter()
+            .any(|(consumer, _)| consumer == "search-projection"),
+        "{held:?}"
+    );
+    daemon
+}
+
 /// Commits that write no record, until the store's tip is `through`.
 fn reach(daemon: &KernelDaemon, through: i64) {
     let store = daemon.store();
@@ -102,7 +122,7 @@ fn reach(daemon: &KernelDaemon, through: i64) {
 /// It rejects a look that takes a family for the store's own by the number of its snapshot alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took_back() {
-    let daemon = projection::start().await;
+    let daemon = started().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let text = prose("note", 12);
     let (_directory, taken) = backup(&store);
@@ -190,7 +210,7 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
 /// rejects the same look as the test above, for the operation whose `done` Section 7.16 words with no restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_erase_stays_pending_beside_a_family_of_a_history_that_a_restore_took_back() {
-    let daemon = projection::start().await;
+    let daemon = started().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let text = prose("note", 12);
     write(&daemon, "note", vec![insert("note", "note")]).await;
@@ -288,7 +308,7 @@ async fn status(daemon: &KernelDaemon) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn the_rebuild_behind_a_restore_reaches_current_beside_a_family_that_an_earlier_rebuild_built()
  {
-    let daemon = projection::start().await;
+    let daemon = started().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let text = prose("note", 12);
     let (_directory, taken) = backup(&store);
