@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use portable_contract::{BindRequest, Candidate, FindRequest};
-use portable_gateway::Gateway;
 use serde_json::{Value, json};
 
 use super::find::find_request;
@@ -93,7 +92,7 @@ async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_ro
 /// What a gateway newly bound to the project at `checkout` answers to a Find of both sources for a word of the kept
 /// memory, which the stronger candidate holds too.
 async fn found(daemon: &Daemon, checkout: &Path) -> Value {
-    let mut gateway: Gateway = daemon.gateway().with_clock(start);
+    let mut gateway = daemon.unhurried().with_clock(start);
     let bound = gateway
         .bind(&of_both(mapped("b-1", "ws-switch", checkout)))
         .await;

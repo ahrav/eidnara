@@ -54,7 +54,7 @@ async fn the_line_of_a_bound_bind_and_of_a_tool_launch_names_the_launchs_own_roo
     for (root, key) in [(&*default, "of-default"), (&*other, "of-other")] {
         let (fixture, client) = open_stores(root, &no_tier).await;
         let project = unmapped_root("ws-1");
-        let route = route_on(&client, &project, "opencode", "writer").await;
+        let route = route_on(&client, &project, ["opencode", "writer"], None).await;
         let operations = vec![insert_decision(key, "a lantern", json!({}))];
         let answer = commit_answer(&client, route, &project, "writer", key, operations).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
