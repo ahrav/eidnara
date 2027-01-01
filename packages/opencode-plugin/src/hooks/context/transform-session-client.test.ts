@@ -1048,11 +1048,11 @@ describe("transform session client over plain data", () => {
         }
     });
 
-    // A pass that is cut short ends as that alone, also where the daemon has refused its discovery: a session that was
-    // cleared is told of no refusal. It is cleared while the discovery is answered, and where the look at what was served
+    // A pass of a session that was cleared ends as that alone, also where the daemon has refused its discovery: the session
+    // is told of no refusal. It is cleared while the discovery is answered, and where the look at what was served
     // last begins anew behind the refusal. The control is the same pass with nothing cleared, which tells of the refusal.
     // Rejects a client that throws the refusal ahead of the check that the pass is still the session's, and one that
-    // tells of the refusal behind a pass that was cut.
+    // tells of the refusal behind a pass that ended as cleared.
     it("tells a session that was cleared of no refusal of its discovery", async () => {
         const told = "not open on this route";
         const isSmall = (value: unknown) => (value as { text: string }).text === "cut";

@@ -821,6 +821,7 @@ describe("the connection of one process", () => {
                         boundary: null,
                         base_revision: body.base_revision,
                         output_revision: "out-1",
+                        history_summarizer: { fired: false, no_fire: "compaction_off" },
                         operations: [
                             { op: "insert", values: [{ id: "m0", text: "her summary" }] },
                             { op: "keep", source: "input", start: 0, count: 1 },
@@ -851,15 +852,18 @@ describe("the connection of one process", () => {
             try {
                 configurePrincipal(ALICE);
                 if (when === "ahead of its send") {
+                    // Her first pass is answered, and its answer says that the user's file keeps the daemon from a summary.
+                    expect((await run()).kind).toBe("applied");
+                    published.splice(0);
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     const prepare = async () => {
                         await openAnew();
                         return { fields: {} };
                     };
                     expect((await run({ prepare })).kind).toBe("declined");
-                    expect([passes, published]).toEqual([[], []]);
-                    // No answer came: what the transport says of the route is none, and the session knows of no fold by it.
-                    const { hasFolded, isUnfoldedByFile } = session.state("ses");
-                    expect([hasFolded, isUnfoldedByFile]).toEqual([undefined, undefined]);
+                    expect([passes, published]).toEqual([["alice"], []]);
+                    // No answer came: what the transport says of the route is none, and what the last answer said stands.
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     return;
                 }
                 expect((await run()).kind).toBe("applied");
