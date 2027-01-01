@@ -1284,7 +1284,8 @@ content, source kind and lineage: any two Reads that answer `content` under the 
 `lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
 secrets in it. Under version 2 the pair names one `scope`, one `author` and one `applies_to` as well. The label is no
 part of this: it is current as of each answer. A store restored from a
-backup is outside version 1.
+backup is outside both versions: a pair saved ahead of the restore can then answer `content` with another text, and no
+answer tells a host of the restore.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
 out, with no record from below the limit in its place, and its source reports `partial` with `read_interrupted`,
