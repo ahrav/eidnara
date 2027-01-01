@@ -2559,6 +2559,17 @@ fn capture_route<'a>(
         .transpose()
 }
 
+/// [`capture_route`] for what the store is to refuse alone; `None` also where the lineage cannot be read.
+fn refusing_route<'a>(
+    store: &MemoryStore,
+    session: &'a str,
+    reader: &'a ProjectBinding,
+) -> Option<CaptureRoute<'a>> {
+    let mut route = capture_route(store, session, reader, None).ok()??;
+    route.refuses_only = true;
+    Some(route)
+}
+
 /// How long a user's drop waits at most for the truncation behind it, for the connection and for a reader of another process
 /// together.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2996,6 +3007,7 @@ impl HandlerCore {
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
+            let refusing = refusing_route(&store, &queue.session, &reader).filter(|_| !is_served);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -3038,6 +3050,14 @@ impl HandlerCore {
                 };
             if withholds {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+                // No pass of a person whom the session refuses releases what is held, so the store keeps its record from here
+                // on. The text can be an answer to a transient result, so the record has no digest of it.
+                let held = lock_hold(&hold).all();
+                for held in held.iter().filter(|_| refusing.is_some()) {
+                    if held.message.role == CaptureRole::Assistant {
+                        let _ = held.enqueue(&store, refusing.as_ref());
+                    }
+                }
             }
             let Ok(route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));

@@ -915,6 +915,9 @@ pub struct CaptureRoute<'a> {
     own: Vec<PathBuf>,
     /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
+    /// The store takes nothing of this route. What it refuses leaves a record that holds no digest of the text and keeps each
+    /// text of the message out; the rest is a failure.
+    pub refuses_only: bool,
 }
 
 /// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
@@ -1285,6 +1288,7 @@ impl MemoryStore {
             lineage,
             own,
             is_elsewhere: Box::new(is_elsewhere),
+            refuses_only: false,
         })
     }
 
@@ -1559,8 +1563,10 @@ impl MemoryStore {
         };
         let job = job_id(domain, &source, &text);
         let earlier = earlier_job_id(&source, &text);
+        let refused_unread = job_id(domain, &source, "");
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
+        let is_unread = route.is_some_and(|route| route.refuses_only);
         let mut pruned = None;
         let mut said = None;
         let enqueued = write.execute(&self.inner, |tx| {
@@ -1568,29 +1574,32 @@ impl MemoryStore {
             pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
             // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
-            for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
+            for id in [Some(&earlier), alone.as_ref(), Some(&job), Some(&refused_unread)].into_iter().flatten() {
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
                 if exists {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
                 }
             }
+            let mut gives_lineage = false;
             let refusal = match route {
                 Some(route) => {
                     let rows = lineage_rows(tx, source.session_id)?;
                     let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
                     // Ahead of the look at what the process holds: a pass that leaves its root there compares the count behind it.
                     // One with stored state gets no lineage from a source, and a pass asked again would be let in, so its count stands.
-                    let is_known: bool = tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get(0))?;
-                    self.first_marks.fetch_add(u64::from(!is_known), Ordering::SeqCst);
+                    gives_lineage = has_no_root && !tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get::<_, bool>(0))?;
+                    self.first_marks.fetch_add(u64::from(gives_lineage), Ordering::SeqCst);
                     refusal(&rows, &route.own, route.lineage.person).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
                 }
                 None => None,
             };
             if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
                 let marks = refusal.unwrap_or_default();
-                self.record_refused(tx, &source, domain, &text, &marks, now_ms)?;
+                let digested = if is_unread { "" } else { text.as_str() };
+                self.record_refused(tx, &source, domain, digested, &marks, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
+            if is_unread { return Ok(WriteDisposition::Replay(None)); }
             // A record of this message in another folder's queue of the same person makes it a replay here too.
             let mut refused = tx.prepare_cached("SELECT project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND message_id=?2 AND last_error=?3 AND abandoned_at_ms IS NOT NULL
                 AND substr(project,instr(project||':',':'))=substr(?4,instr(?4||':',':'))")?;
@@ -1618,7 +1627,7 @@ impl MemoryStore {
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
-            if let Some(route) = route.filter(|route| !route.own.is_empty()) {
+            if let Some(route) = route.filter(|route| gives_lineage && !route.own.is_empty()) {
                 give_lineage(tx, &self.first_marks, source.session_id, route.lineage, now_ms)?;
             }
             // Taken ahead of the commit and written behind it, as the plan counts are: no reader finds the row without

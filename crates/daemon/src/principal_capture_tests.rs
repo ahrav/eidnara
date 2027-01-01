@@ -1864,7 +1864,9 @@ async fn what_was_typed_under_his_name_is_not_captured_where_her_mark_alone_hold
         let rows = hers.into_iter().chain(refused);
         let rows = rows.chain([format!("m4 {THURSDAY} ")]);
         let rows: Vec<_> = rows.map(|rest| rig.row(ALICE, &rest)).collect();
-        assert_eq!(rig.queue_rows(), rows, "{has_rows}");
+        let mut stored = rig.queue_rows();
+        stored.sort();
+        assert_eq!(stored, rows, "{has_rows}");
     }
 }
 

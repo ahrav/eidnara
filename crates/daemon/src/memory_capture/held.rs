@@ -210,6 +210,11 @@ impl Hold {
         ready
     }
 
+    /// All that is held.
+    pub(super) fn all(&self) -> Vec<Arc<Offered>> {
+        self.fragments.clone()
+    }
+
     /// Takes in what a committed pass has shown, and gives what is held and can be queued now.
     fn show(&mut self, shown: &Arc<Shown>) -> Vec<Arc<Offered>> {
         self.shown = Arc::clone(shown);
