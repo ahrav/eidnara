@@ -1,4 +1,4 @@
-OUTSIDE explore: in a real Pi one lost answer at a fold makes the default branch fold twice: the next request holds 9 messages where the same conversation without the loss holds 23, for five turns; under the hold every request behind the loss is that conversation's own
+OUTSIDE explore: in a real Pi one lost answer at a fold, behind which a further summary stands published, makes the default branch fold twice: the next request holds 9 messages where the same conversation without the loss holds 23, for five turns; under the hold every request behind the loss is that conversation's own
 
 ## What I need
 
@@ -40,13 +40,25 @@ On the default branch's way the request of turn 37, which still declares the thi
 
 **With two and three answers lost** the same holds: `advances` sends 15,083 tokens and 11 messages with five summaries at turn 38 (two lost) and 17,131 and 13 at turn 39 (three lost); the holds send 29,396 and 25 with four summaries, and 31,444 and 27, which are the conversation's own requests of those turns, and every later line is the conversation's own.
 
-**Counts.** 36 runs: three arms by four counts of lost answers (0 to 3), three runs each; each cell's three runs print the same lines, and every run ended with exit status 0. With no answer lost the three arms print the same lines. With one, two and three lost: the provider's requests under `advances` differ from those under both holds in 5, 4 and 3 turns (the turns behind the loss up to turn 41); `declared` and `held` print the same lines; and under the hold the lines from the first applied turn on are the lines of the run with no answer lost (compared by `diff`, turns 37, 38 and 39 to 44). Advances past an unconfirmed edit: `advances` 1 in each of the three cells with a loss, `declared` 0, `held` 0.
+**Counts** (2,000 tokens a turn). 36 runs: three arms by four counts of lost answers (0 to 3), three runs each; each cell's three runs print the same lines, and every run ended with exit status 0. With no answer lost the three arms print the same lines. With one, two and three lost: the provider's requests under `advances` differ from those under both holds in 5, 4 and 3 turns (the turns behind the loss up to turn 41); `declared` and `held` print the same lines; and under the hold the lines from the first applied turn on are the lines of the run with no answer lost (compared by `diff`, turns 37, 38 and 39 to 44). Advances past an unconfirmed edit: `advances` 1 in each of the three cells with a loss, `declared` 0, `held` 0.
+
+**Other sizes of a turn** (the same script with 1,000 and with 4,000 tokens of ballast a turn, 80 and 26 turns; each cell two runs, the same lines, exit status 0). In these two the conversation's own folds take one segment and then two at a time by turns, so a further segment stands published behind every other fold:
+
+| ballast a turn | the fold whose answer is lost | a segment published behind it | the request behind the loss with no answer lost | `advances` | `declared`, `held` |
+|---|---|---|---|---|---|
+| 2,000 | the fourth, turn 36 | yes (`rendered: seq 4, stored segments 5`) | turn 37: 27,348 tokens; 23 messages; 4 summaries | 13,036; 9; 5 | 27,348; 23; 4 |
+| 1,000 | the third, turn 64 | yes (`seq 4`, `5`) | turn 65: 21,486; 33; 4 | 13,177; 17; 5 | 21,486; 33; 4 |
+| 4,000 | the third, turn 18 | yes (`seq 4`, `5`) | turn 19: 33,247; 15; 4 | 21,086; 9; 5 | 33,247; 15; 4 |
+| 1,000 | the fourth, turn 78 | no (`seq 6`, `6`) | turn 79: 14,242; 19; 6 | 14,242; 19; 6 | 14,242; 19; 6 |
+| 4,000 | the fourth, turn 21 | no (`seq 6`, `6`) | turn 22: 21,108; 9; 6 | 21,108; 9; 6 | 21,108; 9; 6 |
+
+So the default branch folds twice behind one lost answer wherever a further segment stands published behind the fold, in each of the three sizes; where none stands there, the lost answer costs the one request that went out without the fold, under every arm. Behind the double fold the provider's requests differ from the conversation's own for 16 turns at 1,000 tokens a turn (to the end of the run, whose later fold comes at another turn) and for 5 turns at 4,000; under either hold every line from the next request on is the line of the run with no answer lost (compared by `diff`, from turn 65 and from turn 19 on).
 
 **Beside the run in OpenCode** (third part): there the arms part only behind three lost answers, since its daemon holds no segment ahead of the rendered one when the first answer is lost; in Pi one is stored ahead, so one lost answer is enough.
 
 **Cases in which the statement was not met** (default branch's way, real Pi): turn 37 behind one lost answer, turn 37 behind two (the pass whose answer was lost as well: `daemon rendered: seq 5` at turn 37), and the same behind three. In each the boundary moved on twice behind an edit that no request had confirmed, and the request that followed held two summaries that the model had never been given one by one.
 
-**Limits.** The daemon is the fixture example and not the shipped `eidnara-host` with its payload; the summarizer and the provider are scripts, so what a model's summary would lose of the fourteen messages is not measured; the loss is made in the client by an instrument, after the answer came, and not by a timeout of the transport (a daemon that stands still for the plugin's five seconds serves no pass; a pass that is served late behind the plugin's deadline I did not produce); one conversation shape, one prompt a turn, no tool calls. How often an answer is lost at a fold in a person's sessions no run of this seat says; the wire document's own figures leave an emergency pass 1.5 s of the plugins' 5 s deadline (Section 7.10.1, "the two together leave 1.5 s of the deadline").
+**Limits.** The daemon is the fixture example and not the shipped `eidnara-host` with its payload; the summarizer and the provider are scripts, so what a model's summary would lose of the fourteen messages is not measured; the loss is made in the client by an instrument, after the answer came, and not by a timeout of the transport (a daemon that stands still for the plugin's five seconds serves no pass; a pass that is served late behind the plugin's deadline I did not produce); one prompt a turn in three sizes, no tool calls. How often an answer is lost at a fold in a person's sessions no run of this seat says; the wire document's own figures leave an emergency pass 1.5 s of the plugins' 5 s deadline (Section 7.10.1, "the two together leave 1.5 s of the deadline").
 
 **To run it again.**
 
@@ -58,6 +70,6 @@ cd packages/e2e-tests
 for arm in advances declared held; do H539_UNDECLARED_ADVANCE=$arm H539_LOSE_ADVANCING_ANSWERS=3:1 H539_TURNS=44 H539_PRINT_FROM=28 bun outside-h539/pi-real.ts | grep '^h539pi'; done
 ```
 
-The lines of the 36 runs are on the branch under `outside/h539/records/real-pi/` (`table.txt` holds each cell).
+The lines of the 36 runs are on the branch under `outside/h539/records/real-pi/` (`table.txt` holds each cell), and those of the other sizes under `other-sizes/` (add `H539_BALLAST=1000 H539_TURNS=80` or `H539_BALLAST=4000 H539_TURNS=26`, `H539_PRINT_FROM=1`, and `H539_LOSE_ADVANCING_ANSWERS=2:1` for the third fold).
 
 **What I would change.** This run is the reason to take `held-where-declared` as a ticket (first part): with it a lost answer costs a Pi session nothing but the one request that was sent without the fold, and without it the session loses fourteen of its newest messages to a summary five turns early. The hold needs no new wire member; the plugin already declares the segment it holds.

@@ -36,7 +36,7 @@ No sentence of a document is contradicted by a run of this seat. Three sentences
 
 ### What did not hold, and what the seat left
 
-- The default branch's advance behind an unapplied answer is narrower in a real conversation than on the seat's roads: it needs a further segment published before the consumer applies one (three lost answers in a row at a fold here; a segment at every turn on the roads). The seat's first way to lose an answer in the real harness (the daemon standing still) showed no case at all.
+- The default branch's advance behind an unapplied answer is narrower in a real conversation than on the seat's roads: it needs a further segment published before the consumer applies one (in the real OpenCode three lost answers in a row at a fold; in the real Pi a segment stands published behind most folds, so one lost answer is enough there; on the seat's roads a segment comes at every turn). The seat's first way to lose an answer in the real harness (the daemon standing still) showed no case at all.
 - `held` as prototyped is no candidate to land: it also defers the hard fold that a session's descent owes (six tests) and an emergency pass's second run (two tests).
 - The hold takes the consumer's word, and the shipped client's word is the newest boundary that an answer told it, also where it published nothing of that answer (row 6, third road). For the statement to hold whole, the client would declare the boundary of its last published output.
 - The second part's comparison of texts is coarser than the default branch's `enforce_block_identity`, and it counts the numbers of the cut messages back from the rendered segment's end.
