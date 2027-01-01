@@ -40,6 +40,7 @@ import {
     shownAs,
     standingRules,
     state,
+    storedRows,
     storedStatements,
 } from "../src/standing-rules";
 
@@ -269,6 +270,16 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in Pi", ()
         workspace("5 export and import", "show", "--workspace", "x", "--directory", moved);
         await session("5 behind the import, a new session in the new folder", moved);
         projects("5 behind the import");
+
+        // "state a rule again in a session to have it there. The rule then stands twice".
+        const restating = await at(moved);
+        await state(restating, [RULE]);
+        const rows = await storedRows(restating.host, restating.identity(await restating.open()));
+        record({
+            stage: "5b the rule stated again in the new folder",
+            rows: rows.filter(({ summary }) => summary === shownAs(RULE)),
+        });
+        await session("5b behind the restatement, a new session in the new folder", moved);
 
         // The old name once more, behind the export's archive.
         await talk?.close();
