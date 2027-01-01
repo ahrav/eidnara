@@ -2310,12 +2310,12 @@ says so.
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
-  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
-  An erase does not reach an exported file or a copy imported under another data root. On a build that serves `write`,
-  the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
-  writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose
-  outcome it does not know only under the data root that it sent the write to, and there only while the workspace is not
-  archived.
+  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
+  `outdated` where it is work that was ended. An erase does not reach an exported file or a copy imported under
+  another data root. On a build that serves `write`, the receiving data root is another store for a `write` of
+  `memory` sent again: a hand-over carries no word of which writes took effect, so the same `write` sent there can
+  take effect a second time. A caller can settle a write whose outcome it does not know only under the data root that
+  it sent the write to, and there only while the workspace is not archived.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
