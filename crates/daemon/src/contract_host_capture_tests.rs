@@ -448,48 +448,46 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
     }
 }
 
-/// A look at the user's file that waits: 0 while every look answers, 1 to hold the next one, 2 once it waits, and 3 to let
-/// it go on.
-struct HeldLook(Arc<AtomicUsize>);
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// A look at the user's file that waits at a gate: the next one, once a hook stands here. Each other look answers at once.
+struct HeldLook(Arc<Mutex<Option<Hook>>>);
 
 impl HeldLook {
     /// The held look answers as the file does, or gives no answer where `is_answered` does not hold.
     fn of(handler: &mut Handler, is_answered: bool) -> Self {
         use crate::memory_capture::{UserConsent, switch::CaptureWord};
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
-        let held = Arc::new(AtomicUsize::new(0));
-        let (at, of_the_file) = (Arc::clone(&held), core.capture_consent.clone());
+        let held = Self(Arc::default());
+        let (hook, of_the_file) = (Arc::clone(&held.0), core.capture_consent.clone());
         core.capture_consent = UserConsent::of(move || {
-            let is_held = at.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst);
-            if is_held.is_err() {
-                return of_the_file.word();
+            let hook = hook.lock().unwrap().take();
+            let is_held = hook.is_some();
+            if let Some(waits) = hook {
+                waits();
             }
-            while at.load(Ordering::SeqCst) != 3 {
-                std::thread::sleep(Duration::from_millis(1));
+            if is_held && !is_answered {
+                return CaptureWord::Unanswered;
             }
-            at.store(0, Ordering::SeqCst);
-            if is_answered {
-                of_the_file.word()
-            } else {
-                CaptureWord::Unanswered
-            }
+            of_the_file.word()
         });
-        Self(held)
+        held
     }
 
-    /// What `first` answers, held at its look until `meanwhile` has ended, and what that gives.
+    /// What `first` answers, held at its look until `meanwhile` has ended, and what that gives. A `first` that makes no look
+    /// and a `meanwhile` that waits for it end the test at the watchdog, and the gate lets the look go either way.
     async fn during<A, B>(
         &self,
         first: impl Future<Output = A>,
         meanwhile: impl Future<Output = B>,
     ) -> (A, B) {
-        self.0.store(1, Ordering::SeqCst);
+        use super::blocking_unit_tests::{BlockingGate, watchdog};
+        let (mut gate, hook) = BlockingGate::new();
+        *self.0.lock().unwrap() = Some(hook);
         let meanwhile = async {
-            while self.0.load(Ordering::SeqCst) != 2 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            let answer = meanwhile.await;
-            self.0.store(3, Ordering::SeqCst);
+            gate.wait_entered().await;
+            let answer = watchdog(meanwhile).await;
+            drop(gate);
             answer
         };
         tokio::join!(first, meanwhile)

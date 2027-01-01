@@ -518,8 +518,13 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     let denied = json!({"request_id": "c-1", "outcome": "denied"});
     let refused = json!({"request_id": "c-1", "refusal": "unsupported_use"});
     let before = double.store().seam_calls;
-    for (elapsed, by) in [(0, "user"), (0, "tool"), (5_000, "assistant")] {
-        double.store().elapsed = Duration::from_millis(elapsed);
+    for (tick, by) in [(0, "user"), (0, "tool"), (5_000, "assistant")] {
+        // Behind each look at the clock the tick has passed, so at 5,000 ms the budget is spent by the check ahead of a call.
+        double.store().tick = Duration::from_millis(tick);
+        if tick > 0 {
+            let kept = answered(&bounds[0], offer_from(by, &["memory"])).await;
+            assert_eq!(kept["outcome"], "unavailable");
+        }
         for (place, sources, answer) in [
             (0, &["host_records"][..], &refused),
             (0, &["", "memory", "host_records"], &refused),
@@ -550,6 +555,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     }
     assert_eq!(double.store().seam_calls, before);
 
+    double.store().tick = Duration::ZERO;
     double.store().elapsed = Duration::ZERO;
     let mut steps = Vec::new();
     for source in ["", "memory"] {
