@@ -363,6 +363,7 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
         WriteForm::Retire(RetireForm {
             key: key.clone(),
             revision,
+            order: None,
         }),
         WriteForm::Refer(ReferForm {
             key,
@@ -418,28 +419,49 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     faults(&none, "out_of_range", None);
 }
 
-/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` has no `order`.
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` names its `order`
+/// there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that reads a missing
+/// `order` as 0, and one that passes over an `order` which the source gives no meaning.
 #[test]
-fn a_write_of_a_reference_names_its_write_id_and_a_retire_no_order() {
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
     let [.., retire, refer] = write_forms();
-    let of_references = |form: &str| write(form).replace(r#""memory""#, r#""host_references""#);
-    for form in [&retire, &refer] {
-        let line = of_references(form);
-        assert!(decode_request(line.as_bytes()).is_ok(), "{line}");
+    let of =
+        |source: &str, form: &str| write(form).replace(r#""memory""#, &format!(r#""{source}""#));
+    let ordered = |order: &str| {
+        retire.replace(
+            r#""revision":0"#,
+            &format!(r#""revision":0,"order":{order}"#),
+        )
+    };
+    for form in [&ordered("0"), &refer] {
+        let line = of("host_references", form);
+        decoded(&line);
         let without = line.replace(r#""write_id":"w","#, "");
         refused_with_id(&without);
         faults(&without, "missing_member", Some("write_id"));
     }
-    let ordered = of_references(&retire.replace(r#""revision":0"#, r#""revision":0,"order":1"#));
-    refused_with_id(&ordered);
-    faults(&ordered, "unknown_member", None);
+    let unordered = of("host_references", &retire);
+    refused_with_id(&unordered);
+    faults(&unordered, "out_of_range", Some("retire"));
+    for source in ["memory", "host_records", "team"] {
+        decoded(&of(source, &retire));
+        let line = of(source, &ordered("0"));
+        refused_with_id(&line);
+        faults(&line, "out_of_range", Some("retire"));
+    }
+    for source in ["memory", "host_references"] {
+        for order in ["null", r#""1""#, "1.5", "-1", "9007199254740992"] {
+            refused_with_id(&of(source, &ordered(order)));
+        }
+    }
+    decoded(&of("host_references", &ordered("9007199254740991")));
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
 /// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
 #[test]
 fn a_write_holds_no_member_that_names_an_authority() {
-    let names = "workspace principal project harness writer source_kind class";
+    let names = "workspace principal project harness writer source_kind class user";
     for name in names.split(' ') {
         let member = format!(r#""{name}":"x","#);
         for form in write_forms() {
@@ -1055,6 +1077,10 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
         refused_with_id(&line);
         faults(&line, what, member);
     }
+    // The derive refuses `null` by its JSON type, so that refusal does not rest on the check of the encoded form alone:
+    // a derive that read it as no source would pass the row above.
+    let null = serde_json::from_str::<Request>(&of_source("null"));
+    assert!(null.is_err(), "the derive reads `null` as no source");
 }
 
 /// No member of a `capture`, of its form or of a part names an authority or turns a word on: each of these, in each
@@ -1062,7 +1088,7 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
 #[test]
 fn a_capture_holds_no_member_that_names_an_authority() {
     let names =
-        "workspace principal host_session project harness model credential source operations";
+        "workspace principal host_session project harness model credential source operations user";
     let lines = [offer(PART), capture_of(WORK), capture_of(RESULT)];
     let objects = [
         (&lines[0], r#"{"request_id""#),

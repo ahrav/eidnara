@@ -388,19 +388,24 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    if (!broken) lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    // The report's step reads `isolation/` alone. A run of record leaves its records under another name until the target has
+    // passed and nothing has changed, so a run that stops ahead of that gives no later report a gate object.
+    const pending = kind ? "isolation-unchecked" : "isolation";
+    const failed = broken ? [] : runIsolation(out, pending, start);
+    if (!broken) lacks.push(...failed, ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
-    // Behind a broken arm no `isolation/` stands to be renamed.
+    // Behind a broken arm no records stand to be renamed.
     const isHeld = kind && !broken;
     if (isHeld && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
     if (isHeld && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
+    let settled = failed.length > 0 ? "isolation-of-a-failed-target" : "isolation";
     if (changed) {
         lacks.push(`${changed} changed while the run was made`);
-        // Without the isolation target's records neither this report nor a later one gives the directory a gate object.
-        renameSync(join(out, "isolation"), join(out, "isolation-of-a-changed-checkout"));
+        settled = "isolation-of-a-changed-checkout";
     }
+    if (isHeld) renameSync(join(out, pending), join(out, settled));
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const status =
         score(scores) ||

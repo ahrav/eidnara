@@ -894,6 +894,7 @@ export type ModuleMethod =
     | "retrieval.apply"
     | "retrieval.confirm"
     | "guidance.get"
+    | "kernel.project.show"
     | KernelMethod;
 
 /** The daemon methods `createKernelTransport` admits: the `kernel.*` routes, `retrieval.query`, and `review.candidates`. */

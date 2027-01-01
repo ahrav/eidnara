@@ -1165,7 +1165,7 @@ impl Run<'_> {
             ));
         }
         if let WriteBody::Answered(outcome) = &answer.body {
-            names_its_pair(&sent.request.form, outcome)?;
+            names_its_pair(&sent.request, outcome)?;
         }
         if malformed {
             return Ok(());
@@ -1359,20 +1359,24 @@ fn holds(work: &LeasedWork, text: &str) -> bool {
     !text.is_empty() && (work.system.contains(text) || work.prompt.contains(text))
 }
 
-fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
+fn names_its_pair(request: &WriteRequest, outcome: &WriteOutcome) -> Result<(), String> {
     let (key, revision, is_written) = match outcome {
         WriteOutcome::Written { key, revision } => (key, *revision, true),
         WriteOutcome::Changed { key, revision } => (key, *revision, false),
         _ => return Ok(()),
     };
     pair_bounds(key, revision).map_err(|bound| format!("the `write`'s answer names {bound}"))?;
-    let is_its_own = match form {
+    let is_its_own = match &request.form {
         WriteForm::Put(_) => is_written,
         // A pair at the last revision has no next one, so its `correct` is refused.
         WriteForm::Correct(sent) if is_written => {
             *key == sent.key && ![revision, MAX_REVISION].contains(&sent.revision)
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
+        // Of `host_references` a `changed` can name the very pair sent, which then stands at a higher order.
+        WriteForm::Retire(sent) if request.source == HOST_REFERENCES_SOURCE => {
+            *key == sent.key && (!is_written || revision == sent.revision)
+        }
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
         WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
     };

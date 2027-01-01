@@ -20,6 +20,8 @@ type Json = Record<string, any>;
 
 /** The ids and the texts of the runs' one record, written by hand. */
 const KEY = "mem_0123456789abcdef0123456789abcdef";
+/** The id of a record that no run makes. */
+const OTHER = "mem_fedcba9876543210fedcba9876543210";
 const DECISION = "The qilvane exporter writes its frames to the queue marrow-one.";
 const REVISION = "The qilvane exporter writes its frames to the queue tindle-two.";
 const CORRECTION = "The qilvane exporter writes its frames to the queue brack-three.";
@@ -35,6 +37,8 @@ interface Call {
     /** Whether the server's Bind maps the project. */
     isMapped: boolean;
     name: string;
+    /** What the call states. */
+    args: Json;
     /** The restarts of the run's daemon so far. */
     restarts: number;
 }
@@ -51,6 +55,14 @@ interface Fault {
     search?: (text: string, restarts: number) => string;
     /** The daemon's head of a session's first request. */
     head?: string;
+    /** The system part of a session's first request. */
+    system?: string;
+    /** The action of a plugin's memory tool that is refused, and that leaves the store as it is. */
+    refuses?: "create" | "revise";
+    /** The first Find behind each start and restart of the daemon is not whole and names nothing. */
+    opensLate?: true;
+    /** The third-party harness makes each of its writes twice. */
+    repeats?: true;
     /** The servers of the third-party harness's first event. */
     servers?: Json[];
     /** What the launcher's `stop` prints, with its exit status, and what its `restart` does. */
@@ -126,6 +138,8 @@ async function run(fault: Fault = {}) {
     const raw: string[][] = [];
     let store: Content[] = [];
     let registered: Json = {};
+    /** The starts and restarts of a daemon behind which a first Find was answered. */
+    const opened = new Set<string>();
     /** The id under which a plugin lists the record: its first one, and another behind each change. */
     const listed = () => (store.length === 1 ? KEY : `mem_${String(store.length).repeat(32)}`);
     const pair = () => ({ source: "memory", key: KEY, revision: store.length });
@@ -149,9 +163,19 @@ async function run(fault: Fault = {}) {
         return { outcome: "written", key: KEY, revision: store.length };
     };
     const tools = (by: Call["by"], bind: Json, name: string, args: Json): Json => {
+        const behind = `${earlier}:${restarts()}`;
+        if (fault.opensLate && by === "script" && name === "memory_find" && !opened.has(behind)) {
+            opened.add(behind);
+            return { results: [], sources: [{ source: "memory", outcome: "unavailable" }] };
+        }
         const answer = answered(bind, name, args);
         const isMapped = bind.existing_project === true;
-        return fault.tools?.(answer, { by, isMapped, name, restarts: restarts() }) ?? answer;
+        const given =
+            fault.tools?.(answer, { by, isMapped, name, args, restarts: restarts() }) ?? answer;
+        // A Find names as many results as it was asked for, and no more.
+        return name === "memory_find"
+            ? { ...given, results: given.results.slice(0, args.limit) }
+            : given;
     };
 
     /** The harness's headless run: it asks the scripted model until that calls nothing more. */
@@ -170,19 +194,25 @@ async function run(fault: Fault = {}) {
             const { type, id, name, input } = content[0] as Json;
             if (type !== "tool_use") return events.map((event) => JSON.stringify(event)).join("\n");
             const tool = String(name).replace("mcp__eidnara__", "");
-            note(`the harness calls ${tool}`);
             if (tool === "ToolSearch")
                 offered.push(...input.query.slice("select:".length).split(","));
-            const text =
-                tool === "ToolSearch"
-                    ? "loaded"
-                    : JSON.stringify(tools("harness", registered, tool, input));
-            const result = {
-                type: "tool_result",
-                tool_use_id: id,
-                content: [{ type: "text", text }],
-            };
-            events.push({ message: { role: "user", content: [result] } });
+            const { key, revision } = input.correct ?? input;
+            const times = fault.repeats && tool === "memory_write" ? 2 : 1;
+            for (let made = 1; made <= times; made += 1) {
+                // A call that the harness makes again stands in its stream as a second call of the same id.
+                if (made > 1) events.push({ message: { role: "assistant", content } });
+                note(`the harness calls ${tool}${key ? ` of ${key} at ${revision}` : ""}`);
+                const text =
+                    tool === "ToolSearch"
+                        ? "loaded"
+                        : JSON.stringify(tools("harness", registered, tool, input));
+                const result = {
+                    type: "tool_result",
+                    tool_use_id: id,
+                    content: [{ type: "text", text }],
+                };
+                events.push({ message: { role: "user", content: [result] } });
+            }
         }
     };
 
@@ -272,14 +302,17 @@ process.exitCode = said.status ?? 0;\n`,
                 const row = `id=${listed()} category=ARCHITECTURE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)`;
                 const text = `Found 1 result for "${input.query}":\n\n[1] [memory] score=1.00 ${row}\n  ${store.at(-1)?.summary}`;
                 result = fault.search?.(text, restarts()) ?? text;
-            } else if (input.action === "revise" && input.objectId !== listed())
+            } else if (input.action === fault.refuses) result = "Error: the memory tool refused";
+            else if (input.action === "revise" && input.objectId !== listed())
                 result = "Error: no such memory";
             else {
                 store.push({ category, summary, rationale: "" });
                 result = `{"objectId":"${listed()}"}`;
             }
-            const head = fault.head ?? "<session-history></session-history>";
-            return { result, sent: [{ messages: [head] }, { messages: [head, result] }] };
+            // A fault's head and system part stand in the first request alone.
+            const sound = "<session-history></session-history>";
+            const first = { system: fault.system, messages: [fault.head ?? sound] };
+            return { result, sent: [first, { messages: [sound, result] }] };
         },
         end: async () => note(`${name} ends`),
     });
@@ -351,7 +384,10 @@ const pluginFirstIn = (place: string) =>
         "OpenCode",
         place,
         ["OpenCode: eidnara_memory create", "OpenCode ends"],
-        [...revisedBy("OpenCode"), ...turnOf("memory_find", "memory_read", "memory_write")],
+        [
+            ...revisedBy("OpenCode"),
+            ...turnOf("memory_find", `memory_read of ${KEY} at 2`, `memory_write of ${KEY} at 2`),
+        ],
     );
 
 /** The verdict of each run in short: `passed`, or the place at which it failed. */
@@ -433,6 +469,12 @@ describe("the three runs in a scripted world", () => {
             "the records that stand",
         ],
         [
+            "the plugin's memory tool records nothing",
+            { refuses: "create" },
+            pluginFirst("FAILED at step 1"),
+            "returned no object",
+        ],
+        [
             "a restart ends no daemon",
             { keepsAt: 1 },
             ["FAILED at step 2", "passed", "passed"],
@@ -449,6 +491,29 @@ describe("the three runs in a scripted world", () => {
             { tools: onFind({ by: "harness" }, () => []) },
             pluginFirst("FAILED at step 3"),
             "the harness's calls",
+        ],
+        [
+            "the plugin's revision is refused",
+            { refuses: "revise" },
+            all("FAILED at step 3"),
+            "returned no object",
+        ],
+        [
+            "the harness finds a second record beside the decision",
+            { tools: onFind({ by: "harness" }, twice) },
+            pluginFirst("FAILED at step 3"),
+            "the pairs of the harness's Find",
+        ],
+        [
+            "the harness's correction is answered under another key",
+            {
+                tools: (answer, { name }) =>
+                    name === "memory_write" && answer.revision > 1
+                        ? { ...answer, key: OTHER }
+                        : answer,
+            },
+            pluginFirst("FAILED at step 3"),
+            "the write's answer",
         ],
         [
             "the plugin's revision raised the revision and kept the text",
@@ -468,6 +533,16 @@ describe("the three runs in a scripted world", () => {
             "the records that stand: read []",
         ],
         [
+            "the correction is lost behind the second restart, and the revision ahead of it stands",
+            {
+                tools: onFind({ restarts: 2, by: "script", isMapped: true }, (stated) =>
+                    stated.map((named) => ({ ...named, revision: named.revision - 1 })),
+                ),
+            },
+            all("FAILED at step 4"),
+            "the records that stand",
+        ],
+        [
             "the correction leaves two heads",
             { tools: onFind({ restarts: 2, isMapped: true }, twice) },
             all("FAILED at step 4"),
@@ -476,6 +551,12 @@ describe("the three runs in a scripted world", () => {
         [
             "the example is answered `content` at the first pair",
             { task: (used) => ({ ...used, told: "content" }) },
+            all("FAILED at step 5"),
+            "the task's line",
+        ],
+        [
+            "the example prints the correction under its first pair",
+            { task: (used) => ({ ...used, revision: 1 }) },
             all("FAILED at step 5"),
             "the task's line",
         ],
@@ -520,6 +601,12 @@ describe("the three runs in a scripted world", () => {
             "the record's texts in the session's first request",
         ]),
         [
+            "a new session's system part holds the correction",
+            { system: `<project-memory>\n1: ${CORRECTION}` },
+            all("FAILED at step 6"),
+            "the record's texts in the session's first request",
+        ],
+        [
             "a new session's first request has nothing from the daemon",
             { head: "" },
             all("FAILED at step 6"),
@@ -531,6 +618,28 @@ describe("the three runs in a scripted world", () => {
                 tools: onFind({ isMapped: false }, () => [
                     { source: "memory", key: KEY, revision: 3 },
                 ]),
+            },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
+            "the second workspace is told of a change at the record's first pair",
+            {
+                tools: (answer, { name, isMapped, args }) =>
+                    name === "memory_read" && !isMapped && args.revision === 1
+                        ? { outcome: "changed", key: KEY, revision: 2 }
+                        : answer,
+            },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
+            "the second workspace's Find is not whole",
+            {
+                tools: (answer, { name, isMapped }) =>
+                    name === "memory_find" && !isMapped
+                        ? { ...answer, sources: [{ source: "memory", outcome: "unavailable" }] }
+                        : answer,
             },
             all("FAILED at step 7"),
             "the second workspace's answers",
@@ -575,6 +684,27 @@ describe("the three runs in a scripted world", () => {
             ["FAILED at step 3", "FAILED at step 1", "FAILED at step 3"],
         ],
         [
+            "the harness's write is answered at the revision behind the one that it made",
+            {
+                tools: (answer, { name }) =>
+                    name === "memory_write" ? { ...answer, revision: answer.revision + 1 } : answer,
+            },
+            ["FAILED at step 3", "FAILED at step 1", "FAILED at step 3"],
+        ],
+        [
+            "the harness makes its write twice",
+            { repeats: true },
+            ["FAILED at step 3", "FAILED at step 1", "FAILED at step 3"],
+        ],
+        [
+            "the harness's write is answered `unavailable`",
+            {
+                tools: (answer, { name }) =>
+                    name === "memory_write" ? { ...answer, outcome: "unavailable" } : answer,
+            },
+            ["FAILED at step 3", "FAILED at step 1", "FAILED at step 3"],
+        ],
+        [
             "the harness reads its server as pending",
             { servers: [{ name: "eidnara", status: "pending", source: "local" }] },
             ["FAILED at step 3", "FAILED at step 1", "FAILED at step 3"],
@@ -582,6 +712,23 @@ describe("the three runs in a scripted world", () => {
     ])("fail where %s, at the step in which the harness writes", async (_name, fault, verdicts) => {
         const { status, lines } = await run(fault);
         expect({ status, verdicts: verdictsOf(lines) }).toEqual({ status: 1, verdicts });
+    });
+
+    it("pass where the store opens behind the daemon's start, and the first Find there is not whole", async () => {
+        const { status, lines } = await run({ opensLate: true });
+        expect({ status, verdicts: verdictsOf(lines) }).toEqual({
+            status: 0,
+            verdicts: all("passed"),
+        });
+    });
+
+    it("have the harness read and correct by the pair of its own Find, where that names another record", async () => {
+        const found = [{ source: "memory", key: OTHER, revision: 7 }];
+        const { lines, starts } = await run({ tools: onFind({ by: "harness" }, () => found) });
+        expect(verdictsOf(lines)).toEqual(pluginFirst("FAILED at step 3"));
+        const stated = starts.filter((line) => / of mem_/.test(line));
+        const own = [`memory_read of ${OTHER} at 7`, `memory_write of ${OTHER} at 7`];
+        expect(stated).toEqual([...own, ...own].map((call) => `the harness calls ${call}`));
     });
 
     it("fail behind the last step, and keep the data root by name, where no stop is confirmed", async () => {
@@ -648,8 +795,11 @@ it("restarts the payload's daemon by the payload of its start, on the data root 
     expect(existsSync(data)).toBe(false);
 });
 
-it("fails where the launcher restarts no daemon", async () => {
-    const { world, payload } = payloadIn({ restart: `echo '{"ok":false}'` });
+it.each([
+    ["answers `ok: false`", `echo '{"ok":false}'`],
+    ["prints `ok: true` and ends with status 3", `echo '{"ok":true}'; exit 3`],
+])("fails where the launcher's restart %s", async (_name, restart) => {
+    const { world, payload } = payloadIn({ restart });
     const host = PayloadHost.start(join(world, "data"), payload);
     expect(() => host.restart()).toThrow("did not restart");
     await host.stop();

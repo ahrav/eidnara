@@ -20,6 +20,7 @@ import {
     piPluginRecords,
     readSearch,
     requireLinks,
+    requireSources,
     requireStored,
     roomFault,
 } from "./retention-sessions";
@@ -208,6 +209,26 @@ describe("what the plugin's search answered", () => {
                 expect(readSearch(`Memory: ${note}\n\n${miss}`, WORDS, hasIndex).isWhole).toBe(
                     !hasIndex,
                 );
+    });
+});
+
+describe("the texts that are searched beside the files", () => {
+    it("are each given once, and hold what their source is known to hold", () => {
+        const given = [
+            ["a log", "daemon: ready"],
+            ["records", ""],
+        ] as const;
+        requireSources("behind a stop", given, { "a log": "daemon: ", records: "" });
+        const twice = [...given, given[0]];
+        for (const [texts, name, holds] of [
+            [given, "a log", "another line"],
+            [given, "records", "an entry"],
+            [given, "answers", ""],
+            [twice, "a log", "daemon: "],
+        ] as const)
+            expect(() => requireSources("behind a stop", texts, { [name]: holds })).toThrow(
+                `behind a stop the search was not given ${name} as its source has it`,
+            );
     });
 });
 

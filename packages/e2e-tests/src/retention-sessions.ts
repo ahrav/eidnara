@@ -47,17 +47,19 @@ import type { PiState } from "./pi-runner/rpc-client";
 import { awaitStore } from "./pi-runner/rust-fixture";
 import { createPiIsolatedEnv, ensurePluginAvailable } from "./pi-runner/spawn";
 import {
+    ASKED,
     byOwner,
     exemptOf,
     type Harness,
     type Marker,
     type Places,
+    type Point,
     type Searched,
     type Shown,
 } from "./retention-report";
 import { type Held, scanEach } from "./retention-scan";
 import { type CaptureJob, captureJobs, jobsIn } from "./rust-runner/capture-jobs";
-import { requireNothingAbove, requireShortRoot } from "./rust-runner/data-root";
+import { CONTROL_FILE, requireNothingAbove, requireShortRoot } from "./rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 import { waitForSearchCaughtUp } from "./rust-runner/payload-host";
@@ -99,6 +101,14 @@ const WITHHELD_FROM_HISTORY = /TC: harbor_ledger; completed; bytes=\d+; output w
 const WITHHELD_FROM_SEARCH =
     "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
 const SUMMARIES = "A model wrote these summaries.";
+/** What Pi's extension of the two tools prints when Pi loads it, since Pi itself prints nothing until its end. */
+const OPENED = "The harbor's books are open.";
+/** The texts that are searched beside the files, by the names that their places get. */
+const RECORDS = "the plugin's records";
+const PRINTED = "what the harness printed";
+const DAEMON = "what the daemon printed";
+/** The points at which the daemon is stopped: it has written the store's log back and removed its socket. */
+const STOPPED: readonly Point[] = ["behind a stop", "at the end"];
 
 const WAIT_MS = 300_000;
 
@@ -118,6 +128,8 @@ interface Opened {
     recordsNow(): string;
     /** What the harness and its plugin printed beside the protocol of the session, the last of it. */
     printed(): string;
+    /** A line that the harness has printed by the end of its first turn, and still has among what `printed` gives. */
+    readonly prints: string;
     /** The result of the listed tool as the daemon's block holds it, of whose JSON the daemon takes a digest. */
     readonly output: object;
     /** Links that the fixture made, each with what it leads to. They are not followed. */
@@ -129,11 +141,10 @@ interface Opened {
     end(): Promise<void>;
 }
 
-/** One search of a session's directory, with the capture queue and the plugin's records as they stood in it. */
+/** One search of a session's directory, with the capture queue as it stood in it. */
 interface Look {
     readonly found: Record<Marker, Places>;
     readonly queue: readonly CaptureJob[];
-    readonly records: string;
 }
 
 interface Said {
@@ -167,6 +178,7 @@ const register = (pi, name, result) => pi.registerTool({
     execute: async () => result(given()),
 });
 export default (pi) => {
+    console.error(${JSON.stringify(OPENED)});
     register(pi, ${JSON.stringify(LISTED_TOOL)}, ({ ledger, beside }) =>
         ({ content: [text(ledger), text(beside)], details: { beside } }));
     register(pi, ${JSON.stringify(UNLISTED_TOOL)}, ({ log }) => ({ content: [text(log)], details: {} }));
@@ -218,6 +230,7 @@ export default (pi) => {
             recordsNow: () => piPluginRecords(readFileSync(sessionFile, "utf8")),
             printed: () =>
                 [rpc.getStderr(), ...rpc.getMalformedLines(), ...talk.notices].join("\n"),
+            prints: OPENED,
             output: { kind: { type: "content", blocks: [block(LEDGER), block(BESIDE)] } },
             links,
             transcript,
@@ -358,6 +371,7 @@ export default {
                 ),
             recordsNow: () => ofStore((store) => openCodePluginRecords(store, sessionId)),
             printed: () => `${opencode.stdout()}\n${opencode.stderr()}`,
+            prints: "opencode server listening",
             output: { kind: { type: "text", text: LEDGER } },
             links: new Map(),
             log,
@@ -491,6 +505,22 @@ export function readSearch(
 export function requireLinks(links: ReadonlyMap<string, string>): void {
     for (const [path, target] of links)
         if (readlinkSync(path) !== target) throw new Error(`${path} leads elsewhere`);
+}
+
+/**
+ * Throws where a text that is searched beside the files was not given once, or does not hold what its source is known to
+ * hold by then: it came empty or from elsewhere, and the search of it would show no absence.
+ */
+export function requireSources(
+    point: string,
+    given: readonly (readonly [name: string, text: string])[],
+    known: Readonly<Record<string, string>>,
+): void {
+    for (const [name, holds] of Object.entries(known)) {
+        const texts = given.filter(([given]) => given === name);
+        if (texts.length !== 1 || !texts[0]?.[1].includes(holds))
+            throw new Error(`${point} the search was not given ${name} as its source has it`);
+    }
 }
 
 /** Throws where the harness stored another text than the one that it was sent. */
@@ -637,12 +667,18 @@ async function walk(
     const isExempt = exemptOf(harness, session.transcript);
     const leftOut = [...session.links.keys()].map((link) => relative(root, link));
     /** Searches the session's directory, and what was printed and asked, for each value at one time. */
-    const look = async (): Promise<Look> => {
+    const look = async (point: Point): Promise<Look> => {
         // The plugin holds the lines of its log back for that long.
         await Bun.sleep(FLUSH_INTERVAL_MS + 100);
         requireLinks(session.links);
+        // The search behind a stop reads what a stopped daemon left, and each other one the files of a daemon that runs.
+        const isUp = existsSync(join(env.dataDir, CONTROL_FILE));
+        if (isUp === STOPPED.includes(point))
+            throw new Error(`${point} the daemon ${isUp ? "runs" : "does not run"}`);
         let queue: CaptureJob[] = [];
-        let records = "";
+        let given: (readonly [name: string, text: string])[] = [];
+        // Pi's session only grows, so a record of the plugin's that stands ahead of the search stands in what it reads.
+        const ahead = harness === "Pi" ? (session.recordsNow().split("\n")[0] ?? "") : "";
         const found = await scanEach(
             root,
             [
@@ -657,17 +693,30 @@ async function walk(
                 isExempt,
                 records(held) {
                     queue = held.store("data/eidnara/context/store.db", jobsIn);
-                    records = session.pluginRecords(held);
-                    return [
-                        ["the plugin's records", records],
-                        ["what the plugin asked a model", asked().join("\n")],
-                        ["what the harness printed", session.printed()],
-                        ["what the daemon printed", host.hostLog()],
+                    given = [
+                        [RECORDS, session.pluginRecords(held)],
+                        [ASKED, asked().join("\n")],
+                        [PRINTED, session.printed()],
+                        [DAEMON, host.hostLog()],
                     ];
+                    return given;
                 },
             },
         );
         if (host.hasLostOutput()) throw new Error("a part of the daemon's output reached no log");
+        // Each text came from its source: it holds what that is known to hold by now. OpenCode's store has the plugin's
+        // held reading behind one turn, from ahead of this search until the plugin ends it: where the store still has it
+        // behind the search, the search's own reading of the store had it too.
+        const isHeld =
+            harness === "OpenCode" &&
+            point === "behind one turn" &&
+            session.recordsNow().includes(CAPTURED_FACT);
+        requireSources(point, given, {
+            [RECORDS]: isHeld ? CAPTURED_FACT : ahead,
+            [ASKED]: CAPTURED_FACT,
+            [PRINTED]: session.prints,
+            [DAEMON]: "daemon: ",
+        });
         const [answeredAt, added, repeated, summarized, logged] = found.map(byOwner) as [
             Places,
             Places,
@@ -675,11 +724,7 @@ async function walk(
             Places,
             Places,
         ];
-        return {
-            found: { answered: answeredAt, added, repeated, summarized, logged },
-            queue,
-            records,
-        };
+        return { found: { answered: answeredAt, added, repeated, summarized, logged }, queue };
     };
     /**
      * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
@@ -726,18 +771,14 @@ async function walk(
         );
     await newestQueued();
     await settle();
-    const behindOneTurn = await look();
-    // The text that the search got as the plugin's records comes from its own reading of the store. It holds the record
-    // too wherever the store still has it behind the search: the plugin then had not ended its reading in between.
-    if (isRecorded() && !behindOneTurn.records.includes(CAPTURED_FACT))
-        throw new Error("the search got no record of the plugin's from its reading of the store");
+    const behindOneTurn = await look("behind one turn");
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
     requireStored("the later answer", LATER_ANSWER, session.answers().at(-1)?.text);
     await foldSession(talk, sessionId);
     await settle();
-    const behindFold = await look();
+    const behindFold = await look("behind a fold");
     live.holds = undefined;
     isQueueSearched.resolve();
     await turn("What comes next?", "Nothing does.");
@@ -751,12 +792,12 @@ async function walk(
         if (status !== 0) throw new Error(`the daemon's stop ended with ${status}`);
     };
     await stopCleanly();
-    const behindStop = await look();
+    const behindStop = await look("behind a stop");
     const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer());
 
     await host.restartHost();
     await awaitStore(host, env.workdir);
-    const behindStart = await look();
+    const behindStart = await look("behind a start");
     // What has to be there is asked for of this session, and what must not be of every one.
     const identities = storedTexts(env.dataDir, BLOCK_IDENTITIES, isListed ? undefined : sessionId);
     const segments = storedTexts(env.dataDir, SEGMENT_TEXTS, isListed ? sessionId : undefined);
@@ -766,7 +807,7 @@ async function walk(
     const first = await finds(FIRST_WORDS, !isListed);
     const later = await finds(LATER_WORDS, true);
     await settle();
-    const behindSearches = await look();
+    const behindSearches = await look("behind the searches");
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
     const isSummarized = await session.compact();
     if (isSummarized) requireStored("its own summary", OWN_SUMMARY, session.summary());
@@ -777,7 +818,7 @@ async function walk(
     await session.end();
     await host.settledSourceCapture();
     await stopCleanly();
-    const atEnd = await look();
+    const atEnd = await look("at the end");
 
     const ids = session.answers().map(({ id }) => id);
     const withRow = ids.filter((id) => hasRow(atEnd.queue, id)).length;

@@ -32,6 +32,7 @@ const PLACES = {
     folded: "data/eidnara/context/store.db: cell history_segments.content: value as base64",
     identity: "data/eidnara/context/store.db: cell block_identities.identities: hex digest",
     index: "data/search-families/<index>/search/search.sqlite: cell lexical.original: value",
+    asked: "what the plugin asked a model: record: value",
 } as const;
 type Name = keyof typeof PLACES;
 
@@ -41,10 +42,10 @@ const folds: Name[] = ["content", "p1", "p2", "folded", "identity"];
 const REQUIRED: Record<Point, Name[]> = {
     "behind one turn": [...captured, "queue", "log"],
     "behind a fold": [...captured, ...folds, "queue", "log"],
-    "behind a stop": [...captured, ...folds],
-    "behind a start": [...captured, ...folds],
-    "behind the searches": [...captured, ...folds],
-    "at the end": captured,
+    "behind a stop": [...captured, ...folds, "asked"],
+    "behind a start": [...captured, ...folds, "asked"],
+    "behind the searches": [...captured, ...folds, "asked"],
+    "at the end": [...captured, "asked"],
 };
 const KEPT: Name[] = ["object", "digest", "evidence", "tags", "content", "p1", "p2"];
 
@@ -132,6 +133,7 @@ describe("what a searched session shows", () => {
             point === "at the end" && marker === "summarized" ? ["tags"] : undefined,
         );
         expect(faultsOf({ ...LISTED, isSummarized: true, found: summarized })).toEqual([]);
+        expect(faultsOf({ ...LISTED, harness: "OpenCode", isSummarized: true })).toEqual([]);
         expect(faultsOf({ ...LISTED, found: summarized })).toHaveLength(1);
         const searched = { first: UNRELATED, later: HIT };
         expect(faultsOf({ ...LISTED, searched })).toEqual([]);
@@ -236,6 +238,11 @@ describe("what a searched session shows", () => {
             "no answer was queued",
             { ...LISTED, answers: { queued: 0, never: 21 } },
             "no answer has a row in the queue",
+        ],
+        [
+            "OpenCode made no summary of its own",
+            { ...LISTED, harness: "OpenCode" },
+            "the harness made no summary of its own",
         ],
         [
             "a listed session's newest answer was queued at once",
