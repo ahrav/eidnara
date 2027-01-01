@@ -3525,7 +3525,8 @@ export function createTransformSessionClient(
                 }
             }
             // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
-            // failure that refuses nothing, as of a daemon that is not up, leave it as it was.
+            // failure that refuses nothing, as of a daemon that is not up, leave it as it was, but for a request with the
+            // memory: the notice of a store that could not be written says of the last three that they had none.
             const isOfSession = !isOver && !source.summarizes;
             const cause =
                 isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
@@ -3550,7 +3551,6 @@ export function createTransformSessionClient(
                 servedFrom === "last_applied" &&
                 !isWithoutMemory
             )
-                // Its notice says of the last three requests that they had no memory, and this one has it.
                 state.refused = undefined;
             if (state.refused?.isTold && (cause || !isOfSession))
                 deliveries.outcome = { ...deliveries.outcome, refusedFor: state.refused.cause };

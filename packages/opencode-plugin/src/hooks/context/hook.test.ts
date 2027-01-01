@@ -13793,7 +13793,7 @@ describe("eidnara hook", () => {
             parts: [{ type: "text", text, synthetic: true }],
         });
         /** A session with its hook. `say` sends one more request, which `fails` refuses or answers in the daemon's place. */
-        const sessionOf = (sessionID: string, client = createClientMock()) => {
+        const sessionOf = (sessionID: string, client: EidnaraDeps["client"]) => {
             useTempDataHome("hook-last-form-");
             const liveSessionState = createLiveSessionState();
             let fails: (() => unknown) | undefined;
@@ -13869,8 +13869,11 @@ describe("eidnara hook", () => {
                     sent: [ahead(whole), ...messages],
                     stands: undefined,
                 });
-                const levels = ["debug", "info", "warn", "error"] as const;
-                const logs = levels.map((level) => spyOn(logger.sessionLog, level));
+                const warn = spyOn(logger.sessionLog, "warn");
+                const others = (["debug", "info", "error"] as const).map((level) =>
+                    spyOn(logger.sessionLog, level),
+                );
+                const logs = [warn, ...others];
                 try {
                     for (const notices of [[], [], [notice], [notice]]) {
                         expect(await say(refuses(failure, code))).toEqual({
@@ -13880,7 +13883,7 @@ describe("eidnara hook", () => {
                         expect(await told()).toEqual(notices);
                     }
                     // The notice sends its reader to the log: the daemon's words, and the form that went out.
-                    const warned = logs[2]?.mock.calls.map(([, line, error]) => [
+                    const warned = warn.mock.calls.map(([, line, error]) => [
                         line,
                         (error as Error | undefined)?.message,
                     ]);
@@ -13888,7 +13891,7 @@ describe("eidnara hook", () => {
                         form === whole
                             ? "the last applied output with the messages appended since"
                             : "the last applied output without the project's memory";
-                    const failures = warned?.filter(([line]) =>
+                    const failures = warned.filter(([line]) =>
                         /^rust transform/.test(String(line)),
                     );
                     expect(failures).toEqual(
@@ -13907,7 +13910,7 @@ describe("eidnara hook", () => {
                         );
                     expect(written.some((line) => line.includes("rust pass: "))).toBe(true);
                     for (const text of [SUMMARY, RULE, LINE])
-                        expect(written.filter((line) => line.includes(text as string))).toEqual([]);
+                        expect(written.filter((line) => line.includes(text))).toEqual([]);
                 } finally {
                     for (const log of logs) log.mockRestore();
                 }
@@ -13927,6 +13930,9 @@ describe("eidnara hook", () => {
             const held = screenHeld(client);
             const { messages, say } = sessionOf("ses-two-causes", client);
             const busy = () => ({ status: "session_busy", action: "SESSION_BUSY" });
+            const closed = () => {
+                throw Object.assign(new Error("refused"), { code: "storage_unavailable" });
+            };
             const GENERIC = failed(KEPT);
             await say();
             for (const [failure, form, stands, told] of [
@@ -13937,12 +13943,17 @@ describe("eidnara hook", () => {
                 // This request has the memory, so the row begins anew behind it.
                 [busy, whole, undefined, [GENERIC]],
                 [refuses(FULL), HISTORY, undefined, [GENERIC]],
+                // This one has none, as those of the row.
+                [closed, HISTORY, undefined, [GENERIC]],
                 [refuses(FULL), HISTORY, undefined, [GENERIC]],
                 [refuses(FULL), HISTORY, UNWRITTEN, [GENERIC, UNWRITTEN]],
                 [busy, whole, undefined, [GENERIC, UNWRITTEN]],
                 [refuses(FULL), HISTORY, undefined, [GENERIC, UNWRITTEN]],
                 [refuses(FULL), HISTORY, undefined, [GENERIC, UNWRITTEN]],
                 [refuses(FULL), HISTORY, UNWRITTEN, [GENERIC, UNWRITTEN]],
+                [refuses(LOST), whole, undefined, [GENERIC, UNWRITTEN]],
+                [refuses(LOST), whole, undefined, [GENERIC, UNWRITTEN]],
+                [refuses(LOST), whole, GENERIC, [GENERIC, UNWRITTEN]],
             ] as const) {
                 expect(await say(failure)).toEqual({ sent: [ahead(form), ...messages], stands });
                 await held.move(20_000);

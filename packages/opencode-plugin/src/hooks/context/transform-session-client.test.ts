@@ -163,6 +163,13 @@ describe("a session whose requests are refused", () => {
     }
     const shape = refusal("unrecognized_request_shape");
     const failure = refusal("transform_failed");
+    const unwritten = () => {
+        throw new HostCallError(
+            "terminal",
+            "store: store: storage backend: disk I/O error",
+            "transform_failed",
+        );
+    };
     const away = () => {
         throw new WaiterDetachedError("deadline");
     };
@@ -249,6 +256,11 @@ describe("a session whose requests are refused", () => {
             [failure, away, failure, away, failure],
             [undefined, "not up", undefined, "not up", "failed"],
         ],
+        [
+            "beside a store that could not be written, where no memory went out",
+            [unwritten, away, unwritten, away, unwritten],
+            [undefined, "not up", undefined, "not up", "unwritten"],
+        ],
     ])("is counted without the requests of a daemon that is not up: %s", async (_, answers, expected) => {
         const host = plainHost(2);
         const { client: moduleClient } = fakeTransport({
@@ -275,17 +287,13 @@ describe("a session whose requests are refused", () => {
         ["a value that JSON has no form for", 1n],
     ])("names the store by its own words where a message has turned into %s meanwhile", async (_, text) => {
         const host = plainHost(2);
-        const unwritten = () => {
+        const changed = () => {
             (host.values.at(-1) as { text: unknown }).text = text;
-            throw new HostCallError(
-                "terminal",
-                "store: store: storage backend: disk I/O error",
-                "transform_failed",
-            );
+            return unwritten();
         };
         const { client: moduleClient } = fakeTransport({
             "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
-            transform: [unwritten, unwritten, unwritten],
+            transform: [changed, changed, changed],
         });
         const client = createTransformSessionClient({ moduleClient });
         const outcomes: unknown[] = [];
@@ -341,6 +349,30 @@ describe("a session whose requests are refused", () => {
             outcomes.push(causeOf(outcome));
         }
         expect(outcomes).toStrictEqual([undefined, "form", "form", "form"]);
+    });
+
+    it("stands behind a summary call of the harness that goes out with the memory", async () => {
+        const host = plainHost(2);
+        const busy = () => ({ status: "session_busy", action: "SESSION_BUSY" });
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [foldReply(null), unwritten, unwritten, unwritten, busy, unwritten],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const summarizes of [false, false, false, false, true, false]) {
+            host.values.push({ id: `n${outcomes.length}`, text: "a line" });
+            const admitted = new TransformCaptureAdmission().admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            const outcome = await client.run("ses", admitted.lease, {
+                ...source(host),
+                summarizes,
+            });
+            if (summarizes) expect(outcome).toMatchObject({ servedLastApplied: true });
+            outcomes.push(causeOf(outcome));
+        }
+        const told = Array(3).fill("unwritten");
+        expect(outcomes).toStrictEqual(["applied", undefined, undefined, ...told]);
     });
 
     // Rejects silence where no request can ever fit, and a word where another session holds the room.
