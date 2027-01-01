@@ -357,7 +357,8 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, and of `unavailable` less the
-/// new request id, which the mode makes for each call.
+/// new request id, which the mode makes for each call. Behind the row of `record_protected` stands what the mode adds for a
+/// caller that has no other text: which records this build protects and where the change can be made.
 fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
@@ -368,6 +369,7 @@ fn sentence(word: &str) -> String {
         "denied" => ("For a `write`: ", " For `host_records`, "),
         "unavailable" => ("For a `write`: ", " For `host_references` a resend "),
         "written" => ("For `memory`, ", " For `host_references`, "),
+        "record_protected" => return format!("{row} {PROTECTED}"),
         _ => return row.to_owned(),
     };
     let start = row.find(from).expect("what the row says of a `write`");
@@ -386,6 +388,16 @@ fn sentence(word: &str) -> String {
         _ => kept.to_owned(),
     }
 }
+
+/// What the mode says behind the contract's row of `record_protected`, written out here by hand: the records that the
+/// contract's section on this build's `write` of `memory` protects, and the two ways on.
+const PROTECTED: &str = "For a `write` of `memory` through this server: nothing was written, and the record stands as it \
+    was. This build protects a record that is the user's own statement or has an approval behind it, one that another \
+    road than a `write` and the memory tools of Pi and OpenCode recorded, as a capture of what was said in a session \
+    is, and from a `correct` one whose source kind or person it cannot keep. To state the correction, `put` a new \
+    record, unless one with those words stands already. The record itself is the user's to change: where the workspace \
+    is a project of Pi or OpenCode, in a session there, with a sentence typed as a message or with \
+    `/eidnara-memory-mark mark_stale` and the id that its list shows.";
 
 /// Each of the eight words of a `write`: the result holds the line that a plain gateway answers to the same `write`, byte
 /// for byte and twice, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,

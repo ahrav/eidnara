@@ -574,8 +574,10 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
 /// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence, and for
-/// `unavailable` less the new request id, which the mode gives each call. An unknown outcome reads as `unavailable`, as the
-/// table has it. [`refused_step`] has `malformed_request`.
+/// `unavailable` less the new request id, which the mode gives each call. Behind the row of `record_protected` it says
+/// which records this build protects, as the contract's section on this build's `write` of `memory` lists them, and where
+/// the change can be made, which the row leaves to the provider: a caller of this mode has no other text to go by. An
+/// unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -601,7 +603,16 @@ fn write_step(word: &str) -> &'static str {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
              earlier write."
         }
-        "record_protected" => "Not retryable: this change is not allowed for the requested pair.",
+        "record_protected" => {
+            "Not retryable: this change is not allowed for the requested pair. For a `write` of `memory` through this \
+             server: nothing was written, and the record stands as it was. This build protects a record that is the \
+             user's own statement or has an approval behind it, one that another road than a `write` and the memory \
+             tools of Pi and OpenCode recorded, as a capture of what was said in a session is, and from a `correct` one \
+             whose source kind or person it cannot keep. To state the correction, `put` a new record, unless one with \
+             those words stands already. The record itself is the user's to change: where the workspace is a project \
+             of Pi or OpenCode, in a session there, with a sentence typed as a message or with \
+             `/eidnara-memory-mark mark_stale` and the id that its list shows."
+        }
         _ => {
             "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same \
              `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace \
