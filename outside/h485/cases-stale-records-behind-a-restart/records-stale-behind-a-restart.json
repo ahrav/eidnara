@@ -1,0 +1,17 @@
+{
+  "name": "a case that expects stale of the host's own records behind a restart, with no step that sets a copy behind",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["host_records"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "quay", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the quay is closed"]}
+    ], "expect": {"count": 1, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]}}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["host_records"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "quay", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 4, "fields": ["the quay is open"]}
+    ], "expect": {"count": 1, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "stale"}]}}}
+  ]
+}

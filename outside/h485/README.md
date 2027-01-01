@@ -15,7 +15,7 @@ request stands behind them.
 - `cases-lost-copy/`: one case file with the same expectations for a provider that kept its references behind a restart
   and for one that dropped them.
 - `cases-host-restart/`: one case file of a host whose count of orders fell back behind its own restart.
-- `cases-behind-references/`, `cases-behind-records/`: two probes of what the case grammar can state of a copy that is
+- `cases-behind-references/`, `cases-behind-records/`, `cases-stale-records-behind-a-restart/`: three probes of what the case grammar can state of a copy that is
   behind a host's records.
 - `records/`: what each run printed. `crate-tests.<trial>.txt` holds the result lines of
   `H485_INDEX=<trial> cargo test --locked -p portable-conformance --no-fail-fast`; `real-build-*.txt` those of

@@ -19,7 +19,7 @@ do
   H485_INDEX=$value H485_CASES=$PWD/outside/h485/cases ./target/debug/examples/h485_table > "$out/$trial.tsv"
   grep "	SUM	" "$out/$trial.tsv"
 done
-for probe in cases-behind-references cases-behind-records
+for probe in cases-behind-references cases-behind-records cases-stale-records-behind-a-restart
 do
   H485_INDEX= H485_CASES=$PWD/outside/h485/$probe ./target/debug/examples/h485_table > "$out/$probe.txt" 2>&1 || true
   grep -v "	fixtures" "$out/$probe.txt"
