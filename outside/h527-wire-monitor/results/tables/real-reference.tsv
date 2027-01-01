@@ -1,0 +1,28 @@
+real-reference	R1 line-decodes	instances 16	broken 0
+real-reference	R2 request-id-once	instances 16	broken 0
+real-reference	R3 id-holds-no-named-value	instances 11	broken 0
+real-reference	R4 gated-operation	instances 4	broken 0
+real-reference	R5 version-offered	instances 7	broken 0
+real-reference	R6 changed-followed-at-most-thrice	instances 1	broken 0
+real-reference	R7 write-again-unchanged	instances 1	broken 0
+real-reference	R8 handle-of-its-own-gateway	instances 6	broken 0
+real-reference	A1 bind-first	instances 9	broken 0
+real-reference	A2 no-resend-behind-a-final-word	instances 0	broken 0
+real-reference	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-reference	A4 one-reach	instances 0	broken 0
+real-reference	A5 bind-behind-unsupported-version	instances 7	broken 0
+real-reference	  count	Reads that follow a `changed`	1
+real-reference	  count	answers: bind (an answer with no word)	7
+real-reference	  count	answers: find (an answer with no word)	2
+real-reference	  count	answers: read changed	1
+real-reference	  count	answers: read content	2
+real-reference	  count	answers: write written	4
+real-reference	  count	gateway exits: 0	7
+real-reference	  count	gateway processes	7
+real-reference	  count	lines the client wrote	16
+real-reference	  count	lines the gateway wrote	16
+real-reference	  count	requests with no answer at the end of the trace	0
+real-reference	  count	requests: bind	7
+real-reference	  count	requests: find	2
+real-reference	  count	requests: read	3
+real-reference	  count	requests: write	4

@@ -1,0 +1,16 @@
+1798799601515985981	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+2616880	C	L	155	u{"bind":{"versions":[1],"workspace":"ws-c","principal":"h133","host_session":"walk-1","sources":["memory"],"operations":["find","read"],"request_id":"c1"}}
+10992032	G	L	183	u{"request_id":"c1","version":1,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-c","principal":"h133"}}
+13296351	C	L	134	u{"find":{"handle":"always-changed-handle-0001","query":"lantern","sources":["memory"],"limit":8,"deadline_ms":5000,"request_id":"c2"}}
+15417489	G	L	151	u{"request_id":"c2","results":[{"source":"memory","key":"k-1","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+16621414	C	L	128	u{"read":{"handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":1,"deadline_ms":5000,"request_id":"c3"}}
+20891900	G	L	64	u{"request_id":"c3","outcome":"changed","key":"k-1","revision":2}
+21643613	C	L	128	u{"read":{"handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":2,"deadline_ms":5000,"request_id":"c4"}}
+25868049	G	L	64	u{"request_id":"c4","outcome":"changed","key":"k-1","revision":3}
+26465961	C	L	128	u{"read":{"handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":3,"deadline_ms":5000,"request_id":"c5"}}
+30972268	G	L	64	u{"request_id":"c5","outcome":"changed","key":"k-1","revision":4}
+31370210	C	L	128	u{"read":{"handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":4,"deadline_ms":5000,"request_id":"c6"}}
+35404205	G	L	64	u{"request_id":"c6","outcome":"changed","key":"k-1","revision":5}
+36048578	C	E	0	u
+36222608	G	E	0	u
+36254669	X	S	0	u0

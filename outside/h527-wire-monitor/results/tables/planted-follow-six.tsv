@@ -1,0 +1,26 @@
+planted-follow-six	R1 line-decodes	instances 8	broken 0
+planted-follow-six	R2 request-id-once	instances 8	broken 0
+planted-follow-six	R3 id-holds-no-named-value	instances 0	broken 0
+planted-follow-six	R4 gated-operation	instances 0	broken 0
+planted-follow-six	R5 version-offered	instances 1	broken 0
+planted-follow-six	R6 changed-followed-at-most-thrice	instances 7	broken 3
+planted-follow-six	    01798799668306608788-32080.trace:12: follow 4 of one Read
+planted-follow-six	    01798799668306608788-32080.trace:14: follow 5 of one Read
+planted-follow-six	    01798799668306608788-32080.trace:16: follow 6 of one Read
+planted-follow-six	R7 write-again-unchanged	instances 0	broken 0
+planted-follow-six	R8 handle-of-its-own-gateway	instances 0	broken 0
+planted-follow-six	A1 bind-first	instances 7	broken 0
+planted-follow-six	A2 no-resend-behind-a-final-word	instances 0	broken 0
+planted-follow-six	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-follow-six	A4 one-reach	instances 0	broken 0
+planted-follow-six	A5 bind-behind-unsupported-version	instances 1	broken 0
+planted-follow-six	  count	Reads that follow a `changed`	6
+planted-follow-six	  count	answers: bind (an answer with no word)	1
+planted-follow-six	  count	answers: read changed	7
+planted-follow-six	  count	gateway exits: 0	1
+planted-follow-six	  count	gateway processes	1
+planted-follow-six	  count	lines the client wrote	8
+planted-follow-six	  count	lines the gateway wrote	8
+planted-follow-six	  count	requests with no answer at the end of the trace	0
+planted-follow-six	  count	requests: bind	1
+planted-follow-six	  count	requests: read	7

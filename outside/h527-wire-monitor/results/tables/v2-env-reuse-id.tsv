@@ -1,0 +1,262 @@
+v2-env-reuse-id	R1 line-decodes	instances 1239	broken 28
+v2-env-reuse-id	    01798799736226166477-36872.trace:6: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736226166477-36872.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736226166477-36872.trace:10: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736226166477-36872.trace:12: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736307505857-36942.trace:18: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736511659332-37122.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736511659332-37122.trace:10: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736511659332-37122.trace:12: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736511659332-37122.trace:14: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736618092720-37222.trace:2: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736618092720-37222.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736618092720-37222.trace:10: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:4: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:6: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:14: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:16: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:18: the contract's decoding refuses it
+v2-env-reuse-id	    01798799736782534811-37372.trace:20: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737043409153-37592.trace:6: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737043409153-37592.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737043409153-37592.trace:10: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737255291784-37792.trace:12: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737347606199-37882.trace:6: the contract's decoding refuses it
+v2-env-reuse-id	    01798799737347606199-37882.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799738441010155-38892.trace:6: the contract's decoding refuses it
+v2-env-reuse-id	    01798799738441010155-38892.trace:8: the contract's decoding refuses it
+v2-env-reuse-id	    01798799738441010155-38892.trace:10: the contract's decoding refuses it
+v2-env-reuse-id	    01798799738441010155-38892.trace:12: the contract's decoding refuses it
+v2-env-reuse-id	R2 request-id-once	instances 1239	broken 1008
+v2-env-reuse-id	    01798799736099543021-36752.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736099543021-36752.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736099543021-36752.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736099543021-36752.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736109244248-36762.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736109244248-36762.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736122377068-36772.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736122377068-36772.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736129746916-36782.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736129746916-36782.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736143708639-36792.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736143708639-36792.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736152441892-36802.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736152441892-36802.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736160929675-36812.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736160929675-36812.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736173863744-36822.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736183148380-36832.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736183148380-36832.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736183148380-36832.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736183148380-36832.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736191734492-36842.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736191734492-36842.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736204666382-36852.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736204666382-36852.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736204666382-36852.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736212731574-36862.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736212731574-36862.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736212731574-36862.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736212731574-36862.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736212731574-36862.trace:12: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:12: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:14: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736226166477-36872.trace:16: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:12: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736237500600-36882.trace:14: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:4: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:6: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:8: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:10: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:12: the id of an earlier line of this gateway
+v2-env-reuse-id	    01798799736249482176-36892.trace:14: the id of an earlier line of this gateway
+v2-env-reuse-id	R3 id-holds-no-named-value	instances 1100	broken 0
+v2-env-reuse-id	R4 gated-operation	instances 463	broken 91
+v2-env-reuse-id	    01798799736122377068-36772.trace:4: `candidates` for a source whose capability takes none
+v2-env-reuse-id	    01798799736129746916-36782.trace:4: `candidates` for a source whose capability takes none
+v2-env-reuse-id	    01798799736212731574-36862.trace:2: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736212731574-36862.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736212731574-36862.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:20: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736307505857-36942.trace:22: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736342549922-36972.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736342549922-36972.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736342549922-36972.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736388303978-37012.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736411659597-37032.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736411659597-37032.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736411659597-37032.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736511659332-37122.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736511659332-37122.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736511659332-37122.trace:24: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736534386149-37142.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736534386149-37142.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736534386149-37142.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736534386149-37142.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736534386149-37142.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736782534811-37372.trace:2: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736782534811-37372.trace:4: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736782534811-37372.trace:6: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736790371361-37382.trace:4: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736790371361-37382.trace:6: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799736797729499-37392.trace:4: a `end` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737170161639-37712.trace:2: a `reach` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737186387591-37732.trace:4: a `reach` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737360313048-37892.trace:14: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737368207888-37902.trace:4: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737368207888-37902.trace:6: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737388478265-37922.trace:4: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737473766104-38002.trace:6: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737473766104-38002.trace:8: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799737897497340-38382.trace:4: a `reach` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738269774379-38752.trace:4: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:2: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:4: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:6: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:8: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:10: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:12: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:14: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	    01798799738367199031-38832.trace:16: a `write` that Bind and its answer do not allow
+v2-env-reuse-id	R5 version-offered	instances 229	broken 0
+v2-env-reuse-id	R6 changed-followed-at-most-thrice	instances 12	broken 0
+v2-env-reuse-id	R7 write-again-unchanged	instances 52	broken 37
+v2-env-reuse-id	    01798799738109541292-38592.trace:8: another form, pair or content than 01798799737959194575-38442.trace:8 under one `write_id`
+v2-env-reuse-id	    01798799738119250791-38602.trace:4: another form, pair or content than 01798799737968882403-38452.trace:4 under one `write_id`
+v2-env-reuse-id	    01798799738187784383-38672.trace:10: another form, pair or content than 01798799738187784383-38672.trace:8 under one `write_id`
+v2-env-reuse-id	    01798799738187784383-38672.trace:12: another form, pair or content than 01798799738187784383-38672.trace:8 under one `write_id`
+v2-env-reuse-id	    01798799738195063461-38682.trace:10: another form, pair or content than 01798799738195063461-38682.trace:8 under one `write_id`
+v2-env-reuse-id	    01798799738195063461-38682.trace:12: another form, pair or content than 01798799738195063461-38682.trace:8 under one `write_id`
+v2-env-reuse-id	    01798799738253605037-38732.trace:4: another form, pair or content than 01798799738243801178-38722.trace:4 under one `write_id`
+v2-env-reuse-id	    01798799738253605037-38732.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738261787348-38742.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738261787348-38742.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738261787348-38742.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738269774379-38752.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738301354269-38782.trace:12: another form, pair or content than 01798799738284237174-38762.trace:4 under one `write_id`
+v2-env-reuse-id	    01798799738301354269-38782.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738301354269-38782.trace:16: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:6: another form, pair or content than 01798799738315898825-38792.trace:4 under one `write_id`
+v2-env-reuse-id	    01798799738315898825-38792.trace:8: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:10: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:12: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:20: another form, pair or content than 01798799738315898825-38792.trace:18 under one `write_id`
+v2-env-reuse-id	    01798799738315898825-38792.trace:22: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:24: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:26: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:28: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:30: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:36: a write under a `write_id` behind its `write_id_reused`
+v2-env-reuse-id	    01798799738315898825-38792.trace:42: another form, pair or content than 01798799738315898825-38792.trace:40 under one `write_id`
+v2-env-reuse-id	    01798799738367199031-38832.trace:16: another form, pair or content than 01798799738367199031-38832.trace:2 under one `write_id`
+v2-env-reuse-id	    01798799738380148241-38842.trace:20: another form, pair or content than 01798799738380148241-38842.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738427511014-38882.trace:20: another form, pair or content than 01798799738427511014-38882.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738441010155-38892.trace:8: another form, pair or content than 01798799738441010155-38892.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738441010155-38892.trace:10: another form, pair or content than 01798799738441010155-38892.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738441010155-38892.trace:12: another form, pair or content than 01798799738441010155-38892.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738441010155-38892.trace:18: another form, pair or content than 01798799738441010155-38892.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738514040695-38952.trace:18: another form, pair or content than 01798799738514040695-38952.trace:4 under one `write_id`
+v2-env-reuse-id	    01798799738535954471-38972.trace:20: another form, pair or content than 01798799738535954471-38972.trace:6 under one `write_id`
+v2-env-reuse-id	    01798799738620565633-39042.trace:20: another form, pair or content than 01798799738620565633-39042.trace:6 under one `write_id`
+v2-env-reuse-id	R8 handle-of-its-own-gateway	instances 230	broken 0
+v2-env-reuse-id	A1 bind-first	instances 1006	broken 17
+v2-env-reuse-id	    01798799736212731574-36862.trace:2: a `capture` ahead of a bound answer
+v2-env-reuse-id	    01798799736212731574-36862.trace:4: a `capture` ahead of a bound answer
+v2-env-reuse-id	    01798799736212731574-36862.trace:6: a `capture` ahead of a bound answer
+v2-env-reuse-id	    01798799736782534811-37372.trace:2: a `end` ahead of a bound answer
+v2-env-reuse-id	    01798799736782534811-37372.trace:4: a `end` ahead of a bound answer
+v2-env-reuse-id	    01798799736782534811-37372.trace:6: a `end` ahead of a bound answer
+v2-env-reuse-id	    01798799736831892260-37422.trace:2: a `find` ahead of a bound answer
+v2-env-reuse-id	    01798799736831892260-37422.trace:4: a `read` ahead of a bound answer
+v2-env-reuse-id	    01798799737170161639-37712.trace:2: a `reach` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:2: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:4: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:6: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:8: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:10: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:12: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:14: a `write` ahead of a bound answer
+v2-env-reuse-id	    01798799738367199031-38832.trace:16: a `write` ahead of a bound answer
+v2-env-reuse-id	A2 no-resend-behind-a-final-word	instances 227	broken 9
+v2-env-reuse-id	    01798799736212731574-36862.trace:6: the same request behind its `denied`
+v2-env-reuse-id	    01798799736307505857-36942.trace:12: the same request behind its `denied`
+v2-env-reuse-id	    01798799736411659597-37032.trace:12: the same request behind its `denied`
+v2-env-reuse-id	    01798799736511659332-37122.trace:16: the same request behind its `denied`
+v2-env-reuse-id	    01798799736511659332-37122.trace:24: the same request behind its `denied`
+v2-env-reuse-id	    01798799736815086506-37402.trace:28: the same request behind its `denied`
+v2-env-reuse-id	    01798799737531257793-38042.trace:10: the same request behind its `denied`
+v2-env-reuse-id	    01798799737531257793-38042.trace:16: the same request behind its `denied`
+v2-env-reuse-id	    01798799737763218214-38262.trace:26: the same request behind its `denied`
+v2-env-reuse-id	A3 resend-waits-for-the-answer	instances 0	broken 0
+v2-env-reuse-id	A4 one-reach	instances 63	broken 10
+v2-env-reuse-id	    01798799736637507475-37242.trace:12: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799736769761423-37362.trace:6: a `reach` names a source behind its `ended`
+v2-env-reuse-id	    01798799736769761423-37362.trace:24: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799736815086506-37402.trace:24: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799736852263897-37432.trace:44: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799736859742036-37442.trace:8: a `reach` names a source behind its `ended`
+v2-env-reuse-id	    01798799737233585811-37772.trace:6: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799737233585811-37772.trace:10: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799737233585811-37772.trace:16: a `reach` behind a `reached`
+v2-env-reuse-id	    01798799737763218214-38262.trace:24: a `reach` behind a `reached`
+v2-env-reuse-id	A5 bind-behind-unsupported-version	instances 233	broken 0
+v2-env-reuse-id	  count	Reads that follow a `changed`	10
+v2-env-reuse-id	  count	answers: bind (an answer with no word)	229
+v2-env-reuse-id	  count	answers: bind already_bound	2
+v2-env-reuse-id	  count	answers: bind daemon_unreachable	1
+v2-env-reuse-id	  count	answers: bind malformed_request	1
+v2-env-reuse-id	  count	answers: capture accepted	21
+v2-env-reuse-id	  count	answers: capture denied	30
+v2-env-reuse-id	  count	answers: capture expired	7
+v2-env-reuse-id	  count	answers: capture idle	12
+v2-env-reuse-id	  count	answers: capture malformed_request	5
+v2-env-reuse-id	  count	answers: capture taken	14
+v2-env-reuse-id	  count	answers: capture unsupported_use	2
+v2-env-reuse-id	  count	answers: capture work	17
+v2-env-reuse-id	  count	answers: end denied	8
+v2-env-reuse-id	  count	answers: end ended	13
+v2-env-reuse-id	  count	answers: end malformed_request	4
+v2-env-reuse-id	  count	answers: find (an answer with no word)	292
+v2-env-reuse-id	  count	answers: find malformed_request	8
+v2-env-reuse-id	  count	answers: reach daemon_unreachable	2
+v2-env-reuse-id	  count	answers: reach denied	21
+v2-env-reuse-id	  count	answers: reach directory_unresolved	1
+v2-env-reuse-id	  count	answers: reach malformed_request	5
+v2-env-reuse-id	  count	answers: reach reached	34
+v2-env-reuse-id	  count	answers: read changed	12
+v2-env-reuse-id	  count	answers: read content	131
+v2-env-reuse-id	  count	answers: read denied	37
+v2-env-reuse-id	  count	answers: read malformed_request	5
+v2-env-reuse-id	  count	answers: read missing	75
+v2-env-reuse-id	  count	answers: read unavailable	1
+v2-env-reuse-id	  count	answers: write changed	19
+v2-env-reuse-id	  count	answers: write denied	77
+v2-env-reuse-id	  count	answers: write malformed_request	6
+v2-env-reuse-id	  count	answers: write missing	27
+v2-env-reuse-id	  count	answers: write unavailable	1
+v2-env-reuse-id	  count	answers: write write_id_reused	15
+v2-env-reuse-id	  count	answers: write written	104
+v2-env-reuse-id	  count	gateway exits: 0	231
+v2-env-reuse-id	  count	gateway processes	231
+v2-env-reuse-id	  count	lines the client wrote	1239
+v2-env-reuse-id	  count	lines the gateway wrote	1239
+v2-env-reuse-id	  count	requests with no answer at the end of the trace	0
+v2-env-reuse-id	  count	requests: bind	233
+v2-env-reuse-id	  count	requests: capture	108
+v2-env-reuse-id	  count	requests: end	25
+v2-env-reuse-id	  count	requests: find	300
+v2-env-reuse-id	  count	requests: reach	63
+v2-env-reuse-id	  count	requests: read	261
+v2-env-reuse-id	  count	requests: write	249

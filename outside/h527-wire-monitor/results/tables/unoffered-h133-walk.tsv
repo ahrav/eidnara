@@ -1,0 +1,19 @@
+unoffered-h133-walk	R1 line-decodes	instances 1	broken 0
+unoffered-h133-walk	R2 request-id-once	instances 1	broken 0
+unoffered-h133-walk	R3 id-holds-no-named-value	instances 0	broken 0
+unoffered-h133-walk	R4 gated-operation	instances 0	broken 0
+unoffered-h133-walk	R5 version-offered	instances 1	broken 0
+unoffered-h133-walk	R6 changed-followed-at-most-thrice	instances 0	broken 0
+unoffered-h133-walk	R7 write-again-unchanged	instances 0	broken 0
+unoffered-h133-walk	R8 handle-of-its-own-gateway	instances 0	broken 0
+unoffered-h133-walk	A1 bind-first	instances 0	broken 0
+unoffered-h133-walk	A2 no-resend-behind-a-final-word	instances 0	broken 0
+unoffered-h133-walk	A3 resend-waits-for-the-answer	instances 0	broken 0
+unoffered-h133-walk	A4 one-reach	instances 0	broken 0
+unoffered-h133-walk	A5 bind-behind-unsupported-version	instances 1	broken 0
+unoffered-h133-walk	  count	answers: bind (an answer with no word)	1
+unoffered-h133-walk	  count	gateway processes	1
+unoffered-h133-walk	  count	lines the client wrote	1
+unoffered-h133-walk	  count	lines the gateway wrote	1
+unoffered-h133-walk	  count	requests with no answer at the end of the trace	0
+unoffered-h133-walk	  count	requests: bind	1

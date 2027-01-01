@@ -1,0 +1,97 @@
+planted-reuse-id	R1 line-decodes	instances 476	broken 0
+planted-reuse-id	R2 request-id-once	instances 476	broken 372
+planted-reuse-id	    01798799275588128579-17267.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275588128579-17267.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275588128579-17267.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275604367561-17280.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275604367561-17280.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275604367561-17280.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275604367561-17280.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275604367561-17280.trace:12: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275627357929-17306.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275639660755-17319.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275639660755-17319.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275639660755-17319.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275639660755-17319.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275648971371-17332.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275662676703-17345.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275662676703-17345.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275673624205-17358.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275673624205-17358.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:12: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:14: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:16: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:18: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:20: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275687857279-17371.trace:22: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275695820760-17384.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275695820760-17384.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275704455043-17397.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275704455043-17397.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275704455043-17397.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275715578137-17410.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275715578137-17410.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275715578137-17410.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275715578137-17410.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275715578137-17410.trace:12: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275748164741-17436.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275748164741-17436.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275748164741-17436.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275748164741-17436.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275748164741-17436.trace:12: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:4: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:6: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:8: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:10: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:12: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:14: the id of an earlier line of this gateway
+planted-reuse-id	    01798799275765105216-17449.trace:16: the id of an earlier line of this gateway
+planted-reuse-id	R3 id-holds-no-named-value	instances 0	broken 0
+planted-reuse-id	R4 gated-operation	instances 21	broken 2
+planted-reuse-id	    01798799275579304155-17254.trace:2: `candidates` for a source whose capability takes none
+planted-reuse-id	    01798799275588128579-17267.trace:4: `candidates` for a source whose capability takes none
+planted-reuse-id	R5 version-offered	instances 95	broken 0
+planted-reuse-id	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-reuse-id	R7 write-again-unchanged	instances 0	broken 0
+planted-reuse-id	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-reuse-id	A1 bind-first	instances 369	broken 11
+planted-reuse-id	    01798799275579304155-17254.trace:2: a `find` ahead of a bound answer
+planted-reuse-id	    01798799275662676703-17345.trace:4: a `find` ahead of a bound answer
+planted-reuse-id	    01798799275662676703-17345.trace:6: a `read` ahead of a bound answer
+planted-reuse-id	    01798799275687857279-17371.trace:2: a `find` ahead of a bound answer
+planted-reuse-id	    01798799275687857279-17371.trace:4: a `read` ahead of a bound answer
+planted-reuse-id	    01798799275726079017-17423.trace:2: a `read` ahead of a bound answer
+planted-reuse-id	    01798799276076560767-17735.trace:4: a `read` ahead of a bound answer
+planted-reuse-id	    01798799276761884269-18385.trace:4: a `read` ahead of a bound answer
+planted-reuse-id	    01798799276813225835-18450.trace:2: a `find` ahead of a bound answer
+planted-reuse-id	    01798799276813225835-18450.trace:4: a `find` ahead of a bound answer
+planted-reuse-id	    01798799276813225835-18450.trace:6: a `read` ahead of a bound answer
+planted-reuse-id	A2 no-resend-behind-a-final-word	instances 26	broken 0
+planted-reuse-id	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-reuse-id	A4 one-reach	instances 0	broken 0
+planted-reuse-id	A5 bind-behind-unsupported-version	instances 107	broken 0
+planted-reuse-id	  count	Reads that follow a `changed`	6
+planted-reuse-id	  count	answers: bind (an answer with no word)	95
+planted-reuse-id	  count	answers: bind already_bound	3
+planted-reuse-id	  count	answers: bind daemon_unreachable	5
+planted-reuse-id	  count	answers: bind directory_unresolved	2
+planted-reuse-id	  count	answers: bind unsupported_version	2
+planted-reuse-id	  count	answers: find (an answer with no word)	224
+planted-reuse-id	  count	answers: find malformed_request	2
+planted-reuse-id	  count	answers: read changed	8
+planted-reuse-id	  count	answers: read content	55
+planted-reuse-id	  count	answers: read denied	19
+planted-reuse-id	  count	answers: read missing	57
+planted-reuse-id	  count	answers: read unavailable	4
+planted-reuse-id	  count	gateway exits: 0	104
+planted-reuse-id	  count	gateway processes	104
+planted-reuse-id	  count	lines the client wrote	476
+planted-reuse-id	  count	lines the gateway wrote	476
+planted-reuse-id	  count	requests with no answer at the end of the trace	0
+planted-reuse-id	  count	requests: bind	107
+planted-reuse-id	  count	requests: find	226
+planted-reuse-id	  count	requests: read	143

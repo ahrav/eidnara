@@ -1,0 +1,10 @@
+1798799437422274887	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+495082	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+16288772	G	L	446	u{"request_id":"c1","version":2,"handle":"6b5c56b20db4d75ab52d59415c6ce893389686eaeaebfe109a4a45b804ae6c83","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+16452623	C	L	199	u{"read":{"request_id":"c2","handle":"6b5c56b20db4d75ab52d59415c6ce893389686eaeaebfe109a4a45b804ae6c83","source":"memory","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":1,"deadline_ms":5000}}
+19874986	G	L	97	u{"request_id":"c2","outcome":"changed","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":2}
+19978187	C	L	199	u{"read":{"request_id":"c3","handle":"6b5c56b20db4d75ab52d59415c6ce893389686eaeaebfe109a4a45b804ae6c83","source":"memory","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":2,"deadline_ms":5000}}
+21787273	G	L	290	u{"request_id":"c3","outcome":"content","revision":2,"content":{"category":"FACT","summary":"the lantern rests under the fourth stair","rationale":"moved"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"reference-writer"}}
+21887124	C	E	0	u
+24045702	G	E	0	u
+24080412	X	S	0	u0

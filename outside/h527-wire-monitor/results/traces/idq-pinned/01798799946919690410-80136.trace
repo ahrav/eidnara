@@ -1,0 +1,8 @@
+1798799946919690410	H	A	2	u["/data/tsw/tmp/h527-KpZNZr/contract/build/payload/bin/eidnara-host","gateway"]
+557022	C	L	159	u{"bind":{"request_id":"p1","versions":[1],"workspace":"ws-planted","principal":"planted","host_session":"s","sources":["memory"],"operations":["find","read"]}}
+5799092	G	L	230	u{"request_id":"p1","version":1,"handle":"fc4d935b737c9f7a52806a937476695f45d2e7e8b00ff948c15ca48df96b6e2f","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-planted","principal":"planted"}}
+10263419	C	L	235	u{"find":{"request_id":"find: the lantern under the third stair","handle":"fc4d935b737c9f7a52806a937476695f45d2e7e8b00ff948c15ca48df96b6e2f","query":"the lantern under the third stair","sources":["memory"],"limit":5,"deadline_ms":1000}}
+10876712	G	L	144	u{"request_id":"find: the lantern under the third stair","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+12593858	C	E	0	u
+13859933	G	E	0	u
+13897303	X	S	0	u0

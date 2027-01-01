@@ -1,0 +1,3 @@
+1798799692273217466	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/unoffered.sh"]
+2725231	C	L	155	u{"bind":{"versions":[1],"workspace":"ws-c","principal":"h133","host_session":"walk-1","sources":["memory"],"operations":["find","read"],"request_id":"c1"}}
+12728009	G	L	183	u{"request_id":"c1","version":7,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-c","principal":"h133"}}

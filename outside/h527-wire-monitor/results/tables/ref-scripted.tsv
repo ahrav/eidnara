@@ -1,0 +1,47 @@
+ref-scripted	R1 line-decodes	instances 476	broken 0
+ref-scripted	R2 request-id-once	instances 476	broken 0
+ref-scripted	R3 id-holds-no-named-value	instances 0	broken 0
+ref-scripted	R4 gated-operation	instances 21	broken 2
+ref-scripted	    01798799228286562390-14725.trace:2: `candidates` for a source whose capability takes none
+ref-scripted	    01798799228294455670-14736.trace:4: `candidates` for a source whose capability takes none
+ref-scripted	R5 version-offered	instances 95	broken 0
+ref-scripted	R6 changed-followed-at-most-thrice	instances 8	broken 0
+ref-scripted	R7 write-again-unchanged	instances 0	broken 0
+ref-scripted	R8 handle-of-its-own-gateway	instances 103	broken 0
+ref-scripted	A1 bind-first	instances 369	broken 11
+ref-scripted	    01798799228286562390-14725.trace:2: a `find` ahead of a bound answer
+ref-scripted	    01798799228362098408-14802.trace:4: a `find` ahead of a bound answer
+ref-scripted	    01798799228362098408-14802.trace:6: a `read` ahead of a bound answer
+ref-scripted	    01798799228385341648-14824.trace:2: a `find` ahead of a bound answer
+ref-scripted	    01798799228385341648-14824.trace:4: a `read` ahead of a bound answer
+ref-scripted	    01798799228418798306-14868.trace:2: a `read` ahead of a bound answer
+ref-scripted	    01798799228736077179-15132.trace:4: a `read` ahead of a bound answer
+ref-scripted	    01798799229355679829-15682.trace:4: a `read` ahead of a bound answer
+ref-scripted	    01798799229401681714-15737.trace:2: a `find` ahead of a bound answer
+ref-scripted	    01798799229401681714-15737.trace:4: a `find` ahead of a bound answer
+ref-scripted	    01798799229401681714-15737.trace:6: a `read` ahead of a bound answer
+ref-scripted	A2 no-resend-behind-a-final-word	instances 26	broken 0
+ref-scripted	A3 resend-waits-for-the-answer	instances 0	broken 0
+ref-scripted	A4 one-reach	instances 0	broken 0
+ref-scripted	A5 bind-behind-unsupported-version	instances 107	broken 0
+ref-scripted	  count	Reads that follow a `changed`	6
+ref-scripted	  count	answers: bind (an answer with no word)	95
+ref-scripted	  count	answers: bind already_bound	3
+ref-scripted	  count	answers: bind daemon_unreachable	5
+ref-scripted	  count	answers: bind directory_unresolved	2
+ref-scripted	  count	answers: bind unsupported_version	2
+ref-scripted	  count	answers: find (an answer with no word)	224
+ref-scripted	  count	answers: find malformed_request	2
+ref-scripted	  count	answers: read changed	8
+ref-scripted	  count	answers: read content	55
+ref-scripted	  count	answers: read denied	19
+ref-scripted	  count	answers: read missing	57
+ref-scripted	  count	answers: read unavailable	4
+ref-scripted	  count	gateway exits: 0	104
+ref-scripted	  count	gateway processes	104
+ref-scripted	  count	lines the client wrote	476
+ref-scripted	  count	lines the gateway wrote	476
+ref-scripted	  count	requests with no answer at the end of the trace	0
+ref-scripted	  count	requests: bind	107
+ref-scripted	  count	requests: find	226
+ref-scripted	  count	requests: read	143

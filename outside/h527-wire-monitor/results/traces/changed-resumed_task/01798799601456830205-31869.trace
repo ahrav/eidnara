@@ -1,0 +1,14 @@
+1798799601456830205	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+505312	C	L	246	u{"bind":{"request_id":"c1","versions":[1],"workspace":"resumed-task","principal":"resumed-task","host_session":"resumed-task","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h527-KpZNZr/proj","existing_project":true}}
+10893331	G	L	199	u{"request_id":"c1","version":1,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"resumed-task","principal":"resumed-task"}}
+11073362	C	L	161	u{"read":{"request_id":"c2","handle":"always-changed-handle-0001","source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":1,"deadline_ms":5000}}
+15934700	G	L	97	u{"request_id":"c2","outcome":"changed","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":2}
+16066201	C	L	161	u{"read":{"request_id":"c3","handle":"always-changed-handle-0001","source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":2,"deadline_ms":5000}}
+20824229	G	L	97	u{"request_id":"c3","outcome":"changed","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":3}
+20935419	C	L	161	u{"read":{"request_id":"c4","handle":"always-changed-handle-0001","source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":3,"deadline_ms":5000}}
+25998529	G	L	97	u{"request_id":"c4","outcome":"changed","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":4}
+26107529	C	L	161	u{"read":{"request_id":"c5","handle":"always-changed-handle-0001","source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":4,"deadline_ms":5000}}
+30821537	G	L	97	u{"request_id":"c5","outcome":"changed","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":5}
+30928078	C	E	0	u
+31118538	G	E	0	u
+31151418	X	S	0	u0

@@ -1,0 +1,27 @@
+real-planted-old-handle	R1 line-decodes	instances 5	broken 0
+real-planted-old-handle	R2 request-id-once	instances 5	broken 0
+real-planted-old-handle	R3 id-holds-no-named-value	instances 3	broken 0
+real-planted-old-handle	R4 gated-operation	instances 2	broken 0
+real-planted-old-handle	R5 version-offered	instances 2	broken 0
+real-planted-old-handle	R6 changed-followed-at-most-thrice	instances 0	broken 0
+real-planted-old-handle	R7 write-again-unchanged	instances 1	broken 1
+real-planted-old-handle	    01798799692298740663-32420.trace:6: another form, pair or content than 01798799692298740663-32420.trace:4 under one `write_id`
+real-planted-old-handle	R8 handle-of-its-own-gateway	instances 1	broken 1
+real-planted-old-handle	    01798799692347006361-32450.trace:4: the handle of an earlier gateway process
+real-planted-old-handle	A1 bind-first	instances 3	broken 0
+real-planted-old-handle	A2 no-resend-behind-a-final-word	instances 1	broken 0
+real-planted-old-handle	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-planted-old-handle	A4 one-reach	instances 0	broken 0
+real-planted-old-handle	A5 bind-behind-unsupported-version	instances 2	broken 0
+real-planted-old-handle	  count	answers: bind (an answer with no word)	2
+real-planted-old-handle	  count	answers: find (an answer with no word)	1
+real-planted-old-handle	  count	answers: write write_id_reused	1
+real-planted-old-handle	  count	answers: write written	1
+real-planted-old-handle	  count	gateway exits: 0	2
+real-planted-old-handle	  count	gateway processes	2
+real-planted-old-handle	  count	lines the client wrote	5
+real-planted-old-handle	  count	lines the gateway wrote	5
+real-planted-old-handle	  count	requests with no answer at the end of the trace	0
+real-planted-old-handle	  count	requests: bind	2
+real-planted-old-handle	  count	requests: find	1
+real-planted-old-handle	  count	requests: write	2

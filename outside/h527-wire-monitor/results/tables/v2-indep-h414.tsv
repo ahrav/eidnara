@@ -1,0 +1,212 @@
+v2-indep-h414	R1 line-decodes	instances 1239	broken 28
+v2-indep-h414	    01798799759633528123-49175.trace:6: the contract's decoding refuses it
+v2-indep-h414	    01798799759633528123-49175.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799759633528123-49175.trace:10: the contract's decoding refuses it
+v2-indep-h414	    01798799759633528123-49175.trace:12: the contract's decoding refuses it
+v2-indep-h414	    01798799760025647875-49327.trace:18: the contract's decoding refuses it
+v2-indep-h414	    01798799761007513865-49728.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799761007513865-49728.trace:10: the contract's decoding refuses it
+v2-indep-h414	    01798799761007513865-49728.trace:12: the contract's decoding refuses it
+v2-indep-h414	    01798799761007513865-49728.trace:14: the contract's decoding refuses it
+v2-indep-h414	    01798799761538643857-49943.trace:2: the contract's decoding refuses it
+v2-indep-h414	    01798799761538643857-49943.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799761538643857-49943.trace:10: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:4: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:6: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:14: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:16: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:18: the contract's decoding refuses it
+v2-indep-h414	    01798799762346217349-50267.trace:20: the contract's decoding refuses it
+v2-indep-h414	    01798799763565783676-50743.trace:6: the contract's decoding refuses it
+v2-indep-h414	    01798799763565783676-50743.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799763565783676-50743.trace:10: the contract's decoding refuses it
+v2-indep-h414	    01798799764634981752-51170.trace:12: the contract's decoding refuses it
+v2-indep-h414	    01798799765108337572-51362.trace:6: the contract's decoding refuses it
+v2-indep-h414	    01798799765108337572-51362.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799770549993365-53520.trace:6: the contract's decoding refuses it
+v2-indep-h414	    01798799770549993365-53520.trace:8: the contract's decoding refuses it
+v2-indep-h414	    01798799770549993365-53520.trace:10: the contract's decoding refuses it
+v2-indep-h414	    01798799770549993365-53520.trace:12: the contract's decoding refuses it
+v2-indep-h414	R2 request-id-once	instances 1239	broken 0
+v2-indep-h414	R3 id-holds-no-named-value	instances 1100	broken 0
+v2-indep-h414	R4 gated-operation	instances 463	broken 91
+v2-indep-h414	    01798799759100580973-48963.trace:4: `candidates` for a source whose capability takes none
+v2-indep-h414	    01798799759145306273-48981.trace:4: `candidates` for a source whose capability takes none
+v2-indep-h414	    01798799759571170574-49151.trace:2: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799759571170574-49151.trace:4: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799759571170574-49151.trace:6: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:6: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:10: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:12: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:18: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:20: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760025647875-49327.trace:22: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760189911392-49390.trace:4: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760189911392-49390.trace:10: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760189911392-49390.trace:12: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760408737250-49477.trace:4: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760518359161-49521.trace:6: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760518359161-49521.trace:10: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799760518359161-49521.trace:12: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761007513865-49728.trace:6: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761007513865-49728.trace:16: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761007513865-49728.trace:24: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761114348172-49769.trace:8: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761114348172-49769.trace:12: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761114348172-49769.trace:14: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761114348172-49769.trace:16: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799761114348172-49769.trace:18: a `capture` that Bind and its answer do not allow
+v2-indep-h414	    01798799762346217349-50267.trace:2: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799762346217349-50267.trace:4: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799762346217349-50267.trace:6: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799762393193488-50287.trace:4: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799762393193488-50287.trace:6: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799762437892748-50305.trace:4: a `end` that Bind and its answer do not allow
+v2-indep-h414	    01798799764206122790-50998.trace:2: a `reach` that Bind and its answer do not allow
+v2-indep-h414	    01798799764298578573-51036.trace:4: a `reach` that Bind and its answer do not allow
+v2-indep-h414	    01798799765166838698-51384.trace:14: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799765211389649-51403.trace:4: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799765211389649-51403.trace:6: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799765312695445-51442.trace:4: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799765736113067-51614.trace:6: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799765736113067-51614.trace:8: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799767816796903-52434.trace:4: a `reach` that Bind and its answer do not allow
+v2-indep-h414	    01798799769754837271-53213.trace:4: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:2: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:4: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:6: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:8: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:10: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:12: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:14: a `write` that Bind and its answer do not allow
+v2-indep-h414	    01798799770209480933-53390.trace:16: a `write` that Bind and its answer do not allow
+v2-indep-h414	R5 version-offered	instances 229	broken 0
+v2-indep-h414	R6 changed-followed-at-most-thrice	instances 12	broken 0
+v2-indep-h414	R7 write-again-unchanged	instances 52	broken 37
+v2-indep-h414	    01798799768916910414-52876.trace:8: another form, pair or content than 01798799768132555481-52560.trace:8 under one `write_id`
+v2-indep-h414	    01798799768970252047-52897.trace:4: another form, pair or content than 01798799768185734574-52582.trace:4 under one `write_id`
+v2-indep-h414	    01798799769330490506-53043.trace:10: another form, pair or content than 01798799769330490506-53043.trace:8 under one `write_id`
+v2-indep-h414	    01798799769330490506-53043.trace:12: another form, pair or content than 01798799769330490506-53043.trace:8 under one `write_id`
+v2-indep-h414	    01798799769375338460-53062.trace:10: another form, pair or content than 01798799769375338460-53062.trace:8 under one `write_id`
+v2-indep-h414	    01798799769375338460-53062.trace:12: another form, pair or content than 01798799769375338460-53062.trace:8 under one `write_id`
+v2-indep-h414	    01798799769661354804-53175.trace:4: another form, pair or content than 01798799769609789938-53154.trace:4 under one `write_id`
+v2-indep-h414	    01798799769661354804-53175.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769708451504-53194.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769708451504-53194.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769708451504-53194.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769754837271-53213.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769915124275-53279.trace:12: another form, pair or content than 01798799769818448337-53239.trace:4 under one `write_id`
+v2-indep-h414	    01798799769915124275-53279.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769915124275-53279.trace:16: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:6: another form, pair or content than 01798799769979177040-53303.trace:4 under one `write_id`
+v2-indep-h414	    01798799769979177040-53303.trace:8: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:10: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:12: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:20: another form, pair or content than 01798799769979177040-53303.trace:18 under one `write_id`
+v2-indep-h414	    01798799769979177040-53303.trace:22: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:24: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:26: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:28: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:30: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:36: a write under a `write_id` behind its `write_id_reused`
+v2-indep-h414	    01798799769979177040-53303.trace:42: another form, pair or content than 01798799769979177040-53303.trace:40 under one `write_id`
+v2-indep-h414	    01798799770209480933-53390.trace:16: another form, pair or content than 01798799770209480933-53390.trace:2 under one `write_id`
+v2-indep-h414	    01798799770268814239-53412.trace:20: another form, pair or content than 01798799770268814239-53412.trace:6 under one `write_id`
+v2-indep-h414	    01798799770490717669-53498.trace:20: another form, pair or content than 01798799770490717669-53498.trace:6 under one `write_id`
+v2-indep-h414	    01798799770549993365-53520.trace:8: another form, pair or content than 01798799770549993365-53520.trace:6 under one `write_id`
+v2-indep-h414	    01798799770549993365-53520.trace:10: another form, pair or content than 01798799770549993365-53520.trace:6 under one `write_id`
+v2-indep-h414	    01798799770549993365-53520.trace:12: another form, pair or content than 01798799770549993365-53520.trace:6 under one `write_id`
+v2-indep-h414	    01798799770549993365-53520.trace:18: another form, pair or content than 01798799770549993365-53520.trace:6 under one `write_id`
+v2-indep-h414	    01798799770888555459-53650.trace:18: another form, pair or content than 01798799770888555459-53650.trace:4 under one `write_id`
+v2-indep-h414	    01798799770997559798-53693.trace:20: another form, pair or content than 01798799770997559798-53693.trace:6 under one `write_id`
+v2-indep-h414	    01798799771390290178-53845.trace:20: another form, pair or content than 01798799771390290178-53845.trace:6 under one `write_id`
+v2-indep-h414	R8 handle-of-its-own-gateway	instances 230	broken 0
+v2-indep-h414	A1 bind-first	instances 1006	broken 17
+v2-indep-h414	    01798799759571170574-49151.trace:2: a `capture` ahead of a bound answer
+v2-indep-h414	    01798799759571170574-49151.trace:4: a `capture` ahead of a bound answer
+v2-indep-h414	    01798799759571170574-49151.trace:6: a `capture` ahead of a bound answer
+v2-indep-h414	    01798799762346217349-50267.trace:2: a `end` ahead of a bound answer
+v2-indep-h414	    01798799762346217349-50267.trace:4: a `end` ahead of a bound answer
+v2-indep-h414	    01798799762346217349-50267.trace:6: a `end` ahead of a bound answer
+v2-indep-h414	    01798799762603879636-50370.trace:2: a `find` ahead of a bound answer
+v2-indep-h414	    01798799762603879636-50370.trace:4: a `read` ahead of a bound answer
+v2-indep-h414	    01798799764206122790-50998.trace:2: a `reach` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:2: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:4: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:6: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:8: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:10: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:12: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:14: a `write` ahead of a bound answer
+v2-indep-h414	    01798799770209480933-53390.trace:16: a `write` ahead of a bound answer
+v2-indep-h414	A2 no-resend-behind-a-final-word	instances 227	broken 9
+v2-indep-h414	    01798799759571170574-49151.trace:6: the same request behind its `denied`
+v2-indep-h414	    01798799760025647875-49327.trace:12: the same request behind its `denied`
+v2-indep-h414	    01798799760518359161-49521.trace:12: the same request behind its `denied`
+v2-indep-h414	    01798799761007513865-49728.trace:16: the same request behind its `denied`
+v2-indep-h414	    01798799761007513865-49728.trace:24: the same request behind its `denied`
+v2-indep-h414	    01798799762509951875-50331.trace:28: the same request behind its `denied`
+v2-indep-h414	    01798799765989743647-51708.trace:10: the same request behind its `denied`
+v2-indep-h414	    01798799765989743647-51708.trace:16: the same request behind its `denied`
+v2-indep-h414	    01798799767157857289-52177.trace:26: the same request behind its `denied`
+v2-indep-h414	A3 resend-waits-for-the-answer	instances 0	broken 0
+v2-indep-h414	A4 one-reach	instances 63	broken 10
+v2-indep-h414	    01798799761640023764-49986.trace:12: a `reach` behind a `reached`
+v2-indep-h414	    01798799762286823272-50245.trace:6: a `reach` names a source behind its `ended`
+v2-indep-h414	    01798799762286823272-50245.trace:24: a `reach` behind a `reached`
+v2-indep-h414	    01798799762509951875-50331.trace:24: a `reach` behind a `reached`
+v2-indep-h414	    01798799762675023188-50396.trace:44: a `reach` behind a `reached`
+v2-indep-h414	    01798799762719197276-50415.trace:8: a `reach` names a source behind its `ended`
+v2-indep-h414	    01798799764525553522-51126.trace:6: a `reach` behind a `reached`
+v2-indep-h414	    01798799764525553522-51126.trace:10: a `reach` behind a `reached`
+v2-indep-h414	    01798799764525553522-51126.trace:16: a `reach` behind a `reached`
+v2-indep-h414	    01798799767157857289-52177.trace:24: a `reach` behind a `reached`
+v2-indep-h414	A5 bind-behind-unsupported-version	instances 233	broken 0
+v2-indep-h414	  count	Reads that follow a `changed`	10
+v2-indep-h414	  count	answers: bind (an answer with no word)	229
+v2-indep-h414	  count	answers: bind already_bound	2
+v2-indep-h414	  count	answers: bind daemon_unreachable	1
+v2-indep-h414	  count	answers: bind malformed_request	1
+v2-indep-h414	  count	answers: capture accepted	21
+v2-indep-h414	  count	answers: capture denied	30
+v2-indep-h414	  count	answers: capture expired	7
+v2-indep-h414	  count	answers: capture idle	12
+v2-indep-h414	  count	answers: capture malformed_request	5
+v2-indep-h414	  count	answers: capture taken	14
+v2-indep-h414	  count	answers: capture unsupported_use	2
+v2-indep-h414	  count	answers: capture work	17
+v2-indep-h414	  count	answers: end denied	8
+v2-indep-h414	  count	answers: end ended	13
+v2-indep-h414	  count	answers: end malformed_request	4
+v2-indep-h414	  count	answers: find (an answer with no word)	292
+v2-indep-h414	  count	answers: find malformed_request	8
+v2-indep-h414	  count	answers: reach daemon_unreachable	2
+v2-indep-h414	  count	answers: reach denied	21
+v2-indep-h414	  count	answers: reach directory_unresolved	1
+v2-indep-h414	  count	answers: reach malformed_request	5
+v2-indep-h414	  count	answers: reach reached	34
+v2-indep-h414	  count	answers: read changed	12
+v2-indep-h414	  count	answers: read content	131
+v2-indep-h414	  count	answers: read denied	37
+v2-indep-h414	  count	answers: read malformed_request	5
+v2-indep-h414	  count	answers: read missing	75
+v2-indep-h414	  count	answers: read unavailable	1
+v2-indep-h414	  count	answers: write changed	19
+v2-indep-h414	  count	answers: write denied	77
+v2-indep-h414	  count	answers: write malformed_request	6
+v2-indep-h414	  count	answers: write missing	27
+v2-indep-h414	  count	answers: write unavailable	1
+v2-indep-h414	  count	answers: write write_id_reused	15
+v2-indep-h414	  count	answers: write written	104
+v2-indep-h414	  count	gateway exits: 0	231
+v2-indep-h414	  count	gateway processes	231
+v2-indep-h414	  count	lines the client wrote	1239
+v2-indep-h414	  count	lines the gateway wrote	1239
+v2-indep-h414	  count	requests with no answer at the end of the trace	0
+v2-indep-h414	  count	requests: bind	233
+v2-indep-h414	  count	requests: capture	108
+v2-indep-h414	  count	requests: end	25
+v2-indep-h414	  count	requests: find	300
+v2-indep-h414	  count	requests: reach	63
+v2-indep-h414	  count	requests: read	261
+v2-indep-h414	  count	requests: write	249

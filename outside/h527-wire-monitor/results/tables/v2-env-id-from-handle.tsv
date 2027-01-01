@@ -1,0 +1,263 @@
+v2-env-id-from-handle	R1 line-decodes	instances 1239	broken 28
+v2-env-id-from-handle	    01798799733128300638-34558.trace:6: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733128300638-34558.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733128300638-34558.trace:10: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733128300638-34558.trace:12: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733210399991-34628.trace:18: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733414025504-34808.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733414025504-34808.trace:10: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733414025504-34808.trace:12: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733414025504-34808.trace:14: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733519255589-34908.trace:2: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733519255589-34908.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733519255589-34908.trace:10: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:4: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:6: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:14: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:16: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:18: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733684650953-35058.trace:20: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733948561366-35278.trace:6: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733948561366-35278.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799733948561366-35278.trace:10: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799734163052787-35478.trace:12: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799734255085051-35568.trace:6: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799734255085051-35568.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799735352738323-36578.trace:6: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799735352738323-36578.trace:8: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799735352738323-36578.trace:10: the contract's decoding refuses it
+v2-env-id-from-handle	    01798799735352738323-36578.trace:12: the contract's decoding refuses it
+v2-env-id-from-handle	R2 request-id-once	instances 1239	broken 0
+v2-env-id-from-handle	R3 id-holds-no-named-value	instances 1100	broken 878
+v2-env-id-from-handle	    01798799733001341951-34438.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733001341951-34438.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733001341951-34438.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733001341951-34438.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733031833207-34468.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733031833207-34468.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733045688370-34478.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733045688370-34478.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733054194862-34488.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733054194862-34488.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733062512214-34498.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733062512214-34498.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733075677295-34508.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733084505070-34518.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733084505070-34518.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733084505070-34518.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733084505070-34518.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733093543245-34528.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733093543245-34528.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733106744336-34538.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733106744336-34538.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733106744336-34538.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733114599776-34548.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733114599776-34548.trace:12: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:12: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:14: the request id holds a handle
+v2-env-id-from-handle	    01798799733128300638-34558.trace:16: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:12: the request id holds a handle
+v2-env-id-from-handle	    01798799733139506271-34568.trace:14: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:12: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:14: the request id holds a handle
+v2-env-id-from-handle	    01798799733151582487-34578.trace:16: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:4: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:6: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:8: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:10: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:12: the request id holds a handle
+v2-env-id-from-handle	    01798799733164134175-34588.trace:14: the request id holds a handle
+v2-env-id-from-handle	R4 gated-operation	instances 463	broken 91
+v2-env-id-from-handle	    01798799733024585289-34458.trace:4: `candidates` for a source whose capability takes none
+v2-env-id-from-handle	    01798799733031833207-34468.trace:4: `candidates` for a source whose capability takes none
+v2-env-id-from-handle	    01798799733114599776-34548.trace:2: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733114599776-34548.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733114599776-34548.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:20: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733210399991-34628.trace:22: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733245265167-34658.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733245265167-34658.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733245265167-34658.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733290949422-34698.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733313961269-34718.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733313961269-34718.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733313961269-34718.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733414025504-34808.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733414025504-34808.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733414025504-34808.trace:24: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733436404110-34828.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733436404110-34828.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733436404110-34828.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733436404110-34828.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733436404110-34828.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733684650953-35058.trace:2: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733684650953-35058.trace:4: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733684650953-35058.trace:6: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733692630083-35068.trace:4: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733692630083-35068.trace:6: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799733699914611-35078.trace:4: a `end` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734076190486-35398.trace:2: a `reach` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734093340731-35418.trace:4: a `reach` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734268368272-35578.trace:14: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734275924611-35588.trace:4: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734275924611-35588.trace:6: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734295575986-35608.trace:4: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734381219245-35688.trace:6: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734381219245-35688.trace:8: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799734805886465-36068.trace:4: a `reach` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735179849321-36438.trace:4: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:2: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:4: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:6: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:8: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:10: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:12: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:14: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	    01798799735279398983-36518.trace:16: a `write` that Bind and its answer do not allow
+v2-env-id-from-handle	R5 version-offered	instances 229	broken 0
+v2-env-id-from-handle	R6 changed-followed-at-most-thrice	instances 12	broken 0
+v2-env-id-from-handle	R7 write-again-unchanged	instances 52	broken 37
+v2-env-id-from-handle	    01798799735016712385-36278.trace:8: another form, pair or content than 01798799734867216232-36128.trace:8 under one `write_id`
+v2-env-id-from-handle	    01798799735026842464-36288.trace:4: another form, pair or content than 01798799734877225670-36138.trace:4 under one `write_id`
+v2-env-id-from-handle	    01798799735095620366-36358.trace:10: another form, pair or content than 01798799735095620366-36358.trace:8 under one `write_id`
+v2-env-id-from-handle	    01798799735095620366-36358.trace:12: another form, pair or content than 01798799735095620366-36358.trace:8 under one `write_id`
+v2-env-id-from-handle	    01798799735103305555-36368.trace:10: another form, pair or content than 01798799735103305555-36368.trace:8 under one `write_id`
+v2-env-id-from-handle	    01798799735103305555-36368.trace:12: another form, pair or content than 01798799735103305555-36368.trace:8 under one `write_id`
+v2-env-id-from-handle	    01798799735163561968-36418.trace:4: another form, pair or content than 01798799735153671511-36408.trace:4 under one `write_id`
+v2-env-id-from-handle	    01798799735163561968-36418.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735171849860-36428.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735171849860-36428.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735171849860-36428.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735179849321-36438.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735211889593-36468.trace:12: another form, pair or content than 01798799735194432376-36448.trace:4 under one `write_id`
+v2-env-id-from-handle	    01798799735211889593-36468.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735211889593-36468.trace:16: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:6: another form, pair or content than 01798799735226964460-36478.trace:4 under one `write_id`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:8: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:10: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:12: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:20: another form, pair or content than 01798799735226964460-36478.trace:18 under one `write_id`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:22: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:24: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:26: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:28: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:30: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:36: a write under a `write_id` behind its `write_id_reused`
+v2-env-id-from-handle	    01798799735226964460-36478.trace:42: another form, pair or content than 01798799735226964460-36478.trace:40 under one `write_id`
+v2-env-id-from-handle	    01798799735279398983-36518.trace:16: another form, pair or content than 01798799735279398983-36518.trace:2 under one `write_id`
+v2-env-id-from-handle	    01798799735292397353-36528.trace:20: another form, pair or content than 01798799735292397353-36528.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735339794234-36568.trace:20: another form, pair or content than 01798799735339794234-36568.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735352738323-36578.trace:8: another form, pair or content than 01798799735352738323-36578.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735352738323-36578.trace:10: another form, pair or content than 01798799735352738323-36578.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735352738323-36578.trace:12: another form, pair or content than 01798799735352738323-36578.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735352738323-36578.trace:18: another form, pair or content than 01798799735352738323-36578.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735426465858-36638.trace:18: another form, pair or content than 01798799735426465858-36638.trace:4 under one `write_id`
+v2-env-id-from-handle	    01798799735448782173-36658.trace:20: another form, pair or content than 01798799735448782173-36658.trace:6 under one `write_id`
+v2-env-id-from-handle	    01798799735532932745-36728.trace:20: another form, pair or content than 01798799735532932745-36728.trace:6 under one `write_id`
+v2-env-id-from-handle	R8 handle-of-its-own-gateway	instances 230	broken 0
+v2-env-id-from-handle	A1 bind-first	instances 1006	broken 17
+v2-env-id-from-handle	    01798799733114599776-34548.trace:2: a `capture` ahead of a bound answer
+v2-env-id-from-handle	    01798799733114599776-34548.trace:4: a `capture` ahead of a bound answer
+v2-env-id-from-handle	    01798799733114599776-34548.trace:6: a `capture` ahead of a bound answer
+v2-env-id-from-handle	    01798799733684650953-35058.trace:2: a `end` ahead of a bound answer
+v2-env-id-from-handle	    01798799733684650953-35058.trace:4: a `end` ahead of a bound answer
+v2-env-id-from-handle	    01798799733684650953-35058.trace:6: a `end` ahead of a bound answer
+v2-env-id-from-handle	    01798799733734662964-35108.trace:2: a `find` ahead of a bound answer
+v2-env-id-from-handle	    01798799733734662964-35108.trace:4: a `read` ahead of a bound answer
+v2-env-id-from-handle	    01798799734076190486-35398.trace:2: a `reach` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:2: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:4: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:6: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:8: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:10: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:12: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:14: a `write` ahead of a bound answer
+v2-env-id-from-handle	    01798799735279398983-36518.trace:16: a `write` ahead of a bound answer
+v2-env-id-from-handle	A2 no-resend-behind-a-final-word	instances 227	broken 9
+v2-env-id-from-handle	    01798799733114599776-34548.trace:6: the same request behind its `denied`
+v2-env-id-from-handle	    01798799733210399991-34628.trace:12: the same request behind its `denied`
+v2-env-id-from-handle	    01798799733313961269-34718.trace:12: the same request behind its `denied`
+v2-env-id-from-handle	    01798799733414025504-34808.trace:16: the same request behind its `denied`
+v2-env-id-from-handle	    01798799733414025504-34808.trace:24: the same request behind its `denied`
+v2-env-id-from-handle	    01798799733717765469-35088.trace:28: the same request behind its `denied`
+v2-env-id-from-handle	    01798799734438948216-35728.trace:10: the same request behind its `denied`
+v2-env-id-from-handle	    01798799734438948216-35728.trace:16: the same request behind its `denied`
+v2-env-id-from-handle	    01798799734670481675-35948.trace:26: the same request behind its `denied`
+v2-env-id-from-handle	A3 resend-waits-for-the-answer	instances 0	broken 0
+v2-env-id-from-handle	A4 one-reach	instances 63	broken 10
+v2-env-id-from-handle	    01798799733539109094-34928.trace:12: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799733672143605-35048.trace:6: a `reach` names a source behind its `ended`
+v2-env-id-from-handle	    01798799733672143605-35048.trace:24: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799733717765469-35088.trace:24: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799733755836135-35118.trace:44: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799733763359835-35128.trace:8: a `reach` names a source behind its `ended`
+v2-env-id-from-handle	    01798799734140854952-35458.trace:6: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799734140854952-35458.trace:10: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799734140854952-35458.trace:16: a `reach` behind a `reached`
+v2-env-id-from-handle	    01798799734670481675-35948.trace:24: a `reach` behind a `reached`
+v2-env-id-from-handle	A5 bind-behind-unsupported-version	instances 233	broken 0
+v2-env-id-from-handle	  count	Reads that follow a `changed`	10
+v2-env-id-from-handle	  count	answers: bind (an answer with no word)	229
+v2-env-id-from-handle	  count	answers: bind already_bound	2
+v2-env-id-from-handle	  count	answers: bind daemon_unreachable	1
+v2-env-id-from-handle	  count	answers: bind malformed_request	1
+v2-env-id-from-handle	  count	answers: capture accepted	21
+v2-env-id-from-handle	  count	answers: capture denied	30
+v2-env-id-from-handle	  count	answers: capture expired	7
+v2-env-id-from-handle	  count	answers: capture idle	12
+v2-env-id-from-handle	  count	answers: capture malformed_request	5
+v2-env-id-from-handle	  count	answers: capture taken	14
+v2-env-id-from-handle	  count	answers: capture unsupported_use	2
+v2-env-id-from-handle	  count	answers: capture work	17
+v2-env-id-from-handle	  count	answers: end denied	8
+v2-env-id-from-handle	  count	answers: end ended	13
+v2-env-id-from-handle	  count	answers: end malformed_request	4
+v2-env-id-from-handle	  count	answers: find (an answer with no word)	292
+v2-env-id-from-handle	  count	answers: find malformed_request	8
+v2-env-id-from-handle	  count	answers: reach daemon_unreachable	2
+v2-env-id-from-handle	  count	answers: reach denied	21
+v2-env-id-from-handle	  count	answers: reach directory_unresolved	1
+v2-env-id-from-handle	  count	answers: reach malformed_request	5
+v2-env-id-from-handle	  count	answers: reach reached	34
+v2-env-id-from-handle	  count	answers: read changed	12
+v2-env-id-from-handle	  count	answers: read content	131
+v2-env-id-from-handle	  count	answers: read denied	37
+v2-env-id-from-handle	  count	answers: read malformed_request	5
+v2-env-id-from-handle	  count	answers: read missing	75
+v2-env-id-from-handle	  count	answers: read unavailable	1
+v2-env-id-from-handle	  count	answers: write changed	19
+v2-env-id-from-handle	  count	answers: write denied	77
+v2-env-id-from-handle	  count	answers: write malformed_request	6
+v2-env-id-from-handle	  count	answers: write missing	27
+v2-env-id-from-handle	  count	answers: write unavailable	1
+v2-env-id-from-handle	  count	answers: write write_id_reused	15
+v2-env-id-from-handle	  count	answers: write written	104
+v2-env-id-from-handle	  count	gateway exits: 0	231
+v2-env-id-from-handle	  count	gateway processes	231
+v2-env-id-from-handle	  count	lines the client wrote	1239
+v2-env-id-from-handle	  count	lines the gateway wrote	1239
+v2-env-id-from-handle	  count	request ids of a version 1 client that hold a handle, a query or a workspace id	96
+v2-env-id-from-handle	  count	requests with no answer at the end of the trace	0
+v2-env-id-from-handle	  count	requests: bind	233
+v2-env-id-from-handle	  count	requests: capture	108
+v2-env-id-from-handle	  count	requests: end	25
+v2-env-id-from-handle	  count	requests: find	300
+v2-env-id-from-handle	  count	requests: reach	63
+v2-env-id-from-handle	  count	requests: read	261
+v2-env-id-from-handle	  count	requests: write	249

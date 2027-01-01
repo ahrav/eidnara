@@ -1,0 +1,8 @@
+1798799437507963024	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+497202	C	L	177	u{"bind":{"request_id":"c1","versions":[1],"workspace":"ws-a","principal":"reference-client","host_session":"reference-client","sources":["memory"],"operations":["find","read"]}}
+15963281	G	L	317	u{"request_id":"c1","version":1,"handle":"ad1cc8ac92acca1209f074a5af70e3900fd26c2edf5cbf3e5acc0ff2dce0b89e","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-a","principal":"reference-client"}}
+16218842	C	L	172	u{"find":{"request_id":"c2","handle":"ad1cc8ac92acca1209f074a5af70e3900fd26c2edf5cbf3e5acc0ff2dce0b89e","query":"lantern","sources":["memory"],"limit":1,"deadline_ms":5000}}
+17644757	G	L	107	u{"request_id":"c2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+17726828	C	E	0	u
+19798186	G	E	0	u
+19836886	X	S	0	u0

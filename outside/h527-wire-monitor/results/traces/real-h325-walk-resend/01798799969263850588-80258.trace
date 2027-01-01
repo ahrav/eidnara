@@ -1,0 +1,34 @@
+1798799969263850588	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+1286275	C	L	169	u{"bind":{"versions":[2,1],"workspace":"ws-b","principal":"h325","host_session":"walk-1","sources":["memory"],"operations":["find","read","write"],"request_id":"h325-1"}}
+16507493	G	L	438	u{"request_id":"h325-1","version":2,"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-b","principal":"h325"}}
+19385484	C	L	176	u{"find":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","query":"lantern","sources":["memory"],"limit":5,"deadline_ms":2000,"request_id":"h325-2"}}
+20681019	G	L	111	u{"request_id":"h325-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+21476572	C	L	340	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-put-1e2cfa50-0f1f-47eb-9d1c-794c6e8b81eb","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the ferry leaves at seven","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-3"}}
+28516489	G	L	101	u{"request_id":"h325-3","outcome":"written","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":1}
+29002371	C	L	321	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-put-sent-twice","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the tide table hangs by the door","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-4"}}
+35306855	G	L	101	u{"request_id":"h325-4","outcome":"written","key":"mem_ef42c266a1030530ba9f11efb994ca15","revision":1}
+35643656	C	L	321	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-put-sent-twice","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the tide table hangs by the door","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-5"}}
+37299012	G	L	101	u{"request_id":"h325-5","outcome":"written","key":"mem_ef42c266a1030530ba9f11efb994ca15","revision":1}
+37546083	C	L	323	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-put-sent-twice","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"another text under a used write_id","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-6"}}
+38846608	G	L	51	u{"request_id":"h325-6","refusal":"write_id_reused"}
+39053279	C	L	173	u{"find":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","query":"tide","sources":["memory"],"limit":5,"deadline_ms":2000,"request_id":"h325-7"}}
+42441382	G	L	258	u{"request_id":"h325-7","results":[{"source":"memory","key":"mem_ef42c266a1030530ba9f11efb994ca15","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"h325"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+42875503	C	L	203	u{"read":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":1,"deadline_ms":2000,"request_id":"h325-8"}}
+44507410	G	L	306	u{"request_id":"h325-8","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the ferry leaves at seven","rationale":"written by the walk of the outside seat h325"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"h325"}}
+44935521	C	L	406	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-correct-251d203d-1913-47c6-814a-cd9adb99c073","deadline_ms":5000,"correct":{"key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":1,"content":{"category":"FACT","summary":"the ferry leaves at eight","rationale":"written by the walk of the outside seat h325"}},"request_id":"h325-9"}}
+53415124	G	L	101	u{"request_id":"h325-9","outcome":"written","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2}
+54048376	C	L	204	u{"read":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":1,"deadline_ms":2000,"request_id":"h325-10"}}
+56042854	G	L	102	u{"request_id":"h325-10","outcome":"changed","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2}
+56418525	C	L	204	u{"read":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":1,"deadline_ms":2000,"request_id":"h325-11"}}
+58055631	G	L	102	u{"request_id":"h325-11","outcome":"changed","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2}
+58298752	C	L	204	u{"read":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2,"deadline_ms":2000,"request_id":"h325-12"}}
+59919968	G	L	307	u{"request_id":"h325-12","outcome":"content","revision":2,"content":{"category":"FACT","summary":"the ferry leaves at eight","rationale":"written by the walk of the outside seat h325"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"h325"}}
+60192279	C	L	175	u{"find":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","query":"eight","sources":["memory"],"limit":5,"deadline_ms":2000,"request_id":"h325-13"}}
+63082090	G	L	259	u{"request_id":"h325-13","results":[{"source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"h325"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+63281351	C	L	278	u{"write":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","write_id":"h325-retire-ec109b3e-0168-4c57-910b-75107f8990c4","deadline_ms":5000,"retire":{"key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2},"request_id":"h325-14"}}
+70705228	G	L	102	u{"request_id":"h325-14","outcome":"written","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2}
+70966799	C	L	204	u{"read":{"handle":"5822aafc35c2484f64dca04a743e3471bd668459984704c63b02454e6b7e5f42","source":"memory","key":"mem_044da2b32f089167d0e8703d8c2d0d4a","revision":2,"deadline_ms":2000,"request_id":"h325-15"}}
+71863782	G	L	44	u{"request_id":"h325-15","outcome":"missing"}
+72201733	C	E	0	u
+74402051	G	E	0	u
+74448552	X	S	0	u0

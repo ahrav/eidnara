@@ -1,0 +1,23 @@
+changed-resumed_task	R1 line-decodes	instances 5	broken 0
+changed-resumed_task	R2 request-id-once	instances 5	broken 0
+changed-resumed_task	R3 id-holds-no-named-value	instances 0	broken 0
+changed-resumed_task	R4 gated-operation	instances 0	broken 0
+changed-resumed_task	R5 version-offered	instances 1	broken 0
+changed-resumed_task	R6 changed-followed-at-most-thrice	instances 4	broken 0
+changed-resumed_task	R7 write-again-unchanged	instances 0	broken 0
+changed-resumed_task	R8 handle-of-its-own-gateway	instances 0	broken 0
+changed-resumed_task	A1 bind-first	instances 4	broken 0
+changed-resumed_task	A2 no-resend-behind-a-final-word	instances 0	broken 0
+changed-resumed_task	A3 resend-waits-for-the-answer	instances 0	broken 0
+changed-resumed_task	A4 one-reach	instances 0	broken 0
+changed-resumed_task	A5 bind-behind-unsupported-version	instances 1	broken 0
+changed-resumed_task	  count	Reads that follow a `changed`	3
+changed-resumed_task	  count	answers: bind (an answer with no word)	1
+changed-resumed_task	  count	answers: read changed	4
+changed-resumed_task	  count	gateway exits: 0	1
+changed-resumed_task	  count	gateway processes	1
+changed-resumed_task	  count	lines the client wrote	5
+changed-resumed_task	  count	lines the gateway wrote	5
+changed-resumed_task	  count	requests with no answer at the end of the trace	0
+changed-resumed_task	  count	requests: bind	1
+changed-resumed_task	  count	requests: read	4

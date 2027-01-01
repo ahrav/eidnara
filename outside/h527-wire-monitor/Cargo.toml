@@ -1,0 +1,30 @@
+# A prototype of outside seat h527 (explore, fields; statement O1.6). It stands outside the repository's workspace and
+# is no part of a build of the product: `cargo` commands for it run from this directory.
+[workspace]
+resolver = "3"
+members = [".", "suite-through"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/ahrav/eidnara"
+publish = false
+
+[workspace.dependencies]
+serde_json = { version = "1.0.79", features = ["raw_value"] }
+
+[package]
+name = "h527-wire-monitor"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "A passive monitor for the portable contract: a recording relay in a gateway's place and a checker of the client rules that a recorded wire decides."
+
+[[bin]]
+name = "wiretap"
+path = "src/main.rs"
+
+[dependencies]
+portable-contract = { path = "../../crates/portable-contract" }
+serde_json = { workspace = true }

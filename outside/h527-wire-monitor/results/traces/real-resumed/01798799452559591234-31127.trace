@@ -1,0 +1,10 @@
+1798799452559591234	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+502282	C	L	246	u{"bind":{"request_id":"c1","versions":[1],"workspace":"resumed-task","principal":"resumed-task","host_session":"resumed-task","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h527-KpZNZr/proj","existing_project":true}}
+15962231	G	L	321	u{"request_id":"c1","version":1,"handle":"a1ac66b9a088ab9ad0cf944d7b04c199cf5c55b5763cb937e040b1c4ddfb5e69","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"resumed-task","principal":"resumed-task"}}
+16129191	C	L	178	u{"find":{"request_id":"c2","handle":"a1ac66b9a088ab9ad0cf944d7b04c199cf5c55b5763cb937e040b1c4ddfb5e69","query":"harbor crane","sources":["memory"],"limit":32,"deadline_ms":5000}}
+20394007	G	L	203	u{"request_id":"c2","results":[{"source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+20477338	C	L	199	u{"read":{"request_id":"c3","handle":"a1ac66b9a088ab9ad0cf944d7b04c199cf5c55b5763cb937e040b1c4ddfb5e69","source":"memory","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":1,"deadline_ms":5000}}
+22049154	G	L	266	u{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"the harbor crane is serviced on Mondays","rationale":"agreed"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+22117344	C	E	0	u
+24155602	G	E	0	u
+24198682	X	S	0	u0

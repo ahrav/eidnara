@@ -1,0 +1,31 @@
+real-h325-walk-resend	R1 line-decodes	instances 15	broken 0
+real-h325-walk-resend	R2 request-id-once	instances 15	broken 0
+real-h325-walk-resend	R3 id-holds-no-named-value	instances 15	broken 0
+real-h325-walk-resend	R4 gated-operation	instances 6	broken 0
+real-h325-walk-resend	R5 version-offered	instances 1	broken 0
+real-h325-walk-resend	R6 changed-followed-at-most-thrice	instances 2	broken 0
+real-h325-walk-resend	R7 write-again-unchanged	instances 2	broken 1
+real-h325-walk-resend	    01798799969263850588-80258.trace:12: another form, pair or content than 01798799969263850588-80258.trace:8 under one `write_id`
+real-h325-walk-resend	R8 handle-of-its-own-gateway	instances 0	broken 0
+real-h325-walk-resend	A1 bind-first	instances 14	broken 0
+real-h325-walk-resend	A2 no-resend-behind-a-final-word	instances 1	broken 0
+real-h325-walk-resend	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-h325-walk-resend	A4 one-reach	instances 0	broken 0
+real-h325-walk-resend	A5 bind-behind-unsupported-version	instances 1	broken 0
+real-h325-walk-resend	  count	Reads that follow a `changed`	1
+real-h325-walk-resend	  count	answers: bind (an answer with no word)	1
+real-h325-walk-resend	  count	answers: find (an answer with no word)	3
+real-h325-walk-resend	  count	answers: read changed	2
+real-h325-walk-resend	  count	answers: read content	2
+real-h325-walk-resend	  count	answers: read missing	1
+real-h325-walk-resend	  count	answers: write write_id_reused	1
+real-h325-walk-resend	  count	answers: write written	5
+real-h325-walk-resend	  count	gateway exits: 0	1
+real-h325-walk-resend	  count	gateway processes	1
+real-h325-walk-resend	  count	lines the client wrote	15
+real-h325-walk-resend	  count	lines the gateway wrote	15
+real-h325-walk-resend	  count	requests with no answer at the end of the trace	0
+real-h325-walk-resend	  count	requests: bind	1
+real-h325-walk-resend	  count	requests: find	3
+real-h325-walk-resend	  count	requests: read	5
+real-h325-walk-resend	  count	requests: write	6

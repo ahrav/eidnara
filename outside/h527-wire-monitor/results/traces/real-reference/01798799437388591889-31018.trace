@@ -1,0 +1,8 @@
+1798799437388591889	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+506332	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+16370162	G	L	446	u{"request_id":"c1","version":2,"handle":"4e350e965b4aeb2b015e8f9ecf985f3850bf88aa75db097c5ceaee0ff6d5be14","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+16589453	C	L	342	u{"write":{"request_id":"c2","handle":"4e350e965b4aeb2b015e8f9ecf985f3850bf88aa75db097c5ceaee0ff6d5be14","source":"memory","write_id":"wid-h527-0002","deadline_ms":5000,"correct":{"key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":1,"content":{"category":"FACT","summary":"the lantern rests under the fourth stair","rationale":"moved"}}}}
+26435601	G	L	97	u{"request_id":"c2","outcome":"written","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":2}
+26542251	C	E	0	u
+28492379	G	E	0	u
+28529789	X	S	0	u0

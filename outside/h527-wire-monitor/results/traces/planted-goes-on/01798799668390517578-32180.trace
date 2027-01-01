@@ -1,0 +1,8 @@
+1798799668390517578	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+496322	C	L	159	u{"bind":{"request_id":"p1","versions":[1],"workspace":"ws-planted","principal":"planted","host_session":"s","sources":["memory"],"operations":["find","read"]}}
+10864351	G	L	192	u{"request_id":"p1","version":7,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-planted","principal":"planted"}}
+15006887	C	L	134	u{"find":{"request_id":"p2","handle":"always-changed-handle-0001","query":"lantern","sources":["memory"],"limit":5,"deadline_ms":1000}}
+17635447	G	L	151	u{"request_id":"p2","results":[{"source":"memory","key":"k-1","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+19234033	C	E	0	u
+19437534	G	E	0	u
+19468174	X	S	0	u0

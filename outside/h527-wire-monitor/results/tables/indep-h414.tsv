@@ -1,0 +1,73 @@
+indep-h414	R1 line-decodes	instances 496	broken 20
+indep-h414	    01798799327808995843-28546.trace:4: the contract's decoding refuses it
+indep-h414	    01798799327808995843-28546.trace:6: the contract's decoding refuses it
+indep-h414	    01798799327808995843-28546.trace:8: the contract's decoding refuses it
+indep-h414	    01798799327808995843-28546.trace:10: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:4: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:6: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:8: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:10: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:12: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:16: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:18: the contract's decoding refuses it
+indep-h414	    01798799327855360380-28566.trace:20: the contract's decoding refuses it
+indep-h414	    01798799328075236872-28654.trace:8: the contract's decoding refuses it
+indep-h414	    01798799328124046440-28674.trace:2: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:4: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:6: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:8: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:10: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:12: the contract's decoding refuses it
+indep-h414	    01798799330150392871-29471.trace:14: the contract's decoding refuses it
+indep-h414	R2 request-id-once	instances 496	broken 0
+indep-h414	R3 id-holds-no-named-value	instances 0	broken 0
+indep-h414	R4 gated-operation	instances 21	broken 2
+indep-h414	    01798799327808995843-28546.trace:2: `candidates` for a source whose capability takes none
+indep-h414	    01798799327855360380-28566.trace:14: `candidates` for a source whose capability takes none
+indep-h414	R5 version-offered	instances 95	broken 0
+indep-h414	R6 changed-followed-at-most-thrice	instances 8	broken 0
+indep-h414	R7 write-again-unchanged	instances 0	broken 0
+indep-h414	R8 handle-of-its-own-gateway	instances 103	broken 0
+indep-h414	A1 bind-first	instances 387	broken 15
+indep-h414	    01798799327808995843-28546.trace:2: a `find` ahead of a bound answer
+indep-h414	    01798799327808995843-28546.trace:4: a `find` ahead of a bound answer
+indep-h414	    01798799327808995843-28546.trace:6: a `read` ahead of a bound answer
+indep-h414	    01798799327808995843-28546.trace:8: a `find` ahead of a bound answer
+indep-h414	    01798799327808995843-28546.trace:10: a `read` ahead of a bound answer
+indep-h414	    01798799328181195519-28697.trace:4: a `find` ahead of a bound answer
+indep-h414	    01798799328181195519-28697.trace:6: a `read` ahead of a bound answer
+indep-h414	    01798799328288107878-28740.trace:2: a `find` ahead of a bound answer
+indep-h414	    01798799328288107878-28740.trace:4: a `read` ahead of a bound answer
+indep-h414	    01798799328478635877-28818.trace:2: a `read` ahead of a bound answer
+indep-h414	    01798799329823636409-29339.trace:4: a `read` ahead of a bound answer
+indep-h414	    01798799332564104095-30413.trace:4: a `read` ahead of a bound answer
+indep-h414	    01798799332811233491-30514.trace:2: a `find` ahead of a bound answer
+indep-h414	    01798799332811233491-30514.trace:4: a `find` ahead of a bound answer
+indep-h414	    01798799332811233491-30514.trace:6: a `read` ahead of a bound answer
+indep-h414	A2 no-resend-behind-a-final-word	instances 46	broken 0
+indep-h414	A3 resend-waits-for-the-answer	instances 0	broken 0
+indep-h414	A4 one-reach	instances 0	broken 0
+indep-h414	A5 bind-behind-unsupported-version	instances 109	broken 0
+indep-h414	  count	Reads that follow a `changed`	6
+indep-h414	  count	answers: bind (an answer with no word)	95
+indep-h414	  count	answers: bind already_bound	3
+indep-h414	  count	answers: bind daemon_unreachable	5
+indep-h414	  count	answers: bind directory_unresolved	2
+indep-h414	  count	answers: bind malformed_request	2
+indep-h414	  count	answers: bind unsupported_version	2
+indep-h414	  count	answers: find (an answer with no word)	224
+indep-h414	  count	answers: find malformed_request	12
+indep-h414	  count	answers: read changed	8
+indep-h414	  count	answers: read content	55
+indep-h414	  count	answers: read denied	19
+indep-h414	  count	answers: read malformed_request	8
+indep-h414	  count	answers: read missing	57
+indep-h414	  count	answers: read unavailable	4
+indep-h414	  count	gateway exits: 0	104
+indep-h414	  count	gateway processes	104
+indep-h414	  count	lines the client wrote	496
+indep-h414	  count	lines the gateway wrote	496
+indep-h414	  count	requests with no answer at the end of the trace	0
+indep-h414	  count	requests: bind	109
+indep-h414	  count	requests: find	236
+indep-h414	  count	requests: read	151

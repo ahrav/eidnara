@@ -1,0 +1,48 @@
+planted-id-from-handle	R1 line-decodes	instances 476	broken 0
+planted-id-from-handle	R2 request-id-once	instances 476	broken 0
+planted-id-from-handle	R3 id-holds-no-named-value	instances 0	broken 0
+planted-id-from-handle	R4 gated-operation	instances 21	broken 2
+planted-id-from-handle	    01798799277309802925-18609.trace:2: `candidates` for a source whose capability takes none
+planted-id-from-handle	    01798799277318573069-18622.trace:4: `candidates` for a source whose capability takes none
+planted-id-from-handle	R5 version-offered	instances 95	broken 0
+planted-id-from-handle	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-id-from-handle	R7 write-again-unchanged	instances 0	broken 0
+planted-id-from-handle	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-id-from-handle	A1 bind-first	instances 369	broken 11
+planted-id-from-handle	    01798799277309802925-18609.trace:2: a `find` ahead of a bound answer
+planted-id-from-handle	    01798799277394031266-18700.trace:4: a `find` ahead of a bound answer
+planted-id-from-handle	    01798799277394031266-18700.trace:6: a `read` ahead of a bound answer
+planted-id-from-handle	    01798799277419396203-18726.trace:2: a `find` ahead of a bound answer
+planted-id-from-handle	    01798799277419396203-18726.trace:4: a `read` ahead of a bound answer
+planted-id-from-handle	    01798799277456905028-18778.trace:2: a `read` ahead of a bound answer
+planted-id-from-handle	    01798799277806852596-19090.trace:4: a `read` ahead of a bound answer
+planted-id-from-handle	    01798799278490238151-19740.trace:4: a `read` ahead of a bound answer
+planted-id-from-handle	    01798799278541590596-19805.trace:2: a `find` ahead of a bound answer
+planted-id-from-handle	    01798799278541590596-19805.trace:4: a `find` ahead of a bound answer
+planted-id-from-handle	    01798799278541590596-19805.trace:6: a `read` ahead of a bound answer
+planted-id-from-handle	A2 no-resend-behind-a-final-word	instances 26	broken 0
+planted-id-from-handle	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-id-from-handle	A4 one-reach	instances 0	broken 0
+planted-id-from-handle	A5 bind-behind-unsupported-version	instances 107	broken 0
+planted-id-from-handle	  count	Reads that follow a `changed`	6
+planted-id-from-handle	  count	answers: bind (an answer with no word)	95
+planted-id-from-handle	  count	answers: bind already_bound	3
+planted-id-from-handle	  count	answers: bind daemon_unreachable	5
+planted-id-from-handle	  count	answers: bind directory_unresolved	2
+planted-id-from-handle	  count	answers: bind unsupported_version	2
+planted-id-from-handle	  count	answers: find (an answer with no word)	224
+planted-id-from-handle	  count	answers: find malformed_request	2
+planted-id-from-handle	  count	answers: read changed	8
+planted-id-from-handle	  count	answers: read content	55
+planted-id-from-handle	  count	answers: read denied	19
+planted-id-from-handle	  count	answers: read missing	57
+planted-id-from-handle	  count	answers: read unavailable	4
+planted-id-from-handle	  count	gateway exits: 0	104
+planted-id-from-handle	  count	gateway processes	104
+planted-id-from-handle	  count	lines the client wrote	476
+planted-id-from-handle	  count	lines the gateway wrote	476
+planted-id-from-handle	  count	request ids of a version 1 client that hold a handle, a query or a workspace id	354
+planted-id-from-handle	  count	requests with no answer at the end of the trace	0
+planted-id-from-handle	  count	requests: bind	107
+planted-id-from-handle	  count	requests: find	226
+planted-id-from-handle	  count	requests: read	143

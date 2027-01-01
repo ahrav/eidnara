@@ -1,0 +1,73 @@
+planted-env	R1 line-decodes	instances 496	broken 20
+planted-env	    01798799282487029270-22668.trace:4: the contract's decoding refuses it
+planted-env	    01798799282487029270-22668.trace:6: the contract's decoding refuses it
+planted-env	    01798799282487029270-22668.trace:8: the contract's decoding refuses it
+planted-env	    01798799282487029270-22668.trace:10: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:4: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:6: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:8: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:10: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:12: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:16: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:18: the contract's decoding refuses it
+planted-env	    01798799282494919911-22676.trace:20: the contract's decoding refuses it
+planted-env	    01798799282533108326-22708.trace:8: the contract's decoding refuses it
+planted-env	    01798799282540518344-22716.trace:2: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:4: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:6: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:8: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:10: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:12: the contract's decoding refuses it
+planted-env	    01798799282921921384-23012.trace:14: the contract's decoding refuses it
+planted-env	R2 request-id-once	instances 496	broken 0
+planted-env	R3 id-holds-no-named-value	instances 0	broken 0
+planted-env	R4 gated-operation	instances 21	broken 2
+planted-env	    01798799282487029270-22668.trace:2: `candidates` for a source whose capability takes none
+planted-env	    01798799282494919911-22676.trace:14: `candidates` for a source whose capability takes none
+planted-env	R5 version-offered	instances 95	broken 0
+planted-env	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-env	R7 write-again-unchanged	instances 0	broken 0
+planted-env	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-env	A1 bind-first	instances 387	broken 15
+planted-env	    01798799282487029270-22668.trace:2: a `find` ahead of a bound answer
+planted-env	    01798799282487029270-22668.trace:4: a `find` ahead of a bound answer
+planted-env	    01798799282487029270-22668.trace:6: a `read` ahead of a bound answer
+planted-env	    01798799282487029270-22668.trace:8: a `find` ahead of a bound answer
+planted-env	    01798799282487029270-22668.trace:10: a `read` ahead of a bound answer
+planted-env	    01798799282550336822-22724.trace:4: a `find` ahead of a bound answer
+planted-env	    01798799282550336822-22724.trace:6: a `read` ahead of a bound answer
+planted-env	    01798799282569706656-22740.trace:2: a `find` ahead of a bound answer
+planted-env	    01798799282569706656-22740.trace:4: a `read` ahead of a bound answer
+planted-env	    01798799282599432569-22772.trace:2: a `read` ahead of a bound answer
+planted-env	    01798799282864511743-22964.trace:4: a `read` ahead of a bound answer
+planted-env	    01798799283383142608-23364.trace:4: a `read` ahead of a bound answer
+planted-env	    01798799283423581232-23404.trace:2: a `find` ahead of a bound answer
+planted-env	    01798799283423581232-23404.trace:4: a `find` ahead of a bound answer
+planted-env	    01798799283423581232-23404.trace:6: a `read` ahead of a bound answer
+planted-env	A2 no-resend-behind-a-final-word	instances 46	broken 0
+planted-env	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-env	A4 one-reach	instances 0	broken 0
+planted-env	A5 bind-behind-unsupported-version	instances 109	broken 0
+planted-env	  count	Reads that follow a `changed`	6
+planted-env	  count	answers: bind (an answer with no word)	95
+planted-env	  count	answers: bind already_bound	3
+planted-env	  count	answers: bind daemon_unreachable	5
+planted-env	  count	answers: bind directory_unresolved	2
+planted-env	  count	answers: bind malformed_request	2
+planted-env	  count	answers: bind unsupported_version	2
+planted-env	  count	answers: find (an answer with no word)	224
+planted-env	  count	answers: find malformed_request	12
+planted-env	  count	answers: read changed	8
+planted-env	  count	answers: read content	55
+planted-env	  count	answers: read denied	19
+planted-env	  count	answers: read malformed_request	8
+planted-env	  count	answers: read missing	57
+planted-env	  count	answers: read unavailable	4
+planted-env	  count	gateway exits: 0	104
+planted-env	  count	gateway processes	104
+planted-env	  count	lines the client wrote	496
+planted-env	  count	lines the gateway wrote	496
+planted-env	  count	requests with no answer at the end of the trace	0
+planted-env	  count	requests: bind	109
+planted-env	  count	requests: find	236
+planted-env	  count	requests: read	151

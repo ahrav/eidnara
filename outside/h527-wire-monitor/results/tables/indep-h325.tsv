@@ -1,0 +1,46 @@
+indep-h325	R1 line-decodes	instances 475	broken 0
+indep-h325	R2 request-id-once	instances 475	broken 0
+indep-h325	R3 id-holds-no-named-value	instances 0	broken 0
+indep-h325	R4 gated-operation	instances 20	broken 1
+indep-h325	    01798799321969096187-26112.trace:2: `candidates` for a source whose capability takes none
+indep-h325	R5 version-offered	instances 95	broken 0
+indep-h325	R6 changed-followed-at-most-thrice	instances 8	broken 0
+indep-h325	R7 write-again-unchanged	instances 0	broken 0
+indep-h325	R8 handle-of-its-own-gateway	instances 103	broken 0
+indep-h325	A1 bind-first	instances 368	broken 11
+indep-h325	    01798799321969096187-26112.trace:2: a `find` ahead of a bound answer
+indep-h325	    01798799322324477428-26274.trace:4: a `find` ahead of a bound answer
+indep-h325	    01798799322324477428-26274.trace:6: a `read` ahead of a bound answer
+indep-h325	    01798799322427128291-26320.trace:2: a `find` ahead of a bound answer
+indep-h325	    01798799322427128291-26320.trace:4: a `read` ahead of a bound answer
+indep-h325	    01798799322615146701-26414.trace:2: a `read` ahead of a bound answer
+indep-h325	    01798799323930596569-26981.trace:4: a `read` ahead of a bound answer
+indep-h325	    01798799326604071688-28154.trace:4: a `read` ahead of a bound answer
+indep-h325	    01798799326840726354-28268.trace:2: a `find` ahead of a bound answer
+indep-h325	    01798799326840726354-28268.trace:4: a `find` ahead of a bound answer
+indep-h325	    01798799326840726354-28268.trace:6: a `read` ahead of a bound answer
+indep-h325	A2 no-resend-behind-a-final-word	instances 25	broken 0
+indep-h325	A3 resend-waits-for-the-answer	instances 0	broken 0
+indep-h325	A4 one-reach	instances 0	broken 0
+indep-h325	A5 bind-behind-unsupported-version	instances 107	broken 0
+indep-h325	  count	Reads that follow a `changed`	6
+indep-h325	  count	answers: bind (an answer with no word)	95
+indep-h325	  count	answers: bind already_bound	3
+indep-h325	  count	answers: bind daemon_unreachable	5
+indep-h325	  count	answers: bind directory_unresolved	2
+indep-h325	  count	answers: bind unsupported_version	2
+indep-h325	  count	answers: find (an answer with no word)	224
+indep-h325	  count	answers: find malformed_request	1
+indep-h325	  count	answers: read changed	8
+indep-h325	  count	answers: read content	55
+indep-h325	  count	answers: read denied	19
+indep-h325	  count	answers: read missing	57
+indep-h325	  count	answers: read unavailable	4
+indep-h325	  count	gateway exits: 0	104
+indep-h325	  count	gateway processes	104
+indep-h325	  count	lines the client wrote	475
+indep-h325	  count	lines the gateway wrote	475
+indep-h325	  count	requests with no answer at the end of the trace	0
+indep-h325	  count	requests: bind	107
+indep-h325	  count	requests: find	225
+indep-h325	  count	requests: read	143

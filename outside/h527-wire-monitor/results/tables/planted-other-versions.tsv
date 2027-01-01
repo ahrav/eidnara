@@ -1,0 +1,21 @@
+planted-other-versions	R1 line-decodes	instances 2	broken 0
+planted-other-versions	R2 request-id-once	instances 2	broken 0
+planted-other-versions	R3 id-holds-no-named-value	instances 0	broken 0
+planted-other-versions	R4 gated-operation	instances 0	broken 0
+planted-other-versions	R5 version-offered	instances 0	broken 0
+planted-other-versions	R6 changed-followed-at-most-thrice	instances 0	broken 0
+planted-other-versions	R7 write-again-unchanged	instances 0	broken 0
+planted-other-versions	R8 handle-of-its-own-gateway	instances 0	broken 0
+planted-other-versions	A1 bind-first	instances 0	broken 0
+planted-other-versions	A2 no-resend-behind-a-final-word	instances 0	broken 0
+planted-other-versions	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-other-versions	A4 one-reach	instances 0	broken 0
+planted-other-versions	A5 bind-behind-unsupported-version	instances 2	broken 1
+planted-other-versions	    01798799668552485069-32316.trace:4: the Bind offers none of the versions that the refusal listed
+planted-other-versions	  count	answers: bind unsupported_version	2
+planted-other-versions	  count	gateway exits: 0	1
+planted-other-versions	  count	gateway processes	1
+planted-other-versions	  count	lines the client wrote	2
+planted-other-versions	  count	lines the gateway wrote	2
+planted-other-versions	  count	requests with no answer at the end of the trace	0
+planted-other-versions	  count	requests: bind	2

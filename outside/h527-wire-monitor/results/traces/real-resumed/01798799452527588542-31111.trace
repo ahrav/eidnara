@@ -1,0 +1,8 @@
+1798799452527588542	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+582032	C	L	247	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-p","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"],"directory":"/data/tsw/tmp/h527-KpZNZr/proj","existing_project":true}}
+16550943	G	L	446	u{"request_id":"c1","version":2,"handle":"6a8ea0c9c3cfb6e5864e4929302aa8ff5f27aa9b577343ad3fd9bf8ce689f09f","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-p","principal":"reference-writer"}}
+16754654	C	L	284	u{"write":{"request_id":"c2","handle":"6a8ea0c9c3cfb6e5864e4929302aa8ff5f27aa9b577343ad3fd9bf8ce689f09f","source":"memory","write_id":"wid-h527-0101","deadline_ms":5000,"put":{"content":{"category":"DECISION","summary":"the harbor crane is serviced on Mondays","rationale":"agreed"}}}}
+24064841	G	L	97	u{"request_id":"c2","outcome":"written","key":"mem_c215623eb3bcfba0786bace90bc81cef","revision":1}
+24174302	C	E	0	u
+26024359	G	E	0	u
+26066959	X	S	0	u0

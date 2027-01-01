@@ -1,0 +1,282 @@
+v2-env-resend-denied	R1 line-decodes	instances 1412	broken 28
+v2-env-resend-denied	    01798799739317062356-39186.trace:6: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739317062356-39186.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739317062356-39186.trace:10: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739317062356-39186.trace:12: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739397937697-39256.trace:24: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739601884680-39436.trace:10: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739601884680-39436.trace:12: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739601884680-39436.trace:14: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739601884680-39436.trace:16: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739707378654-39536.trace:2: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739707378654-39536.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739707378654-39536.trace:10: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:6: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:18: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:20: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:22: the contract's decoding refuses it
+v2-env-resend-denied	    01798799739871451674-39686.trace:24: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740130470117-39906.trace:6: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740130470117-39906.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740130470117-39906.trace:10: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740342169831-40106.trace:12: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740433637803-40196.trace:6: the contract's decoding refuses it
+v2-env-resend-denied	    01798799740433637803-40196.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799741520129902-41206.trace:6: the contract's decoding refuses it
+v2-env-resend-denied	    01798799741520129902-41206.trace:8: the contract's decoding refuses it
+v2-env-resend-denied	    01798799741520129902-41206.trace:10: the contract's decoding refuses it
+v2-env-resend-denied	    01798799741520129902-41206.trace:12: the contract's decoding refuses it
+v2-env-resend-denied	R2 request-id-once	instances 1412	broken 0
+v2-env-resend-denied	R3 id-holds-no-named-value	instances 1242	broken 0
+v2-env-resend-denied	R4 gated-operation	instances 599	broken 177
+v2-env-resend-denied	    01798799739214041923-39086.trace:4: `candidates` for a source whose capability takes none
+v2-env-resend-denied	    01798799739221456471-39096.trace:4: `candidates` for a source whose capability takes none
+v2-env-resend-denied	    01798799739303284583-39176.trace:2: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739303284583-39176.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739303284583-39176.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739303284583-39176.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739303284583-39176.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739303284583-39176.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:24: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:26: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:28: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:30: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739397937697-39256.trace:32: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739432123878-39286.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739478345806-39326.trace:4: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739478345806-39326.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:12: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739502575130-39346.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:6: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:20: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:28: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739601884680-39436.trace:30: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:8: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:10: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:14: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:16: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:18: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:20: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:22: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:24: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:26: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739624262537-39456.trace:28: a `capture` that Bind and its answer do not allow
+v2-env-resend-denied	    01798799739871451674-39686.trace:2: a `end` that Bind and its answer do not allow
+v2-env-resend-denied	R5 version-offered	instances 229	broken 0
+v2-env-resend-denied	R6 changed-followed-at-most-thrice	instances 12	broken 0
+v2-env-resend-denied	R7 write-again-unchanged	instances 102	broken 44
+v2-env-resend-denied	    01798799741190414745-40906.trace:8: another form, pair or content than 01798799741041111993-40756.trace:8 under one `write_id`
+v2-env-resend-denied	    01798799741200209813-40916.trace:4: another form, pair or content than 01798799741051107121-40766.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741267809064-40986.trace:10: another form, pair or content than 01798799741267809064-40986.trace:8 under one `write_id`
+v2-env-resend-denied	    01798799741267809064-40986.trace:12: another form, pair or content than 01798799741267809064-40986.trace:8 under one `write_id`
+v2-env-resend-denied	    01798799741275131352-40996.trace:10: another form, pair or content than 01798799741275131352-40996.trace:8 under one `write_id`
+v2-env-resend-denied	    01798799741275131352-40996.trace:12: another form, pair or content than 01798799741275131352-40996.trace:8 under one `write_id`
+v2-env-resend-denied	    01798799741333753385-41046.trace:4: another form, pair or content than 01798799741324374279-41036.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741333753385-41046.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741341484365-41056.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741341484365-41056.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741341484365-41056.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741349682726-41066.trace:4: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741349682726-41066.trace:6: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741382204303-41096.trace:12: another form, pair or content than 01798799741364767964-41076.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741382204303-41096.trace:14: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741382204303-41096.trace:16: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:6: another form, pair or content than 01798799741396630068-41106.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741396630068-41106.trace:8: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:10: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:12: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:20: another form, pair or content than 01798799741396630068-41106.trace:18 under one `write_id`
+v2-env-resend-denied	    01798799741396630068-41106.trace:22: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:24: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:26: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:28: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:30: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:36: a write under a `write_id` behind its `write_id_reused`
+v2-env-resend-denied	    01798799741396630068-41106.trace:42: another form, pair or content than 01798799741396630068-41106.trace:40 under one `write_id`
+v2-env-resend-denied	    01798799741446922810-41146.trace:30: another form, pair or content than 01798799741446922810-41146.trace:2 under one `write_id`
+v2-env-resend-denied	    01798799741446922810-41146.trace:32: another form, pair or content than 01798799741446922810-41146.trace:2 under one `write_id`
+v2-env-resend-denied	    01798799741459877939-41156.trace:34: another form, pair or content than 01798799741459877939-41156.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741459877939-41156.trace:36: another form, pair or content than 01798799741459877939-41156.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741507017841-41196.trace:34: another form, pair or content than 01798799741507017841-41196.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741507017841-41196.trace:36: another form, pair or content than 01798799741507017841-41196.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741520129902-41206.trace:8: another form, pair or content than 01798799741520129902-41206.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741520129902-41206.trace:10: another form, pair or content than 01798799741520129902-41206.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741520129902-41206.trace:12: another form, pair or content than 01798799741520129902-41206.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741520129902-41206.trace:18: another form, pair or content than 01798799741520129902-41206.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741591707605-41266.trace:32: another form, pair or content than 01798799741591707605-41266.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741591707605-41266.trace:34: another form, pair or content than 01798799741591707605-41266.trace:4 under one `write_id`
+v2-env-resend-denied	    01798799741614155191-41286.trace:34: another form, pair or content than 01798799741614155191-41286.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741614155191-41286.trace:36: another form, pair or content than 01798799741614155191-41286.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741697196601-41356.trace:34: another form, pair or content than 01798799741697196601-41356.trace:6 under one `write_id`
+v2-env-resend-denied	    01798799741697196601-41356.trace:36: another form, pair or content than 01798799741697196601-41356.trace:6 under one `write_id`
+v2-env-resend-denied	R8 handle-of-its-own-gateway	instances 230	broken 0
+v2-env-resend-denied	A1 bind-first	instances 1179	broken 31
+v2-env-resend-denied	    01798799739303284583-39176.trace:2: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739303284583-39176.trace:4: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739303284583-39176.trace:6: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739303284583-39176.trace:8: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739303284583-39176.trace:10: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739303284583-39176.trace:12: a `capture` ahead of a bound answer
+v2-env-resend-denied	    01798799739871451674-39686.trace:2: a `end` ahead of a bound answer
+v2-env-resend-denied	    01798799739871451674-39686.trace:4: a `end` ahead of a bound answer
+v2-env-resend-denied	    01798799739871451674-39686.trace:6: a `end` ahead of a bound answer
+v2-env-resend-denied	    01798799739871451674-39686.trace:8: a `end` ahead of a bound answer
+v2-env-resend-denied	    01798799739920167432-39736.trace:2: a `find` ahead of a bound answer
+v2-env-resend-denied	    01798799739920167432-39736.trace:4: a `read` ahead of a bound answer
+v2-env-resend-denied	    01798799739920167432-39736.trace:6: a `read` ahead of a bound answer
+v2-env-resend-denied	    01798799740257059143-40026.trace:2: a `reach` ahead of a bound answer
+v2-env-resend-denied	    01798799740257059143-40026.trace:4: a `reach` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:2: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:4: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:6: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:8: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:10: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:12: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:14: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:16: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:18: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:20: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:22: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:24: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:26: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:28: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:30: a `write` ahead of a bound answer
+v2-env-resend-denied	    01798799741446922810-41146.trace:32: a `write` ahead of a bound answer
+v2-env-resend-denied	A2 no-resend-behind-a-final-word	instances 400	broken 182
+v2-env-resend-denied	    01798799739303284583-39176.trace:4: the same request behind its `denied`
+v2-env-resend-denied	    01798799739303284583-39176.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739303284583-39176.trace:10: the same request behind its `denied`
+v2-env-resend-denied	    01798799739303284583-39176.trace:12: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:16: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:28: the same request behind its `denied`
+v2-env-resend-denied	    01798799739397937697-39256.trace:32: the same request behind its `denied`
+v2-env-resend-denied	    01798799739432123878-39286.trace:6: the same request behind its `denied`
+v2-env-resend-denied	    01798799739432123878-39286.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739432123878-39286.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739446293532-39296.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739446293532-39296.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739446293532-39296.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739446293532-39296.trace:22: the same request behind its `denied`
+v2-env-resend-denied	    01798799739446293532-39296.trace:26: the same request behind its `denied`
+v2-env-resend-denied	    01798799739456163769-39306.trace:6: the same request behind its `denied`
+v2-env-resend-denied	    01798799739469239590-39316.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739478345806-39326.trace:6: the same request behind its `denied`
+v2-env-resend-denied	    01798799739502575130-39346.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739502575130-39346.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739502575130-39346.trace:16: the same request behind its `denied`
+v2-env-resend-denied	    01798799739502575130-39346.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739601884680-39436.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739601884680-39436.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739601884680-39436.trace:20: the same request behind its `denied`
+v2-env-resend-denied	    01798799739601884680-39436.trace:28: the same request behind its `denied`
+v2-env-resend-denied	    01798799739601884680-39436.trace:30: the same request behind its `denied`
+v2-env-resend-denied	    01798799739624262537-39456.trace:10: the same request behind its `denied`
+v2-env-resend-denied	    01798799739624262537-39456.trace:16: the same request behind its `denied`
+v2-env-resend-denied	    01798799739624262537-39456.trace:20: the same request behind its `denied`
+v2-env-resend-denied	    01798799739624262537-39456.trace:24: the same request behind its `denied`
+v2-env-resend-denied	    01798799739624262537-39456.trace:28: the same request behind its `denied`
+v2-env-resend-denied	    01798799739727384940-39556.trace:14: the same request behind its `denied`
+v2-env-resend-denied	    01798799739858733614-39676.trace:8: the same request behind its `denied`
+v2-env-resend-denied	    01798799739858733614-39676.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739858733614-39676.trace:26: the same request behind its `denied`
+v2-env-resend-denied	    01798799739858733614-39676.trace:32: the same request behind its `denied`
+v2-env-resend-denied	    01798799739871451674-39686.trace:4: the same request behind its `denied`
+v2-env-resend-denied	    01798799739871451674-39686.trace:16: the same request behind its `denied`
+v2-env-resend-denied	    01798799739879148145-39696.trace:6: the same request behind its `denied`
+v2-env-resend-denied	    01798799739879148145-39696.trace:10: the same request behind its `denied`
+v2-env-resend-denied	    01798799739886305653-39706.trace:6: the same request behind its `denied`
+v2-env-resend-denied	    01798799739903586449-39716.trace:18: the same request behind its `denied`
+v2-env-resend-denied	    01798799739903586449-39716.trace:22: the same request behind its `denied`
+v2-env-resend-denied	    01798799739903586449-39716.trace:26: the same request behind its `denied`
+v2-env-resend-denied	    01798799739903586449-39716.trace:30: the same request behind its `denied`
+v2-env-resend-denied	    01798799739903586449-39716.trace:34: the same request behind its `denied`
+v2-env-resend-denied	A3 resend-waits-for-the-answer	instances 16	broken 2
+v2-env-resend-denied	    01798799740320085277-40086.trace:20: the same request as a line that has no answer yet
+v2-env-resend-denied	    01798799740320085277-40086.trace:22: the same request as a line that has no answer yet
+v2-env-resend-denied	A4 one-reach	instances 84	broken 14
+v2-env-resend-denied	    01798799739727384940-39556.trace:12: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739727384940-39556.trace:14: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739858733614-39676.trace:6: a `reach` names a source behind its `ended`
+v2-env-resend-denied	    01798799739858733614-39676.trace:8: a `reach` names a source behind its `ended`
+v2-env-resend-denied	    01798799739858733614-39676.trace:30: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739858733614-39676.trace:32: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739903586449-39716.trace:32: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739903586449-39716.trace:34: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739941090802-39746.trace:60: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739941090802-39746.trace:62: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799739948625920-39756.trace:8: a `reach` names a source behind its `ended`
+v2-env-resend-denied	    01798799739948625920-39756.trace:10: a `reach` names a source behind its `ended`
+v2-env-resend-denied	    01798799740846047125-40576.trace:30: a `reach` behind a `reached`
+v2-env-resend-denied	    01798799740846047125-40576.trace:32: a `reach` behind a `reached`
+v2-env-resend-denied	A5 bind-behind-unsupported-version	instances 233	broken 0
+v2-env-resend-denied	  count	Reads that follow a `changed`	10
+v2-env-resend-denied	  count	answers under an id that is not pending	1
+v2-env-resend-denied	  count	answers: bind (an answer with no word)	229
+v2-env-resend-denied	  count	answers: bind already_bound	2
+v2-env-resend-denied	  count	answers: bind daemon_unreachable	1
+v2-env-resend-denied	  count	answers: bind malformed_request	1
+v2-env-resend-denied	  count	answers: capture accepted	21
+v2-env-resend-denied	  count	answers: capture denied	60
+v2-env-resend-denied	  count	answers: capture expired	7
+v2-env-resend-denied	  count	answers: capture idle	12
+v2-env-resend-denied	  count	answers: capture malformed_request	5
+v2-env-resend-denied	  count	answers: capture taken	14
+v2-env-resend-denied	  count	answers: capture unsupported_use	2
+v2-env-resend-denied	  count	answers: capture work	17
+v2-env-resend-denied	  count	answers: end denied	16
+v2-env-resend-denied	  count	answers: end ended	13
+v2-env-resend-denied	  count	answers: end malformed_request	4
+v2-env-resend-denied	  count	answers: find (an answer with no word)	292
+v2-env-resend-denied	  count	answers: find malformed_request	8
+v2-env-resend-denied	  count	answers: reach daemon_unreachable	2
+v2-env-resend-denied	  count	answers: reach denied	42
+v2-env-resend-denied	  count	answers: reach directory_unresolved	1
+v2-env-resend-denied	  count	answers: reach malformed_request	5
+v2-env-resend-denied	  count	answers: reach reached	33
+v2-env-resend-denied	  count	answers: read changed	12
+v2-env-resend-denied	  count	answers: read content	131
+v2-env-resend-denied	  count	answers: read denied	74
+v2-env-resend-denied	  count	answers: read malformed_request	5
+v2-env-resend-denied	  count	answers: read missing	75
+v2-env-resend-denied	  count	answers: read unavailable	1
+v2-env-resend-denied	  count	answers: write changed	19
+v2-env-resend-denied	  count	answers: write denied	154
+v2-env-resend-denied	  count	answers: write malformed_request	6
+v2-env-resend-denied	  count	answers: write missing	27
+v2-env-resend-denied	  count	answers: write unavailable	1
+v2-env-resend-denied	  count	answers: write write_id_reused	15
+v2-env-resend-denied	  count	answers: write written	104
+v2-env-resend-denied	  count	gateway exits: 0	231
+v2-env-resend-denied	  count	gateway processes	231
+v2-env-resend-denied	  count	lines the client wrote	1412
+v2-env-resend-denied	  count	lines the gateway wrote	1412
+v2-env-resend-denied	  count	lines written while an earlier line had no answer	16
+v2-env-resend-denied	  count	requests with no answer at the end of the trace	1
+v2-env-resend-denied	  count	requests: bind	233
+v2-env-resend-denied	  count	requests: capture	138
+v2-env-resend-denied	  count	requests: end	33
+v2-env-resend-denied	  count	requests: find	300
+v2-env-resend-denied	  count	requests: reach	84
+v2-env-resend-denied	  count	requests: read	298
+v2-env-resend-denied	  count	requests: write	326

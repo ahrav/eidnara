@@ -1,0 +1,47 @@
+planted-none	R1 line-decodes	instances 476	broken 0
+planted-none	R2 request-id-once	instances 476	broken 0
+planted-none	R3 id-holds-no-named-value	instances 0	broken 0
+planted-none	R4 gated-operation	instances 21	broken 2
+planted-none	    01798799273866769164-15899.trace:2: `candidates` for a source whose capability takes none
+planted-none	    01798799273875414517-15912.trace:4: `candidates` for a source whose capability takes none
+planted-none	R5 version-offered	instances 95	broken 0
+planted-none	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-none	R7 write-again-unchanged	instances 0	broken 0
+planted-none	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-none	A1 bind-first	instances 369	broken 11
+planted-none	    01798799273866769164-15899.trace:2: a `find` ahead of a bound answer
+planted-none	    01798799273949237908-15990.trace:4: a `find` ahead of a bound answer
+planted-none	    01798799273949237908-15990.trace:6: a `read` ahead of a bound answer
+planted-none	    01798799273974189964-16016.trace:2: a `find` ahead of a bound answer
+planted-none	    01798799273974189964-16016.trace:4: a `read` ahead of a bound answer
+planted-none	    01798799274011825299-16068.trace:2: a `read` ahead of a bound answer
+planted-none	    01798799274357868812-16380.trace:4: a `read` ahead of a bound answer
+planted-none	    01798799275034474031-17030.trace:4: a `read` ahead of a bound answer
+planted-none	    01798799275085716756-17095.trace:2: a `find` ahead of a bound answer
+planted-none	    01798799275085716756-17095.trace:4: a `find` ahead of a bound answer
+planted-none	    01798799275085716756-17095.trace:6: a `read` ahead of a bound answer
+planted-none	A2 no-resend-behind-a-final-word	instances 26	broken 0
+planted-none	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-none	A4 one-reach	instances 0	broken 0
+planted-none	A5 bind-behind-unsupported-version	instances 107	broken 0
+planted-none	  count	Reads that follow a `changed`	6
+planted-none	  count	answers: bind (an answer with no word)	95
+planted-none	  count	answers: bind already_bound	3
+planted-none	  count	answers: bind daemon_unreachable	5
+planted-none	  count	answers: bind directory_unresolved	2
+planted-none	  count	answers: bind unsupported_version	2
+planted-none	  count	answers: find (an answer with no word)	224
+planted-none	  count	answers: find malformed_request	2
+planted-none	  count	answers: read changed	8
+planted-none	  count	answers: read content	55
+planted-none	  count	answers: read denied	19
+planted-none	  count	answers: read missing	57
+planted-none	  count	answers: read unavailable	4
+planted-none	  count	gateway exits: 0	104
+planted-none	  count	gateway processes	104
+planted-none	  count	lines the client wrote	476
+planted-none	  count	lines the gateway wrote	476
+planted-none	  count	requests with no answer at the end of the trace	0
+planted-none	  count	requests: bind	107
+planted-none	  count	requests: find	226
+planted-none	  count	requests: read	143

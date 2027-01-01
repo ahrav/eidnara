@@ -1,0 +1,25 @@
+v2-ref	R1 line-decodes	instances 168	broken 0
+v2-ref	R2 request-id-once	instances 168	broken 0
+v2-ref	R3 id-holds-no-named-value	instances 85	broken 0
+v2-ref	R4 gated-operation	instances 0	broken 0
+v2-ref	R5 version-offered	instances 106	broken 0
+v2-ref	R6 changed-followed-at-most-thrice	instances 0	broken 0
+v2-ref	R7 write-again-unchanged	instances 0	broken 0
+v2-ref	R8 handle-of-its-own-gateway	instances 108	broken 0
+v2-ref	A1 bind-first	instances 62	broken 0
+v2-ref	A2 no-resend-behind-a-final-word	instances 0	broken 0
+v2-ref	A3 resend-waits-for-the-answer	instances 0	broken 0
+v2-ref	A4 one-reach	instances 0	broken 0
+v2-ref	A5 bind-behind-unsupported-version	instances 106	broken 0
+v2-ref	  count	answers: bind (an answer with no word)	106
+v2-ref	  count	answers: find (an answer with no word)	21
+v2-ref	  count	answers: read content	18
+v2-ref	  count	answers: read missing	23
+v2-ref	  count	gateway exits: 0	24
+v2-ref	  count	gateway processes	109
+v2-ref	  count	lines the client wrote	168
+v2-ref	  count	lines the gateway wrote	168
+v2-ref	  count	requests with no answer at the end of the trace	0
+v2-ref	  count	requests: bind	106
+v2-ref	  count	requests: find	21
+v2-ref	  count	requests: read	41

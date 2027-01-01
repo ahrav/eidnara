@@ -1,0 +1,72 @@
+planted-resend-denied	R1 line-decodes	instances 495	broken 0
+planted-resend-denied	R2 request-id-once	instances 495	broken 0
+planted-resend-denied	R3 id-holds-no-named-value	instances 0	broken 0
+planted-resend-denied	R4 gated-operation	instances 21	broken 2
+planted-resend-denied	    01798799279034860404-19964.trace:2: `candidates` for a source whose capability takes none
+planted-resend-denied	    01798799279043434177-19977.trace:4: `candidates` for a source whose capability takes none
+planted-resend-denied	R5 version-offered	instances 95	broken 0
+planted-resend-denied	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-resend-denied	R7 write-again-unchanged	instances 0	broken 0
+planted-resend-denied	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-resend-denied	A1 bind-first	instances 388	broken 17
+planted-resend-denied	    01798799279034860404-19964.trace:2: a `find` ahead of a bound answer
+planted-resend-denied	    01798799279117771741-20055.trace:4: a `find` ahead of a bound answer
+planted-resend-denied	    01798799279117771741-20055.trace:6: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279117771741-20055.trace:8: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279143042577-20081.trace:2: a `find` ahead of a bound answer
+planted-resend-denied	    01798799279143042577-20081.trace:4: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279143042577-20081.trace:6: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279180225130-20133.trace:2: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279180225130-20133.trace:4: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279526771445-20445.trace:4: a `read` ahead of a bound answer
+planted-resend-denied	    01798799279526771445-20445.trace:6: a `read` ahead of a bound answer
+planted-resend-denied	    01798799280202761512-21095.trace:4: a `read` ahead of a bound answer
+planted-resend-denied	    01798799280202761512-21095.trace:6: a `read` ahead of a bound answer
+planted-resend-denied	    01798799280254748610-21160.trace:2: a `find` ahead of a bound answer
+planted-resend-denied	    01798799280254748610-21160.trace:4: a `find` ahead of a bound answer
+planted-resend-denied	    01798799280254748610-21160.trace:6: a `read` ahead of a bound answer
+planted-resend-denied	    01798799280254748610-21160.trace:8: a `read` ahead of a bound answer
+planted-resend-denied	A2 no-resend-behind-a-final-word	instances 45	broken 19
+planted-resend-denied	    01798799279117771741-20055.trace:8: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:14: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:18: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:24: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:30: the same request behind its `denied`
+planted-resend-denied	    01798799279143042577-20081.trace:34: the same request behind its `denied`
+planted-resend-denied	    01798799279151055308-20094.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799279151055308-20094.trace:10: the same request behind its `denied`
+planted-resend-denied	    01798799279159194589-20107.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799279169885291-20120.trace:10: the same request behind its `denied`
+planted-resend-denied	    01798799279169885291-20120.trace:16: the same request behind its `denied`
+planted-resend-denied	    01798799279180225130-20133.trace:4: the same request behind its `denied`
+planted-resend-denied	    01798799279489408423-20406.trace:20: the same request behind its `denied`
+planted-resend-denied	    01798799279526771445-20445.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799280202761512-21095.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799280220908141-21108.trace:10: the same request behind its `denied`
+planted-resend-denied	    01798799280229242153-21121.trace:6: the same request behind its `denied`
+planted-resend-denied	    01798799280254748610-21160.trace:8: the same request behind its `denied`
+planted-resend-denied	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-resend-denied	A4 one-reach	instances 0	broken 0
+planted-resend-denied	A5 bind-behind-unsupported-version	instances 107	broken 0
+planted-resend-denied	  count	Reads that follow a `changed`	6
+planted-resend-denied	  count	answers: bind (an answer with no word)	95
+planted-resend-denied	  count	answers: bind already_bound	3
+planted-resend-denied	  count	answers: bind daemon_unreachable	5
+planted-resend-denied	  count	answers: bind directory_unresolved	2
+planted-resend-denied	  count	answers: bind unsupported_version	2
+planted-resend-denied	  count	answers: find (an answer with no word)	224
+planted-resend-denied	  count	answers: find malformed_request	2
+planted-resend-denied	  count	answers: read changed	8
+planted-resend-denied	  count	answers: read content	55
+planted-resend-denied	  count	answers: read denied	38
+planted-resend-denied	  count	answers: read missing	57
+planted-resend-denied	  count	answers: read unavailable	4
+planted-resend-denied	  count	gateway exits: 0	104
+planted-resend-denied	  count	gateway processes	104
+planted-resend-denied	  count	lines the client wrote	495
+planted-resend-denied	  count	lines the gateway wrote	495
+planted-resend-denied	  count	requests with no answer at the end of the trace	0
+planted-resend-denied	  count	requests: bind	107
+planted-resend-denied	  count	requests: find	226
+planted-resend-denied	  count	requests: read	162

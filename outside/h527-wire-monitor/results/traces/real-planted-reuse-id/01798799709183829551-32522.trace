@@ -1,0 +1,8 @@
+1798799709183829551	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+479272	C	L	177	u{"bind":{"host_session":"reference-writer","operations":["read","write"],"principal":"reference-writer","request_id":"r","sources":["memory"],"versions":[2],"workspace":"ws-a"}}
+15933671	G	L	445	u{"request_id":"r","version":2,"handle":"3c1d33ca9eb73b9aaffe3a46de691ceb35226b972bacf9c2e6fdfcf3cefac69d","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+16368272	C	L	268	u{"write":{"deadline_ms":5000,"handle":"3c1d33ca9eb73b9aaffe3a46de691ceb35226b972bacf9c2e6fdfcf3cefac69d","put":{"content":{"category":"FACT","rationale":"heard","summary":"the bell rings at noon"}},"request_id":"r","source":"memory","write_id":"wid-h527-03-reuse-id"}}
+22508386	G	L	96	u{"request_id":"r","outcome":"written","key":"mem_bca61413c87d95655be0b5033f8678fb","revision":1}
+22665516	C	E	0	u
+24523593	G	E	0	u
+24560474	X	S	0	u0

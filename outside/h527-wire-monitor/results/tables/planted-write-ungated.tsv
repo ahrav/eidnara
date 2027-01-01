@@ -1,0 +1,98 @@
+planted-write-ungated	R1 line-decodes	instances 697	broken 0
+planted-write-ungated	R2 request-id-once	instances 697	broken 0
+planted-write-ungated	R3 id-holds-no-named-value	instances 0	broken 0
+planted-write-ungated	R4 gated-operation	instances 242	broken 223
+planted-write-ungated	    01798799280751501031-21319.trace:2: `candidates` for a source whose capability takes none
+planted-write-ungated	    01798799280760325395-21332.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280760325395-21332.trace:5: `candidates` for a source whose capability takes none
+planted-write-ungated	    01798799280760325395-21332.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280776893618-21345.trace:6: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280776893618-21345.trace:10: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280776893618-21345.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280799156353-21371.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280811710531-21384.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280821938020-21397.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280861217090-21436.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280861217090-21436.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280877283002-21462.trace:6: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280888411195-21475.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280888411195-21475.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280888411195-21475.trace:14: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280921250350-21501.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280921250350-21501.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280921250350-21501.trace:12: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280921250350-21501.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:12: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:20: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:24: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280938332216-21514.trace:28: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:12: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:20: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280955264400-21527.trace:24: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280969579455-21540.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280981358970-21553.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280981358970-21553.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280995312013-21566.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280995312013-21566.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280995312013-21566.trace:12: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280995312013-21566.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799280995312013-21566.trace:20: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281009282226-21579.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281021176572-21592.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281032729447-21605.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281032729447-21605.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281046257399-21618.trace:4: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281046257399-21618.trace:8: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281046257399-21618.trace:12: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281046257399-21618.trace:16: a `write` that Bind and its answer do not allow
+planted-write-ungated	    01798799281046257399-21618.trace:20: a `write` that Bind and its answer do not allow
+planted-write-ungated	R5 version-offered	instances 95	broken 0
+planted-write-ungated	R6 changed-followed-at-most-thrice	instances 8	broken 0
+planted-write-ungated	R7 write-again-unchanged	instances 0	broken 0
+planted-write-ungated	R8 handle-of-its-own-gateway	instances 103	broken 0
+planted-write-ungated	A1 bind-first	instances 590	broken 11
+planted-write-ungated	    01798799280751501031-21319.trace:2: a `find` ahead of a bound answer
+planted-write-ungated	    01798799280836096034-21410.trace:4: a `find` ahead of a bound answer
+planted-write-ungated	    01798799280836096034-21410.trace:6: a `read` ahead of a bound answer
+planted-write-ungated	    01798799280861217090-21436.trace:2: a `find` ahead of a bound answer
+planted-write-ungated	    01798799280861217090-21436.trace:4: a `read` ahead of a bound answer
+planted-write-ungated	    01798799280899341817-21488.trace:2: a `read` ahead of a bound answer
+planted-write-ungated	    01798799281253816442-21800.trace:4: a `read` ahead of a bound answer
+planted-write-ungated	    01798799281942437457-22450.trace:4: a `read` ahead of a bound answer
+planted-write-ungated	    01798799281994497275-22515.trace:2: a `find` ahead of a bound answer
+planted-write-ungated	    01798799281994497275-22515.trace:4: a `find` ahead of a bound answer
+planted-write-ungated	    01798799281994497275-22515.trace:6: a `read` ahead of a bound answer
+planted-write-ungated	A2 no-resend-behind-a-final-word	instances 247	broken 0
+planted-write-ungated	A3 resend-waits-for-the-answer	instances 221	broken 0
+planted-write-ungated	A4 one-reach	instances 0	broken 0
+planted-write-ungated	A5 bind-behind-unsupported-version	instances 107	broken 0
+planted-write-ungated	  count	Reads that follow a `changed`	6
+planted-write-ungated	  count	answers: bind (an answer with no word)	95
+planted-write-ungated	  count	answers: bind already_bound	3
+planted-write-ungated	  count	answers: bind daemon_unreachable	5
+planted-write-ungated	  count	answers: bind directory_unresolved	2
+planted-write-ungated	  count	answers: bind unsupported_version	2
+planted-write-ungated	  count	answers: find (an answer with no word)	224
+planted-write-ungated	  count	answers: find malformed_request	2
+planted-write-ungated	  count	answers: read changed	8
+planted-write-ungated	  count	answers: read content	55
+planted-write-ungated	  count	answers: read denied	19
+planted-write-ungated	  count	answers: read missing	57
+planted-write-ungated	  count	answers: read unavailable	4
+planted-write-ungated	  count	answers: write malformed_request	221
+planted-write-ungated	  count	gateway exits: 0	104
+planted-write-ungated	  count	gateway processes	104
+planted-write-ungated	  count	lines the client wrote	697
+planted-write-ungated	  count	lines the gateway wrote	697
+planted-write-ungated	  count	lines written while an earlier line had no answer	221
+planted-write-ungated	  count	requests with no answer at the end of the trace	0
+planted-write-ungated	  count	requests: bind	107
+planted-write-ungated	  count	requests: find	226
+planted-write-ungated	  count	requests: read	143
+planted-write-ungated	  count	requests: write	221

@@ -1,0 +1,43 @@
+indep-h133	R1 line-decodes	instances 474	broken 0
+indep-h133	R2 request-id-once	instances 474	broken 0
+indep-h133	R3 id-holds-no-named-value	instances 0	broken 0
+indep-h133	R4 gated-operation	instances 19	broken 0
+indep-h133	R5 version-offered	instances 95	broken 0
+indep-h133	R6 changed-followed-at-most-thrice	instances 8	broken 0
+indep-h133	R7 write-again-unchanged	instances 0	broken 0
+indep-h133	R8 handle-of-its-own-gateway	instances 103	broken 0
+indep-h133	A1 bind-first	instances 367	broken 10
+indep-h133	    01798799317317569678-23736.trace:4: a `find` ahead of a bound answer
+indep-h133	    01798799317317569678-23736.trace:6: a `read` ahead of a bound answer
+indep-h133	    01798799317402836575-23786.trace:2: a `find` ahead of a bound answer
+indep-h133	    01798799317402836575-23786.trace:4: a `read` ahead of a bound answer
+indep-h133	    01798799317556123020-23883.trace:2: a `read` ahead of a bound answer
+indep-h133	    01798799318665365974-24472.trace:4: a `read` ahead of a bound answer
+indep-h133	    01798799320905309162-25693.trace:4: a `read` ahead of a bound answer
+indep-h133	    01798799321100481950-25814.trace:2: a `find` ahead of a bound answer
+indep-h133	    01798799321100481950-25814.trace:4: a `find` ahead of a bound answer
+indep-h133	    01798799321100481950-25814.trace:6: a `read` ahead of a bound answer
+indep-h133	A2 no-resend-behind-a-final-word	instances 24	broken 0
+indep-h133	A3 resend-waits-for-the-answer	instances 0	broken 0
+indep-h133	A4 one-reach	instances 0	broken 0
+indep-h133	A5 bind-behind-unsupported-version	instances 107	broken 0
+indep-h133	  count	Reads that follow a `changed`	6
+indep-h133	  count	answers: bind (an answer with no word)	95
+indep-h133	  count	answers: bind already_bound	3
+indep-h133	  count	answers: bind daemon_unreachable	5
+indep-h133	  count	answers: bind directory_unresolved	2
+indep-h133	  count	answers: bind unsupported_version	2
+indep-h133	  count	answers: find (an answer with no word)	224
+indep-h133	  count	answers: read changed	8
+indep-h133	  count	answers: read content	55
+indep-h133	  count	answers: read denied	19
+indep-h133	  count	answers: read missing	57
+indep-h133	  count	answers: read unavailable	4
+indep-h133	  count	gateway exits: 0	104
+indep-h133	  count	gateway processes	104
+indep-h133	  count	lines the client wrote	474
+indep-h133	  count	lines the gateway wrote	474
+indep-h133	  count	requests with no answer at the end of the trace	0
+indep-h133	  count	requests: bind	107
+indep-h133	  count	requests: find	224
+indep-h133	  count	requests: read	143

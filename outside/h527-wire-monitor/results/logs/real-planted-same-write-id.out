@@ -1,0 +1,3 @@
+{"request_id":"p1","version":2,"handle":"dbcb132b67bdf899d1c27e5ff45fdd2e8d5e017523053f47b4240aa55ecb4019","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention"
+{"request_id":"p2","outcome":"written","key":"mem_4a54eadae664e7f564ebaa0b9b58d91e","revision":1}
+{"request_id":"p3","refusal":"write_id_reused"}

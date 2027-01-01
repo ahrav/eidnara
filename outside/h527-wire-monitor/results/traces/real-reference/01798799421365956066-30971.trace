@@ -1,0 +1,8 @@
+1798799421365956066	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+579813	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+17379917	G	L	446	u{"request_id":"c1","version":2,"handle":"e121f410285974bde64cd799ddf00a65e27b854378c5125ad9fb622321f2066b","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+17627208	C	L	292	u{"write":{"request_id":"c2","handle":"e121f410285974bde64cd799ddf00a65e27b854378c5125ad9fb622321f2066b","source":"memory","write_id":"wid-h527-0001","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the lantern rests under the third stair","rationale":"seen by the keeper"}}}}
+25922709	G	L	97	u{"request_id":"c2","outcome":"written","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":1}
+26004670	C	E	0	u
+28268278	G	E	0	u
+28309368	X	S	0	u0

@@ -1,0 +1,24 @@
+real-planted-same-write-id	R1 line-decodes	instances 3	broken 0
+real-planted-same-write-id	R2 request-id-once	instances 3	broken 0
+real-planted-same-write-id	R3 id-holds-no-named-value	instances 3	broken 0
+real-planted-same-write-id	R4 gated-operation	instances 2	broken 0
+real-planted-same-write-id	R5 version-offered	instances 1	broken 0
+real-planted-same-write-id	R6 changed-followed-at-most-thrice	instances 0	broken 0
+real-planted-same-write-id	R7 write-again-unchanged	instances 1	broken 1
+real-planted-same-write-id	    01798799692298740663-32420.trace:6: another form, pair or content than 01798799692298740663-32420.trace:4 under one `write_id`
+real-planted-same-write-id	R8 handle-of-its-own-gateway	instances 0	broken 0
+real-planted-same-write-id	A1 bind-first	instances 2	broken 0
+real-planted-same-write-id	A2 no-resend-behind-a-final-word	instances 1	broken 0
+real-planted-same-write-id	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-planted-same-write-id	A4 one-reach	instances 0	broken 0
+real-planted-same-write-id	A5 bind-behind-unsupported-version	instances 1	broken 0
+real-planted-same-write-id	  count	answers: bind (an answer with no word)	1
+real-planted-same-write-id	  count	answers: write write_id_reused	1
+real-planted-same-write-id	  count	answers: write written	1
+real-planted-same-write-id	  count	gateway exits: 0	1
+real-planted-same-write-id	  count	gateway processes	1
+real-planted-same-write-id	  count	lines the client wrote	3
+real-planted-same-write-id	  count	lines the gateway wrote	3
+real-planted-same-write-id	  count	requests with no answer at the end of the trace	0
+real-planted-same-write-id	  count	requests: bind	1
+real-planted-same-write-id	  count	requests: write	2

@@ -1,0 +1,25 @@
+v2-indep-h133	R1 line-decodes	instances 160	broken 0
+v2-indep-h133	R2 request-id-once	instances 160	broken 0
+v2-indep-h133	R3 id-holds-no-named-value	instances 85	broken 0
+v2-indep-h133	R4 gated-operation	instances 0	broken 0
+v2-indep-h133	R5 version-offered	instances 104	broken 0
+v2-indep-h133	R6 changed-followed-at-most-thrice	instances 0	broken 0
+v2-indep-h133	R7 write-again-unchanged	instances 0	broken 0
+v2-indep-h133	R8 handle-of-its-own-gateway	instances 106	broken 0
+v2-indep-h133	A1 bind-first	instances 56	broken 0
+v2-indep-h133	A2 no-resend-behind-a-final-word	instances 0	broken 0
+v2-indep-h133	A3 resend-waits-for-the-answer	instances 0	broken 0
+v2-indep-h133	A4 one-reach	instances 0	broken 0
+v2-indep-h133	A5 bind-behind-unsupported-version	instances 104	broken 0
+v2-indep-h133	  count	answers: bind (an answer with no word)	104
+v2-indep-h133	  count	answers: find (an answer with no word)	18
+v2-indep-h133	  count	answers: read content	15
+v2-indep-h133	  count	answers: read missing	23
+v2-indep-h133	  count	gateway exits: 0	107
+v2-indep-h133	  count	gateway processes	107
+v2-indep-h133	  count	lines the client wrote	160
+v2-indep-h133	  count	lines the gateway wrote	160
+v2-indep-h133	  count	requests with no answer at the end of the trace	0
+v2-indep-h133	  count	requests: bind	104
+v2-indep-h133	  count	requests: find	18
+v2-indep-h133	  count	requests: read	38

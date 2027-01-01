@@ -1,0 +1,2 @@
+{"request_id":"p1","version":1,"handle":"fc4d935b737c9f7a52806a937476695f45d2e7e8b00ff948c15ca48df96b6e2f","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-pl
+{"request_id":"find: the lantern under the third stair","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

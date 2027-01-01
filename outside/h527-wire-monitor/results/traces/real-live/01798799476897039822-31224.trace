@@ -1,0 +1,8 @@
+1798799476897039822	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+564652	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+16686553	G	L	446	u{"request_id":"c1","version":2,"handle":"aa82f32ef9646c9f9e3c79cb06b35451c823bc4014896f8679e0168ee5b13e86","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+16910954	C	L	284	u{"write":{"request_id":"c2","handle":"aa82f32ef9646c9f9e3c79cb06b35451c823bc4014896f8679e0168ee5b13e86","source":"memory","write_id":"wid-h527-0201","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the lantern rests under the fifth stair","rationale":"a new note"}}}}
+23465109	G	L	97	u{"request_id":"c2","outcome":"written","key":"mem_15969c393d459d578e18cb89f68a364a","revision":1}
+23580620	C	E	0	u
+25593667	G	E	0	u
+25640137	X	S	0	u0

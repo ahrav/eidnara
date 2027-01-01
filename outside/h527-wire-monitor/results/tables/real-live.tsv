@@ -1,0 +1,26 @@
+real-live	R1 line-decodes	instances 5	broken 0
+real-live	R2 request-id-once	instances 5	broken 0
+real-live	R3 id-holds-no-named-value	instances 5	broken 0
+real-live	R4 gated-operation	instances 2	broken 0
+real-live	R5 version-offered	instances 2	broken 0
+real-live	R6 changed-followed-at-most-thrice	instances 0	broken 0
+real-live	R7 write-again-unchanged	instances 0	broken 0
+real-live	R8 handle-of-its-own-gateway	instances 1	broken 0
+real-live	A1 bind-first	instances 3	broken 0
+real-live	A2 no-resend-behind-a-final-word	instances 0	broken 0
+real-live	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-live	A4 one-reach	instances 0	broken 0
+real-live	A5 bind-behind-unsupported-version	instances 2	broken 0
+real-live	  count	answers: bind (an answer with no word)	2
+real-live	  count	answers: find (an answer with no word)	1
+real-live	  count	answers: read content	1
+real-live	  count	answers: write written	1
+real-live	  count	gateway exits: 0	2
+real-live	  count	gateway processes	2
+real-live	  count	lines the client wrote	5
+real-live	  count	lines the gateway wrote	5
+real-live	  count	requests with no answer at the end of the trace	0
+real-live	  count	requests: bind	2
+real-live	  count	requests: find	1
+real-live	  count	requests: read	1
+real-live	  count	requests: write	1

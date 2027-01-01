@@ -1,0 +1,23 @@
+changed-reference_writer	R1 line-decodes	instances 5	broken 0
+changed-reference_writer	R2 request-id-once	instances 5	broken 0
+changed-reference_writer	R3 id-holds-no-named-value	instances 5	broken 0
+changed-reference_writer	R4 gated-operation	instances 0	broken 0
+changed-reference_writer	R5 version-offered	instances 1	broken 0
+changed-reference_writer	R6 changed-followed-at-most-thrice	instances 4	broken 0
+changed-reference_writer	R7 write-again-unchanged	instances 0	broken 0
+changed-reference_writer	R8 handle-of-its-own-gateway	instances 0	broken 0
+changed-reference_writer	A1 bind-first	instances 4	broken 0
+changed-reference_writer	A2 no-resend-behind-a-final-word	instances 0	broken 0
+changed-reference_writer	A3 resend-waits-for-the-answer	instances 0	broken 0
+changed-reference_writer	A4 one-reach	instances 0	broken 0
+changed-reference_writer	A5 bind-behind-unsupported-version	instances 1	broken 0
+changed-reference_writer	  count	Reads that follow a `changed`	3
+changed-reference_writer	  count	answers: bind (an answer with no word)	1
+changed-reference_writer	  count	answers: read changed	4
+changed-reference_writer	  count	gateway exits: 0	1
+changed-reference_writer	  count	gateway processes	1
+changed-reference_writer	  count	lines the client wrote	5
+changed-reference_writer	  count	lines the gateway wrote	5
+changed-reference_writer	  count	requests with no answer at the end of the trace	0
+changed-reference_writer	  count	requests: bind	1
+changed-reference_writer	  count	requests: read	4

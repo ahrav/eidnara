@@ -1,0 +1,47 @@
+ref-release	R1 line-decodes	instances 379	broken 0
+ref-release	R2 request-id-once	instances 379	broken 0
+ref-release	R3 id-holds-no-named-value	instances 0	broken 0
+ref-release	R4 gated-operation	instances 2	broken 2
+ref-release	    01798799820709516241-59802.trace:2: `candidates` for a source whose capability takes none
+ref-release	    01798799820720605423-59821.trace:4: `candidates` for a source whose capability takes none
+ref-release	R5 version-offered	instances 89	broken 0
+ref-release	R6 changed-followed-at-most-thrice	instances 7	broken 0
+ref-release	R7 write-again-unchanged	instances 0	broken 0
+ref-release	R8 handle-of-its-own-gateway	instances 97	broken 0
+ref-release	A1 bind-first	instances 278	broken 11
+ref-release	    01798799820709516241-59802.trace:2: a `find` ahead of a bound answer
+ref-release	    01798799821703087942-60067.trace:4: a `find` ahead of a bound answer
+ref-release	    01798799821703087942-60067.trace:6: a `read` ahead of a bound answer
+ref-release	    01798799821813529484-60144.trace:2: a `find` ahead of a bound answer
+ref-release	    01798799821813529484-60144.trace:4: a `read` ahead of a bound answer
+ref-release	    01798799821872532309-60232.trace:2: a `read` ahead of a bound answer
+ref-release	    01798799823369564859-61258.trace:4: a `read` ahead of a bound answer
+ref-release	    01798799830581090719-64615.trace:4: a `read` ahead of a bound answer
+ref-release	    01798799831321528844-64852.trace:2: a `find` ahead of a bound answer
+ref-release	    01798799831321528844-64852.trace:4: a `find` ahead of a bound answer
+ref-release	    01798799831321528844-64852.trace:6: a `read` ahead of a bound answer
+ref-release	A2 no-resend-behind-a-final-word	instances 25	broken 0
+ref-release	A3 resend-waits-for-the-answer	instances 0	broken 0
+ref-release	A4 one-reach	instances 0	broken 0
+ref-release	A5 bind-behind-unsupported-version	instances 101	broken 0
+ref-release	  count	Reads that follow a `changed`	5
+ref-release	  count	answers: bind (an answer with no word)	89
+ref-release	  count	answers: bind already_bound	3
+ref-release	  count	answers: bind daemon_unreachable	5
+ref-release	  count	answers: bind directory_unresolved	2
+ref-release	  count	answers: bind unsupported_version	2
+ref-release	  count	answers: find (an answer with no word)	155
+ref-release	  count	answers: find malformed_request	2
+ref-release	  count	answers: read changed	7
+ref-release	  count	answers: read content	45
+ref-release	  count	answers: read denied	18
+ref-release	  count	answers: read missing	47
+ref-release	  count	answers: read unavailable	4
+ref-release	  count	gateway exits: 0	98
+ref-release	  count	gateway processes	98
+ref-release	  count	lines the client wrote	379
+ref-release	  count	lines the gateway wrote	379
+ref-release	  count	requests with no answer at the end of the trace	0
+ref-release	  count	requests: bind	101
+ref-release	  count	requests: find	157
+ref-release	  count	requests: read	121

@@ -1,0 +1,10 @@
+1798799692298740663	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+475451	C	L	167	u{"bind":{"request_id":"p1","versions":[2],"workspace":"ws-planted","principal":"planted","host_session":"s","sources":["memory"],"operations":["find","read","write"]}}
+16684854	G	L	443	u{"request_id":"p1","version":2,"handle":"dbcb132b67bdf899d1c27e5ff45fdd2e8d5e017523053f47b4240aa55ecb4019","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-planted","principal":"planted"}}
+21272632	C	L	267	u{"write":{"request_id":"p2","handle":"dbcb132b67bdf899d1c27e5ff45fdd2e8d5e017523053f47b4240aa55ecb4019","source":"memory","write_id":"planted-one-write-id","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the ferry leaves at seven","rationale":""}}}}
+28801982	G	L	97	u{"request_id":"p2","outcome":"written","key":"mem_4a54eadae664e7f564ebaa0b9b58d91e","revision":1}
+30541199	C	L	266	u{"write":{"request_id":"p3","handle":"dbcb132b67bdf899d1c27e5ff45fdd2e8d5e017523053f47b4240aa55ecb4019","source":"memory","write_id":"planted-one-write-id","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the ferry leaves at nine","rationale":""}}}}
+32366626	G	L	47	u{"request_id":"p3","refusal":"write_id_reused"}
+33910842	C	E	0	u
+35835629	G	E	0	u
+35870140	X	S	0	u0

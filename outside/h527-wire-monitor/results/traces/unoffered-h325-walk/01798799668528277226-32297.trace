@@ -1,0 +1,3 @@
+1798799668528277226	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+1280684	C	L	169	u{"bind":{"versions":[2,1],"workspace":"ws-1","principal":"h325","host_session":"walk-1","sources":["memory"],"operations":["find","read","write"],"request_id":"h325-1"}}
+11628354	G	L	187	u{"request_id":"h325-1","version":7,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"h325"}}

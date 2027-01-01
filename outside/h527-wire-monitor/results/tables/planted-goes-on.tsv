@@ -1,0 +1,23 @@
+planted-goes-on	R1 line-decodes	instances 2	broken 0
+planted-goes-on	R2 request-id-once	instances 2	broken 0
+planted-goes-on	R3 id-holds-no-named-value	instances 0	broken 0
+planted-goes-on	R4 gated-operation	instances 0	broken 0
+planted-goes-on	R5 version-offered	instances 1	broken 1
+planted-goes-on	    01798799668390517578-32180.trace:4: a line behind the bound answer at record 3, whose version was not offered
+planted-goes-on	R6 changed-followed-at-most-thrice	instances 0	broken 0
+planted-goes-on	R7 write-again-unchanged	instances 0	broken 0
+planted-goes-on	R8 handle-of-its-own-gateway	instances 0	broken 0
+planted-goes-on	A1 bind-first	instances 1	broken 0
+planted-goes-on	A2 no-resend-behind-a-final-word	instances 0	broken 0
+planted-goes-on	A3 resend-waits-for-the-answer	instances 0	broken 0
+planted-goes-on	A4 one-reach	instances 0	broken 0
+planted-goes-on	A5 bind-behind-unsupported-version	instances 1	broken 0
+planted-goes-on	  count	answers: bind (an answer with no word)	1
+planted-goes-on	  count	answers: find (an answer with no word)	1
+planted-goes-on	  count	gateway exits: 0	1
+planted-goes-on	  count	gateway processes	1
+planted-goes-on	  count	lines the client wrote	2
+planted-goes-on	  count	lines the gateway wrote	2
+planted-goes-on	  count	requests with no answer at the end of the trace	0
+planted-goes-on	  count	requests: bind	1
+planted-goes-on	  count	requests: find	1

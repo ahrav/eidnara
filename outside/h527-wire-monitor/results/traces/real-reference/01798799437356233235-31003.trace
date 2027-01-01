@@ -1,0 +1,10 @@
+1798799437356233235	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+633423	C	L	177	u{"bind":{"request_id":"c1","versions":[1],"workspace":"ws-a","principal":"reference-client","host_session":"reference-client","sources":["memory"],"operations":["find","read"]}}
+16980325	G	L	317	u{"request_id":"c1","version":1,"handle":"3eacf09ead5f0993d1fb77e52e70d67ef18bd259a5b4f9061da70d78b4e882af","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-a","principal":"reference-client"}}
+17255056	C	L	172	u{"find":{"request_id":"c2","handle":"3eacf09ead5f0993d1fb77e52e70d67ef18bd259a5b4f9061da70d78b4e882af","query":"lantern","sources":["memory"],"limit":1,"deadline_ms":5000}}
+23275979	G	L	203	u{"request_id":"c2","results":[{"source":"memory","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+23376960	C	L	199	u{"read":{"request_id":"c3","handle":"3eacf09ead5f0993d1fb77e52e70d67ef18bd259a5b4f9061da70d78b4e882af","source":"memory","key":"mem_246d08824ae30b5bf10160d2ce0405fa","revision":1,"deadline_ms":5000}}
+25024316	G	L	274	u{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the lantern rests under the third stair","rationale":"seen by the keeper"},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+25104326	C	E	0	u
+27123934	G	E	0	u
+27162414	X	S	0	u0

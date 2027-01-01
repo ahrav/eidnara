@@ -1,0 +1,28 @@
+real-resumed	R1 line-decodes	instances 10	broken 0
+real-resumed	R2 request-id-once	instances 10	broken 0
+real-resumed	R3 id-holds-no-named-value	instances 4	broken 0
+real-resumed	R4 gated-operation	instances 2	broken 0
+real-resumed	R5 version-offered	instances 4	broken 0
+real-resumed	R6 changed-followed-at-most-thrice	instances 1	broken 0
+real-resumed	R7 write-again-unchanged	instances 0	broken 0
+real-resumed	R8 handle-of-its-own-gateway	instances 3	broken 0
+real-resumed	A1 bind-first	instances 6	broken 0
+real-resumed	A2 no-resend-behind-a-final-word	instances 0	broken 0
+real-resumed	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-resumed	A4 one-reach	instances 0	broken 0
+real-resumed	A5 bind-behind-unsupported-version	instances 4	broken 0
+real-resumed	  count	Reads that follow a `changed`	1
+real-resumed	  count	answers: bind (an answer with no word)	4
+real-resumed	  count	answers: find (an answer with no word)	1
+real-resumed	  count	answers: read changed	1
+real-resumed	  count	answers: read content	2
+real-resumed	  count	answers: write written	2
+real-resumed	  count	gateway exits: 0	4
+real-resumed	  count	gateway processes	4
+real-resumed	  count	lines the client wrote	10
+real-resumed	  count	lines the gateway wrote	10
+real-resumed	  count	requests with no answer at the end of the trace	0
+real-resumed	  count	requests: bind	4
+real-resumed	  count	requests: find	1
+real-resumed	  count	requests: read	3
+real-resumed	  count	requests: write	2

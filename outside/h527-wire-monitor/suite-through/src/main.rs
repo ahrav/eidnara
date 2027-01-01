@@ -1,0 +1,163 @@
+//! Runs published case files through a client's program on the conformance suite's own road for a program
+//! (`ThroughProgram`), and prints the run's verdict and the cases whose result differs from the run at the interface.
+//! After the pattern of seat h461's `suite-run`.
+//!
+//! `suite-through <scratch dir> <label> <mode> [--env NAME=VALUE]... -- <program> [<argument>...]`
+//!
+//! Modes: `scripted`, the release set (version 1) on the suite's scripted provider; `scripted-v2`, version 2's case
+//! files on the scripted provider that lists every operation and serves a `write`; `release`, the release set on the
+//! pinned build of release 1, with a data root of its own inside the scratch directory.
+
+use std::ffi::OsString;
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use portable_conformance::{
+    BuildProvider, CaseResult, Provider, Report, ScriptedProvider, ThroughProgram, comparison,
+    fixtures_dir, fixtures_version_2_dir, load_cases, run,
+};
+
+const HOST_REVISION: &str = "outside-h527";
+
+fn said(result: &CaseResult) -> String {
+    match result {
+        CaseResult::Pass => "pass".to_owned(),
+        CaseResult::NotServed { .. } => "not served".to_owned(),
+        CaseResult::Fail { step, reason } => {
+            let reason: String = reason.chars().take(200).collect();
+            format!("fail at step {step:?}: {reason}")
+        }
+    }
+}
+
+fn through<P: Provider + Send + 'static>(
+    provider: P,
+    program: Vec<OsString>,
+    env: Vec<(OsString, OsString)>,
+    pipes: &Path,
+    cases: &[portable_conformance::Case],
+) -> (Report, Option<String>, P) {
+    let mut provider = ThroughProgram::new(provider, program, env, pipes.to_owned());
+    let report = run(&mut provider, cases, HOST_REVISION);
+    match provider.into_inner() {
+        Ok(inner) => (report, None, inner),
+        Err(error) => panic!("the last program ended wrongly: {}", error.0),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let split = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let (own, program) = (&args[..split], args.get(split + 1..).unwrap_or_default());
+    let (Some(scratch), Some(label), Some(mode), false) =
+        (own.first(), own.get(1), own.get(2), program.is_empty())
+    else {
+        eprintln!(
+            "usage: suite-through <scratch dir> <label> <mode> [--env NAME=VALUE]... -- <program> [<argument>...]"
+        );
+        std::process::exit(2);
+    };
+    let env: Vec<(OsString, OsString)> = (own.windows(2))
+        .filter(|pair| pair[0] == "--env")
+        .filter_map(|pair| pair[1].split_once('='))
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    let program: Vec<OsString> = program.iter().map(OsString::from).collect();
+    let scratch = PathBuf::from(scratch);
+    let pipes = scratch.join(format!("pipes-{label}-{mode}"));
+    let mut private = std::fs::DirBuilder::new();
+    private.mode(0o700).recursive(true);
+    private
+        .create(&pipes)
+        .expect("a directory for the named pipes");
+    let started = Instant::now();
+    let (at_interface, report) = match mode.as_str() {
+        "scripted" => {
+            let cases = load_cases(&fixtures_dir()).expect("the case files load");
+            let direct = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+            let (report, _, _) = through(ScriptedProvider::new(), program, env, &pipes, &cases);
+            (direct, report)
+        }
+        "scripted-v2" => {
+            let cases = load_cases(&fixtures_version_2_dir()).expect("the case files load");
+            let made = || ScriptedProvider::optional_operations().with_write();
+            let direct = run(&mut made(), &cases, HOST_REVISION);
+            let (report, _, _) = through(made(), program, env, &pipes, &cases);
+            (direct, report)
+        }
+        "release" => {
+            let cases = load_cases(&fixtures_dir()).expect("the case files load");
+            let repository = fixtures_dir()
+                .ancestors()
+                .nth(3)
+                .expect("the checkout")
+                .to_path_buf();
+            let data = |name: &str| {
+                let data = scratch.join(format!("d-{label}-{name}"));
+                private.create(&data).expect("a data root");
+                data
+            };
+            let (first, second) = (data("a"), data("b"));
+            let mut direct =
+                BuildProvider::from_release(&repository, &first).expect("the pinned build");
+            let at_interface = run(&mut direct, &cases, HOST_REVISION);
+            direct.stop().expect("the daemon stops");
+            drop(direct);
+            let inner =
+                BuildProvider::from_release(&repository, &second).expect("the pinned build");
+            let (report, _, mut inner) = through(inner, program, env, &pipes, &cases);
+            inner.stop().expect("the daemon stops");
+            drop(inner);
+            let _ = std::fs::remove_dir_all(&first);
+            let _ = std::fs::remove_dir_all(&second);
+            (at_interface, report)
+        }
+        _ => {
+            eprintln!("suite-through: the mode is scripted, scripted-v2 or release");
+            std::process::exit(2);
+        }
+    };
+    let _ = std::fs::remove_dir_all(&pipes);
+    let differ = comparison(&at_interface, &report);
+    let count = |report: &Report, want: fn(&CaseResult) -> bool| {
+        report
+            .cases
+            .iter()
+            .filter(|case| want(&case.result))
+            .count()
+    };
+    let row = |name: &str, report: &Report| {
+        format!(
+            "{name}: run passed {}, pass {}, fail {}, not served {}",
+            report.passed,
+            count(report, |result| matches!(result, CaseResult::Pass)),
+            count(report, |result| matches!(result, CaseResult::Fail { .. })),
+            count(report, |result| matches!(
+                result,
+                CaseResult::NotServed { .. }
+            )),
+        )
+    };
+    println!(
+        "{label}\t{mode}\tcases {}\t{}\t{}\tcases that differ {}\t{:.1} s",
+        report.cases.len(),
+        row("at the interface", &at_interface),
+        row("through the program", &report),
+        differ.len(),
+        started.elapsed().as_secs_f64()
+    );
+    for (direct, through) in at_interface.cases.iter().zip(&report.cases) {
+        if differ.contains(&through.name) {
+            println!(
+                "    {}: {} at the interface, {} through the program",
+                through.name,
+                said(&direct.result),
+                said(&through.result)
+            );
+        }
+    }
+}

@@ -1,0 +1,14 @@
+1798799601418566409	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/always-changed.sh"]
+441291	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-c","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+10682320	G	L	195	u{"request_id":"c1","version":2,"handle":"always-changed-handle-0001","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-c","principal":"reference-writer"}}
+10913901	C	L	128	u{"read":{"request_id":"c2","handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":1,"deadline_ms":5000}}
+15817270	G	L	64	u{"request_id":"c2","outcome":"changed","key":"k-1","revision":2}
+15972381	C	L	128	u{"read":{"request_id":"c3","handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":2,"deadline_ms":5000}}
+20717399	G	L	64	u{"request_id":"c3","outcome":"changed","key":"k-1","revision":3}
+20827869	C	L	128	u{"read":{"request_id":"c4","handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":3,"deadline_ms":5000}}
+25649657	G	L	64	u{"request_id":"c4","outcome":"changed","key":"k-1","revision":4}
+25762258	C	L	128	u{"read":{"request_id":"c5","handle":"always-changed-handle-0001","source":"memory","key":"k-1","revision":4,"deadline_ms":5000}}
+30642446	G	L	64	u{"request_id":"c5","outcome":"changed","key":"k-1","revision":5}
+30751347	C	E	0	u
+30948018	G	E	0	u
+30981368	X	S	0	u0

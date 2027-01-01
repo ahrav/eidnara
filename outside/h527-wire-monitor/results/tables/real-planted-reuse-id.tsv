@@ -1,0 +1,23 @@
+real-planted-reuse-id	R1 line-decodes	instances 2	broken 0
+real-planted-reuse-id	R2 request-id-once	instances 2	broken 1
+real-planted-reuse-id	    01798799709183829551-32522.trace:4: the id of an earlier line of this gateway
+real-planted-reuse-id	R3 id-holds-no-named-value	instances 2	broken 0
+real-planted-reuse-id	R4 gated-operation	instances 1	broken 0
+real-planted-reuse-id	R5 version-offered	instances 1	broken 0
+real-planted-reuse-id	R6 changed-followed-at-most-thrice	instances 0	broken 0
+real-planted-reuse-id	R7 write-again-unchanged	instances 0	broken 0
+real-planted-reuse-id	R8 handle-of-its-own-gateway	instances 0	broken 0
+real-planted-reuse-id	A1 bind-first	instances 1	broken 0
+real-planted-reuse-id	A2 no-resend-behind-a-final-word	instances 0	broken 0
+real-planted-reuse-id	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-planted-reuse-id	A4 one-reach	instances 0	broken 0
+real-planted-reuse-id	A5 bind-behind-unsupported-version	instances 1	broken 0
+real-planted-reuse-id	  count	answers: bind (an answer with no word)	1
+real-planted-reuse-id	  count	answers: write written	1
+real-planted-reuse-id	  count	gateway exits: 0	1
+real-planted-reuse-id	  count	gateway processes	1
+real-planted-reuse-id	  count	lines the client wrote	2
+real-planted-reuse-id	  count	lines the gateway wrote	2
+real-planted-reuse-id	  count	requests with no answer at the end of the trace	0
+real-planted-reuse-id	  count	requests: bind	1
+real-planted-reuse-id	  count	requests: write	1

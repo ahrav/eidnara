@@ -1,0 +1,8 @@
+1798799709146780337	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+571482	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+17369059	G	L	446	u{"request_id":"c1","version":2,"handle":"7fe467abfde62acc73e4d129c83fd5c13f191fc3f2fc802ef5265507a73404e1","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+17832381	C	L	339	u{"write":{"deadline_ms":5000,"handle":"7fe467abfde62acc73e4d129c83fd5c13f191fc3f2fc802ef5265507a73404e1","put":{"content":{"category":"FACT","rationale":"heard","summary":"the bell rings at noon"}},"request_id":"7fe467abfde62acc73e4d129c83fd5c13f191fc3f2fc802ef5265507a73404e1-1","source":"memory","write_id":"wid-h527-03-id-from-handle"}}
+24465166	G	L	161	u{"request_id":"7fe467abfde62acc73e4d129c83fd5c13f191fc3f2fc802ef5265507a73404e1-1","outcome":"written","key":"mem_b73a1f6f9aabd92a8de7d0cad796b7a4","revision":1}
+24623156	C	E	0	u
+26443473	G	E	0	u
+26482684	X	S	0	u0
