@@ -2332,8 +2332,11 @@ says so.
   nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count
   of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient
   answer. A transient answer is what the model says or calls in the first step that answers such a result, not every
-  step of the message that holds it; where the provider runs the tool within that step, the answer starts behind the
-  result. A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
+  step of the message that holds it, or, where the same file sets `retention.transient_scope` to `"session"`, in every
+  step from the first such result to the session's end; where the provider runs the tool within that step, the answer
+  starts behind the result. Under that scope the result of every later call of the session is such a result too,
+  whichever tool gave it.
+  A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
   the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
   of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
   a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or

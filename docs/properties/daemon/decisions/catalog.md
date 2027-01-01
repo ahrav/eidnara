@@ -388,11 +388,11 @@ counts `tier_class()` and `privileged()` in the current tree, where
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
-| User-only | 14 | `config.rs:659-672` | 26 (`crates/daemon/src/config.rs#tier_class`) |
+| User-only | 14 | `config.rs:659-672` | 27 (`crates/daemon/src/config.rs#tier_class`) |
 | Project-allowed | 9 | `config.rs:673-681` | 5 (`crates/daemon/src/config.rs#tier_class`) |
 | Project-raise-only | 2 | `config.rs:682-692` | 7 (`crates/daemon/src/config.rs#tier_class`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 38 (`crates/daemon/src/config.rs#pointer`) |
-| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 26 (`crates/daemon/src/config.rs#privileged`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 39 (`crates/daemon/src/config.rs#pointer`) |
+| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 27 (`crates/daemon/src/config.rs#privileged`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
 historical framing, preserved in the
@@ -618,7 +618,7 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 38 registered keys with
+(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 39 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
 (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
@@ -659,7 +659,7 @@ value keeps false and emits one warning, that a project false over a user true
 applies with no warning and takes back `source_capture.enabled` and
 `contradiction_candidates.enabled` unless the user's file turns them on, and that an
 equal value or one that is no boolean changes nothing and emits none. Assert that
-these 26 keys keep their
+these 27 keys keep their
 user-only effects: `history_summarizer.module_model`,
 `history_summarizer.module_fallback_models`, `history_summarizer.model`,
 `history_summarizer.fallback_models`, `history_summarizer.disable`,
@@ -668,13 +668,13 @@ user-only effects: `history_summarizer.module_model`,
 `history_summarizer.context_limit_tokens`,
 `project_docs.files`, `memory.pasted_text.enabled`,
 `source_capture.enabled`, `contradiction_candidates.enabled`,
-`retention.transient_tools`, `verifier.enabled`, `memory_reviewer.model`,
+`retention.transient_tools`, `retention.transient_scope`, `verifier.enabled`, `memory_reviewer.model`,
 `memory_reviewer.stage1_model`, `memory_reviewer.apply`,
 `memory_reviewer.classifier`, `memory_reviewer.review`,
 `memory.statement_reading.enabled`, `memory.statement_reading.model`,
 `memory.statement_reading.changes`,
 `prompt_surface.guidance_override_path`, and `cache_ttl`. A test built from this
-record supplies a distinct project value for each of the 26 and expects one
+record supplies a distinct project value for each of the 27 and expects one
 ignored-key warning per key, a count taken from this list rather than from
 `tier_class`; a rejected weakening emits one warning, while an unchanged
 raise-only value emits none. Use distinct in-range values and both boolean

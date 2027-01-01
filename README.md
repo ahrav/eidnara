@@ -2301,7 +2301,7 @@ Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and 
 you start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
 another configuration directory changes nothing there: its own file says what the plugin does, and the daemon's file
 what the daemon takes in, keeps and sends to a model. So with two files, set a switch on memory, capture, summaries or
-reviews, and the list of transient tools, in both. OpenCode's `/eidnara-status` names the daemon's file beside its own
+reviews, and the list of transient tools with its scope, in both. OpenCode's `/eidnara-status` names the daemon's file beside its own
 where it knows of two directories, and `eidnara doctor` looks at its own file. To keep two configurations apart, give
 each an `XDG_DATA_HOME` of its own as well, and so a daemon of its own. A file with `host.connection_file` goes by the
 daemon that is named there, whatever the data home: name another daemon in it.
@@ -2425,6 +2425,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
+| `retention.transient_scope` | `"answer"` | how far a listed tool reaches in a session: `"answer"` keeps out its result and the agent's first answer to it; `"session"` keeps out what the agent and its tools say from the first such result until the session ends, with the exceptions and the cost that stand below; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
@@ -2456,11 +2457,11 @@ again behind a change of the list, and mind that listing a tool removes nothing 
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says how to remove that.
 What Eidnara has withheld in a session stays withheld there when you take its tool off the list, as long as the list names another tool and Eidnara makes the session's summaries. Where it makes none, it can keep what the session still shows of the listed tool's own result, and the rest stays withheld; with no tool listed, and in a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
 Where
-Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld, but for the output of a `!` line and what a person types into `question`.
+Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again; of a file that it cannot read whole it takes the scope for `"session"` where the name `transient_scope` stands in its text or the text cannot be read at all, and for `"answer"` otherwise. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld, but for the output of a `!` line and what a person types into `question`.
 Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
-Some things of a listed tool are still kept in this version. A line of a result that comes back word for word from the agent or a tool is left
+Some things of a listed tool are still kept in this version. What stands here of a later answer, a later call or a script holds where `retention.transient_scope` is `"answer"` (below). A line of a result that comes back word for word from the agent or a tool is left
 out, where it has 24 bytes or more and the result still stands in what your harness sends; once Eidnara has summarized
 that part of the conversation, a later repeat is kept. What the agent says of a result in
 other words is kept as any text is, and it can go into a summary or a memory. So is what a script keeps of a result with
@@ -2476,6 +2477,27 @@ But it keeps out what the agent reads from the file to which your harness saved 
 While you list any tool, what is read from a file to which your harness saved a long result is left out, as when a subagent is handed one, also where that result's own tool is not listed, unless a result that Eidnara keeps in the same session named the file as its own.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+
+`retention.transient_scope`, in your own file beside the list, says how far a listed tool reaches in a session. With
+`"answer"`, the default, it is as above. With `"session"`, from the first result of a listed tool that Eidnara sees in
+a session until that session ends, Eidnara stores nothing that the agent says and nothing that a tool gives back: it
+keeps sizes and the names of the tools. Kept as before are what you type,
+a summary that your harness makes itself,
+a message that a Pi extension adds, a file of your project that the agent writes, and the session of a subagent with the
+task that the agent wrote for it, until the subagent gets a listed result of its own.
+
+The price is the agent's part of every session that calls a listed tool once. Behind a summary of Eidnara's the agent
+goes on without what it said, read and did since that result, its to-do list included. No search finds it and no later
+session remembers it. The agent can store, change or retire no memory and no note for the rest of the session. What you
+type into OpenCode's question tool is still taken for memory, but the summary does not hold it. Say in a message what
+must still hold.
+
+Three things can surprise you. Nothing but a new session ends it early: not taking back the turn that called the tool,
+not `/compact`, and not a new start of the harness. Set to `"session"` while a session is open, it reaches back, from
+the next start of your harness, to the first listed result that the conversation still shows; what Eidnara stored
+before stays stored. And a value that is neither of the two counts as `"session"`, as does a file that Eidnara cannot
+read where the name of this setting stands in it. A daemon from before this setting does not know the key and takes
+every tool for listed, and a plugin from before it refuses to start over it, so set it once both are updated.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for

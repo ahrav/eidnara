@@ -32,7 +32,7 @@ the sources of their time.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 26 of 38 keys
+`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 27 of 39 keys
 to `UserOnly`, five to `ProjectAllowed`, and seven to `ProjectRaiseOnly`:
 `execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
 `memory.auto_capture`, `memory_reviewer.enabled`, `terse_text_compression.enabled`, and
@@ -113,7 +113,7 @@ alias, `memory.user_profile_budget_tokens`, and
 forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
 policy: changing a user-only key to raise-only, or changing an unprivileged
 key's class, needs an independent expected result to detect it. In the current
-tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 26 keys,
+tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 27 keys,
 including `memory.enabled` and `memory.auto_promote`, so a change of either
 switch to `ProjectAllowed` fails to compile.
 
@@ -145,7 +145,7 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias, with a distinct project value for each of the 26 user-only keys the
+alias, with a distinct project value for each of the 27 user-only keys the
 catalog Check names. Assert final values and warning keys independently of
 `tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
 resolution, not only the in-memory merge.
@@ -184,9 +184,9 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 26 privileged names, including
+  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 27 privileged names, including
   the three memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 38 registered keys with
+  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 39 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
   (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory

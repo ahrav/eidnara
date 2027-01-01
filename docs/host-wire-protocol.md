@@ -3400,8 +3400,8 @@ pass: where the daemon still knows the place of the line, or finds it again and 
 what this leaves, it withholds that line alone, and otherwise, as behind a restart, it withholds each text of the block of 24 bytes
 or more as a whole, the words around the line with it, from what it writes, summarizes, publishes and queues from then
 on. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
-withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call gave it. An answer that first reaches the
-daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
+withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call gave it, where Section 7.21 does not refuse the call. An answer that first reaches the
+daemon in a window that no longer holds the result can be kept as any message is, unless a stored wait under the scope `"session"` (below) stands ahead of it. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
 message, but it does not itself cause another answer to be withheld unless that result is itself a transient result; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
 route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent
@@ -3417,6 +3417,31 @@ pass can retry queueing the held fragment using the durable class an earlier com
 assistant message is queued only when a later request of the session follows it. A pass that answers `PASSTHROUGH`
 classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge durable queueing of a held
 or skipped fragment. Neither plugin's search returns a hit from content withheld under this rule.
+
+The daemon reads `retention.transient_scope` with the list, from the user's own configuration alone: `"answer"`, the
+default, or `"session"`. It ignores a project value with a warning of its own, and each plugin strips it from the
+project tier with the list. The scope has no effect on a route that lists no tool. A value that is neither of the two
+counts as `"session"`, with one warning naming the file and the cause, and leaves the list as it reads. A list that
+cannot be read leaves the scope as its key says. Where the file does not read as a JSON object, or its `retention` is
+no object, the scope is `"session"` if the text of the file holds `transient_scope`, in a comment too, or cannot be
+read, and `"answer"` otherwise; where `retention` holds a key that the schema does not hold, it is `"session"`. Where
+the daemon takes the lists of two reads of the user's file together, the scope is `"session"` if one of them has it.
+
+Under `"session"` the first answer does not end the wait. Behind the first transient result in the window each step of
+the model is a transient answer, whatever it answers, and each tool result is a transient result, whether or not the
+list names its tool. Every other message goes as under `"answer"`: one under the role `user`, the task that opens a
+subagent's session among them, a Pi row of the role `custom`, which an extension adds, a command that the user ran with
+its output,
+a summary of the harness's own,
+and what the user types into `question`. Where a window holds no transient result, the wait that the last committed
+pass stored goes on behind the message that ended that pass's window. Where the window does not hold that message, it
+goes on behind the last message of which the daemon holds a stored row, and where it holds none, at the window's
+beginning. So neither a fold, nor the harness's own compaction, nor a turn that the user took back ends the wait. Of the
+message that the wait names, each block of which the daemon holds no stored row is behind the wait. In a session that
+the harness folds the daemon holds rows of withheld messages alone, so there this can also withhold what the model said
+ahead of the first transient result, once that result has left its message or the user has taken its turn back. A
+conversation that goes on under a new key takes the wait over if no pass of the new key has committed. On a route with
+the scope `"answer"` a stored wait ends with the next answer, and what a pass has withheld stays withheld.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
@@ -5145,8 +5170,8 @@ so a write sent again is refused in the same bytes, also one that was applied ea
 it was applied. A result that no committed pass has shown the daemon refuses nothing. A transient result in a committed
 window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
-a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool `todo_state.set` stores nothing
+a write there also where none does and the step under way is the transient answer. Under the scope `"session"` (Section 7.9) such a write is refused from the first committed pass that shows a transient result on, for as long as the session stays under that scope, whether or not the newest committed window still holds the result, an assistant message has followed it or later messages followed the window. A client tells the agent to try the
+write once in a later turn and without what the result said, and that the refusal can hold for the rest of the session. On a route with a transient tool `todo_state.set` stores nothing
 and answers `ok` where it would have stored the list, since the list can be an argument of a transient answer that no
 pass has shown. When the route's tool list is nonempty, invalid or unreadable, `state_sync` uses the stored
 `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears the anchor
