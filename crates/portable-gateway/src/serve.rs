@@ -1091,6 +1091,68 @@ mod tests {
         }
     }
 
+    /// The log names no handle, query, key or workspace id and no part's id where a request's own id holds one. A Bind,
+    /// a Find, a Read and a `capture` whose ids a client built from those values, and a refused line with such an id,
+    /// each get their answer under the id as sent, and their lines of the log hold no id. A Read under a plain id keeps
+    /// its id there, and so does a `write` whose id is its `write_id`, which the contract has the client keep out of its
+    /// ids. Rejects a log that writes every request id as it was sent.
+    #[test]
+    fn the_log_names_no_request_text_that_a_request_id_holds() {
+        let bind = json!({"bind": {"request_id": "bind w-secret", "versions": [99], "workspace": "w-secret",
+            "principal": "p-1", "host_session": "s-1", "sources": ["memory"], "operations": ["find"]}});
+        let find = json!({"find": {"request_id": "find: q-secret", "handle": "h-secret", "query": "q-secret",
+            "sources": ["memory"], "limit": 4, "deadline_ms": 100}});
+        let read = |request_id: &str| {
+            json!({"read": {"request_id": request_id, "handle": "h-secret", "source": "memory",
+            "key": "k-secret", "revision": 1, "deadline_ms": 100}})
+        };
+        let mut refused = find.clone();
+        refused["find"]["project"] = json!("/srv/other");
+        let capture = json!({"capture": {"request_id": "part-7", "handle": "h-secret", "deadline_ms": 100,
+            "offer": {"parts": [{"id": "part-7", "by": "user", "text": "t-secret"}]}}});
+        let write = json!({"write": {"request_id": "a-lamp", "handle": "h-secret", "source": "memory",
+            "write_id": "a-lamp", "deadline_ms": 100,
+            "put": {"content": {"category": "FACT", "summary": "s-secret", "rationale": ""}}}});
+        let first = read("h-secret/k-secret");
+        let lines = [bind, find, first, refused, capture, write, read("r-2")];
+        let input: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        let ids: Vec<Value> = (values(&output).iter())
+            .map(|answer| answer["request_id"].clone())
+            .collect();
+        let sent = [
+            "bind w-secret",
+            "find: q-secret",
+            "h-secret/k-secret",
+            "find: q-secret",
+            "part-7",
+            "a-lamp",
+            "r-2",
+        ];
+        assert_eq!(ids, sent, "each answer carries its id as sent");
+        assert_eq!(
+            notes(&log),
+            [
+                answered(None, "unsupported_version"),
+                answered(None, "denied"),
+                answered(None, "denied"),
+                faulted(None, "unknown_member", None),
+                answered(None, "denied"),
+                answered(Some("a-lamp"), "denied"),
+                answered(Some("r-2"), "denied"),
+                json!({"event": "input_ended"}),
+            ]
+        );
+        let log = String::from_utf8(log).unwrap();
+        for secret in [
+            "h-secret", "q-secret", "k-secret", "w-secret", "t-secret", "s-secret", "part-7",
+        ] {
+            assert!(!log.contains(secret), "the log holds {secret}");
+        }
+    }
+
     /// The JSON values of the lines of `bytes`, each ended by a line feed, so an empty line fails to parse.
     fn values(bytes: &[u8]) -> Vec<Value> {
         let lines = (bytes.strip_suffix(b"\n")).expect("the last line has a line feed");
