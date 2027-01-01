@@ -1,0 +1,512 @@
+run	file	step	reason
+k1-end-unsent-alias-build-v2	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+k1-end-unsent-alias-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-end-unsent-alias-build-v2	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+k1-end-unsent-alias-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-end-unsent-alias-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-end-unsent-binding-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-end-unsent-binding-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-end-unsent-binding-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-end-unsent-binding-build-v2	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+k1-find-cache-build-v2	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+k1-find-cache-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-find-cache-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-find-cache-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-find-cache-build-v2	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+k1-find-cache-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-find-cache-build-v2	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+k1-find-cache-build-v2	write-again-with-other-members	23	"new" is not found under its current key and revision
+k1-find-cache-build-v2	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+k1-find-cache-build-v2	write-retire	14	the answer holds 1 results, not 2
+k1-read-cache-behind-binding-end-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-read-cache-behind-binding-end-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+k1-read-cache-behind-binding-end-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-read-cache-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-read-cache-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+k1-read-cache-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-read-cache-build-v2	own-note	20	the content's revision is not the memory's latest
+k1-read-cache-build-v2	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+k1-read-cache-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+k1-read-cache-build-v2	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-read-cache-build-v2	write-correct	6	the content's revision is not the memory's latest
+k1-read-cache-build-v2	write-put	14	the content's revision is not the memory's latest
+k1-shared-find-cache-build-v2	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+k1-shared-find-cache-build-v2	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+k1-shared-find-cache-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-shared-find-cache-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-shared-find-cache-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-shared-find-cache-build-v2	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+k1-shared-find-cache-build-v2	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+k1-shared-find-cache-build-v2	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+k1-shared-find-cache-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-shared-find-cache-build-v2	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+k1-shared-find-cache-build-v2	write-again-with-other-members	23	"new" is not found under its current key and revision
+k1-shared-find-cache-build-v2	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+k1-shared-find-cache-build-v2	write-retire	14	the answer holds 1 results, not 2
+k1-shared-read-cache-build-v2	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+k1-shared-read-cache-build-v2	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-shared-read-cache-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-shared-read-cache-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+k1-shared-read-cache-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-shared-read-cache-build-v2	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-shared-read-cache-build-v2	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-shared-read-cache-build-v2	reach-once	15	a Read answers denied exactly where its binding does not allow it
+k1-shared-read-cache-build-v2	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-shared-read-cache-build-v2	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+k1-shared-read-cache-build-v2	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+k1-shared-read-cache-build-v2	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	write-acceptance-reversed	14	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	write-correct	6	the content's revision is not the memory's latest
+k1-shared-read-cache-build-v2	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+k1-stale-on-denied-find-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-stale-on-denied-find-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-stale-on-denied-find-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-stale-on-denied-find-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+k1-stale-on-denied-read-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+k1-stale-on-denied-read-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+k1-stale-on-denied-read-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+k1-stale-on-denied-read-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+k2-none-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+keeps-build-v2	end-denied	5	the program failed: the client's program wrote no answer line
+keeps-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+keeps-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+keeps2-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
+keeps2-build-v2	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+keeps2-build-v2	end-of-an-alias	15	the Read answers unavailable, not Content
+n24-b-k1-none	end-denied	12	the program failed: the client's program wrote no answer line
+n24-b-k1-none	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+n24-b-k1-none	end-of-an-alias	15	the Read answers unavailable, not Content
+n24-b-k2-none	end-denied	12	the program failed: the client's program wrote no answer line
+n24-proto-leak-build	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+n24-proto-leak-scripted	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+n24-s-k1-none	end-denied	12	the program failed: the client's program wrote no answer line
+n24-s-k1-none	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+n24-s-k1-none	end-of-an-alias	15	the Read answers unavailable, not Content
+n24-s-k2-none	end-denied	12	the program failed: the client's program wrote no answer line
+p0-end-unsent-alias-build-v2	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+p0-end-unsent-alias-build-v2	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+p0-end-unsent-alias-build-v2	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+p0-end-unsent-alias-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-end-unsent-binding-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-end-unsent-binding-build-v2	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+p0-find-cache-behind-alias-end-build-v2	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-behind-alias-end-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-behind-binding-end-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-build-v2	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+p0-find-cache-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-build-v2	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-build-v2	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+p0-find-cache-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-find-cache-build-v2	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+p0-find-cache-build-v2	write-again-with-other-members	23	"new" is not found under its current key and revision
+p0-find-cache-build-v2	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+p0-find-cache-build-v2	write-retire	14	the answer holds 1 results, not 2
+p0-read-cache-behind-alias-end-build-v2	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+p0-read-cache-behind-alias-end-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+p0-read-cache-build-v2	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+p0-read-cache-build-v2	own-note	20	the content's revision is not the memory's latest
+p0-read-cache-build-v2	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+p0-read-cache-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+p0-read-cache-build-v2	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-read-cache-build-v2	write-correct	6	the content's revision is not the memory's latest
+p0-read-cache-build-v2	write-put	14	the content's revision is not the memory's latest
+p0-shared-find-cache-build-v2	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+p0-shared-find-cache-build-v2	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+p0-shared-find-cache-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-shared-find-cache-build-v2	end-of-an-alias	17	a source is reported denied exactly where the binding does not allow Find on it
+p0-shared-find-cache-build-v2	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+p0-shared-find-cache-build-v2	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+p0-shared-find-cache-build-v2	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+p0-shared-find-cache-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-shared-find-cache-build-v2	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+p0-shared-find-cache-build-v2	write-again-with-other-members	23	"new" is not found under its current key and revision
+p0-shared-find-cache-build-v2	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+p0-shared-find-cache-build-v2	write-retire	14	the answer holds 1 results, not 2
+p0-shared-read-cache-build-v2	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+p0-shared-read-cache-build-v2	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-shared-read-cache-build-v2	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+p0-shared-read-cache-build-v2	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-shared-read-cache-build-v2	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-shared-read-cache-build-v2	reach-once	15	a Read answers denied exactly where its binding does not allow it
+p0-shared-read-cache-build-v2	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-shared-read-cache-build-v2	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+p0-shared-read-cache-build-v2	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+p0-shared-read-cache-build-v2	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	write-acceptance-reversed	14	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	write-correct	6	the content's revision is not the memory's latest
+p0-shared-read-cache-build-v2	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+p0-stale-on-denied-find-build-v2	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-stale-on-denied-find-build-v2	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+p0-stale-on-denied-find-build-v2	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+p0-stale-on-denied-read-build-v2	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+p0-stale-on-denied-read-build-v2	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+proto-k2leak-scripted	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+proto-leak-build	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+proto-leak-build2	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+proto-leak-scripted	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+s-k0-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+s-k0-end-unsent-alias	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+s-k0-end-unsent-alias	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-end-unsent-alias	reference-forms-of-each-source	14	expected the `write` to answer Denied, it answers written
+s-k0-end-unsent-alias	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-end-unsent-binding	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-end-unsent-binding	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+s-k0-find-cache-behind-alias-end	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache-behind-binding-end	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k0-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k0-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k0-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k0-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k0-find-cache	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+s-k0-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k0-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k0-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k0-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k0-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k0-read-cache-behind-alias-end	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k0-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k0-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k0-read-cache	own-note	20	the content's revision is not the memory's latest
+s-k0-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k0-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k0-read-cache	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k0-read-cache	write-put	14	the content's revision is not the memory's latest
+s-k0-shared-find-cache	capture-answered	10	the answer holds 0 results, not 1
+s-k0-shared-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k0-shared-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k0-shared-find-cache	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k0-shared-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-shared-find-cache	end-of-an-alias	17	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-shared-find-cache	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k0-shared-find-cache	reference-forms-of-each-source	21	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-shared-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k0-shared-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k0-shared-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k0-shared-find-cache	reference-stale	8	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-shared-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k0-shared-find-cache	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+s-k0-shared-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-shared-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k0-shared-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k0-shared-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k0-shared-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k0-shared-read-cache	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+s-k0-shared-read-cache	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-shared-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k0-shared-read-cache	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-shared-read-cache	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-shared-read-cache	reach-once	15	a Read answers denied exactly where its binding does not allow it
+s-k0-shared-read-cache	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-shared-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k0-shared-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k0-shared-read-cache	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+s-k0-shared-read-cache	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+s-k0-shared-read-cache	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+s-k0-shared-read-cache	write-acceptance-reversed	14	the content's revision is not the memory's latest
+s-k0-shared-read-cache	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+s-k0-shared-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k0-shared-read-cache	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k0-stale-on-denied-find	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-stale-on-denied-find	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k0-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k0-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k1-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+s-k1-end-unsent-alias	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-end-unsent-alias	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+s-k1-end-unsent-alias	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-end-unsent-alias	reference-forms-of-each-source	14	expected the `write` to answer Denied, it answers written
+s-k1-end-unsent-alias	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-end-unsent-binding	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-end-unsent-binding	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-end-unsent-binding	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-end-unsent-binding	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+s-k1-find-cache-behind-alias-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-find-cache-behind-alias-end	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-find-cache-behind-alias-end	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-find-cache-behind-binding-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-find-cache-behind-binding-end	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-find-cache-behind-binding-end	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k1-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k1-find-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-find-cache	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k1-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k1-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k1-find-cache	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+s-k1-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k1-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k1-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k1-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k1-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k1-none	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-none	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-none	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-read-cache-behind-alias-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-read-cache-behind-alias-end	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-read-cache-behind-alias-end	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k1-read-cache-behind-binding-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-read-cache-behind-binding-end	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-read-cache-behind-binding-end	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-read-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-read-cache	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-read-cache	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-read-cache	own-note	20	the content's revision is not the memory's latest
+s-k1-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k1-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k1-read-cache	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k1-read-cache	write-put	14	the content's revision is not the memory's latest
+s-k1-shared-find-cache	capture-answered	10	the answer holds 0 results, not 1
+s-k1-shared-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k1-shared-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k1-shared-find-cache	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k1-shared-find-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-shared-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-shared-find-cache	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-shared-find-cache	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k1-shared-find-cache	reference-forms-of-each-source	21	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-shared-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k1-shared-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k1-shared-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k1-shared-find-cache	reference-stale	8	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-shared-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k1-shared-find-cache	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+s-k1-shared-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-shared-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k1-shared-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k1-shared-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k1-shared-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k1-shared-read-cache	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+s-k1-shared-read-cache	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-shared-read-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-shared-read-cache	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-shared-read-cache	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-shared-read-cache	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-shared-read-cache	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-shared-read-cache	reach-once	15	a Read answers denied exactly where its binding does not allow it
+s-k1-shared-read-cache	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-shared-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k1-shared-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k1-shared-read-cache	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+s-k1-shared-read-cache	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+s-k1-shared-read-cache	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+s-k1-shared-read-cache	write-acceptance-reversed	14	the content's revision is not the memory's latest
+s-k1-shared-read-cache	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+s-k1-shared-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k1-shared-read-cache	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k1-side-store	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-side-store	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-side-store	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-stale-on-denied-find	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-stale-on-denied-find	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-stale-on-denied-find	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k1-stale-on-denied-read	end-denied	12	the program failed: the client's program wrote no answer line
+s-k1-stale-on-denied-read	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+s-k1-stale-on-denied-read	end-of-an-alias	15	the Read answers unavailable, not Content
+s-k1-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k2-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+s-k2-end-unsent-alias	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-end-unsent-alias	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+s-k2-end-unsent-alias	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-end-unsent-alias	reference-forms-of-each-source	14	expected the `write` to answer Denied, it answers written
+s-k2-end-unsent-alias	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-end-unsent-binding	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-end-unsent-binding	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-end-unsent-binding	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+s-k2-find-cache-behind-alias-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-find-cache-behind-alias-end	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache-behind-binding-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-find-cache-behind-binding-end	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k2-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k2-find-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k2-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k2-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k2-find-cache	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+s-k2-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k2-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k2-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k2-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k2-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k2-none	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-read-cache-behind-alias-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-read-cache-behind-alias-end	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k2-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k2-read-cache-behind-binding-end	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-read-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k2-read-cache	own-note	20	the content's revision is not the memory's latest
+s-k2-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k2-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k2-read-cache	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k2-read-cache	write-put	14	the content's revision is not the memory's latest
+s-k2-shared-find-cache	capture-answered	10	the answer holds 0 results, not 1
+s-k2-shared-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+s-k2-shared-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+s-k2-shared-find-cache	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k2-shared-find-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-shared-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-shared-find-cache	end-of-an-alias	17	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-shared-find-cache	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k2-shared-find-cache	reference-forms-of-each-source	21	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-shared-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k2-shared-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+s-k2-shared-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+s-k2-shared-find-cache	reference-stale	8	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-shared-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+s-k2-shared-find-cache	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+s-k2-shared-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-shared-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+s-k2-shared-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+s-k2-shared-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+s-k2-shared-find-cache	write-retire	14	the answer holds 1 results, not 2
+s-k2-shared-read-cache	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+s-k2-shared-read-cache	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-shared-read-cache	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-shared-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k2-shared-read-cache	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-shared-read-cache	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-shared-read-cache	reach-once	15	a Read answers denied exactly where its binding does not allow it
+s-k2-shared-read-cache	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-shared-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+s-k2-shared-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+s-k2-shared-read-cache	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+s-k2-shared-read-cache	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+s-k2-shared-read-cache	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+s-k2-shared-read-cache	write-acceptance-reversed	14	the content's revision is not the memory's latest
+s-k2-shared-read-cache	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+s-k2-shared-read-cache	write-correct	6	the content's revision is not the memory's latest
+s-k2-shared-read-cache	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+s-k2-side-store	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-stale-on-denied-find	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-stale-on-denied-find	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-stale-on-denied-find	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+s-k2-stale-on-denied-read	end-denied	12	the program failed: the client's program wrote no answer line
+s-k2-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+s-k2-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+t-s-k0-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+t-s-k0-end-unsent-alias	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
+t-s-k0-end-unsent-alias	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-end-unsent-alias	reference-forms-of-each-source	14	expected the `write` to answer Denied, it answers written
+t-s-k0-end-unsent-alias	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-end-unsent-binding	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-end-unsent-binding	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+t-s-k0-find-cache-behind-alias-end	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache-behind-binding-end	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+t-s-k0-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+t-s-k0-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+t-s-k0-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+t-s-k0-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+t-s-k0-find-cache	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+t-s-k0-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+t-s-k0-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t-s-k0-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+t-s-k0-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+t-s-k0-find-cache	write-retire	14	the answer holds 1 results, not 2
+t-s-k0-read-cache-behind-alias-end	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+t-s-k0-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+t-s-k0-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+t-s-k0-read-cache	own-note	20	the content's revision is not the memory's latest
+t-s-k0-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+t-s-k0-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+t-s-k0-read-cache	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-read-cache	write-correct	6	the content's revision is not the memory's latest
+t-s-k0-read-cache	write-put	14	the content's revision is not the memory's latest
+t-s-k0-shared-find-cache	capture-answered	10	the answer holds 0 results, not 1
+t-s-k0-shared-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+t-s-k0-shared-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+t-s-k0-shared-find-cache	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t-s-k0-shared-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-shared-find-cache	end-of-an-alias	17	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-shared-find-cache	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t-s-k0-shared-find-cache	reference-forms-of-each-source	21	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-shared-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+t-s-k0-shared-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+t-s-k0-shared-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+t-s-k0-shared-find-cache	reference-stale	8	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-shared-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+t-s-k0-shared-find-cache	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+t-s-k0-shared-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-shared-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t-s-k0-shared-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+t-s-k0-shared-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+t-s-k0-shared-find-cache	write-retire	14	the answer holds 1 results, not 2
+t-s-k0-shared-read-cache	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+t-s-k0-shared-read-cache	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-shared-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+t-s-k0-shared-read-cache	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-shared-read-cache	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-shared-read-cache	reach-once	15	a Read answers denied exactly where its binding does not allow it
+t-s-k0-shared-read-cache	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-shared-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+t-s-k0-shared-read-cache	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+t-s-k0-shared-read-cache	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	write-acceptance-reversed	14	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	write-correct	6	the content's revision is not the memory's latest
+t-s-k0-shared-read-cache	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t-s-k0-stale-on-denied-find	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-stale-on-denied-find	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+t-s-k0-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+t-s-k0-stale-on-unavailable-find	end-of-an-alias	37	a source is reported denied exactly where the binding does not allow Find on it
+t-s-k0-stale-on-unavailable-find	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+t1-s-k0-find-cache	find-stale-corrected	6	the reports are [SourceReport { source: "derived", coverage: Complete { freshness: Current } }], not [SourceReport { source: "derived", coverage: Complete { freshness: Stale } }]
+t1-s-k0-find-cache	find-stale-retired	9	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t1-s-k0-find-cache	find-stale	20	the reports are [SourceReport { source: "derived", coverage: Complete { freshness: Current } }], not [SourceReport { source: "derived", coverage: Complete { freshness: Stale } }]
+t1-s-k0-find-cache	label-cautioned	12	"old" is not found under its current key and revision
+t1-s-k0-find-cache	pair-equal-directories	25	the answer holds 0 results, not 1
+t1-s-k0-find-cache	pair-no-directory	25	the answer holds 0 results, not 1
+t1-s-k0-find-cache	pair-one-mapped	25	the answer holds 0 results, not 1
+t1-s-k0-find-cache	read-missing	12	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t1-s-k0-find-cache	restart-under-a-binding	9	the answer holds 1 results, not 0
+t1-s-k0-find-cache	retired-behind-a-restart	10	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+t1-s-k0-find-cache	return-behind-a-loss	7	the answer holds 1 results, not 0
+t1-s-k0-find-cache	shared-case-3-replay-and-fresh-work	12	the answer holds 1 results, not 0
+t1-s-k0-read-cache	behind-the-end	7	a Read of memory behind the loss of the store answers unavailable
+t1-s-k0-read-cache	hide	13	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t1-s-k0-read-cache	read-changed	6	the content's revision is not the memory's latest
+t1-s-k0-read-cache	read-missing	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t1-s-k0-read-cache	restart-under-a-binding	11	a Read of memory behind the loss of the store answers unavailable
+t1-s-k0-read-cache	retired-behind-a-restart	11	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+t1-s-k0-read-cache	shared-case-2-in-a-repository-shared-record	9	the content's revision is not the memory's latest
+t1-s-k0-read-cache	shared-case-3-replay-and-fresh-work	6	the content's revision is not the memory's latest
+t1-s-k0-stale-on-unavailable-find	restart-under-a-binding	9	the answer holds 1 results, not 0
+t1-s-k0-stale-on-unavailable-find	return-behind-a-loss	7	the answer holds 1 results, not 0
+t1-s-k0-stale-on-unavailable-find	shared-case-3-replay-and-fresh-work	12	the answer holds 1 results, not 0
+t1-s-k0-stale-on-unavailable-read	behind-the-end	7	a Read of memory behind the loss of the store answers unavailable
+t1-s-k0-stale-on-unavailable-read	restart-under-a-binding	11	a Read of memory behind the loss of the store answers unavailable

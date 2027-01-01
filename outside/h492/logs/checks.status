@@ -1,0 +1,8 @@
+fmt exit 0
+markers exit 0
+literals exit 0
+clippy exit 0
+fixture exit 0
+nextest-conformance exit 0
+nextest-daemon exit 0
+done2

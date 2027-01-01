@@ -1,0 +1,2 @@
+check-nextest-conformance.log:     Summary [  24.988s] 356 tests run: 356 passed, 0 skipped
+check-nextest-daemon.log:     Summary [ 362.098s] 489 tests run: 489 passed (15 slow), 0 skipped
