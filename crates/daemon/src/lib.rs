@@ -2127,7 +2127,8 @@ struct FacadeScope {
     /// session the resolver names, since the question is not asked there, and behind a bind of the route's authority that
     /// changed a row, which the request had settled ahead of it.
     asked: Option<Option<u64>>,
-    /// `asked`, also behind such a bind: what the request reads of the session is compared with it then.
+    /// `asked`, once such a bind has written, and `None` ahead of that: what the request then reads of the session is
+    /// compared with it.
     read_from: Asked,
 }
 
@@ -2135,7 +2136,7 @@ struct FacadeScope {
 /// itself overtaken (`HandlerCore::is_overtaken`) ends by `overtaken`, which lets go of all it read and holds, and another
 /// follows it. Each answers to one more write transaction of the whole store that moved its count ([`MemoryStore::first_marks`]),
 /// whether it stood or was rolled back, so there is no other bound on them, and a request that is dropped ends them. Beside
-/// its mark it holds how many deletes had begun ahead of it.
+/// its mark it holds how many deletes had begun ahead of it: a wrap-up whose window a delete can have taken runs anew too.
 #[derive(Clone)]
 struct Turn(Arc<AtomicBool>, u64);
 
@@ -6004,6 +6005,8 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
         cached: bool,
     ) -> bool {
+        #[cfg(test)]
+        self.at_step("proof_asked");
         self.process_proves_session(session_id, project.root(), cached)
             && !self.can_lose_session(session_id, project)
     }
@@ -8442,9 +8445,9 @@ impl HandlerCore {
 
     /// Whether what a request has read behind its lineage question can be of a session that the question did not see: the
     /// store's count has moved from `asked`, as it stood ahead of that question, on a route that names a person, or on one
-    /// whose session this process does not hold proven there, or can prove anew behind a delete that began in the turn. A
-    /// call of another person or project can have made the session theirs since, and a delete of theirs have taken it again,
-    /// so that a second question finds nothing to refuse. Each
+    /// whose session this process does not hold proven there, or can prove anew behind a delete that began in the turn: so the
+    /// proof is looked at first, and the deletes behind it. A call of another person or project can have made the session
+    /// theirs since, and a delete of theirs have taken it again, so that a second question finds nothing to refuse. Each
     /// method that answers what it has read of the session, or writes by it, compares here behind the read, and ahead of an
     /// error of the read too, since the text of one can quote what a row holds. Where it is overtaken it runs anew from its
     /// first question ([`Turn`]). So the count decides, and lineage on another root in this process does not: that stands, and
@@ -8452,8 +8455,8 @@ impl HandlerCore {
     fn is_overtaken(&self, asked: Asked, route: &SessionBinding, turn: &Turn) -> bool {
         asked.is_some_and(|asked| asked != self.first_marks())
             && (route.principal.is_some()
-                || turn.1 != self.named_files.deletes()
-                || !self.process_serves(&route.session, &route.reader(), true))
+                || !self.process_serves(&route.session, &route.reader(), true)
+                || turn.1 != self.named_files.deletes())
     }
 
     /// Settles a read: `is_overtaken`, and behind an unmoved count `ask_again`, for lineage that this process alone holds.
@@ -8467,6 +8470,35 @@ impl HandlerCore {
             return Err(turn.overtaken());
         }
         self.ask_again(asked, binding).await
+    }
+
+    /// What `read` gives of a note's session to a write, an update or a dismissal, settled, and `None` where the session is
+    /// another's by now. Once the bind of the authority has written, no turn follows and nothing is refused (`asked` is
+    /// `None`), so a read across a first mark is made again here, behind a question of its own. A question that failed is
+    /// answered as what it is.
+    async fn read_for_note<T>(
+        &self,
+        scope: &FacadeScope,
+        turn: &Turn,
+        read: impl Fn() -> T,
+    ) -> Result<Option<T>, PreparedOutcome> {
+        let (mut read_from, route) = (scope.read_from, &scope.binding);
+        loop {
+            let found = read();
+            #[cfg(test)]
+            self.at_step(&format!("notes_read:{}", route.session));
+            self.settle_read(scope.asked, route, turn).await?;
+            if !self.is_overtaken(read_from, route, turn) {
+                return Ok(Some(found));
+            }
+            read_from = Some(self.first_marks());
+            match self.ask_lineage(&route.session, route).await {
+                Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved" => {
+                    return Ok(None);
+                }
+                answer => answer?,
+            };
+        }
     }
 
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
@@ -9980,10 +10012,14 @@ impl HandlerCore {
             .lock()
             .expect("transform snapshots mutex")
             .get(&session_id);
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_leased:{session_id}"));
         if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         let ready = match snapshot {
+            // A pass that commits nothing leaves a window and no mark, and a delete takes both while the question waits.
+            _ if turn.1 != self.named_files.deletes() => return turn.overtaken(),
             TransformSnapshotLookup::Ready(ready) => ready,
             TransformSnapshotLookup::LeaseBudgetExceeded => {
                 return Self::retryable_wrapup_response(
@@ -14901,14 +14937,14 @@ impl HandlerCore {
                 }
             }
         }
-        let read_from = asked;
+        let mut read_from = None;
         if bind_authority_for_write && let Some(arguments) = arguments {
             if store.is_some() && requested_project.is_some() {
                 self.ask_again(asked, &binding).await?;
             }
             // Where the bind changes a row, it is the request's first write, and no refusal stands behind it.
             if self.bind_facade_route_for_write(&store, channel, arguments, authority_domain)? {
-                asked = None;
+                read_from = asked.take();
             }
             #[cfg(test)]
             self.at_step(&format!("authority_looked:{bound_session}"));
@@ -15871,7 +15907,7 @@ impl HandlerCore {
         {
             return tool_error_result(format!("Error: {error}."));
         }
-        let facade_scope = match self
+        let mut facade_scope = match self
             .resolve_facade_scope(channel, Some(args), "notes", is_mutation)
             .await
         {
@@ -15907,8 +15943,8 @@ impl HandlerCore {
             self.log_missing_facade_command_id(session, prompt_surface::EIDNARA_NOTE_TOOL, action);
         }
 
-        let (asked, binding) = (facade_scope.asked.and(looked), &facade_scope.binding);
-        let mut read_from = facade_scope.read_from.and(looked);
+        facade_scope.asked = facade_scope.asked.and(looked);
+        let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
         match action {
             "write" => {
                 let Some(content) = non_empty_string_arg(args, "content") else {
@@ -15916,15 +15952,17 @@ impl HandlerCore {
                         "Error: 'content' is required when action is 'write'.",
                     );
                 };
-                let anchor = store
-                    .load(session)
-                    .ok()
+                let read = || store.load(session).ok();
+                let loaded = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(loaded) => loaded,
+                    Err(outcome) => return outcome,
+                };
+                // In a session that is another's by now the note is stored, and answered by nothing that stands there: no anchor, no receipt, no note of the same words.
+                let is_his = loaded.is_some();
+                let command_id = command_id.filter(|_| is_his);
+                let anchor = loaded
+                    .flatten()
                     .and_then(|loaded| loaded.meta.newest_live_block_id);
-                if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
-                    return outcome;
-                }
-                // A bind that has written leaves nothing to refuse. The note is then stored, without what was read across a mark.
-                let anchor = anchor.filter(|_| !self.is_overtaken(read_from, binding, &turn));
                 let condition = string_arg(args, "surface_condition")
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
@@ -16001,7 +16039,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let (note_id, saved) = tx.insert_note_once(NoteInput {
+                                let note = NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -16011,7 +16049,8 @@ impl HandlerCore {
                                     surface_condition: None,
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
-                                })?;
+                                };
+                                let (note_id, saved) = tx.insert_note_once(note, is_his)?;
                                 let answer = if saved {
                                     format!("Saved session note #{note_id}.")
                                 } else {
@@ -16127,21 +16166,10 @@ impl HandlerCore {
                     Ok(compile) => compile,
                     Err(error) => return tool_error_result(format!("Error: {error}.")),
                 };
-                let current = loop {
-                    let current = store.get_note_by_id(project, session, note_id);
-                    #[cfg(test)]
-                    self.at_step(&format!("notes_read:{session}"));
-                    if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
-                        return outcome;
-                    }
-                    if !self.is_overtaken(read_from, binding, &turn) {
-                        break current;
-                    }
-                    // The bind has written, so no turn follows: the request asks and reads again here, and in a session that is another's by now his note does not stand.
-                    read_from = Some(self.first_marks());
-                    if self.ask_lineage(&binding.session, binding).await.is_err() {
-                        break Ok(None);
-                    }
+                let read = || store.get_note_by_id(project, session, note_id);
+                let current = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(current) => current.unwrap_or(Ok(None)),
+                    Err(outcome) => return outcome,
                 };
                 let current = match current {
                     Ok(note) => note.filter(|note| {
@@ -16245,12 +16273,15 @@ impl HandlerCore {
                     );
                 };
                 let resolution = string_arg(args, "content");
-                if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
-                    return outcome;
+                match self.read_for_note(&facade_scope, &turn, || ()).await {
+                    Ok(Some(())) => {}
+                    Ok(None) => {
+                        return tool_error_result(format!(
+                            "Error: Note #{note_id} not found in your session/project or already dismissed."
+                        ));
+                    }
+                    Err(outcome) => return outcome,
                 }
-                // Behind a bind that has written, as in the update above.
-                let is_anothers = self.is_overtaken(read_from, binding, &turn)
-                    && self.ask_lineage(&binding.session, binding).await.is_err();
                 facade_command_outcome(
                     store.with_facade_command(
                         facade_scope.route_project_root.as_str(),
@@ -16261,11 +16292,9 @@ impl HandlerCore {
                         action,
                         command_id.as_deref(),
                         |tx| {
-                            let dismissed = if is_anothers {
-                                None
-                            } else {
-                                tx.dismiss_note(project, session, note_id, resolution, now)?
-                            };
+                            let dismissed = tx
+                                .dismiss_note(project, session, note_id, resolution, now)
+                                ?;
                             match dismissed {
                                 Some(_) => facade_text_response(
                                     format!("Note #{note_id} dismissed."),

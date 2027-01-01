@@ -8389,9 +8389,13 @@ impl<'a> FacadeMutationTxn<'a> {
     /// same project and session, holds no condition, is not of a turn that the user took back
     /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
     /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
-    /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
-    /// moved, is refused as an insert is.
-    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
+    /// owner. A write with a condition always inserts, and so does one that does not look (`looks`). A caller of another
+    /// project, or one whose notes authority has moved, is refused as an insert is.
+    pub fn insert_note_once(
+        &self,
+        input: NoteInput<'_>,
+        looks: bool,
+    ) -> Result<(i64, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8406,7 +8410,7 @@ impl<'a> FacadeMutationTxn<'a> {
             input.anchor_block_id,
         )
         .map_err(|error| self.note_redaction(error))?;
-        let standing: Option<i64> = if input.surface_condition.is_none() {
+        let standing: Option<i64> = if looks && input.surface_condition.is_none() {
             self.tx
                 .query_row(
                     "SELECT id FROM notes
@@ -24398,7 +24402,7 @@ mod tests {
                     "write",
                     Some(command_id),
                     |tx| {
-                        written = Some(tx.insert_note_once(NoteInput {
+                        let note = NoteInput {
                             project_path: "/project",
                             route_project_root: None,
                             session_id: "ses",
@@ -24406,7 +24410,8 @@ mod tests {
                             surface_condition,
                             anchor_block_id: Some(command_id),
                             now_ms: 1,
-                        })?);
+                        };
+                        written = Some(tx.insert_note_once(note, true)?);
                         Ok(b"{}".to_vec())
                     },
                 )
@@ -24471,7 +24476,7 @@ mod tests {
                 "write",
                 Some(command_id),
                 |tx| {
-                    tx.insert_note_once(NoteInput {
+                    let note = NoteInput {
                         project_path: "/project",
                         route_project_root: None,
                         session_id: "ses",
@@ -24479,8 +24484,9 @@ mod tests {
                         surface_condition: None,
                         anchor_block_id: None,
                         now_ms: 1,
-                    })
-                    .map(|written| format!("{written:?}").into_bytes())
+                    };
+                    tx.insert_note_once(note, true)
+                        .map(|written| format!("{written:?}").into_bytes())
                 },
             )
         };

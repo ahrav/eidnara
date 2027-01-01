@@ -781,7 +781,8 @@ impl NamedFiles {
             .delete_session(session);
     }
 
-    /// The deletion count, past a poisoned memo as the calls that advance it.
+    /// The deletion count, past a poisoned memo as the calls that advance it. A delete advances it ahead of its first change
+    /// of a store too, and the compares of `lib.rs` (`is_overtaken`) go by that.
     pub(crate) fn deletes(&self) -> u64 {
         let memo = self.memo.lock();
         memo.unwrap_or_else(std::sync::PoisonError::into_inner)

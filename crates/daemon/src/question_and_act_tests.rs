@@ -1740,27 +1740,36 @@ async fn a_recomp_that_runs_anew_meets_no_claim_of_its_own() {
 }
 
 /// Behind bob's read of her session she deletes it and his own pass makes it anew, so this process holds it proven for him, and
-/// his mark where he is named, when the status compares. It rejects a compare that leaves out a route whose session stands
-/// proven by then, as the second question does.
+/// his mark where he is named, when the status compares. In the last case both stand in the compare itself, where it asks for
+/// the proof. It rejects a compare that leaves out a route whose session stands proven by then, as the second question does,
+/// and one that looks at the deletes ahead of the proof.
 #[tokio::test(flavor = "current_thread")]
 async fn a_status_runs_anew_also_where_his_own_session_stands_by_then() {
-    for is_of_persons in [true, false] {
-        let (handler, store, _dir, root) = if is_of_persons {
+    for (is_of_persons, is_in_the_compare) in [(true, false), (false, false), (false, true)] {
+        let (handler, store, _dir, _root) = if is_of_persons {
             persons_over_an_empty_store()
         } else {
-            two_projects_of_one_id()
+            let made = two_projects_of_one_id();
+            bind_ses(&made.0, HERS, &made.3);
+            made
         };
-        if !is_of_persons {
-            bind_ses(&handler, HERS, &root);
-        }
         let hers = Arc::clone(&handler);
         leave_at(&handler, ASKED, move || {
             her_request(&hers, her_state_sync())
         });
-        let both = Arc::clone(&handler);
-        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+        let (both, arms) = (Arc::clone(&handler), Arc::clone(&handler));
+        let delete_and_pass = move || {
             her_delete(&both);
             request_of(HIS, &both, stored_window());
+            let his = both.facade_binding(test_route(HIS)).unwrap();
+            assert!(both.process_serves("ses", &his.reader(), true));
+        };
+        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+            if is_in_the_compare {
+                leave_at(&arms, "proof_asked", delete_and_pass);
+            } else {
+                delete_and_pass();
+            }
         }));
         let answer = answer_on(&handler, HIS, status_with_segments()).await;
         assert!(answer.contains("\"ok\":true"), "{answer}");
@@ -2036,79 +2045,125 @@ async fn an_update_that_bound_its_routes_authority_reads_again_behind_her_delete
     let (hers, pass) = (Arc::clone(&handler), her_first_pass(&handler));
     leave_at(&handler, AUTHORITY_LOOKED, move || {
         pass();
-        let note = json!({ "action": "write", "content": HER_WORDS });
-        her_request(&hers, facade_call("eidnara_note", note));
+        her_request(&hers, note_act("write", 1, HER_WORDS, "c1"));
+        let deletes = Arc::clone(&hers);
+        leave_at(&hers, NOTES_READ, move || her_delete(&deletes));
     });
-    let deletes = Arc::clone(&handler);
-    leave_at(&handler, NOTES_READ, move || her_delete(&deletes));
     let mut act = update_of_note(1);
     act["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
     let answer = answer_on(&handler, HIS, act).await;
     assert!(answer.contains("Note #1 not found"), "{answer}");
+    assert!(handler.step_hooks.lock().unwrap().is_empty(), "she deleted");
 }
 
 /// Her pass and her note stand behind a bind that changed a row, so bob's request is refused no more. It changes nothing of
-/// her note and stores no anchor of hers. The control: behind another session's mark his own note is updated. It rejects a
-/// bind that settles what is read behind it, and an answer that no note stands wherever the count has moved.
+/// her note, and answers by none of her receipts, her words or her anchor. The control: behind another session's mark his own
+/// note is changed, and a new one has its anchor. It rejects a bind that settles what is read behind it, an answer that no
+/// note stands wherever the count has moved, and an anchor that is dropped there.
 #[tokio::test(flavor = "current_thread")]
 async fn a_note_that_bound_its_routes_authority_uses_nothing_read_across_a_first_mark() {
-    let of_the_project = |mut act: Value| {
-        act["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
-        act
-    };
-    let dismissal = || facade_call("eidnara_note", json!({ "action": "dismiss", "note_id": 1 }));
-    for (act, is_hers, told) in [
-        (update_of_note(1), true, "Note #1 not found"),
-        (update_of_note(1), false, "Updated note #1: another"),
-        (dismissal(), true, "Note #1 not found"),
-        (dismissal(), false, "Note #1 dismissed"),
-        (facade_call("eidnara_note", note_write()), true, "Saved"),
+    let hers_stands = format!("{HER_WORDS} active m5#0");
+    let both_stand = format!("{hers_stands}, {HER_WORDS} active none");
+    for (act, words, is_hers, told, notes) in [
+        ("update", "b", true, "#1 not found", &*hers_stands),
+        ("update", "b", false, "Updated note #1", "b active m5#0"),
+        ("dismiss", "", true, "#1 not found", &*hers_stands),
+        ("dismiss", "", false, "#1 dismissed", "a dismissed m5#0"),
+        ("write", HER_WORDS, true, "note #2.", &*both_stand),
+        ("write", "b", false, "#2.", "a active m5#0, b active m5#0"),
     ] {
         let (handler, store, _dir, root) = persons_over_an_empty_store();
         raise_a_project_of_no_root(&store);
-        let note = |content: &str| {
-            let note = json!({ "action": "write", "content": content });
-            facade_call("eidnara_note", note)
-        };
         if !is_hers {
-            request_of(HIS, &handler, note("his own"));
+            request_of(HIS, &handler, stored_window());
+            request_of(HIS, &handler, note_act("write", 1, "a", "c0"));
         }
         let (hers, marked) = (Arc::clone(&handler), Arc::clone(&store));
-        let (pass, her_note) = (her_first_pass(&handler), note(HER_WORDS));
+        let pass = her_first_pass(&handler);
         leave_at(&handler, AUTHORITY_LOOKED, move || {
             if is_hers {
                 pass();
-                her_request(&hers, her_note);
+                her_request(&hers, note_act("write", 1, HER_WORDS, "c1"));
+                answer_apart(HERS, &hers, note_act("dismiss", 99, "", "c1"));
             } else {
                 mark_another_session(&marked, &root, 0);
             }
         });
-        let answer = answer_on(&handler, HIS, of_the_project(act.clone())).await;
+        let mut his = note_act(act, 1, words, "c1");
+        his["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
+        let answer = answer_on(&handler, HIS, his).await;
         assert!(answer.contains(told), "{act}: {answer}");
-        let first = "SELECT content || iif(status = 'dismissed', status, ''),
-                            (SELECT max(anchor_block_id) FROM notes WHERE content = 'a note')
-                     FROM notes WHERE id = 1";
-        let first = store.with_conn_for_test(|conn| {
-            conn.query_row(first, [], |row| Ok((row.get(0)?, row.get(1)?)))
-        });
-        let (content, anchor): (String, Option<String>) = first.unwrap();
-        assert_eq!(content == HER_WORDS, is_hers, "{act}: {content}");
-        assert_eq!(anchor, None, "{act}");
+        assert_eq!(notes_of(&store), notes, "{act}");
+        let receipts = "SELECT count(*) FROM facade_mutation_ledger";
+        let receipts =
+            store.with_conn_for_test(|conn| conn.query_row(receipts, [], |row| row.get(0)));
+        let receipts: i64 = receipts.unwrap();
+        assert_eq!(receipts, 2, "{act}: two of hers, or two of his");
     }
 }
 
-/// The pass commits nothing, so it moves no count and leaves its root and its window in this process alone. It rejects a
-/// wrap-up that answers by the window ahead of the question about that root.
+fn note_act(action: &str, id: i64, content: &str, command: &str) -> Value {
+    let act = json!({ "action": action, "note_id": id, "content": content, "command_id": command });
+    facade_call("eidnara_note", act)
+}
+
+/// Each note by its words, its state and its anchor.
+fn notes_of(store: &MemoryStore) -> String {
+    let notes = "SELECT group_concat(content || ' ' || status || ' ' || ifnull(anchor_block_id, 'none'), ', ')
+                 FROM (SELECT * FROM notes ORDER BY id)";
+    let notes = store.with_conn_for_test(|conn| conn.query_row(notes, [], |row| row.get(0)));
+    notes.unwrap()
+}
+
+/// The store's rows of sessions cannot be read behind a bind that changed a row and another session's mark. It rejects an
+/// update and a dismissal that take this for a session that is another's, and one that keeps a receipt of it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_that_bound_its_routes_authority_tells_a_question_that_failed() {
+    for (act, told) in [
+        ("update", "Updated note #1"),
+        ("dismiss", "Note #1 dismissed"),
+    ] {
+        let (handler, store, _dir, root) = persons_over_an_empty_store();
+        raise_a_project_of_no_root(&store);
+        request_of(HIS, &handler, note_act("write", 1, "his own", "c0"));
+        let marked = Arc::clone(&store);
+        leave_at(&handler, AUTHORITY_LOOKED, move || {
+            mark_another_session(&marked, &root, 0);
+            let away = "ALTER TABLE cache_state RENAME TO away";
+            marked.execute_tag_sql_for_test(away).unwrap();
+        });
+        let mut his = note_act(act, 1, "another", "c1");
+        his["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
+        let answer = answer_on(&handler, HIS, his.clone()).await;
+        assert!(answer.contains("store_unavailable"), "{act}: {answer}");
+        assert_eq!(notes_of(&store), "his own active none", "{act}");
+        let back = "ALTER TABLE away RENAME TO cache_state";
+        store.execute_tag_sql_for_test(back).unwrap();
+        let answer = answer_on(&handler, HIS, his).await;
+        assert!(answer.contains(told), "{act}: {answer}");
+    }
+}
+
+/// The pass commits nothing, so it moves no count and leaves its root and its window in this process alone. In the second case
+/// her delete takes both while the wrap-up asks. It rejects a wrap-up that answers by the window ahead of the question about
+/// that root, and one that goes on with a window which a delete has taken.
 #[tokio::test(flavor = "current_thread")]
 async fn a_wrapup_tells_nothing_of_a_window_that_another_projects_pass_left_without_a_row() {
-    let (handler, store, _dir, root) = two_projects_of_one_id();
-    bind_ses(&handler, HERS, &root);
-    list_a_tool_for_him(&handler);
-    let hers = Arc::clone(&handler);
-    leave_at(&handler, WRAPUP_ADMITTED, move || {
-        request_of(HERS, &hers, window_that_commits_nothing());
-    });
-    let answer = answer_on(&handler, OTHER, wrapup_ses()).await;
-    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.first_marks(), 0);
+    let (empty, _, _empty_dir, _) = two_projects_of_one_id();
+    let absent = answer_on(&empty, OTHER, wrapup_ses()).await;
+    for (is_deleted, told) in [(false, ANOTHER_ROOTS_SESSION), (true, &absent)] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        bind_ses(&handler, HERS, &root);
+        list_a_tool_for_him(&handler);
+        let (hers, deletes) = (Arc::clone(&handler), Arc::clone(&handler));
+        leave_at(&handler, WRAPUP_ADMITTED, move || {
+            request_of(HERS, &hers, window_that_commits_nothing());
+        });
+        if is_deleted {
+            leave_at(&handler, "wrapup_leased:ses", move || her_delete(&deletes));
+        }
+        let answer = answer_on(&handler, OTHER, wrapup_ses()).await;
+        assert_eq!(answer, told);
+        assert_eq!(store.first_marks(), 0);
+    }
 }
