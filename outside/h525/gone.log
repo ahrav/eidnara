@@ -1,0 +1,10 @@
+gone-retire-proto (retire): 1915 questions, 120 of 1161 records gone; 38 questions met a reference that was gone; Finds 1953, rounds at most 2; writes on the question's path 42, behind it 0; a question that met one, from its first Find to its last answer: median 48.9 ms, 95th 73.6 ms; a question that met none: median 14.3 ms; results that are gone in the last answers: 0
+gone-tombstone-proto (tombstone): 1915 questions, 120 of 1161 records gone; 38 questions met a reference that was gone; Finds 1953, rounds at most 2; writes on the question's path 0, behind it 42; a question that met one, from its first Find to its last answer: median 26.9 ms, 95th 47.1 ms; a question that met none: median 14.5 ms; results that are gone in the last answers: 0
+gone-known-proto (known): 1915 questions, 120 of 1161 records gone; 0 questions met a reference that was gone; Finds 1915, rounds at most 1; writes on the question's path 0, behind it 0; a question that met one, from its first Find to its last answer: median 0.0 ms, 95th 0.0 ms; a question that met none: median 14.6 ms; results that are gone in the last answers: 0
+gone-retire-tip (retire): 1915 questions, 120 of 1161 records gone; 36 questions met a reference that was gone; Finds 1952, rounds at most 3; writes on the question's path 40, behind it 0; a question that met one, from its first Find to its last answer: median 51.2 ms, 95th 103.9 ms; a question that met none: median 14.6 ms; results that are gone in the last answers: 0
+last answers: retire against tombstone 1915 of 1915 equal; retire against known 1915; tombstone against known 1915; retire at the tip against retire on the prototype 1610
+rounds: retire [[1,1877],[2,38]], tombstone [[1,1877],[2,38]], known [[1,1915]], tip retire [[1,1879],[2,35],[3,1]]
+retire: in the questions that met one: Finds 76, find ms 1605, write ms 396, gone found 42
+tombstone: in the questions that met one: Finds 76, find ms 1183, write ms 0, gone found 42
+tip retire: in the questions that met one: Finds 73, find ms 1609, write ms 380, gone found 40
+5745: memory:complete::current host_records:complete::current host_references:complete::stale

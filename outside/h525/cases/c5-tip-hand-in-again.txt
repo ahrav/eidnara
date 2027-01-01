@@ -1,0 +1,57 @@
+gateway: /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {"--hand-in-agai":"--hand-in-again"}; principal h525-cases-tip2
+
+The index: six tickets as the host handed them in, each open then.
+> {"write":{"request_id":"w1","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z1","deadline_ms":5000,"refer":{"key":"z/1","revision":1,"order":1,"fields":["zephyrine ticket 1","state: open"]}}}
+< {"request_id":"w1","outcome":"written","key":"z/1","revision":1}
+
+
+> {"write":{"request_id":"w2","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z2","deadline_ms":5000,"refer":{"key":"z/2","revision":1,"order":1,"fields":["zephyrine ticket 2","state: open"]}}}
+< {"request_id":"w2","outcome":"written","key":"z/2","revision":1}
+
+
+> {"write":{"request_id":"w3","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z3","deadline_ms":5000,"refer":{"key":"z/3","revision":1,"order":1,"fields":["zephyrine ticket 3","state: open"]}}}
+< {"request_id":"w3","outcome":"written","key":"z/3","revision":1}
+
+
+> {"write":{"request_id":"w4","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z4","deadline_ms":5000,"refer":{"key":"z/4","revision":1,"order":1,"fields":["zephyrine ticket 4","state: open"]}}}
+< {"request_id":"w4","outcome":"written","key":"z/4","revision":1}
+
+
+> {"write":{"request_id":"w5","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z5","deadline_ms":5000,"refer":{"key":"z/5","revision":1,"order":1,"fields":["zephyrine ticket 5","state: open"]}}}
+< {"request_id":"w5","outcome":"written","key":"z/5","revision":1}
+
+
+> {"write":{"request_id":"w6","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z6","deadline_ms":5000,"refer":{"key":"z/6","revision":1,"order":1,"fields":["zephyrine ticket 6","state: open"]}}}
+< {"request_id":"w6","outcome":"written","key":"z/6","revision":1}
+
+c5a. The reader's limit is 2; tickets 1 to 4 are closed now and the host sends them live.
+> {"find":{"request_id":"f7","handle":"H","query":"zephyrine open","sources":["memory","host_records","host_references"],"limit":2,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"z/1","revision":2,"fields":["zephyrine ticket 1","state: closed"]},{"source":"host_records","key":"z/2","revision":2,"fields":["zephyrine ticket 2","state: closed"]},{"source":"host_records","key":"z/3","revision":2,"fields":["zephyrine ticket 3","state: closed"]},{"source":"host_records","key":"z/4","revision":2,"fields":["zephyrine ticket 4","state: closed"]}]}}
+< {"request_id":"f7","results":[{"source":"host_references","key":"z/1","revision":1},{"source":"host_references","key":"z/2","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c5b. The host's own rule: the same Find asked for twice the limit.
+> {"find":{"request_id":"f8","handle":"H","query":"zephyrine open","sources":["memory","host_records","host_references"],"limit":4,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"z/1","revision":2,"fields":["zephyrine ticket 1","state: closed"]},{"source":"host_records","key":"z/2","revision":2,"fields":["zephyrine ticket 2","state: closed"]},{"source":"host_records","key":"z/3","revision":2,"fields":["zephyrine ticket 3","state: closed"]},{"source":"host_records","key":"z/4","revision":2,"fields":["zephyrine ticket 4","state: closed"]}]}}
+< {"request_id":"f8","results":[{"source":"host_references","key":"z/1","revision":1},{"source":"host_references","key":"z/2","revision":1},{"source":"host_references","key":"z/3","revision":1},{"source":"host_references","key":"z/4","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c5c. The host drops each reference whose key it sent and cuts at 2: []
+
+c5d. The host hands the four closed tickets in again, at order 2, with the state they have now.
+> {"write":{"request_id":"w9","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z/1-2","deadline_ms":5000,"refer":{"key":"z/1","revision":2,"order":2,"fields":["zephyrine ticket 1","state: closed"]}}}
+< {"request_id":"w9","outcome":"written","key":"z/1","revision":2}
+
+
+> {"write":{"request_id":"w10","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z/2-2","deadline_ms":5000,"refer":{"key":"z/2","revision":2,"order":2,"fields":["zephyrine ticket 2","state: closed"]}}}
+< {"request_id":"w10","outcome":"written","key":"z/2","revision":2}
+
+
+> {"write":{"request_id":"w11","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z/3-2","deadline_ms":5000,"refer":{"key":"z/3","revision":2,"order":2,"fields":["zephyrine ticket 3","state: closed"]}}}
+< {"request_id":"w11","outcome":"written","key":"z/3","revision":2}
+
+
+> {"write":{"request_id":"w12","handle":"H","source":"host_references","write_id":"h525-cases-tip2-z/4-2","deadline_ms":5000,"refer":{"key":"z/4","revision":2,"order":2,"fields":["zephyrine ticket 4","state: closed"]}}}
+< {"request_id":"w12","outcome":"written","key":"z/4","revision":2}
+
+c5e. The doubled Find behind those hand-ins.
+> {"find":{"request_id":"f13","handle":"H","query":"zephyrine open","sources":["memory","host_records","host_references"],"limit":4,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"z/1","revision":2,"fields":["zephyrine ticket 1","state: closed"]},{"source":"host_records","key":"z/2","revision":2,"fields":["zephyrine ticket 2","state: closed"]},{"source":"host_records","key":"z/3","revision":2,"fields":["zephyrine ticket 3","state: closed"]},{"source":"host_records","key":"z/4","revision":2,"fields":["zephyrine ticket 4","state: closed"]}]}}
+< {"request_id":"f13","results":[{"source":"host_references","key":"z/5","revision":1},{"source":"host_references","key":"z/6","revision":1},{"source":"memory","key":"mem_ee56e44ca66619ccba6349060112434a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_18ad3454bea80a7c83bc8442a818c0ba","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c5f. The host drops each reference whose key it sent and cuts at 2: [{"source":"host_references","key":"z/5","revision":1},{"source":"host_references","key":"z/6","revision":1}]

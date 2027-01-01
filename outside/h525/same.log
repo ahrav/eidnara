@@ -7,3 +7,4 @@ tip-day against proto-day (naive): 7660 Finds, 6054 with the same results and re
   first: w1-2 naive 10: m:mem_2ba939ab0158e89ff8848307eb6b629a@1 h:pr/1021@11 h:pr/1243@17 h:pr/1698@50 h:pr/2082@11 h:pr/2248@12 h:pr/76@111 r:pr/1021@11 r:pr/2248@12 | m:mem_2ba939ab0158e89ff8848307eb6b629a@1 h:pr/1021@11 h:pr/1243@17 h:pr/1698@50 h:pr/2082@11 h:pr/2248@12 h:pr/76@111
 tip-v1 against proto-v1: 7660 Finds, 7660 with the same results and reports, 0 with others, 0 not in proto-v1
 tip-day against tip-v1 (live): 7660 Finds, 7660 with the same results and reports, 0 with others, 0 not in tip-v1
+tip-day-l12 against proto-day-l12 (live, index): 7660 Finds, 7660 with the same results and reports, 0 with others, 0 not in proto-day-l12

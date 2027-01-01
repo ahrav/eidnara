@@ -47,5 +47,19 @@ It is for measurement and not for landing.
 - `logs/`: the builds, the payloads, the check of the eight locked inputs, and the repository's checks as they ran on
   the prototype.
 
+Added behind the first commit of these records:
+
+- The second commit that changes the product's tree, `0d2c9fc54f` (`README.md`, `docs/portable-contract.md`): the
+  words for a host that takes both roads in one Find, true of the tip as it stands. `logs/docs-*.log` are the checks
+  that ran with them in the tree.
+- `drive.ts` takes `--limits=1,2` and `--gateway-args=--scan-bound,170`; `tables-day-l12.md` is the first,
+  `reports.ts` and `reports-sb170.log` hold the second (the two runs by their reports alone, where the model does not
+  speak). `audit.ts`, `audit.log`: every answer of every run against the client rules that need no model.
+- `cases2.ts --hand-in-again`, `cases/c5-tip-hand-in-again.txt`: case c5 with the contract's hand-in done first.
+- `gone.ts`, `gone.log`, `runs/gone-*.jsonl.gz`: 120 of the remote's records gone for the reader, and the three roads
+  of the fourth finding (`retire`, `tombstone`, `known`).
+- `runs/repair-2.jsonl.gz`: the second run of `repair.ts`, which gives a write's time by its kind.
+  `runs/recheck-time.jsonl.gz`: the times once more at 09:57 UTC, with three times the references in the workspace.
+
 The scripts name the seat's own paths (`/home/tsw/research/outside`, the scratch directory in `scratch-path`, the
 builds under it) and run under Bun 1.3.14 with the Node of line 24 first on the PATH.

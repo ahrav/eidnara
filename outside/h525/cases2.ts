@@ -27,4 +27,14 @@ const doubled = await say("c5b. The host's own rule: the same Find asked for twi
 const sent = new Set(closed.map((candidate) => candidate.key));
 const cut = doubled.results.filter((result: any) => !(result.source === "host_references" && sent.has(result.key))).slice(0, 2);
 console.log(`\nc5c. The host drops each reference whose key it sent and cuts at 2: ${JSON.stringify(cut)}`);
+// c5d. The contract's own duty first: the host hands in again each record whose handed-in field no longer holds
+// (the four closed tickets, at the next order), then keeps its rule.
+if (process.argv.includes("--hand-in-again")) {
+    for (const candidate of closed) {
+        await say(candidate.key === "z/1" ? "c5d. The host hands the four closed tickets in again, at order 2, with the state they have now." : "", { write: { request_id: `w${++n}`, handle, source: "host_references", write_id: `${principal}-${candidate.key}-2`, deadline_ms: 5000, refer: { key: candidate.key, revision: 2, order: 2, fields: candidate.fields } } });
+    }
+    const again = await say("c5e. The doubled Find behind those hand-ins.", find(4));
+    const cutAgain = again.results.filter((result: any) => !(result.source === "host_references" && sent.has(result.key))).slice(0, 2);
+    console.log(`\nc5f. The host drops each reference whose key it sent and cuts at 2: ${JSON.stringify(cutAgain)}`);
+}
 await gateway.end();

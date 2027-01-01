@@ -1,0 +1,5 @@
+tip-day-sb170 against proto-day-sb170: 7660 Finds, 7660 with the same reports, 6052 with the same results; a key under two sources in 1563 answers of tip-day-sb170 and 0 of proto-day-sb170
+  tip-day-sb170: 7232 Finds: memory:complete::current host_records:complete::current host_references:complete::stale
+  tip-day-sb170: 428 Finds: memory:complete::current host_records:complete::current host_references:partial:scan_bound:stale
+  proto-day-sb170: 7232 Finds: memory:complete::current host_records:complete::current host_references:complete::stale
+  proto-day-sb170: 428 Finds: memory:complete::current host_records:complete::current host_references:partial:scan_bound:stale

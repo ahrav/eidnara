@@ -1,0 +1,7 @@
+tip-day-dl10 against proto-day-dl10: 7660 Finds, 5930 with the same reports, 6624 with the same results; a key under two sources in 0 answers of tip-day-dl10 and 0 of proto-day-dl10
+  tip-day-dl10: 4367 Finds: memory:unavailable:: host_records:complete::current host_references:complete::stale
+  tip-day-dl10: 3164 Finds: memory:unavailable:: host_records:complete::current host_references:partial:deadline:stale
+  tip-day-dl10: 129 Finds: memory:unavailable:: host_records:complete::current host_references:unavailable::
+  proto-day-dl10: 5967 Finds: memory:unavailable:: host_records:complete::current host_references:complete::stale
+  proto-day-dl10: 127 Finds: memory:unavailable:: host_records:complete::current host_references:unavailable::
+  proto-day-dl10: 1566 Finds: memory:unavailable:: host_records:complete::current host_references:partial:deadline:stale

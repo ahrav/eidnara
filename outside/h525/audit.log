@@ -1,0 +1,12 @@
+459600 Finds of every run: 0 with more results than the limit asked, 0 with two results of one source and key, 0 with a source reported twice, 0 with a result of a source that reports denied or unavailable; 35089 with one key under two sources
+  398320  host_records complete current
+  366824  host_references complete stale
+  856  host_references partial scan_bound stale
+  459600  memory complete current
+16469 Finds of every run: 0 with more results than the limit asked, 0 with two results of one source and key, 0 with a source reported twice, 0 with a result of a source that reports denied or unavailable; 52 with one key under two sources
+  16086  host_records complete current
+  11100  host_references complete stale
+  4730  host_references partial deadline stale
+  256  host_references unavailable
+  1149  memory complete current
+  15320  memory unavailable

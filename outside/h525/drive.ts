@@ -17,6 +17,8 @@ const option = (name: string) => rest.find((word) => word.startsWith(`--${name}=
 const LIMITS = (option("limits") ?? "5,10,16,32").split(",").map(Number);
 const every = Number(option("every") ?? "1");
 const PAGE = Number(option("page") ?? "100");
+// The deadline of each Find in milliseconds.
+const DEADLINE = Number(option("deadline") ?? "5000");
 const families = option("families")?.split(",");
 const roads = roadList.split(",");
 const extra = Object.fromEntries(rest.filter((word) => !word.startsWith("--") && word.includes("=")).map((word) => [word.slice(0, word.indexOf("=")), word.slice(word.indexOf("=") + 1)]));
@@ -41,16 +43,18 @@ const level = (copy: Copy) => {
     return held !== undefined && held.fields.length === copy.meta.length && held.fields.every((field, at) => field === copy.meta[at]);
 };
 
-const gateway = new Gateway(program, extra);
+// Arguments of the gateway itself, as --gateway-args=--scan-bound,170.
+const gatewayArgs = option("gateway-args")?.split(",") ?? [];
+const gateway = new Gateway(program, extra, gatewayArgs);
 const v1 = rest.includes("--v1");
 const SOURCES = v1 ? ["memory", "host_records"] : ["memory", "host_records", "host_references"];
 const bound = await gateway.bind(principal, `${principal}-${run}`, SOURCES, ["find", "read"], v1 ? [1] : [2]);
 const handle: string = bound.handle;
-const lines: string[] = [JSON.stringify({ run, program, env: extra, index, order: option("order") ?? "mhr", roads, limits: LIMITS, every, page: PAGE, live: live.length, references: Object.keys(ledger).length, bound: { ...bound, handle: "(left out)" } })];
+const lines: string[] = [JSON.stringify({ run, program, env: extra, gateway_args: gatewayArgs, index, order: option("order") ?? "mhr", roads, limits: LIMITS, every, page: PAGE, live: live.length, references: Object.keys(ledger).length, bound: { ...bound, handle: "(left out)" } })];
 let asked = 0;
 const letter: Record<string, string> = { memory: "m", host_records: "h", host_references: "r" };
 async function find(q: string, road: string, query: string, sources: string[], limit: number, ask: number, candidates: number[] | null): Promise<any> {
-    const head = JSON.stringify({ request_id: `f${++asked}`, handle, query, sources, limit: ask, deadline_ms: 5000 });
+    const head = JSON.stringify({ request_id: `f${++asked}`, handle, query, sources, limit: ask, deadline_ms: DEADLINE });
     const line = candidates === null ? `{"find":${head}}\n` : `{"find":${head.slice(0, -1)},"candidates":[${candidates.map((at) => shipped[at]).join(",")}]}}\n`;
     const [text, ms] = await gateway.raw(line);
     const got = JSON.parse(text);
