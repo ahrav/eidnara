@@ -66,8 +66,9 @@ sessions, and a long session keeps working inside its context window where the h
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
-  reports for it. A preference stated in one project, such as "no red or
-  green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
+  reports for it. A `false` for `memory.enabled` in the project file at the root of the innermost checkout that holds an
+  OpenCode session's directory turns memory off for that session too. A preference stated in one project, such as "no
+  red or green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, whether it
@@ -188,7 +189,8 @@ sessions, and a long session keeps working inside its context window where the h
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
   outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
-  root searches another project than its block and capture use; while the deletion of a session is not confirmed, its
+  root searches another project than its block and capture use. The checkout root's `memory.enabled` opt-out applies to
+  both. While the deletion of a session is not confirmed, its
   search and its read answer from the project that the deletion's note names. In the memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
@@ -1610,6 +1612,73 @@ starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply.
 managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
 oh-my-opencode's own config files, which that command does not read.
 
+### Turning memory off for one project
+
+To turn memory off and keep the rest, set `memory.enabled` and not `enabled`. Write the key as nested objects:
+
+```json
+{ "memory": { "enabled": false } }
+```
+
+Where the file holds a `memory` block already, put the key inside it: of two blocks the last one counts alone. Where an
+`eidnara.json` stands alone, edit that file, since a new `eidnara.jsonc` beside it counts in its place.
+
+In your own file this holds for every project, and where [the daemon's file](#configuration) is another one, set it
+there as well. In a project's `.eidnara/eidnara.jsonc` it holds for that project. Two other spellings do something else
+there. A top-level `"enabled": false` in a project's file does not turn Eidnara off: each plugin ignores it with a
+warning, and the daemon turns the project's memory off by it. A key written with its dot, `"memory.enabled": false`, is
+a key Eidnara does not know, and a project's file with such a key turns Eidnara off for that project as a whole, the
+folding too, until the file is right and a new session is started, in OpenCode the server too. Below the root of a
+checkout of yours, such a key in the file of an OpenCode session's folder stops that session's memory block, capture
+and folding alone; the memory tools go on.
+
+A project's file may set three memory switches to `false`: `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture`. A `true` there over a `false` of your own is ignored with a warning. To learn nothing from the
+sessions of one project and still use what is stored, set `"memory": { "auto_promote": false }` in its file: the
+project's memory is still given to a session, listed and searched, and capture adds nothing to it. The agent can still
+store a memory with `eidnara_memory`.
+
+Where the file has to stand depends on the harness. A Pi session reads the file at the Git worktree root of its working
+directory, or in that directory outside a repository. For an OpenCode session the daemon reads the file in the
+directory OpenCode reports for it, for the memory block, the capture and the folding. Where that directory is below the
+root of the innermost checkout that holds it, memory is also off if the file at that root says `false` for
+`memory.enabled` or gives no JSON object; no earlier version stands in for that file, except for the memory tools. A
+`false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well. OpenCode's
+memory tools and its status go by the file at that root, and name no file below it.
+
+Start the harness anew after the change, in OpenCode the server too, and then a new session. A session that is open
+when you turn memory off can still have the project's memory until it ends. With the `false` in your own file, and in
+the daemon's where that is another one, what you type in it from then on is not learned. With the `false` in a
+project's file it still can be. Two readers can go on in such an open session behind either `false`, until the harness
+starts anew: one keeps its exact text as a source, and one hands facts from a fold of it to a memory review. The next
+paragraph says where each is on. `eidnara doctor` names each file that says `false` for `memory.enabled`.
+
+What you type while your own file, and the daemon's where that is another one, says `false` for `enabled`,
+`memory.enabled`, `memory.auto_promote` or `memory.auto_capture` is not learned later either, once the switch is on
+again. Turn it on by changing the file, not by removing it: [Configuration](#configuration) names the cases in which it
+can still be read. A `false` in a project's file keeps out what you type in a session that starts under it, and only
+while it stands. Once it is taken out and the session goes on, what you typed in the last 48 hours can still be
+learned. Those two readers ask for `memory.enabled` alone, as it stood when the session was opened. So they can also
+read what you typed under either file's `false` once it is on again. With `source_capture.enabled` or
+`memory_reviewer.enabled` on, its exact text can be kept as a source. A fold can hand facts from it to a memory review,
+where the owner of a deployment [has opened one](docs/memory-reviewer-operations.md).
+
+`memory.enabled` stops what later sessions are given and what is learned for them. It does not stop the folding, which
+keeps each message of a session under the data root. To keep a project's text out of that store, turn Eidnara off as a
+whole with `"enabled": false` in your own file, for all projects, since no setting of a project's file does, and start
+each harness anew: until then an open session goes on storing what is typed in it. From then on nothing more is stored
+while it is off. Where you go on with such a conversation once Eidnara is on again, or fork it, the folding can store
+what was typed meanwhile: start a new one instead.
+
+Memory is also off where a configuration file is there and gives no JSON object, unless an earlier version stands in
+for it ([Configuration](#configuration)). The list of memories, the search and the status in each harness say which of
+the two holds, the `false` or the unread file, and name the file, as the plugin read it when it loaded. Take the
+`false` out or repair the file, and start a new session. Where an earlier version stands in, its switches hold. What
+you type while the daemon finds your own file broken is not learned later either, apart from the cases that
+[Configuration](#configuration) names. In a session that starts under a broken file of a project, with no earlier
+version standing in, what you type is not learned while the file is broken. It can be once the file is repaired and the
+session goes on.
+
 ### Taking Eidnara out
 
 1. Let the running turn end, close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and
@@ -2019,7 +2088,8 @@ and it can dispute none of them. Your own `/eidnara-memory-mark` is not held to 
 public figures and says that they were not taken again on this release. No entry records a measurement of what the
 history fold, the search hint or Eidnara in OpenCode gains.
 A setting that the file does not name follows the default of each release,
-unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction.
+unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction,
+as the three memory switches to `false` alone ([Turning memory off for one project](#turning-memory-off-for-one-project)).
 So a project can turn `terse_text_compression`, which shortens older messages and loses words of them, off and not on,
 and raise the length from which on it shortens one (`min_chars`) and not lower it; it is off unless your own file turns
 it on. A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
@@ -2028,9 +2098,10 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either, and in your own file it takes `eidnara_memory` from the agent's tools; a long session is still summarized by the summarizer model and kept with its history, as under `memory.auto_capture`; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
+| `memory.enabled` | `true` | cross-session memory as a whole; a project's file may turn it off ([Turning memory off for one project](#turning-memory-off-for-one-project)); with `false` no stored memory goes to the memory reviewer either, and in your own file it takes `eidnara_memory` from the agent's tools; a long session is still summarized by the summarizer model and kept with its history, as under `memory.auto_capture`; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
 | `memory_reviewer.enabled` | `false` | Only your own file can turn this on. It also turns on storage of session text. Once on, a model can by default read your messages from the project's four most recent sessions with stored user messages, after ten quiet minutes or once another session starts after the last message. It can change the project's rules from what you said later without asking. A project's `false` keeps that project out of review. It is a pause: what is said behind it in a session that keeps its text can be reviewed once it is taken out. |
-| `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
+| `memory.auto_promote` | `true` | whether capture adds to the project's memory; a project's file may turn it off |
+| `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; a project's file may turn it off; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` a session has none from the next pass that builds the session's opening anew, and the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
