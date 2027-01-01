@@ -2596,7 +2596,7 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                     base_revision: body.base_revision,
                     output_revision: "whole-out",
                     boundary: anchor,
-                    operations: [{ op: "insert", values: [whole] }],
+                    operations: [{ op: "insert", values: [structuredClone(whole)] }],
                 };
             },
         });

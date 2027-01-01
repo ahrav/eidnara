@@ -1385,10 +1385,14 @@ describe("Rust mode transform request", () => {
                     const end = isFolded
                         ? window.findIndex(({ info }) => info?.id === pair.mid)
                         : -1;
-                    return recipeResponse(request, [front, ...window.slice(end + 1)], {
-                        ...(isFolded ? { boundary: pair, boundary_id: "m-3#0" } : {}),
-                        ...answered,
-                    });
+                    return recipeResponse(
+                        request,
+                        [structuredClone(front), ...window.slice(end + 1)],
+                        {
+                            ...(isFolded ? { boundary: pair, boundary_id: "m-3#0" } : {}),
+                            ...answered,
+                        },
+                    );
                 },
                 undefined,
                 () => ({ anchors: [] }),
@@ -5202,7 +5206,8 @@ describe("fail-open after an applied pass", () => {
             const { client, discoveries } = recordingClient(
                 (request, index) => {
                     if (fault) throw fault;
-                    if (index === 0) return recipeResponse(request, [front, since]);
+                    if (index === 0)
+                        return recipeResponse(request, structuredClone([front, since]));
                     const kept = { op: "keep", source: "previous", start: 0, count: 2 };
                     return {
                         ...recipeResponse(request, []),
@@ -5332,7 +5337,10 @@ describe("fail-open after an applied pass", () => {
         const { client, bodies } = recordingClient((request, index) => {
             if (index > 0)
                 throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
-            return recipeResponse(request, [front, ...(request.native_messages as unknown[])]);
+            return recipeResponse(request, [
+                structuredClone(front),
+                ...(request.native_messages as unknown[]),
+            ]);
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         // A person's own message stays, whatever it says.
@@ -6070,7 +6078,7 @@ describe("a session that OpenCode compacted", () => {
             parts: [{ type: "text", text: "r".repeat(1_750) }],
         };
         const { client } = recordingClient((request) =>
-            recipeResponse(request, [block, ...messages], LEFT_TO_OPENCODE),
+            recipeResponse(request, [structuredClone(block), ...messages], LEFT_TO_OPENCODE),
         );
         const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
             27_904,

@@ -9614,7 +9614,7 @@ describe("eidnara hook", () => {
                     const boundary = { mid, sequence: 1 };
                     const parts = [{ type: "text", text: "§3§ go on\nwith it" }];
                     const kept = { ...window.at(-1), parts };
-                    return recipeResponse(body, [ahead, kept], { boundary });
+                    return recipeResponse(body, [structuredClone(ahead), kept], { boundary });
                 });
                 const client = createClientMock();
                 const hook = requireHook(
@@ -9974,7 +9974,7 @@ describe("eidnara hook", () => {
             }
             if (method !== "transform") return { ok: true };
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [front, ...window], {
+            return recipeResponse(body, [structuredClone(front), ...window], {
                 history_summarizer: { fired: false, no_fire: next ? "trigger_false" : "busy" },
             });
         });
@@ -10004,7 +10004,7 @@ describe("eidnara hook", () => {
             if (method !== "transform") return { ok: true };
             const { native_messages: window } = body as { native_messages: unknown[] };
             const passes = fake.calls.filter((call) => call.method === "transform").length;
-            if (passes > 1) return recipeResponse(body, [front, ...window]);
+            if (passes > 1) return recipeResponse(body, [structuredClone(front), ...window]);
             // The transport ends a call at its signal, whatever the daemon is at.
             return new Promise((_, reject) =>
                 signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
@@ -12900,7 +12900,7 @@ describe("eidnara hook", () => {
         })) as never;
         const block = memoryBlock(sessionId);
         const fake = createFakeModuleClient(({ body }) => {
-            const recipe = recipeResponse(body, [block]);
+            const recipe = recipeResponse(body, [structuredClone(block)]);
             return {
                 ...recipe,
                 operations: [
@@ -12936,7 +12936,7 @@ describe("eidnara hook", () => {
         })) as never;
         const block = memoryBlock(sessionId);
         const fake = createFakeModuleClient(({ body }) => {
-            const recipe = recipeResponse(body, [block]);
+            const recipe = recipeResponse(body, [structuredClone(block)]);
             const kept = { op: "keep", source: "input", start: 0, count: 1 };
             const operations = [...(recipe.operations as unknown[]), kept];
             const no_fire = folds === "OpenCode" ? "native_authority" : "subagent_session";
@@ -12989,7 +12989,7 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ body }) => {
                 if (!fails)
                     return recipeResponse(body, [
-                        head,
+                        structuredClone(head),
                         ...(body as { native_messages: unknown[] }).native_messages,
                     ]);
                 if (failure === "a busy daemon")
