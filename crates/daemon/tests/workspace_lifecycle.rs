@@ -3,7 +3,8 @@
 //! `done`, but for what the section puts outside the operation; LC2, another workspace's rows and answers stand byte for byte; LC3, the key answers `missing`, and a
 //! repeated erase or write takes effect once. `evidence` holds what the three ends of evidence, an erase among them, leave
 //! in a rebuilt search family, in a copy of the data home and in another workspace (issue #2025), and what an erase and
-//! a project's delete do with the source message that an erased record cited (issue #2286).
+//! a project's delete do with the source message that an erased record cited (issue #2286). `pages` holds what a workspace
+//! past one page of `kernel.project.export` is answered, and the hand-over of its file (issue #1324).
 //!
 //! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
 //! serve them: the fixture daemon in a process of its own, with a gateway process or the operator's command beside it,

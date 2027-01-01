@@ -548,3 +548,42 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
         daemon.shutdown();
     }
 }
+
+/// A row that an earlier build stored with three texts of 512 KiB that escape six to one is past 8 MiB as JSON. The page
+/// ahead of it ends with the row before it, and its own holds it alone and names it, since a row stands behind.
+///
+/// Rejects a page of no row, which would name no next one, and a page that takes a further row behind one past the
+/// bound.
+#[tokio::test]
+async fn a_row_past_8_mib_stands_alone_on_its_page() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "cli".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let project = daemon.project().to_owned();
+    for id in ["ahead", "heavy", "last"] {
+        write(&daemon, id, vec![insert(id, id)]).await;
+    }
+    let text = "\u{1}".repeat(512 << 10);
+    let payload = json!({"summary": text, "rationale": text}).to_string();
+    let heavier =
+        "UPDATE decisions SET decision_kind=?1,decision_payload=?2 WHERE object_id='heavy'";
+    let raw = rusqlite::Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
+    let written = raw.execute(heavier, rusqlite::params![text, payload.as_bytes()]);
+    assert_eq!(written, Ok(1));
+    let page = |behind: Option<(&str, &Value)>| daemon.call(ask(SESSION, &project, behind));
+    let first = page(None).await;
+    assert_eq!(
+        (ids_of(&first), &first["next"]),
+        (vec!["ahead"], &json!("ahead"))
+    );
+    let second = page(Some(("ahead", &first))).await;
+    assert_eq!(
+        (ids_of(&second), &second["next"]),
+        (vec!["heavy"], &json!("heavy"))
+    );
+    assert!(second["rows"].to_string().len() > 8 << 20);
+    let third = page(Some(("heavy", &first))).await;
+    assert_eq!((ids_of(&third), third.get("next")), (vec!["last"], None));
+}

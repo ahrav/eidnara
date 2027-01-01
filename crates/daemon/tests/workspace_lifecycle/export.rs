@@ -1059,7 +1059,9 @@ async fn the_file_never_holds_what_it_must_not() {
 /// The routed answer whole, for an open project whose own file turns memory off, on a route that names no principal and on
 /// one that names one: a memory corrected twice, one whose admission raised
 /// its class, one of the project that alice wrote, one that is kept for bob, and one of two revisions of which the first
-/// is marked and raised; a stale one of bob's is counted. A further member, another project's root, whose refusal comes
+/// is marked and raised; a stale one of bob's is counted. Its `snapshot` is 64 hexadecimal digits, and `after` and
+/// `snapshot` that are `null` ask for the same answer. A further member, one of the two alone or of another type,
+/// another project's root, whose refusal comes
 /// ahead of the body's, a scope with a term that the daemon writes into none, one that names a second project and a row on
 /// which two tables disagree are each answered without a row.
 ///
