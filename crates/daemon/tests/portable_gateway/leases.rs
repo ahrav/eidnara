@@ -81,6 +81,15 @@ fn queued(root: &Path) -> Vec<Queued> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
+/// The counted failures of each row of the capture queue.
+fn failures(root: &Path) -> Vec<u32> {
+    let store = queue_of(root);
+    let sql = "SELECT failures FROM memory_capture_jobs ORDER BY rowid";
+    let mut read = store.prepare(sql).unwrap();
+    let rows = read.query_map([], |row| row.get(0));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
 /// A Bind of version 2 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
 /// Find, Read, `capture` and `infer`.
 fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
@@ -1055,7 +1064,8 @@ async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
 /// text is gone from the queue, no `work` gives it out again, and handed in once more it is `accepted` and stays given up.
 /// The clock steps 18 hours behind each: past every wait of the queue, and in all short of the seven days at which a part
 /// can expire. The gateway asks as a caller whose user sees no notice, so the count of what was given up still waits for the
-/// next caller that has one, a plugin's.
+/// next caller that has one, a plugin's. A second part is handed in ahead of the ninth output and waits beside the first:
+/// the ninth is `taken` like the eight ahead of it, and the next `work` holds the second part alone.
 #[tokio::test]
 async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
     if ran_in_a_child("a_part_is_given_up_at_the_ninth_output_that_cannot_be_used") {
@@ -1071,17 +1081,26 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
     for output in 1..=9 {
         let (_, text, _) = &queued(daemon.data_home())[0];
         assert_eq!(text, KITE, "ahead of output {output}");
+        if output == 9 {
+            assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+        }
         let leased = host.work().await;
+        assert_eq!(sources(&leased), [KITE], "{output}");
         let unusable = result_of(&leased.work_id, "no extraction");
         assert_eq!(host.word(unusable).await, "taken", "{output}");
+        if output == 9 {
+            let other = host.work().await;
+            assert_eq!(sources(&other), [LAMP]);
+            assert_eq!(host.hands_back(&other, &[LAMP]).await, "taken");
+        }
         clock.step(18 * HOUR_MS);
     }
-    let given_up = [gone("extraction_failed")];
-    assert_eq!(queued(daemon.data_home()), given_up);
+    let given_up = gone("extraction_failed");
+    assert_eq!(queued(daemon.data_home())[0], given_up);
     assert_eq!(host.word(work()).await, "idle");
     assert_eq!(host.offer(&kite).await, "accepted");
     assert_eq!(host.word(work()).await, "idle");
-    assert_eq!(queued(daemon.data_home()), given_up);
+    assert_eq!(queued(daemon.data_home())[0], given_up);
     let next =
         json!({"method": "memory.capture.next", "session_id": SESSION, "model": "test/model"});
     let next = daemon.call(next).await;
@@ -1094,7 +1113,8 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
 /// waits and the store's tip stands. The parts are leased again once a wait has passed that the clock is stepped over:
 /// behind `cancelled` the same piece whole, in the same words, and behind `failed` and `refused` each part in a piece of its
 /// own, whose `system` is the first one's. The output that comes back under that second lease is stored once, and then no
-/// result under the first one is taken.
+/// result under the first one is taken. An output that is no JSON goes the way of `refused`, each part in a piece of its own.
+/// It and `refused` are one counted failure of each of the two parts, and `cancelled` and `failed` are none.
 #[tokio::test]
 async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
     if ran_in_a_child("an_outcome_stores_nothing_and_its_parts_are_leased_again") {
@@ -1107,6 +1127,7 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         ("cancelled", &[KITE, LAMP][..]),
         ("failed", &[KITE]),
         ("refused", &[KITE]),
+        ("unusable", &[KITE]),
     ] {
         let bind = bind_of(["ws-alpha", outcome, "s-1"]);
         let host = Host::on(Gateway::new(config.clone()), &bind).await;
@@ -1115,8 +1136,14 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
         let first = host.work().await;
         assert_eq!(sources(&first), [KITE, LAMP]);
         let tip = daemon.tip();
-        let result = outcome_of(&first.work_id, outcome);
+        let result = match outcome {
+            "unusable" => result_of(&first.work_id, "no JSON"),
+            _ => outcome_of(&first.work_id, outcome),
+        };
         assert_eq!(host.word(result.clone()).await, "taken", "{outcome}");
+        let counted = u32::from(matches!(outcome, "refused" | "unusable"));
+        let failures = failures(daemon.data_home());
+        assert_eq!(failures[failures.len() - 2..], [counted; 2], "{outcome}");
         assert_eq!(host.word(result).await, "expired", "{outcome}");
         assert_eq!(host.word(work()).await, "idle", "{outcome}");
         let waiting = queued(daemon.data_home())
