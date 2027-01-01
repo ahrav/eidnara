@@ -1637,3 +1637,856 @@ eidnara-host workspace: the folder reaches the memory that was kept under the ot
 gateway exit=0
   p13b-new: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
   cmp t0-alpha p13b-new: equal (4062 bytes)
+=== Q2 the data root kdel (the tip's debug build): a project that a gateway wrote ($S/pd/gwproj, ten memories by the seeding statement) and one that Pi worked in ($S/pd/piproj, two Pi sessions, four memories by the memory tool) [07:13:22]
+{"command":"stop","ok":true,"state":"stopped","reason":"already_stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g1","memory":{"category":"RULE","summary":"gw rule 1: pier 1 is swept at hour 1","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_f741df5e8e8f7009d4c3ee1c3e604216","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g2","memory":{"category":"RULE","summary":"gw rule 2: pier 2 is swept at hour 2","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_d86d3c5bf3e589da575b39202786142e","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g3","memory":{"category":"RULE","summary":"gw rule 3: pier 3 is swept at hour 3","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_8ff1f066b011c2272410f1fd821d15b3","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g4","memory":{"category":"RULE","summary":"gw rule 4: pier 4 is swept at hour 4","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_5a4c65dc3c9718cdb72dd06f98ed5bf5","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g5","memory":{"category":"RULE","summary":"gw rule 5: pier 5 is swept at hour 5","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_62cceeb889564f3dad3170e2a0bb7f93","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g6","memory":{"category":"RULE","summary":"gw rule 6: pier 6 is swept at hour 6","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_565130a3be4d5cf0a068cd51015d156d","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g7","memory":{"category":"RULE","summary":"gw rule 7: pier 7 is swept at hour 7","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_74e6e9e62b1a6b6ccfa84a1bcc84bdcb","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g8","memory":{"category":"RULE","summary":"gw rule 8: pier 8 is swept at hour 8","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_b0f8370e9f89c9e9d95dd23dd247c7fe","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g9","memory":{"category":"RULE","summary":"gw rule 9: pier 9 is swept at hour 9","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_3cd9979e104e2939fbb96cdaa16ca891","revision":1}
+$ host gateway --seed '{"workspace":"ws-gw","directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true,"write":{"put":{"name":"g10","memory":{"category":"RULE","summary":"gw rule 10: pier 10 is swept at hour 10","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_ff4ab5c117a1dbf04266e4de06fb784a","revision":1}
+=== Q2-PI1 a Pi session in the project writes three memories of the project and one of alice's own (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piproj, principal alice, session id -) [07:13:24]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d018-a0e9-72a3-bee1-f3fb62858d9f\"}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piproj wharf bell rings at seven.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":13,\"knownAsOf\":13,\"objectId\":\"mem_f125f1ecf46d338a59b1108654839989\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f125f1ecf46d338a59b1108654839989\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piproj wharf gate closes at dusk.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":14,\"knownAsOf\":14,\"objectId\":\"mem_6b7e6ef2d82736d4b52046d0fbdd5890\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6b7e6ef2d82736d4b52046d0fbdd5890\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piproj wharf crane is oiled on fridays.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":15,\"knownAsOf\":15,\"objectId\":\"mem_e8fd5cb92639b3dca7be5cd8475aca67\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e8fd5cb92639b3dca7be5cd8475aca67\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"Alice prefers the piproj wharf log in metric units.","category":"PROJECT_RULES"},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":16,\"knownAsOf\":16,\"objectId\":\"mem_e2cff648892a920c9016a3e4d9bf516c\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e2cff648892a920c9016a3e4d9bf516c\"]}"}
+{"tool":"notices","input":{},"result":""}
+=== Q2-PI2 a second Pi session in the project reads the four by id and searches them (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piproj, principal alice, session id -) [07:13:25]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d018-a6b6-7359-9865-97c9db76bbab\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_f125f1ecf46d338a59b1108654839989","mem_6b7e6ef2d82736d4b52046d0fbdd5890","mem_e8fd5cb92639b3dca7be5cd8475aca67","mem_e2cff648892a920c9016a3e4d9bf516c"]},"result":"{\"action\":\"get\",\"knownAsOf\":17,\"memories\":[{\"objectId\":\"mem_e2cff648892a920c9016a3e4d9bf516c\",\"category\":\"PROJECT_RULES\",\"content\":\"Alice prefers the piproj wharf log in metric units.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":17},{\"objectId\":\"mem_e8fd5cb92639b3dca7be5cd8475aca67\",\"category\":\"PROJECT_RULES\",\"content\":\"The piproj wharf crane is oiled on fridays.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":17},{\"objectId\":\"mem_6b7e6ef2d82736d4b52046d0fbdd5890\",\"category\":\"PROJECT_RULES\",\"content\":\"The piproj wharf gate closes at dusk.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":17},{\"objectId\":\"mem_f125f1ecf46d338a59b1108654839989\",\"category\":\"PROJECT_RULES\",\"content\":\"The piproj wharf bell rings at seven.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":17}],\"missingObjectIds\":[]}"}
+{"tool":"eidnara_search","input":{"query":"piproj wharf","sources":["memory"],"limit":20},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 4 results for \"piproj wharf\":\n\n[1] [memory] score=1.00 id=mem_e2cff648892a920c9016a3e4d9bf516c category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Alice prefers the piproj wharf log in metric units.\n\n[2] [memory] score=1.00 id=mem_e8fd5cb92639b3dca7be5cd8475aca67 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piproj wharf crane is oiled on fridays.\n\n[3] [memory] score=1.00 id=mem_6b7e6ef2d82736d4b52046d0fbdd5890 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piproj wharf gate closes at dusk.\n\n[4] [memory] score=1.00 id=mem_f125f1ecf46d338a59b1108654839989 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piproj wharf bell rings at seven."}
+{"tool":"notices","input":{},"result":""}
+  settled: the log's tip 18, the daemon's own consumer at 18
+=== Q2 BEFORE the delete: a mapped Bind at the gateway's project, the operator's read of both, and the census of both [07:13:33]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-gw","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-gw","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ff4ab5c117a1dbf04266e4de06fb784a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3cd9979e104e2939fbb96cdaa16ca891","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b0f8370e9f89c9e9d95dd23dd247c7fe","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_74e6e9e62b1a6b6ccfa84a1bcc84bdcb","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_565130a3be4d5cf0a068cd51015d156d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_62cceeb889564f3dad3170e2a0bb7f93","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_5a4c65dc3c9718cdb72dd06f98ed5bf5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_8ff1f066b011c2272410f1fd821d15b3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d86d3c5bf3e589da575b39202786142e","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_f741df5e8e8f7009d4c3ee1c3e604216","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_f741df5e8e8f7009d4c3ee1c3e604216","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 1: pier 1 is swept at hour 1","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_d86d3c5bf3e589da575b39202786142e","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 2: pier 2 is swept at hour 2","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_8ff1f066b011c2272410f1fd821d15b3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 3: pier 3 is swept at hour 3","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_5a4c65dc3c9718cdb72dd06f98ed5bf5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 4: pier 4 is swept at hour 4","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_62cceeb889564f3dad3170e2a0bb7f93","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 5: pier 5 is swept at hour 5","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_565130a3be4d5cf0a068cd51015d156d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 6: pier 6 is swept at hour 6","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_74e6e9e62b1a6b6ccfa84a1bcc84bdcb","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 7: pier 7 is swept at hour 7","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_b0f8370e9f89c9e9d95dd23dd247c7fe","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 8: pier 8 is swept at hour 8","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_3cd9979e104e2939fbb96cdaa16ca891","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 9: pier 9 is swept at hour 9","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_ff4ab5c117a1dbf04266e4de06fb784a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"gw rule 10: pier 10 is swept at hour 10","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q2-gw-before: {"bound":true,"version":2,"scope":{"workspace":"ws-gw","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=1e9dac486e0dc9f8 bytes=3933
+$ host workspace show --workspace ws-gw --directory $S/pd/gwproj
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/pd/gwproj"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+$ host workspace show --workspace any --directory $S/pd/piproj
+{"memories":4,"kept_for_one_person":1,"state":"open","root":"$S/pd/piproj"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+census of gwproj: path=/data/tsw/tmp/h515.PBlvGe/pd/gwproj digest=624f43f3c4f9d7e4f00380d737bef483dbfa6f910de0773a217e26e368aa2b82
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=82      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=18      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=14      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=51      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=16      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=49      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite outbox                                       rows=82      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=4       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=3       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite: 9 tables of 19 hold it, 45 rows (path 0, digest 45)
+  eidnara/context/store.db: 0 tables of 11 hold it, 0 rows (path 0, digest 0)
+  other files under the data root (lines that hold it):
+census of piproj: path=/data/tsw/tmp/h515.PBlvGe/pd/piproj digest=2ffd67856a9e0dbc985a4d1160cc60bcf2868f12baa9d05ef6522ed205a3052f
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=82      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=18      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=14      with_path=0      with_digest=4     
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=51      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=16      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=49      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite outbox                                       rows=82      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=4       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=3       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=2       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=2       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite: 11 tables of 19 hold it, 37 rows (path 0, digest 37)
+  eidnara/context/store.db     cache_state                                  rows=2       with_path=0      with_digest=2     
+  eidnara/context/store.db     transform_session_roots                      rows=4       with_path=4      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 6 rows (path 4, digest 2)
+  other files under the data root (lines that hold it):
+=== Q2 THE DELETE of each, as the usage gives it [07:13:34]
+$ host workspace delete-memory --workspace ws-gw --directory $S/pd/gwproj --operator op1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/kdel
+  (exit 0)
+$ host workspace delete-memory --workspace any --directory $S/pd/piproj --operator op1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/kdel
+  (exit 0)
+  settled: the log's tip 28, the daemon's own consumer at 28
+=== Q2 BEHIND the delete: the same Bind, the operator's read, a new Pi session, and the census of both [07:13:48]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-gw","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pd/gwproj","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-gw","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_f741df5e8e8f7009d4c3ee1c3e604216","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_d86d3c5bf3e589da575b39202786142e","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_8ff1f066b011c2272410f1fd821d15b3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_5a4c65dc3c9718cdb72dd06f98ed5bf5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_62cceeb889564f3dad3170e2a0bb7f93","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_565130a3be4d5cf0a068cd51015d156d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_74e6e9e62b1a6b6ccfa84a1bcc84bdcb","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_b0f8370e9f89c9e9d95dd23dd247c7fe","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_3cd9979e104e2939fbb96cdaa16ca891","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_ff4ab5c117a1dbf04266e4de06fb784a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  q2-gw-after: {"bound":true,"version":2,"scope":{"workspace":"ws-gw","principal":"alice"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+$ host workspace show --workspace ws-gw --directory $S/pd/gwproj
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/pd/gwproj"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+$ host workspace show --workspace any --directory $S/pd/piproj
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/pd/piproj"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+=== Q2-PI3 a new Pi session in the project behind the delete reads the four by id and searches them (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piproj, principal alice, session id -) [07:13:49]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d019-0273-74b9-935c-49fe4de1a9e7\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_f125f1ecf46d338a59b1108654839989","mem_6b7e6ef2d82736d4b52046d0fbdd5890","mem_e8fd5cb92639b3dca7be5cd8475aca67","mem_e2cff648892a920c9016a3e4d9bf516c"]},"result":"{\"action\":\"get\",\"knownAsOf\":29,\"memories\":[],\"missingObjectIds\":[\"mem_f125f1ecf46d338a59b1108654839989\",\"mem_6b7e6ef2d82736d4b52046d0fbdd5890\",\"mem_e8fd5cb92639b3dca7be5cd8475aca67\",\"mem_e2cff648892a920c9016a3e4d9bf516c\"]}"}
+{"tool":"eidnara_search","input":{"query":"piproj wharf","sources":["memory"],"limit":20},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"piproj wharf\" in the memories of /data/tsw/tmp/h515.PBlvGe/pd/piproj."}
+{"tool":"notices","input":{},"result":""}
+  settled: the log's tip 29, the daemon's own consumer at 29
+census of gwproj: path=/data/tsw/tmp/h515.PBlvGe/pd/gwproj digest=624f43f3c4f9d7e4f00380d737bef483dbfa6f910de0773a217e26e368aa2b82
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=142     with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=29      with_path=0      with_digest=12    
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=14      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=51      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=16      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=72      with_path=0      with_digest=12    
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=4       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=3       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite: 8 tables of 18 hold it, 48 rows (path 0, digest 48)
+  eidnara/context/store.db: 0 tables of 11 hold it, 0 rows (path 0, digest 0)
+  other files under the data root (lines that hold it):
+census of piproj: path=/data/tsw/tmp/h515.PBlvGe/pd/piproj digest=2ffd67856a9e0dbc985a4d1160cc60bcf2868f12baa9d05ef6522ed205a3052f
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=142     with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=29      with_path=0      with_digest=9     
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=14      with_path=0      with_digest=4     
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=51      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=16      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=72      with_path=0      with_digest=9     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=4       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=3       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=3       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=3       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite: 10 tables of 18 hold it, 43 rows (path 0, digest 43)
+  eidnara/context/store.db     cache_state                                  rows=3       with_path=0      with_digest=3     
+  eidnara/context/store.db     transform_session_roots                      rows=6       with_path=6      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 9 rows (path 6, digest 3)
+  other files under the data root (lines that hold it):
+  rows of every table, before against behind the two deletes (and the third Pi session):
+< kernel.sqlite change_event 82
+< kernel.sqlite commit_log 18
+> kernel.sqlite change_event 142
+> kernel.sqlite commit_log 29
+< kernel.sqlite operation_receipts 49
+< kernel.sqlite outbox 82
+> kernel.sqlite operation_receipts 72
+> kernel.sqlite outbox 0
+< kernel.sqlite use_outcome_sessions 2
+< kernel.sqlite use_outcomes 2
+> kernel.sqlite use_outcome_sessions 3
+> kernel.sqlite use_outcomes 3
+< store.db cache_state 2
+> store.db cache_state 3
+< store.db field_scans 58
+> store.db field_scans 83
+< store.db pass_trace 2
+> store.db pass_trace 3
+< store.db scan_batches 24
+> store.db scan_batches 32
+< store.db scan_domain_owners 8
+< store.db scan_owner_copies 58
+< store.db scan_owner_scopes 2
+> store.db scan_domain_owners 12
+> store.db scan_owner_copies 83
+> store.db scan_owner_scopes 3
+< store.db transform_session_roots 4
+> store.db transform_session_roots 6
+=== Q2 the commits behind the two deletes (and the third Pi session) whose key holds a project's digest, newest first [07:14:25]
+19|eidnara-host|<gwproj>:erase:delete-67e8304f406266a0028632cf2df62b37c69e806e7b00078fe29c9fd8026383b8|operator|workspace_delete_memory
+20|eidnara-daemon/kernel-erase|<gwproj>:erase_batch:19@19|daemon|deleted project's records
+21|eidnara-daemon/claim-sources|claim-retire:mem_f741df5e8e8f7009d4c3ee1c3e604216:20|canonical|claim descriptor retirement
+22|eidnara-daemon/kernel-erase|claims:20@21|daemon|erased record retirement
+23|eidnara-daemon/kernel-erase|addresses:20@22|daemon|erased record retirement
+24|eidnara-host|<piproj>:erase:delete-67e8304f406266a0028632cf2df62b37c69e806e7b00078fe29c9fd8026383b8|operator|workspace_delete_memory
+25|eidnara-daemon/kernel-erase|<piproj>:erase_batch:24@24|daemon|deleted project's records
+26|eidnara-daemon/claim-sources|claim-retire:mem_f125f1ecf46d338a59b1108654839989:25|canonical|claim descriptor retirement
+27|eidnara-daemon/kernel-erase|claims:25@26|daemon|erased record retirement
+28|eidnara-daemon/kernel-erase|addresses:25@27|daemon|erased record retirement
+29|eidnara-daemon/use-outcome|<piproj>:use-outcome:01a2d019-0273-74b9-935c-49fe4de1a9e7:70cc239f129158cbaae255fc348684d7eb941d0041fc0bf5db516075c256cc7e|daemon|use outcome served
+  rows of decisions by state, gwproj and piproj:
+project:<gwproj>|10|10
+project:<piproj>|3|3
+project:<piproj>:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5|1|1
+  the words of the memories in the files under the data root behind the deletes (files that hold 'is swept at hour'; files that hold 'piproj wharf'):
+    'is swept at hour': 
+    'piproj wharf': 
+=== Q2b a second project that Pi works in ($S/pd/piwork) on the data root kdel: two Pi sessions, four memories by the memory tool [07:14:57]
+=== Q2b-PI1 a Pi session in the project writes three memories of the project and one of alice's own (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piwork, principal alice, session id -) [07:14:57]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d01a-0e1c-7351-b3d4-0279af44ac0d\"}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piwork quay bell rings at seven.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":31,\"knownAsOf\":31,\"objectId\":\"mem_ca8fe2a8b72af4011fa35e2e66a7651f\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ca8fe2a8b72af4011fa35e2e66a7651f\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piwork quay gate closes at dusk.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":32,\"knownAsOf\":32,\"objectId\":\"mem_911dccffb8e9ac056ce74ea990714681\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_911dccffb8e9ac056ce74ea990714681\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The piwork quay crane is oiled on fridays.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":34,\"knownAsOf\":34,\"objectId\":\"mem_62083e41729e7c57745d469354632672\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_62083e41729e7c57745d469354632672\"]}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"Alice prefers the piwork quay log in metric units.","category":"PROJECT_RULES"},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":35,\"knownAsOf\":35,\"objectId\":\"mem_68655a21ed75f9c01cd49edfc5e67e98\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_68655a21ed75f9c01cd49edfc5e67e98\"]}"}
+{"tool":"notices","input":{},"result":""}
+=== Q2b-PI2 a second Pi session in the project reads the four by id and searches them (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piwork, principal alice, session id -) [07:14:58]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d01a-13c4-77c1-9ba6-f4d407af5d26\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_ca8fe2a8b72af4011fa35e2e66a7651f","mem_911dccffb8e9ac056ce74ea990714681","mem_62083e41729e7c57745d469354632672","mem_68655a21ed75f9c01cd49edfc5e67e98"]},"result":"{\"action\":\"get\",\"knownAsOf\":36,\"memories\":[{\"objectId\":\"mem_68655a21ed75f9c01cd49edfc5e67e98\",\"category\":\"PROJECT_RULES\",\"content\":\"Alice prefers the piwork quay log in metric units.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":36},{\"objectId\":\"mem_62083e41729e7c57745d469354632672\",\"category\":\"PROJECT_RULES\",\"content\":\"The piwork quay crane is oiled on fridays.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":36},{\"objectId\":\"mem_911dccffb8e9ac056ce74ea990714681\",\"category\":\"PROJECT_RULES\",\"content\":\"The piwork quay gate closes at dusk.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":36},{\"objectId\":\"mem_ca8fe2a8b72af4011fa35e2e66a7651f\",\"category\":\"PROJECT_RULES\",\"content\":\"The piwork quay bell rings at seven.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":36}],\"missingObjectIds\":[]}"}
+{"tool":"eidnara_search","input":{"query":"piwork quay","sources":["memory"],"limit":20},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 4 results for \"piwork quay\":\n\n[1] [memory] score=1.00 id=mem_68655a21ed75f9c01cd49edfc5e67e98 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Alice prefers the piwork quay log in metric units.\n\n[2] [memory] score=1.00 id=mem_62083e41729e7c57745d469354632672 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piwork quay crane is oiled on fridays.\n\n[3] [memory] score=1.00 id=mem_911dccffb8e9ac056ce74ea990714681 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piwork quay gate closes at dusk.\n\n[4] [memory] score=1.00 id=mem_ca8fe2a8b72af4011fa35e2e66a7651f category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The piwork quay bell rings at seven."}
+{"tool":"notices","input":{},"result":""}
+  settled: the log's tip 37, the daemon's own consumer at 37
+=== Q2b BEFORE the delete: the operator's read, the census, the words [07:15:08]
+$ host workspace show --workspace any --directory $S/pd/piwork
+{"memories":4,"kept_for_one_person":1,"state":"open","root":"$S/pd/piwork"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+census of piwork: path=/data/tsw/tmp/h515.PBlvGe/pd/piwork digest=5032f99de0ff2e95ff9a606825df6e79eb1a5cdd60e52a0947db164aefdb9178
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=170     with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=37      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=18      with_path=0      with_digest=4     
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=69      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=22      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=90      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite outbox                                       rows=28      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=7       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite: 11 tables of 19 hold it, 37 rows (path 0, digest 37)
+  eidnara/context/store.db     cache_state                                  rows=5       with_path=0      with_digest=2     
+  eidnara/context/store.db     transform_session_roots                      rows=10      with_path=4      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 6 rows (path 4, digest 2)
+  other files under the data root (lines that hold it):
+  files under the data root that hold the words 'piwork quay' as plain bytes: ./eidnara/context/kernel/artifacts/objects/09/4e718d8196f475c23c39a217f02843622c1efbfb4f90c391abe6f73411c97e ./eidnara/context/kernel/artifacts/objects/c6/6286bc23cb6749344b70c612a4383fda0e0d7e77669c14fc4e2d11a144806b ./eidnara/context/kernel/artifacts/objects/f8/f1327d301d5ba434ad74d698949fbddbe4cc0aa9c1570026cce0f465a99b57 ./eidnara/context/kernel/kernel.sqlite-wal 
+=== Q2b THE DELETE, and straight behind it: the operator's read, the census, the words [07:15:08]
+$ host workspace delete-memory --workspace any --directory $S/pd/piwork --operator op1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/kdel
+  (exit 0)
+  settled: the log's tip 42, the daemon's own consumer at 42
+$ host workspace show --workspace any --directory $S/pd/piwork
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/pd/piwork"}
+eidnara-host workspace: read; nothing was written; data root: $S/kdel
+  (exit 0)
+census of piwork: path=/data/tsw/tmp/h515.PBlvGe/pd/piwork digest=5032f99de0ff2e95ff9a606825df6e79eb1a5cdd60e52a0947db164aefdb9178
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=190     with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=42      with_path=0      with_digest=8     
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=18      with_path=0      with_digest=4     
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=69      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=22      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=98      with_path=0      with_digest=8     
+  eidnara/context/kernel/kernel.sqlite outbox                                       rows=48      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=7       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite: 11 tables of 19 hold it, 41 rows (path 0, digest 41)
+  eidnara/context/store.db     cache_state                                  rows=5       with_path=0      with_digest=2     
+  eidnara/context/store.db     transform_session_roots                      rows=10      with_path=4      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 6 rows (path 4, digest 2)
+  other files under the data root (lines that hold it):
+  files under the data root that hold the words 'piwork quay' as plain bytes: 
+=== Q2b-PI3 a new Pi session in the project behind the delete reads the four by id and searches them (Pi in /data/tsw/tmp/h515.PBlvGe/pd/piwork, principal alice, session id -) [07:15:19]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d01a-620b-743e-b204-b10a6b86024f\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_ca8fe2a8b72af4011fa35e2e66a7651f","mem_911dccffb8e9ac056ce74ea990714681","mem_62083e41729e7c57745d469354632672","mem_68655a21ed75f9c01cd49edfc5e67e98"]},"result":"{\"action\":\"get\",\"knownAsOf\":43,\"memories\":[],\"missingObjectIds\":[\"mem_ca8fe2a8b72af4011fa35e2e66a7651f\",\"mem_911dccffb8e9ac056ce74ea990714681\",\"mem_62083e41729e7c57745d469354632672\",\"mem_68655a21ed75f9c01cd49edfc5e67e98\"]}"}
+{"tool":"eidnara_search","input":{"query":"piwork quay","sources":["memory"],"limit":20},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"piwork quay\" in the memories of /data/tsw/tmp/h515.PBlvGe/pd/piwork."}
+{"tool":"notices","input":{},"result":""}
+  settled: the log's tip 43, the daemon's own consumer at 43
+=== Q2b behind that third session: the census once more [07:15:23]
+census of piwork: path=/data/tsw/tmp/h515.PBlvGe/pd/piwork digest=5032f99de0ff2e95ff9a606825df6e79eb1a5cdd60e52a0947db164aefdb9178
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=190     with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=43      with_path=0      with_digest=9     
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=18      with_path=0      with_digest=4     
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=69      with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=22      with_path=0      with_digest=6     
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=99      with_path=0      with_digest=9     
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=7       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=5       with_path=0      with_digest=2     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=6       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=6       with_path=0      with_digest=3     
+  eidnara/context/kernel/kernel.sqlite: 10 tables of 18 hold it, 43 rows (path 0, digest 43)
+  eidnara/context/store.db     cache_state                                  rows=6       with_path=0      with_digest=3     
+  eidnara/context/store.db     transform_session_roots                      rows=12      with_path=6      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 9 rows (path 6, digest 3)
+  other files under the data root (lines that hold it):
+  files under the data root that hold the words 'piwork quay' as plain bytes: 
+=== Q1 the data root k2669, the build of fa8c42963b (sha256 216bb1e7d35ca4fcd701b07bf2d8c68882c3be07552d49bc57883bdbd5023768): the project alpha at $S/p2669/alpha, ten memories by the seeding statement under a mapped statement [07:17:50]
+{"command":"stop","ok":true,"state":"stopped","reason":"already_stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a1","memory":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_97094ca1319619a2bc72a6c33bcb03d2","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a2","memory":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_d80431c4fcf0ba799b9378782efd72ad","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a3","memory":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_ae19cd810d2fe8ae08e16e7b49eb529b","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a4","memory":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_0d3bab40dfbdedf14e718518575ada33","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a5","memory":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_ca4ec422b03176d4ed970963e26440f8","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a6","memory":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_5e155c1146e4029a3f1a28c042ef5b2f","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a7","memory":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_59e37e9ea72a7da74a136d2ee03dab98","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a8","memory":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_4e8179cd7ef8efbd9a0ffa28915b769f","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a9","memory":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_2d7bd08bc4eb1af2a9c1fc445edab4df","revision":1}
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true,"write":{"put":{"name":"a10","memory":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_eba076d579ce7191c31939e048c8e18a","revision":1}
+=== Q1-T0 nothing moved: a mapped Bind at alpha, a Find of rule and a Read of each of the ten kept pairs [07:17:51]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_eba076d579ce7191c31939e048c8e18a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2d7bd08bc4eb1af2a9c1fc445edab4df","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4e8179cd7ef8efbd9a0ffa28915b769f","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_59e37e9ea72a7da74a136d2ee03dab98","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_5e155c1146e4029a3f1a28c042ef5b2f","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_ca4ec422b03176d4ed970963e26440f8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_0d3bab40dfbdedf14e718518575ada33","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_ae19cd810d2fe8ae08e16e7b49eb529b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d80431c4fcf0ba799b9378782efd72ad","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_97094ca1319619a2bc72a6c33bcb03d2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_97094ca1319619a2bc72a6c33bcb03d2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_d80431c4fcf0ba799b9378782efd72ad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_ae19cd810d2fe8ae08e16e7b49eb529b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_0d3bab40dfbdedf14e718518575ada33","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_ca4ec422b03176d4ed970963e26440f8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_5e155c1146e4029a3f1a28c042ef5b2f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_59e37e9ea72a7da74a136d2ee03dab98","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_4e8179cd7ef8efbd9a0ffa28915b769f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2d7bd08bc4eb1af2a9c1fc445edab4df","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_eba076d579ce7191c31939e048c8e18a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1-t0: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=1859695519c52cf3 bytes=4062
+=== Q1-T7 the folder renamed (mv $S/p2669/alpha $S/p2669/alpha-renamed), an empty folder at the old path (mkdir -p $S/p2669/alpha), archive, export, import at the new path [07:17:51]
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/p2669/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+$ host workspace archive --workspace ws-alpha --directory $S/p2669/alpha --operator op1
+{"state":"archived","at":"2027-01-01T07:17:51Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/k2669
+  (exit 0)
+$ host workspace export --workspace ws-alpha --directory $S/p2669/alpha --operator op1 --to $S/alpha-2669.export
+{"records":10,"revisions":10,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/k2669
+  (exit 0)
+  the file: 12 lines, 3226 bytes; its first line: {"form":"eidnara-workspace-memory","version":1,"workspace":"project:f6a8b28063141dabd8c301a5ccac2a0b205ec5b62ba7847f22b196c44b5b9377"}
+$ host workspace import --workspace ws-alpha --directory $S/p2669/alpha-renamed --operator op1 --from $S/alpha-2669.export
+{"records":10,"revisions":10,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/k2669
+  (exit 0)
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha-renamed
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/p2669/alpha-renamed"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+=== Q1-B a mapped Bind at the new path (version 2, alice): a Find of rule, and a Read of each of the ten pairs that were kept before the rename [07:17:52]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_97094ca1319619a2bc72a6c33bcb03d2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_d80431c4fcf0ba799b9378782efd72ad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_ae19cd810d2fe8ae08e16e7b49eb529b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_0d3bab40dfbdedf14e718518575ada33","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_ca4ec422b03176d4ed970963e26440f8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_5e155c1146e4029a3f1a28c042ef5b2f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_59e37e9ea72a7da74a136d2ee03dab98","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_4e8179cd7ef8efbd9a0ffa28915b769f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2d7bd08bc4eb1af2a9c1fc445edab4df","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_eba076d579ce7191c31939e048c8e18a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  q1-new-oldkeys: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 missing; sha256=a432288deeda60fe bytes=1840
+  the Find's results, one a line (key, revision, label, provenance):
+    mem_63fb9b3a8aeb589652d357ba4c67b884 1 label=inferred provenance={"scope":"workspace"}
+    mem_7c404bcd586921e193cbf3879e5454b3 1 label=inferred provenance={"scope":"workspace"}
+    mem_d7f44235416f1f9331bcda8ba2c297c0 1 label=inferred provenance={"scope":"workspace"}
+    mem_fdfda6bd8178fb05017c13e6a92b23c5 1 label=inferred provenance={"scope":"workspace"}
+    mem_9ee86b8676aa7f8aaa9cc537a54cf26d 1 label=inferred provenance={"scope":"workspace"}
+    mem_56bd9c0170edd8f4c68b034010231f89 1 label=inferred provenance={"scope":"workspace"}
+    mem_55ca7adbd503f876e8c6293b0b4fb9d1 1 label=inferred provenance={"scope":"workspace"}
+    mem_b7641df9a8e052f8804117cf5b1d8e88 1 label=inferred provenance={"scope":"workspace"}
+    mem_4b4f3458466ffc29c253ba2ce63fdc61 1 label=inferred provenance={"scope":"workspace"}
+    mem_7290c3666b4cf13111013b3e62bd836d 1 label=inferred provenance={"scope":"workspace"}
+=== Q1-C the same Bind: a Read of each pair that the Find gave [07:17:52]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1-new-newkeys: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=f1c34078f38d6712 bytes=4062
+  the Reads, one a line (request, outcome, text, provenance):
+    r-2 content alpha rule 10: berth 10 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-3 content alpha rule 9: berth 9 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-4 content alpha rule 8: berth 8 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-5 content alpha rule 7: berth 7 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-6 content alpha rule 6: berth 6 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-7 content alpha rule 5: berth 5 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-8 content alpha rule 4: berth 4 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-9 content alpha rule 3: berth 3 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-10 content alpha rule 2: berth 2 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+    r-11 content alpha rule 1: berth 1 takes ships of forty metres {"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+=== Q1-D the rule of the ticket worked by hand: mem_ and the first 32 digits of the SHA-256 of the tag eidnara.import.key.v1, then the receiving term and the old id, each behind its length as eight big-endian bytes [07:17:52]
+  the receiving term: project:e20a39614bae71b6f482b52c1084f63f6481902db583add8a88cc3d5135629f5 (72 bytes)
+    mem_97094ca1319619a2bc72a6c33bcb03d2 -> mem_7290c3666b4cf13111013b3e62bd836d: found
+    mem_d80431c4fcf0ba799b9378782efd72ad -> mem_4b4f3458466ffc29c253ba2ce63fdc61: found
+    mem_ae19cd810d2fe8ae08e16e7b49eb529b -> mem_b7641df9a8e052f8804117cf5b1d8e88: found
+    mem_0d3bab40dfbdedf14e718518575ada33 -> mem_55ca7adbd503f876e8c6293b0b4fb9d1: found
+    mem_ca4ec422b03176d4ed970963e26440f8 -> mem_56bd9c0170edd8f4c68b034010231f89: found
+    mem_5e155c1146e4029a3f1a28c042ef5b2f -> mem_9ee86b8676aa7f8aaa9cc537a54cf26d: found
+    mem_59e37e9ea72a7da74a136d2ee03dab98 -> mem_fdfda6bd8178fb05017c13e6a92b23c5: found
+    mem_4e8179cd7ef8efbd9a0ffa28915b769f -> mem_d7f44235416f1f9331bcda8ba2c297c0: found
+    mem_2d7bd08bc4eb1af2a9c1fc445edab4df -> mem_7c404bcd586921e193cbf3879e5454b3: found
+    mem_eba076d579ce7191c31939e048c8e18a -> mem_63fb9b3a8aeb589652d357ba4c67b884: found
+  10 of 10 keys that the rule gives by hand stand among the Find's results
+=== Q1-E the import sent again, and the old path's project [07:17:52]
+$ host workspace import --workspace ws-alpha --directory $S/p2669/alpha-renamed --operator op1 --from $S/alpha-2669.export
+{"records":10,"revisions":10,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/k2669
+  (exit 0)
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha-renamed
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/p2669/alpha-renamed"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha
+{"memories":10,"kept_for_one_person":0,"state":"archived","operator":"op1","at":"2027-01-01T07:17:51Z","root":"$S/p2669/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+=== Q1-PI a real Pi session in the renamed folder (principal alice): get by the ten old ids, get by the ids that the Find gave, and a search (Pi in /data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed, principal alice, session id -) [07:17:52]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2d01c-bada-76f7-b239-c88ef9141b2d\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_97094ca1319619a2bc72a6c33bcb03d2","mem_d80431c4fcf0ba799b9378782efd72ad","mem_ae19cd810d2fe8ae08e16e7b49eb529b","mem_0d3bab40dfbdedf14e718518575ada33","mem_ca4ec422b03176d4ed970963e26440f8","mem_5e155c1146e4029a3f1a28c042ef5b2f","mem_59e37e9ea72a7da74a136d2ee03dab98","mem_4e8179cd7ef8efbd9a0ffa28915b769f","mem_2d7bd08bc4eb1af2a9c1fc445edab4df","mem_eba076d579ce7191c31939e048c8e18a"]},"result":"{\"action\":\"get\",\"knownAsOf\":24,\"memories\":[],\"missingObjectIds\":[\"mem_97094ca1319619a2bc72a6c33bcb03d2\",\"mem_d80431c4fcf0ba799b9378782efd72ad\",\"mem_ae19cd810d2fe8ae08e16e7b49eb529b\",\"mem_0d3bab40dfbdedf14e718518575ada33\",\"mem_ca4ec422b03176d4ed970963e26440f8\",\"mem_5e155c1146e4029a3f1a28c042ef5b2f\",\"mem_59e37e9ea72a7da74a136d2ee03dab98\",\"mem_4e8179cd7ef8efbd9a0ffa28915b769f\",\"mem_2d7bd08bc4eb1af2a9c1fc445edab4df\",\"mem_eba076d579ce7191c31939e048c8e18a\"]}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_63fb9b3a8aeb589652d357ba4c67b884","mem_7c404bcd586921e193cbf3879e5454b3","mem_d7f44235416f1f9331bcda8ba2c297c0","mem_fdfda6bd8178fb05017c13e6a92b23c5","mem_9ee86b8676aa7f8aaa9cc537a54cf26d","mem_56bd9c0170edd8f4c68b034010231f89","mem_55ca7adbd503f876e8c6293b0b4fb9d1","mem_b7641df9a8e052f8804117cf5b1d8e88","mem_4b4f3458466ffc29c253ba2ce63fdc61","mem_7290c3666b4cf13111013b3e62bd836d"]},"result":"{\"action\":\"get\",\"knownAsOf\":24,\"memories\":[{\"objectId\":\"mem_63fb9b3a8aeb589652d357ba4c67b884\",\"category\":\"RULE\",\"content\":\"alpha rule 10: berth 10 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_7c404bcd586921e193cbf3879e5454b3\",\"category\":\"RULE\",\"content\":\"alpha rule 9: berth 9 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_d7f44235416f1f9331bcda8ba2c297c0\",\"category\":\"RULE\",\"content\":\"alpha rule 8: berth 8 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_fdfda6bd8178fb05017c13e6a92b23c5\",\"category\":\"RULE\",\"content\":\"alpha rule 7: berth 7 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_9ee86b8676aa7f8aaa9cc537a54cf26d\",\"category\":\"RULE\",\"content\":\"alpha rule 6: berth 6 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_56bd9c0170edd8f4c68b034010231f89\",\"category\":\"RULE\",\"content\":\"alpha rule 5: berth 5 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_55ca7adbd503f876e8c6293b0b4fb9d1\",\"category\":\"RULE\",\"content\":\"alpha rule 4: berth 4 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_b7641df9a8e052f8804117cf5b1d8e88\",\"category\":\"RULE\",\"content\":\"alpha rule 3: berth 3 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_4b4f3458466ffc29c253ba2ce63fdc61\",\"category\":\"RULE\",\"content\":\"alpha rule 2: berth 2 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24},{\"objectId\":\"mem_7290c3666b4cf13111013b3e62bd836d\",\"category\":\"RULE\",\"content\":\"alpha rule 1: berth 1 takes ships of forty metres\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":24}],\"missingObjectIds\":[]}"}
+{"tool":"eidnara_search","input":{"query":"alpha rule berth","sources":["memory"],"limit":20},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 10 results for \"alpha rule berth\":\n\n[1] [memory] score=1.00 id=mem_63fb9b3a8aeb589652d357ba4c67b884 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 10: berth 10 takes ships of forty metres\n\n[2] [memory] score=1.00 id=mem_7c404bcd586921e193cbf3879e5454b3 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 9: berth 9 takes ships of forty metres\n\n[3] [memory] score=1.00 id=mem_d7f44235416f1f9331bcda8ba2c297c0 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 8: berth 8 takes ships of forty metres\n\n[4] [memory] score=1.00 id=mem_fdfda6bd8178fb05017c13e6a92b23c5 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 7: berth 7 takes ships of forty metres\n\n[5] [memory] score=1.00 id=mem_9ee86b8676aa7f8aaa9cc537a54cf26d category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 6: berth 6 takes ships of forty metres\n\n[6] [memory] score=1.00 id=mem_56bd9c0170edd8f4c68b034010231f89 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 5: berth 5 takes ships of forty metres\n\n[7] [memory] score=1.00 id=mem_55ca7adbd503f876e8c6293b0b4fb9d1 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 4: berth 4 takes ships of forty metres\n\n[8] [memory] score=1.00 id=mem_b7641df9a8e052f8804117cf5b1d8e88 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 3: berth 3 takes ships of forty metres\n\n[9] [memory] score=1.00 id=mem_4b4f3458466ffc29c253ba2ce63fdc61 category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 2: berth 2 takes ships of forty metres\n\n[10] [memory] score=1.00 id=mem_7290c3666b4cf13111013b3e62bd836d category=RULE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  alpha rule 1: berth 1 takes ships of forty metres"}
+{"tool":"notices","input":{},"result":""}
+  Pi's three answers, counted:
+    get: 0 memories, 10 missing; labeled: 
+    get: 10 memories, 0 missing; labeled: true x10
+    search: 10 distinct memory ids in its text, of which 10 are ids that the Find gave and 0 are old ids
+=== Q1-F where the two projects' digests stand behind the import (census.sh; the old path is a prefix of the new one, so its count of path rows holds the new folder's) [07:18:23]
+census of alpha-renamed: path=/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed digest=e20a39614bae71b6f482b52c1084f63f6481902db583add8a88cc3d5135629f5
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=105     with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=25      with_path=0      with_digest=11    
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=20      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=64      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=20      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=64      with_path=0      with_digest=11    
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=2       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=2       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite use_outcome_sessions                         rows=1       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite use_outcomes                                 rows=1       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite: 10 tables of 18 hold it, 48 rows (path 0, digest 48)
+  eidnara/context/store.db     cache_state                                  rows=1       with_path=0      with_digest=1     
+  eidnara/context/store.db     transform_session_roots                      rows=2       with_path=2      with_digest=0     
+  eidnara/context/store.db: 2 tables of 11 hold it, 3 rows (path 2, digest 1)
+  other files under the data root (lines that hold it):
+census of alpha (the old path): path=/data/tsw/tmp/h515.PBlvGe/p2669/alpha digest=f6a8b28063141dabd8c301a5ccac2a0b205ec5b62ba7847f22b196c44b5b9377
+  eidnara/context/kernel/kernel.sqlite change_event                                 rows=105     with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite commit_log                                   rows=25      with_path=0      with_digest=12    
+  eidnara/context/kernel/kernel.sqlite decisions                                    rows=20      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite object_registry                              rows=64      with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite observations                                 rows=20      with_path=0      with_digest=10    
+  eidnara/context/kernel/kernel.sqlite operation_receipts                           rows=64      with_path=0      with_digest=12    
+  eidnara/context/kernel/kernel.sqlite scope_term                                   rows=2       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite scopes                                       rows=2       with_path=0      with_digest=1     
+  eidnara/context/kernel/kernel.sqlite: 8 tables of 18 hold it, 48 rows (path 0, digest 48)
+  eidnara/context/store.db     transform_session_roots                      rows=2       with_path=2      with_digest=0     
+  eidnara/context/store.db: 1 tables of 11 hold it, 2 rows (path 2, digest 0)
+  other files under the data root (lines that hold it):
+=== Q1-G the road's last step as the README of fa8c42963b gives it (end the memory in the old place with delete-memory), then the new path once more [07:18:39]
+$ host workspace delete-memory --workspace ws-alpha --directory $S/p2669/alpha --operator op1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/k2669
+  (exit 0)
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha
+{"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op1","at":"2027-01-01T07:17:51Z","root":"$S/p2669/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1-new-after-delete: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=f1c34078f38d6712 bytes=4062
+  cmp q1-new-newkeys q1-new-after-delete: equal (4062 bytes)
+=== Q1-H the tip's row T3 on this build: what a mapped Bind at the old path (the empty folder that the export needed, now with a .git entry) is given, as another workspace id, principal and session [07:18:41]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-other","principal":"bob","host_session":"s-9","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-other","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_97094ca1319619a2bc72a6c33bcb03d2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_d80431c4fcf0ba799b9378782efd72ad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_ae19cd810d2fe8ae08e16e7b49eb529b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_0d3bab40dfbdedf14e718518575ada33","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_ca4ec422b03176d4ed970963e26440f8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_5e155c1146e4029a3f1a28c042ef5b2f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_59e37e9ea72a7da74a136d2ee03dab98","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_4e8179cd7ef8efbd9a0ffa28915b769f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2d7bd08bc4eb1af2a9c1fc445edab4df","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_eba076d579ce7191c31939e048c8e18a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  q1-oldpath: {"bound":true,"version":2,"scope":{"workspace":"ws-other","principal":"bob"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+=== U1 the tip's debug build, a data root of its own (ku): a workspace of the host's own id that no statement maps (ws-host), ten memories by the seeding statement; the host's folder is $S/pu/hostdir and is named in Bind's directory with no statement [07:26:59]
+{"command":"stop","ok":true,"state":"stopped","reason":"already_stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h1","memory":{"category":"RULE","summary":"host rule 1: dock 1 is lit at hour 1","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h2","memory":{"category":"RULE","summary":"host rule 2: dock 2 is lit at hour 2","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h3","memory":{"category":"RULE","summary":"host rule 3: dock 3 is lit at hour 3","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h4","memory":{"category":"RULE","summary":"host rule 4: dock 4 is lit at hour 4","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h5","memory":{"category":"RULE","summary":"host rule 5: dock 5 is lit at hour 5","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h6","memory":{"category":"RULE","summary":"host rule 6: dock 6 is lit at hour 6","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h7","memory":{"category":"RULE","summary":"host rule 7: dock 7 is lit at hour 7","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h8","memory":{"category":"RULE","summary":"host rule 8: dock 8 is lit at hour 8","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h9","memory":{"category":"RULE","summary":"host rule 9: dock 9 is lit at hour 9","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_19e80c3007992a6136304c44a4c84556","revision":1}
+$ host gateway --seed '{"workspace":"ws-host","existing_project":false,"write":{"put":{"name":"h10","memory":{"category":"RULE","summary":"host rule 10: dock 10 is lit at hour 10","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_b312d10983813ffcc97923e801909b4d","revision":1}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-host","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pu/hostdir"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-host","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 1: dock 1 is lit at hour 1","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 2: dock 2 is lit at hour 2","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 3: dock 3 is lit at hour 3","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 4: dock 4 is lit at hour 4","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 5: dock 5 is lit at hour 5","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 6: dock 6 is lit at hour 6","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 7: dock 7 is lit at hour 7","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 8: dock 8 is lit at hour 8","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 9: dock 9 is lit at hour 9","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 10: dock 10 is lit at hour 10","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  u1-before: {"bound":true,"version":2,"scope":{"workspace":"ws-host","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=dc29b3b8b1f8699a bytes=3933
+=== U1 the folder renamed (mv $S/pu/hostdir $S/pu/hostdir-renamed); the same workspace id, principal and session, the new folder in Bind's directory [07:27:00]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-host","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pu/hostdir-renamed"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-host","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 1: dock 1 is lit at hour 1","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 2: dock 2 is lit at hour 2","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 3: dock 3 is lit at hour 3","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 4: dock 4 is lit at hour 4","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 5: dock 5 is lit at hour 5","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 6: dock 6 is lit at hour 6","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 7: dock 7 is lit at hour 7","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 8: dock 8 is lit at hour 8","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 9: dock 9 is lit at hour 9","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 10: dock 10 is lit at hour 10","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  u1-renamed: {"bound":true,"version":2,"scope":{"workspace":"ws-host","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=dc29b3b8b1f8699a bytes=3933
+  cmp u1-before u1-renamed: equal (3933 bytes)
+=== U1 the same Bind with the old path, where nothing stands, in its directory [07:27:00]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-host","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pu/hostdir"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-host","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 1: dock 1 is lit at hour 1","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 2: dock 2 is lit at hour 2","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 3: dock 3 is lit at hour 3","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 4: dock 4 is lit at hour 4","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 5: dock 5 is lit at hour 5","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 6: dock 6 is lit at hour 6","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 7: dock 7 is lit at hour 7","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 8: dock 8 is lit at hour 8","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 9: dock 9 is lit at hour 9","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"host rule 10: dock 10 is lit at hour 10","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  u1-oldpath: {"bound":true,"version":2,"scope":{"workspace":"ws-host","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=dc29b3b8b1f8699a bytes=3933
+  cmp u1-before u1-oldpath: equal (3933 bytes)
+=== U1 the same workspace id with the statement existing_project at the renamed folder: the project of that folder, which holds nothing [07:27:00]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-host","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pu/hostdir-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-host","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_2264ca45eb3b1a14d7b2bd82b0586163","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_4d06f73aa0d1af9ed4f210aeee885419","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_4b7a3ea70b21a5f37a75f35053ef2750","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_6125ec14b7954f8079f3214d2d1087ba","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_f81e30db599e2f839642bd3b7ecc7190","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_46ea89b030f978d622df812b8cfb0cad","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_a4770b635249f9a232cb4a841e0e0e95","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_9899c7f3cdfcb2305a41f9217b9e208a","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_19e80c3007992a6136304c44a4c84556","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_b312d10983813ffcc97923e801909b4d","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  u1-mapped: {"bound":true,"version":2,"scope":{"workspace":"ws-host","principal":"alice"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== Q1-I the build of fa8c42963b: the second memory seeded again under its name and with its text at the new folder, behind the import (the prototype's row P6 on this road) [07:28:12]
+$ host gateway --seed '{"workspace":"ws-alpha","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed","existing_project":true,"write":{"put":{"name":"a2","memory":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_5dfc938ef029d7dfd7fd219c5df23946","revision":1}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/alpha-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"berth 2 takes","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_5dfc938ef029d7dfd7fd219c5df23946","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_63fb9b3a8aeb589652d357ba4c67b884","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7c404bcd586921e193cbf3879e5454b3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d7f44235416f1f9331bcda8ba2c297c0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_fdfda6bd8178fb05017c13e6a92b23c5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9ee86b8676aa7f8aaa9cc537a54cf26d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_56bd9c0170edd8f4c68b034010231f89","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_55ca7adbd503f876e8c6293b0b4fb9d1","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b7641df9a8e052f8804117cf5b1d8e88","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4b4f3458466ffc29c253ba2ce63fdc61","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_7290c3666b4cf13111013b3e62bd836d","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+  a Find of 'berth 2 takes' at the new folder: {"outcome":["complete"],"results":11,"keys":["mem_5dfc938ef029d7dfd7fd219c5df23946","mem_63fb9b3a8aeb589652d357ba4c67b884","mem_7c404bcd586921e193cbf3879e5454b3","mem_d7f44235416f1f9331bcda8ba2c297c0","mem_fdfda6bd8178fb05017c13e6a92b23c5","mem_9ee86b8676aa7f8aaa9cc537a54cf26d","mem_56bd9c0170edd8f4c68b034010231f89","mem_55ca7adbd503f876e8c6293b0b4fb9d1","mem_b7641df9a8e052f8804117cf5b1d8e88","mem_4b4f3458466ffc29c253ba2ce63fdc61","mem_7290c3666b4cf13111013b3e62bd836d"]}
+$ host workspace show --workspace ws-alpha --directory $S/p2669/alpha-renamed
+{"memories":11,"kept_for_one_person":0,"state":"open","root":"$S/p2669/alpha-renamed"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+=== Q1-J an existing project ($S/p2669/beta, five memories under a mapped statement) handed to a workspace id of the host's own (ws-stable, no directory), by archive, export and import; then that host's folder renamed [07:28:12]
+$ host gateway --seed '{"workspace":"ws-beta","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true,"write":{"put":{"name":"b1","memory":{"category":"RULE","summary":"beta rule 1: crane 1 lifts thirty tonnes","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_cfa4968e62f6d3ab1e19e3ec9d26f9ea","revision":1}
+$ host gateway --seed '{"workspace":"ws-beta","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true,"write":{"put":{"name":"b2","memory":{"category":"RULE","summary":"beta rule 2: crane 2 lifts thirty tonnes","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_8c74663c53bd5b981ebd8c24fe59df89","revision":1}
+$ host gateway --seed '{"workspace":"ws-beta","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true,"write":{"put":{"name":"b3","memory":{"category":"RULE","summary":"beta rule 3: crane 3 lifts thirty tonnes","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_b26b8086d027b2b0bfcdc01d9c1e3754","revision":1}
+$ host gateway --seed '{"workspace":"ws-beta","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true,"write":{"put":{"name":"b4","memory":{"category":"RULE","summary":"beta rule 4: crane 4 lifts thirty tonnes","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_4eb14bc9e27c6fed1cfb989812501774","revision":1}
+$ host gateway --seed '{"workspace":"ws-beta","directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true,"write":{"put":{"name":"b5","memory":{"category":"RULE","summary":"beta rule 5: crane 5 lifts thirty tonnes","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}'
+{"object_id":"mem_03bb381a8f9c31027fd0d0c76e1be943","revision":1}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_03bb381a8f9c31027fd0d0c76e1be943","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4eb14bc9e27c6fed1cfb989812501774","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b26b8086d027b2b0bfcdc01d9c1e3754","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_8c74663c53bd5b981ebd8c24fe59df89","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cfa4968e62f6d3ab1e19e3ec9d26f9ea","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_cfa4968e62f6d3ab1e19e3ec9d26f9ea","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 1: crane 1 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_8c74663c53bd5b981ebd8c24fe59df89","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 2: crane 2 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_b26b8086d027b2b0bfcdc01d9c1e3754","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 3: crane 3 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_4eb14bc9e27c6fed1cfb989812501774","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 4: crane 4 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_03bb381a8f9c31027fd0d0c76e1be943","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 5: crane 5 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1j-mapped-before: {"bound":true,"version":2,"scope":{"workspace":"ws-beta","principal":"alice"}} find=["complete",5] reads= 5 content; sha256=35ca8c3a8cfef587 bytes=2038
+$ host workspace archive --workspace ws-beta --directory $S/p2669/beta --operator op1
+{"state":"archived","at":"2027-01-01T07:28:12Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/k2669
+  (exit 0)
+$ host workspace export --workspace ws-beta --directory $S/p2669/beta --operator op1 --to $S/beta-2669.export
+{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/k2669
+  (exit 0)
+$ host workspace import --workspace ws-stable --operator op1 --from $S/beta-2669.export
+{"records":5,"revisions":5,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/k2669
+  (exit 0)
+$ host workspace show --workspace ws-stable
+{"memories":5,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/k2669
+  (exit 0)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-stable","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-stable","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_8adbc1bafb3c8551ae1130b3cbf308a6","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_515a5314fd2cd2f1262a52947c7a055b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_e6cfe34234e10a5e2421e0f463aec3c8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_499d666ea17ffb40b60f3a1224a362d0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d27c241f22a15183420fd0bc81bc2037","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_cfa4968e62f6d3ab1e19e3ec9d26f9ea","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_8c74663c53bd5b981ebd8c24fe59df89","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_b26b8086d027b2b0bfcdc01d9c1e3754","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_4eb14bc9e27c6fed1cfb989812501774","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_03bb381a8f9c31027fd0d0c76e1be943","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+gateway exit=0
+  q1j-own-oldkeys: {"bound":true,"version":2,"scope":{"workspace":"ws-stable","principal":"alice"}} find=["complete",5] reads= 5 missing; sha256=d68feadfc4d78497 bytes=973
+  the Find's results under the host's own id (key, revision, label, provenance): [["mem_8adbc1bafb3c8551ae1130b3cbf308a6",1,"inferred","workspace"],["mem_515a5314fd2cd2f1262a52947c7a055b",1,"inferred","workspace"],["mem_e6cfe34234e10a5e2421e0f463aec3c8",1,"inferred","workspace"],["mem_499d666ea17ffb40b60f3a1224a362d0",1,"inferred","workspace"],["mem_d27c241f22a15183420fd0bc81bc2037",1,"inferred","workspace"]]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-stable","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-stable","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_8adbc1bafb3c8551ae1130b3cbf308a6","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_515a5314fd2cd2f1262a52947c7a055b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_e6cfe34234e10a5e2421e0f463aec3c8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_499d666ea17ffb40b60f3a1224a362d0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d27c241f22a15183420fd0bc81bc2037","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_8adbc1bafb3c8551ae1130b3cbf308a6","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 5: crane 5 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_515a5314fd2cd2f1262a52947c7a055b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 4: crane 4 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_e6cfe34234e10a5e2421e0f463aec3c8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 3: crane 3 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_499d666ea17ffb40b60f3a1224a362d0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 2: crane 2 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_d27c241f22a15183420fd0bc81bc2037","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 1: crane 1 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1j-own-newkeys: {"bound":true,"version":2,"scope":{"workspace":"ws-stable","principal":"alice"}} find=["complete",5] reads= 5 content; sha256=8efbf8042f8d1e4c bytes=2038
+=== Q1-J the folder renamed (mv $S/p2669/beta $S/p2669/beta-renamed): the host's own id with the new folder in Bind's directory, and a mapped Bind at the new folder [07:28:13]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-stable","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta-renamed"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-stable","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_8adbc1bafb3c8551ae1130b3cbf308a6","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_515a5314fd2cd2f1262a52947c7a055b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_e6cfe34234e10a5e2421e0f463aec3c8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_499d666ea17ffb40b60f3a1224a362d0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d27c241f22a15183420fd0bc81bc2037","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_8adbc1bafb3c8551ae1130b3cbf308a6","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 5: crane 5 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_515a5314fd2cd2f1262a52947c7a055b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 4: crane 4 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_e6cfe34234e10a5e2421e0f463aec3c8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 3: crane 3 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_499d666ea17ffb40b60f3a1224a362d0","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 2: crane 2 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_d27c241f22a15183420fd0bc81bc2037","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 1: crane 1 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  q1j-own-renamed: {"bound":true,"version":2,"scope":{"workspace":"ws-stable","principal":"alice"}} find=["complete",5] reads= 5 content; sha256=8efbf8042f8d1e4c bytes=2038
+  cmp q1j-own-newkeys q1j-own-renamed: equal (2038 bytes)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p2669/beta-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_cfa4968e62f6d3ab1e19e3ec9d26f9ea","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_8c74663c53bd5b981ebd8c24fe59df89","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_b26b8086d027b2b0bfcdc01d9c1e3754","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_4eb14bc9e27c6fed1cfb989812501774","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_03bb381a8f9c31027fd0d0c76e1be943","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+gateway exit=0
+  q1j-mapped-renamed: {"bound":true,"version":2,"scope":{"workspace":"ws-beta","principal":"alice"}} find=["complete",0] reads= 5 missing; sha256=0a6c0f5dbca04c29 bytes=314
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
