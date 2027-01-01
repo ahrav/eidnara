@@ -24,8 +24,16 @@ computes `claims_outcome` after the discard-last step, the forward-progress
 check, and the facts verdict. It maps no block to `NotRequested`, a syntax
 failure to `Rejected`, and otherwise calls
 `crates/daemon/src/history_summarizer_citations.rs::check_claim_set`, which
-always returns `Accepted` with counts. The only effect on `history_segments`
-is assigning each segment's `claims`. The `?` returns in the function all sit
+always returns `Accepted` with counts. Its effect on `history_segments` is
+assigning each segment's `claims` and, behind that, the form of a `Lifted`
+line: a line that no kept claim of its segment lifts by is handed to the store as
+`Unconfirmed lift (key): …` in each tier
+(`crates/daemon/src/history_open_items.rs#unconfirm_lifts`;
+`crates/daemon/src/history_open_items_tests.rs#a_lifted_line_keeps_its_form_on_its_claim_whatever_the_claims_block_holds`
+validates one such line behind a whole claim, no block, an unclosed block,
+and a claim with no anchor; it stops at validation, and the store's scan can
+still drop a kept claim or its anchor, which leaves the line in the `Lifted`
+form). The `?` returns in the function all sit
 before this point and concern segments, not claims.
 
 `crates/daemon/src/history_summarizer_citations_golden.rs::a_claims_block_never_changes_what_publishes_or_the_facts_outcome`
