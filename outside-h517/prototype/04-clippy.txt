@@ -1,0 +1,20 @@
+    Checking typenum v1.20.1
+    Checking hashbrown v0.17.1
+    Checking serde_core v1.0.229
+    Checking regex-automata v0.4.18
+    Checking thiserror v2.0.20
+    Checking indexmap v2.14.2
+    Checking generic-array v0.14.7
+    Checking crypto-common v0.1.7
+    Checking block-buffer v0.10.4
+    Checking digest v0.10.7
+    Checking sha2 v0.10.9
+    Checking serde v1.0.229
+    Checking serde_json v1.0.151
+    Checking regex v1.13.1
+    Checking serde_norway v0.9.42
+    Checking secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+    Checking context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+    Checking eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.71s
+status 0

@@ -1,0 +1,6 @@
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=36::crates/shm-transport/tests/ring.rs#lease_limit_rejects_then_recovers_after_release names nothing that crates/shm-transport/tests/ring.rs defines
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=37::crates/host-runtime/tests/shm_transport.rs#omitted_and_unqualified_profiles_fall_back_without_side_effects names no single tracked file
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=63::...shm-frame-channel.test.ts#omits_unsupported_and_non-qualified_profiles_without_registration names no single tracked file
+::notice file=docs/properties/shm-transport/evidence/traceability-pointers-resolve.md,line=69::...test-support/frame-channel-contract.ts#underfill_overflow_and_abort_return_reservations_without_publication names no single tracked file
+doc anchors: no citation fails (4 notices)
+status 0

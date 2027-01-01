@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/compare_report.rs (target/debug/deps/compare_report-fd7b90fe4ba5192a)
+
+running 1 test
+test the_report_says_what_each_arm_lived ... FAILED
+
+failures:
+
+---- the_report_says_what_each_arm_lived stdout ----
+
+thread 'the_report_says_what_each_arm_lived' (74791) panicked at crates/eval-core/tests/compare_report.rs:421:5:
+assertion `left == right` failed: ["- sandbox: on", "- search route: production; the daemon reported it admitted; the fused route answered 0 of 0 searches", "- The figures of this arm are on the production route and are no figures of an installation by the README alone.", "- tasks: 4 answered, 0 not answered", "- scripted work turns: not stated"]
+  left: "- tasks: 4 answered, 0 not answered"
+ right: "- stored memories with its memory turned off: count 6; the switch did not hold in this arm"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_report_says_what_each_arm_lived
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p eval-core --test compare_report`
+status 101

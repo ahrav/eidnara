@@ -1,0 +1,29 @@
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 339 modules in 46ms
+
+  index.js                              3.12 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 706 modules in 57ms
+
+  index.js                              0.53 MB  (entry point)
+  index-rv132dny.js                     2.66 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.42 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+{"scores":"/data/tsw/tmp/h517.AV1pt7/runs/t10-pi-eidnara_off/first-scoring-Zye8nV/scores.json","sha256":"0b41d3b5f3ace8410118834117a3545345f373232fd0d2a26f91d6edb05e14d5"}
+{"scores":"/data/tsw/tmp/h517.AV1pt7/runs/t10-pi-eidnara_off/scores.json","sha256":"0b41d3b5f3ace8410118834117a3545345f373232fd0d2a26f91d6edb05e14d5"}
+{"no_gate":["kind_not_stated",{"case_short":{"case":"two-users","not_run":[],"records":[]}},{"case_short":{"case":"two-overlapping-teams","not_run":[],"records":[]}},{"case_short":{"case":"two-organizations","not_run":[],"records":[]}},{"case_short":{"case":"shared-project","not_run":[],"records":[]}},{"case_short":{"case":"revoked-membership","not_run":[],"records":[]}},{"case_short":{"case":"identical-names-across-organizations","not_run":[],"records":[]}},{"no_whole_pair":[{"age":"fresh","harness":"pi","means":["eidnara_off"],"workflow":"h517-trial-workflow"},{"age":"aged","harness":"pi","means":["eidnara_off"],"workflow":"h517-trial-workflow"}]}],"report":{"path":"/data/tsw/tmp/h517.AV1pt7/runs/t10-pi-eidnara_off/report/report.md","sha256":"ea5e30083cb8417eb035347638fcc9c4f0b2ab10d4024b07f338feb8c066ad2f"}}
+eval:compare: the arm pi-fresh-eidnara_off: Error: turn 1:1 offered bash,edit,eidnara_note,eidnara_reduce,eidnara_search,read,todowrite,write and the inputs state bash,edit,read,write
+status 1

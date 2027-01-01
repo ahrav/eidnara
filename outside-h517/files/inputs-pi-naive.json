@@ -1,0 +1,113 @@
+{
+  "time": {
+    "pace_ms": 0,
+    "session_gap_ms": 0,
+    "history_deadline_ms": 120000,
+    "task_deadline_ms": 120000
+  },
+  "permissions": {
+    "tools": {
+      "opencode": {
+        "none": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "keyed": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write",
+          "keyed_lookup",
+          "keyed_search"
+        ],
+        "eidnara": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write",
+          "eidnara_memory",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search"
+        ],
+        "eidnara_off": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search"
+        ]
+      },
+      "pi": {
+        "none": [
+          "bash",
+          "read",
+          "write",
+          "edit"
+        ],
+        "keyed": [
+          "bash",
+          "read",
+          "write",
+          "edit"
+        ],
+        "eidnara": [
+          "bash",
+          "read",
+          "write",
+          "edit"
+        ],
+        "eidnara_off": [
+          "bash",
+          "read",
+          "write",
+          "edit"
+        ]
+      }
+    }
+  },
+  "model": {
+    "identifier": "invented.scripted-model-v1",
+    "output_tokens": 4096
+  },
+  "budget": {
+    "max_model_calls": 8,
+    "max_tool_calls": 8,
+    "max_tokens_in": 200000,
+    "max_tokens_out": 8192,
+    "max_no_progress_iterations": 3,
+    "context_window_tokens": 180000
+  }
+}

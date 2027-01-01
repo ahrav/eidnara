@@ -1,0 +1,130 @@
+bun test v1.3.14 (0d9b296a)
+
+scripts/eval-ab.test.ts:
+(pass) the driver of an arm > selects the same four arms where none is named [0.28ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=253MB host=0MB
+[pi-keyed] turn 0:1 error: the harness took no prompt
+[pi-keyed] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":33082}
+[pi-keyed] session 1 open (null)
+[pi-keyed] turn 1:0 1ms rss=253MB host=0MB
+[pi-keyed] session 1 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":49624}
+[pi-keyed] session 2 open (null)
+[pi-keyed] turn 2:0 error: timeout
+[pi-keyed] turn 2:0 1ms rss=253MB host=0MB
+[pi-keyed] session 2 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":66166}
+[pi-keyed] done
+(pass) the driver of an arm > logs the turns of pi-keyed where it is a keyed arm alone [36.73ms]
+[pi-off] started
+[pi-off] session 0 open (null)
+[pi-off] turn 0:0 1ms rss=255MB host=0MB
+[pi-off] turn 0:1 error: the harness took no prompt
+[pi-off] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] session 1 open (null)
+[pi-off] turn 1:0 1ms rss=256MB host=0MB
+[pi-off] session 1 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] session 2 open (null)
+[pi-off] turn 2:0 error: timeout
+[pi-off] turn 2:0 1ms rss=257MB host=0MB
+[pi-off] session 2 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] done
+(pass) the driver of an arm > logs the turns of pi-off where it is a keyed arm alone [11.84ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=257MB host=0MB
+(pass) the driver of an arm > fails an arm whose log is lost between two turns, and makes none anew [8.20ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=259MB host=0MB
+(pass) the driver of an arm > ends a keyed arm at a turn that was offered no tool of its log, and logs no row of it [8.33ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its log, and leaves the link's target as it was [12.17ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of the directory of its log, and leaves the link's target as it was [11.45ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=260MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its call log, and leaves the link's target as it was [13.08ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=260MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of the directory of its call log, and leaves the link's target as it was [12.67ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=261MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its log as a session closes, and leaves the link's target as it was [12.73ms]
+(pass) the driver of an arm > writes in the directory it opened, also where a link takes that directory's place behind the open [7.76ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=261MB host=0MB
+[pi-keyed] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":16542}
+[pi-keyed] session 1 open (null)
+(pass) the driver of an arm > leaves the calls of a failed arm's last session in the results [8.98ms]
+(pass) eval-ab > refuses a repeated arm before claiming the run directory [126.43ms]
+(pass) eval-ab > refuses a flag value outside its documented set [252.60ms]
+(pass) eval-ab > refuses a flag it does not know [127.91ms]
+(pass) eval-ab > refuses a repeated option and a stray argument [252.77ms]
+(pass) eval-ab > refuses a numeric flag without a usable number [630.65ms]
+(pass) eval-ab > resolves a relative fixture path against the invocation directory [140.27ms]
+(pass) eval-ab > refuses a stall target the world does not contain [137.17ms]
+(pass) eval-ab > refuses a stall request when no selected arm runs a daemon [135.06ms]
+(skip) eval-ab > refuses an Eidnara arm when the shared-memory addon cannot load
+(pass) eval-ab > refuses a Pi arm when node is absent [140.23ms]
+(pass) eval-ab > refuses a Pi arm whose node on PATH is not the pinned binary [141.02ms]
+(pass) eval-ab > refuses an Eidnara arm unless both toolchains are on PATH [277.36ms]
+(pass) eval-ab > refuses a Pi arm when npm is absent [272.76ms]
+(pass) eval-ab > refuses an arm when git is absent [269.31ms]
+(pass) eval-ab > as a process of its own ends at status 1 and with one line where the provider refuses its one request [313.45ms]
+(pass) eval-ab > as a process of its own builds both bundles behind the provider's answer, and starts no arm without them [327.55ms]
+(pass) eval-ab > refuses --sandbox on where the sandbox cannot start [143.24ms]
+(skip) eval-ab > refuses a sandboxed run root inside a kept path before claiming it
+(skip) eval-ab > refuses a sandboxed run root the launcher cannot name before claiming it
+(skip) eval-ab > refuses a sandboxed run root whose given path the launcher cannot name
+(pass) eval-ab > refuses a missing host fixture before claiming the run directory [134.37ms]
+(pass) what the commands say of themselves > answers --help and --plan of each package script, and starts nothing for them [968.74ms]
+(pass) what the commands say of themselves > names in the usage each flag that parseArgs takes, and no other one [2.16ms]
+(pass) what the commands say of themselves > plans nothing for a name that --tier does not list, one of every object's among them [0.23ms]
+(pass) what the commands say of themselves > plans nothing for a name that --arms does not list, one of every object's among them [0.11ms]
+(pass) what the commands say of themselves > plans a tier and seed by the world's own counts, and claims no directory [19.99ms]
+(pass) what the commands say of themselves > plans for the arms it is given what those arms need [26.45ms]
+(pass) a run of eval-ab > starts no arm where the provider refuses in a sentence of two lines, and says so in one line [1.81ms]
+(pass) a run of eval-ab > starts no arm where the provider breaks its answer off, and says so in one line [0.29ms]
+(pass) a run of eval-ab > starts no arm where the provider rejects with nothing, and says so in one line [0.20ms]
+(pass) a run of eval-ab > refuses an --out that an earlier run used, ahead of the request and of the builds [0.43ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one was whole [1057.03ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left probes without an answer [1062.04ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left a harness alone without one [1050.57ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left one probe of two [1054.80ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one stored no memory [1052.83ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one did neither [1050.94ms]
+(pass) a run of eval-ab > counts a work turn that got no answer among no probes, and ends whole [1032.46ms]
+(pass) a run of eval-ab > reads a page that was cut by its rows of the domain memory, and ends at status 0 [1034.68ms]
+(pass) a run of eval-ab > reads a page that was cut by its rows of the domain another, and ends at status 1 [1034.95ms]
+(pass) a run of eval-ab > gives the reason of an arm that failed ahead of its start, and still names what the other arm lacks [1049.70ms]
+(pass) a run of eval-ab > fails an arm whose memory was not read, and leaves its results whole [1034.34ms]
+(pass) a run of eval-ab > ends nonzero when an arm fails, names it last without the session's text, and keeps the other arm's results [1052.77ms]
+(pass) a run of eval-ab > goes on without isolation where sudo cannot make the namespaces, and says so first and in options.json [4287.54ms]
+(pass) eval-ab-report > lists each arm's scripted turns under what the total prices, and gives them no price [138.21ms]
+(pass) eval-ab-report > counts the probes of an arm that all failed as misses, and ends at status 0 [133.95ms]
+(pass) eval-ab-report > reports the harness closures' disk beside the other disk columns [136.28ms]
+(pass) eval-ab-report > diagnoses pi-onraw misses beside pi-on misses [134.40ms]
+(pass) eval-ab-report > fails when a requested arm left no results [131.68ms]
+(pass) eval-ab-report > fails on an arm that recorded every turn but did not finish [129.79ms]
+(pass) eval-ab-report > fails on an arm that recorded fewer turns than the world holds [130.96ms]
+(pass) eval-ab-report > fails on a malformed record instead of dropping it [129.91ms]
+
+4 tests skipped:
+(skip) eval-ab > refuses an Eidnara arm when the shared-memory addon cannot load
+(skip) eval-ab > refuses a sandboxed run root inside a kept path before claiming it
+(skip) eval-ab > refuses a sandboxed run root the launcher cannot name before claiming it
+(skip) eval-ab > refuses a sandboxed run root whose given path the launcher cannot name
+
+ 60 pass
+ 4 skip
+ 0 fail
+ 408 expect() calls
+Ran 64 tests across 1 file. [23.64s]
+status 0

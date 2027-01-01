@@ -1,0 +1,38 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.49s
+     Running unittests examples/eval_runner/main.rs (target/debug/examples/eval_runner-e21e7e4859cf8475)
+
+running 29 tests
+test campaign::a_firing_that_never_reached_the_backend_is_counted_apart ... ok
+test campaign::a_refused_life_keeps_the_summarizer_failure_before_it ... ok
+test aging::deaths_tests::deaths_follow_the_live_object_as_the_stores_do ... ok
+test campaign::a_rate_is_a_canonical_decimal_rounded_up ... ok
+test campaign::config_tests::every_flag_given_once_is_a_config ... ok
+test campaign::config_tests::every_refusal_names_its_flag ... ok
+test qualification::tests::the_seeded_generator_is_reproducible_and_pinned ... ok
+test qualification::tests::witness_runs_are_read_from_the_named_file_and_validated ... ok
+test scale::tests::scale_report_builds_a_parseable_report_from_the_writer_fixture ... ok
+test qualification::tests::shapes_change_roles_tools_and_ordinals ... ok
+test qualification::tests::seeded_generator_text_matches_original_word_stream ... ok
+test qualification::tests::ordinary_messages_hold_exactly_the_measured_token_count ... ok
+test compare::tests::the_invented_run_is_scored_into_the_file_that_the_line_names ... ok
+test compare::tests::a_run_whose_records_differ_in_a_fixed_input_is_refused_by_its_name ... ok
+test tests::a_record_the_oracle_cannot_project_leaves_close_with_no_file ... ok
+test tests::a_failed_publication_removes_the_temp_file_it_created ... ok
+test tests::an_unreadable_line_while_recording_leaves_close_with_no_file ... ok
+test compare::tests::a_run_is_reported_from_its_own_directory_into_files_that_do_not_stand ... ok
+test qualification::tests::seeded_transcripts_hold_the_streamed_raw_messages ... ok
+test scale::tests::scale_seed_writes_history_the_continuation_base_and_the_rendered_boundary ... ok
+test qualification::tests::store_oracles_fire_on_tampered_history_and_stay_quiet_on_an_untouched_store ... ok
+test qualification::tests::seeded_generator_matches_window_messages ... ok
+test qualification::tests::the_largest_admitted_request_fills_the_transform_frame_cap ... ok
+test qualification::tests::an_outage_pass_fits_the_transform_frame_cap_for_any_backlog ... ok
+test qualification::tests::calibration_drives_one_pass_per_second_like_the_measured_phases ... ok
+test qualification::tests::seeding_past_the_transcript_cap_keeps_only_the_newest_transcripts ... ok
+test qualification::tests::every_read_of_the_launched_daemon_lands_in_the_cold_open_or_the_interactive_phase ... ok
+test qualification::tests::the_outage_controls_fail_model_calls_and_restore_them ... ok
+test qualification::tests::a_smoke_campaign_writes_a_report_that_does_not_qualify ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.48s
+
+status 0

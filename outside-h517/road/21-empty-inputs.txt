@@ -1,0 +1,1 @@
+eval:compare: /data/tsw/tmp/h517.AV1pt7/files/inputs-empty.json: inputs file: $.time.pace_ms is absent

@@ -1,0 +1,21 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/compare-record.test.ts:
+(pass) one command makes a run's directory > leaves the manifest, the records, the case records, the registry's copy, the scores and the report [2.52ms]
+(pass) one command makes a run's directory > leaves the gate's object of a run of record, and none where an input is absent or a case is short [13576.44ms]
+(pass) one command makes a run's directory > ends with the scoring step's line and status where two records of a cell differ in a fixed input [1614.72ms]
+(pass) one command makes a run's directory > keeps the results outside every arm's root, and ends where a link stands in a keyed arm's file [1060.26ms]
+(pass) one command makes a run's directory > leaves the scores and a report that names each arm where the second harness ends at a turn of history [2976.77ms]
+(pass) one command makes a run's directory > leaves a report of no record where the first arm breaks [707.24ms]
+(pass) one command makes a run's directory > scores the arms that ended where the next one's record is cut short [1109.48ms]
+(pass) one command makes a run's directory > ends ahead of the first arm where the scorer refuses the labels or the thresholds, and takes the same --out again [6732.60ms]
+(pass) one command makes a run's directory > writes what the two steps write by hand over the same directory [15.22ms]
+(pass) a run of OpenCode through the command > says that nothing was started ahead of each build and of the install of Pi [3220.76ms]
+(pass) a run of OpenCode through the command > leaves each means of both ages, the digests of what ran, the scores and the report [69286.52ms]
+(pass) the daemon of an arm with Eidnara > is started with the route's two flags where the run has a payload's manifest, and its record names the route [635.59ms]
+
+ 12 pass
+ 0 fail
+ 101 expect() calls
+Ran 12 tests across 1 file. [104.14s]
+status 0

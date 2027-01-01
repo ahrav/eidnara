@@ -1,0 +1,1 @@
+eval:compare: /data/tsw/tmp/h517.AV1pt7/no-such-fixture is not an executable file; `cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`

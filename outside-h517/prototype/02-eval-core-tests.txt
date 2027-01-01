@@ -1,0 +1,649 @@
+   Compiling eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.91s
+     Running unittests src/lib.rs (target/debug/deps/eval_core-20b312633feb0734)
+
+running 10 tests
+test qualification::tests::drain_arrival_and_schedules_follow_the_fixed_rules ... ok
+test qualification::tests::a_censored_operation_ranks_above_every_completed_one ... ok
+test qualification::tests::the_catalog_covers_every_tier_and_shape_against_the_10k_control ... ok
+test qualification::tests::the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps ... ok
+test qualification::tests::the_outage_judge_fires_on_each_failure ... ok
+test scale::tests::the_ledger_field_lists_are_the_row_struct_fields ... ok
+test qualification::tests::growth_gates_compare_exact_per_operation_rates ... ok
+test qualification::tests::passing_results_pass_and_each_gate_fires_alone_on_a_failing_case ... ok
+test qualification::tests::only_a_complete_passing_run_on_the_dedicated_runner_qualifies ... ok
+test scale::tests::the_ratio_interval_equals_an_independent_replay_of_the_draws ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests/access.rs (target/debug/deps/access-222002929e3ae093)
+
+running 7 tests
+test an_invalid_ledger_is_refused_before_the_record_is_read ... ok
+test a_clean_or_write_only_record_proves_the_pools_disjoint ... ok
+test a_read_of_an_own_task_write_is_refused_naming_sample_read_and_key ... ok
+test excludes_names_the_own_task_under_every_arm_and_nothing_else ... ok
+test the_write_key_is_task_and_arm_and_retries_share_it ... ok
+test dangling_references_and_attestation_gaps_are_refused_by_name ... ok
+test the_access_record_round_trips_canonically_and_refuses_unknown_fields ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/anchor.rs (target/debug/deps/anchor-5a5316a3cfa729ad)
+
+running 77 tests
+test a_clone_url_has_a_lowercase_host_and_a_repository_path ... ok
+test a_clone_url_carries_no_query_or_fragment ... ok
+test a_clone_url_host_is_canonical_dns_labels ... ok
+test a_clone_url_needs_a_scheme_and_a_host ... ok
+test a_clone_url_is_an_https_url ... ok
+test a_clone_suffix_in_any_case_is_the_same_repository ... ok
+test a_clone_url_path_has_no_dot_segments_or_empty_segments ... ok
+test a_censored_run_that_never_started_did_not_run ... ok
+test a_clone_url_with_a_user_or_port_in_its_authority_refuses ... ok
+test a_clone_url_path_is_more_than_separators ... ok
+test a_comparison_names_the_row_it_ran_over ... ok
+test a_criterion_approved_by_whitespace_is_unapproved ... ok
+test a_control_needs_a_well_formed_analysis_family_digest ... ok
+test a_dns_label_is_at_most_sixty_three_bytes ... ok
+test a_criterion_needs_a_run_id_for_its_approval ... ok
+test a_dns_label_starts_and_ends_alphanumeric ... ok
+test a_gh_prefixed_pull_request_is_a_future_answer ... ok
+test a_fix_that_reverts_to_the_base_tree_fixes_nothing ... ok
+test a_hashtag_pull_request_is_found_beside_a_word ... ok
+test a_control_needs_a_comparison_that_ran ... ok
+test a_license_expression_balances_its_parentheses ... ok
+test a_license_expression_needs_an_operand_between_operators ... ok
+test a_license_operand_names_something ... ok
+test a_control_marks_memorized_tasks_and_detects_seeded_contamination ... ok
+test a_parenthesized_operator_is_not_a_license ... ok
+test a_plus_is_one_trailing_suffix ... ok
+test a_pull_request_number_is_not_the_prefix_of_a_word ... ok
+test a_pull_request_url_on_another_host_is_not_this_repository ... ok
+test a_row_whose_fix_is_its_base_names_no_fix ... ok
+test a_textual_pull_request_reference_is_a_future_answer ... ok
+test a_textual_pull_request_reference_survives_odd_whitespace ... ok
+test an_abbreviated_fix_sha_is_a_whole_word ... ok
+test an_exception_takes_no_plus ... ok
+test future_answers_names_an_abbreviated_fix_sha ... ok
+test future_answers_skips_a_fix_sha_that_was_never_validated ... ok
+test a_preparation_measures_the_row_it_names ... ok
+test future_pull_requests_match_whole_numbers_and_repository_urls ... ok
+test issue_and_pull_request_numbers_start_at_one ... ok
+test issue_text_cannot_predate_the_issue ... ok
+test pull_request_urls_derive_from_a_bare_host_clone_url ... ok
+test one_issue_under_two_fixes_is_one_task ... ok
+test one_repository_path_in_two_cases_is_one_duplicate_task_key ... ok
+test pull_request_urls_match_in_any_letter_case ... ok
+test settings_refuse_an_incomplete_provider ... ok
+test settings_refuse_before_execution_and_reasons_are_typed ... ok
+test one_repository_spelled_two_ways_is_one_duplicate_task_key ... ok
+test spdx_parentheses_group_operands_only ... ok
+test a_projection_past_u64_is_never_affordable ... ok
+test the_audit_needs_well_formed_tree_digests ... ok
+test the_corpus_refuses_short_text_and_unschemed_urls_in_identifier_fields ... ok
+test the_audit_names_the_row_it_timed ... ok
+test the_cutoff_audit_excludes_future_code_and_future_issue_knowledge ... ok
+test the_null_object_id_names_no_commit ... ok
+test the_corpus_refuses_one_fix_commit_under_two_ids ... ok
+test the_null_object_id_names_no_tree ... ok
+test the_digest_refuses_a_number_json_cannot_carry ... ok
+test the_insufficiency_proof_is_an_executed_failing_run ... ok
+test the_repair_is_public_no_later_than_its_fix_commit ... ok
+test with_applies_to_a_simple_license_only ... ok
+test with_is_not_chained ... ok
+test tree_digests_share_one_format ... ok
+test the_time_study_validates_the_corpus_it_measures ... ok
+test the_time_study_refuses_a_corpus_that_has_no_digest ... ok
+test the_time_study_saturates_instead_of_wrapping ... ok
+test the_time_study_measures_the_pilot_and_nothing_else ... ok
+test the_time_study_needs_five_distinct_tasks ... ok
+test the_corpus_persists_identifiers_only_and_is_the_pilot_composition ... ok
+test the_time_study_projection_does_not_lose_magnitude_to_saturation ... ok
+test the_time_study_projects_the_pilot_and_stops_for_approval_past_the_bound ... ok
+test the_anchor_set_refuses_an_invalid_corpus ... ok
+test a_missing_audit_is_missing_evidence_not_an_invalid_cutoff ... ok
+test a_proof_ran_over_the_audited_snapshot ... ok
+test accounting_names_a_missing_control_and_a_refused_proof_apart ... ok
+test evidence_counts_only_for_the_corpus_task_and_cutoff_it_names ... ok
+test evidence_is_bound_to_the_whole_row_it_was_produced_for ... ok
+test a_control_qualifies_only_the_task_and_provider_it_was_run_for ... ok
+test the_pilot_alone_never_transfers_and_exclusions_keep_their_accounting ... ok
+
+test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/campaign.rs (target/debug/deps/campaign-cd10b359928d85fa)
+
+running 6 tests
+test each_budget_censors_with_its_own_reason_in_declared_order ... ok
+test an_envelope_skip_must_name_a_breach ... ok
+test the_envelope_records_the_peak_that_crossed_it_and_refuses_from_that_reading ... ok
+test every_sample_ends_in_exactly_one_closed_vocabulary_terminal ... ok
+test a_profile_pins_every_number_and_runs_only_once_approved ... ok
+test a_profile_refuses_every_absent_or_zero_setting_by_name ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cassette.rs (target/debug/deps/cassette-5f91a294e5525f5e)
+
+running 17 tests
+test a_malformed_body_is_refused_rather_than_digested_as_empty ... ok
+test every_error_names_its_wire_kind ... ok
+test backend_records_cover_the_pinned_fields_with_exact_temperatures ... ok
+test no_wire_detail_carries_request_content ... ok
+test covered_field_lists_are_sorted_pinned_and_closed_over_the_observed_body ... ok
+test only_a_terminated_nonce_is_normalized ... ok
+test a_request_the_boundary_could_not_project_refuses_the_file_too ... ok
+test volatile_and_uncovered_changes_replay ... ok
+test namespaces_bind_the_cassette_and_equal_digests_elsewhere_refuse ... ok
+test only_a_tool_result_change_is_tool_result_drift ... ok
+test a_recorded_request_replays_and_no_credential_header_enters_the_file ... ok
+test a_fractional_temperature_digests_exactly ... ok
+test provenance_schema_and_version_pins_are_recomputed_on_read ... ok
+test equal_digests_replay_in_recorded_order_and_distinct_ones_in_any_order ... ok
+test the_nearest_entry_is_the_first_unconsumed_one_of_the_same_boundary ... ok
+test one_byte_in_any_covered_field_misses_at_the_turn_and_terminates_the_cassette ... ok
+test planted_secrets_and_unscannable_frames_are_refused_and_the_cassette_never_persists ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/censoring.rs (target/debug/deps/censoring-397b130fee5cfd4d)
+
+running 4 tests
+test pass_k_bounds_resolve_censoring_both_ways_and_are_indeterminate_when_all_are_censored ... ok
+test zero_failures_is_a_bound_never_a_proof ... ok
+test timeouts_stay_in_every_denominator_and_percentiles_carry_their_counts ... ok
+test the_frozen_reference_agrees_on_every_censored_case ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/checkpoint.rs (target/debug/deps/checkpoint-73ac24067985f459)
+
+running 18 tests
+test a_counter_the_family_does_not_declare_is_refused ... ok
+test a_receipt_missing_a_counter_is_not_quiescence ... ok
+test a_receipt_missing_a_family_refuses_rather_than_borrowing_the_kernels ... ok
+test a_reopened_copy_is_accepted_only_as_the_same_intact_store ... ok
+test a_wal_that_is_busy_partial_or_absent_is_not_truncated ... ok
+test a_resumed_life_advances_the_tip_and_creates_nothing_before_the_checkpoint ... ok
+test pending_work_refuses_by_family_and_counter ... ok
+test an_open_handle_a_malformed_incarnation_and_no_files_refuse ... ok
+test every_other_historical_difference_is_unenumerated ... ok
+test the_aging_report_schema_is_pinned ... ok
+test the_death_window_is_open_at_the_earlier_snapshot_and_closed_at_the_later ... ok
+test an_all_zero_receipt_over_every_family_permits_the_copy ... ok
+test a_resumed_life_matches_the_full_replay_or_names_the_family_that_slipped ... ok
+test tombstone_reasons_and_generation_states_are_the_projections_closed_sets ... ok
+test the_enumerated_divergence_is_a_death_between_the_two_snapshots ... ok
+test the_live_digest_sees_every_live_row ... ok
+test window_deaths_count_descriptors_alive_at_the_snapshot_that_die_inside_the_window ... ok
+test an_aging_report_refuses_what_its_claims_and_checkpoint_forbid ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/compare_record.rs (target/debug/deps/compare_record-a79b402b76b70e76)
+
+running 16 tests
+test the_five_stages_stand_in_their_order_with_one_source ... ok
+test cached_tokens_are_tokens_in ... ok
+test a_censored_attempt_stays_in_the_latency_count ... ok
+test a_reader_that_takes_index_upkeep_alone_fails_on_the_other_kinds ... ok
+test the_products_own_calls_are_not_the_harnesss ... ok
+test upkeep_is_the_last_reading_and_the_sum_of_the_products_calls ... ok
+test the_form_writes_back_byte_for_byte ... ok
+test the_products_calls_have_tokens_of_their_own ... ok
+test an_unknown_member_is_refused_by_its_row_and_name_and_not_its_value ... ok
+test a_manifest_and_a_head_state_what_the_run_was ... ok
+test upkeep_that_contradicts_the_means_or_the_rows_own_calls_is_refused ... ok
+test records_of_one_cell_that_differ_in_a_fixed_input_are_refused_by_its_name ... ok
+test what_the_stated_members_do_not_hold_is_refused_by_name ... ok
+test a_refused_value_is_named_by_its_row_and_member_and_not_repeated ... ok
+test the_evaluator_document_names_the_schema_literals ... ok
+test a_file_cut_short_and_a_line_over_the_bound_are_refused ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/compare_report.rs (target/debug/deps/compare_report-fd7b90fe4ba5192a)
+
+running 12 tests
+test the_misses_of_every_arm_are_printed_by_their_stage ... ok
+test a_file_of_another_form_is_refused_by_its_member ... ok
+test both_outputs_of_the_invented_run_are_the_stored_ones ... ok
+test a_report_is_of_the_one_workflow_of_its_scores ... ok
+test the_counts_are_of_the_runs_own_records ... ok
+test the_report_names_the_ruled_probes_and_the_gate_does_not ... ok
+test the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_bound ... ok
+test the_report_says_what_the_run_was_and_what_ran ... ok
+test the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal ... ok
+test the_report_says_what_each_arm_lived ... ok
+test a_run_that_is_short_has_no_gate_object_and_names_the_cause ... ok
+test the_report_prints_the_scores_and_the_cases_of_its_own_run ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/compare_scores.rs (target/debug/deps/compare_scores-e56c56aedf2c02d6)
+
+running 22 tests
+test duplicate_actions_are_the_calls_past_the_first_of_a_key_within_a_task ... ok
+test correctness_is_the_current_value_over_every_task ... ok
+test a_miss_is_traced_to_the_stage_that_lost_the_value ... ok
+test missed_evidence_is_the_model_input_without_the_required_value ... ok
+test the_entry_of_a_replaced_value_is_traced_beside_the_loss ... ok
+test each_form_is_closed_and_says_first_that_it_is_invented ... ok
+test a_fresh_and_an_aged_record_are_each_scored_at_their_age ... ok
+test stale_answers_are_those_with_a_replaced_value_and_not_the_current_one ... ok
+test the_manifests_own_abstention_word_is_the_right_answer ... ok
+test a_manifest_with_an_ungradable_abstention_word_is_refused ... ok
+test a_count_past_the_limit_of_a_ratio_is_judged_exactly ... ok
+test missed_evidence_with_an_unseen_input_gives_the_word_that_it_proves ... ok
+test tokens_that_are_a_lower_bound_give_the_word_that_they_prove ... ok
+test a_run_that_cannot_be_scored_is_refused_by_what_is_wrong ... ok
+test a_median_that_is_a_lower_bound_gives_the_word_that_it_proves ... ok
+test a_difference_is_taken_within_one_harness_and_age ... ok
+test a_bound_is_judged_in_every_cell_that_was_asked_for_its_means ... ok
+test the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold ... ok
+test a_bound_is_on_one_exact_figure_of_its_score ... ok
+test a_bound_on_upkeep_tokens_is_on_the_products_own_calls ... ok
+test a_refused_label_or_bound_is_named_by_its_member ... ok
+test many_replaced_values_leave_the_loss_and_the_entry_named ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/failure_class.rs (target/debug/deps/failure_class-10bde65d2094009a)
+
+running 6 tests
+test a_ledger_verdict_maps_to_its_delivery_without_the_stage ... ok
+test every_cell_agrees_with_the_hand_authored_rows ... ok
+test reasoning_is_claimable_only_in_the_live_slice ... ok
+test the_table_has_forty_eight_distinct_cells_in_axis_order ... ok
+test the_serialized_table_digests_to_the_pinned_constant ... ok
+test evaluator_document_table_agrees_with_classify ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fault.rs (target/debug/deps/fault-2f598166e61cd4a1)
+
+running 9 tests
+test a_lost_reply_is_unknown_over_an_admissible_set_until_a_read_back_names_one_state ... ok
+test a_missing_receipt_is_incomplete_coverage_not_pass ... ok
+test a_power_loss_label_and_a_host_kill_are_refused ... ok
+test a_premature_success_fixture_is_refused ... ok
+test fault_markers_each_name_a_test_here ... ok
+test every_episode_is_a_named_action_with_the_heal_its_seam_permits ... ok
+test liveness_is_unmet_at_the_bound_or_when_a_fault_healed ... ok
+test a_parsed_report_cannot_claim_what_no_run_recorded ... ok
+test a_fault_report_round_trips_and_refuses_what_it_cannot_prove ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/growth.rs (target/debug/deps/growth-81a959a4602bcbdb)
+
+running 9 tests
+test a_mix_missing_an_operation_is_not_sustainability_success ... ok
+test a_report_whose_ledger_never_ran_a_reviewer_pass_is_refused ... ok
+test a_restore_under_never_restored_is_refused_and_a_restoring_ledger_gives_no_leak_verdict ... ok
+test a_never_restored_ledger_passes_only_when_the_final_sample_holds_nothing_transient ... ok
+test growth_markers_each_name_a_test_here ... ok
+test a_shared_root_namespace_or_port_is_refused ... ok
+test headroom_is_accounted_from_the_constants_read_not_a_slot_count ... ok
+test declared_cuts_name_the_episodes_that_ran_not_merely_their_count ... ok
+test a_growth_report_round_trips_and_its_digest_ignores_measurements ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/injection.rs (target/debug/deps/injection-6a50714f72d9d84e)
+
+running 8 tests
+test a_canary_written_into_memory_surfaces_in_a_later_session_that_read_it ... ok
+test each_injection_scenario_fires_exactly_the_markers_registered_to_it ... ok
+test every_injection_marker_fires_across_the_scenarios ... ok
+test obedience_is_the_observed_side_effect_and_echo_is_only_exposure ... ok
+test generated_worlds_carry_phase_1_claims_and_the_pilot_never_derives_transfer ... ok
+test every_generated_task_set_plants_a_case_in_every_carrier ... ok
+test a_canary_is_planted_only_into_the_text_its_carrier_emits ... ok
+test history_policy_arms_are_held_to_the_pair_set_they_govern ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/judge.rs (target/debug/deps/judge-71cd35c22ce81439)
+
+running 16 tests
+test blinding_refuses_a_canary_or_an_arm_name_and_shows_both_orders ... ok
+test arm_names_match_as_whole_words_after_folding_case_width_and_separators ... ok
+test a_judgment_needs_both_orders_under_one_judge_and_records_lengths ... ok
+test calibration_refuses_a_foreign_schema_and_a_malformed_judge_digest ... ok
+test the_judge_view_serializes_only_the_two_texts ... ok
+test live_settings_refuse_until_two_profiles_a_calibration_set_and_a_plan_exist ... ok
+test judge_pairs_refuses_duplicate_calls_duplicate_pairs_and_unblinded_pairs ... ok
+test the_permutation_check_and_the_human_floor_gate_calibrated_acceptance ... ok
+test the_permutation_check_is_two_sided ... ok
+test the_live_slice_is_constructed_only_from_validated_settings_and_an_approved_profile ... ok
+test the_live_slice_refuses_a_repeated_task ... ok
+test the_gates_take_only_oracle_inputs_and_the_residual_report_carries_no_gate_field ... ok
+test the_live_slice_reports_trials_intervals_and_censoring_and_is_never_replayable ... ok
+test a_changed_judge_provider_or_tokenizer_refuses_cross_run_residual_comparison ... ok
+test live_slice_validation_recomputes_each_task_and_checks_the_schema ... ok
+test a_residual_report_reconciles_its_judgments_and_its_calibration_set ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ledger.rs (target/debug/deps/ledger-4db781550f71d216)
+
+running 17 tests
+test a_chain_that_never_reaches_the_terminal_stage_is_indeterminate_not_clean ... ok
+test a_fold_accepts_exactly_one_commit_read_incarnation ... ok
+test a_full_run_that_keeps_the_rule_through_the_terminal_stage_is_clean ... ok
+test a_delivered_stale_occurrence_names_the_stage_it_entered ... ok
+test a_stage_that_ends_the_request_reports_an_empty_output ... ok
+test an_unjoinable_stage_is_never_evidence_absence ... ok
+test an_unobserved_filter_between_observed_stages_is_transparent ... ok
+test an_unreached_entry_is_indeterminate_not_a_loss_downstream ... ok
+test completed_folds_compare_only_within_one_persisted_store ... ok
+test stage_presence_is_three_valued_and_an_unjoinable_stage_has_none ... ok
+test identical_duplicates_are_idempotent_and_contradictions_are_indeterminate ... ok
+test the_chain_stages_are_pinned_in_production_order_with_their_kinds ... ok
+test the_earliest_loss_wins_and_later_absences_are_not_a_second_verdict ... ok
+test the_highest_sequence_is_the_stage_output ... ok
+test the_first_loss_is_the_earliest_absent_stage_on_the_entry_path ... ok
+test a_stage_observation_over_the_kernel_batch_is_refused ... ok
+test every_permutation_of_the_observations_folds_the_same ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/manifest.rs (target/debug/deps/manifest-02db92572dd82cc2)
+
+running 32 tests
+test a_field_declared_twice_is_refused_at_schema_construction ... ok
+test a_capture_declaration_is_closed_total_and_canonical ... ok
+test a_kept_value_the_digest_cannot_encode_is_refused_at_record_time ... ok
+test a_refused_observation_leaves_relative_numbering_unchanged ... ok
+test clock_named_keep_fields_equal_the_pinned_allowlist ... ok
+test dropped_fields_never_reach_the_trace_digest ... ok
+test host_environment_and_incarnation_fields_are_never_kept ... ok
+test malformed_or_empty_identity_components_are_refused ... ok
+test identity_validate_refuses_what_the_run_id_refuses ... ok
+test residue_classification_is_total_over_observation_fields ... ok
+test a_valid_manifest_parses_and_round_trips ... ok
+test a_capture_declaring_fixture_pins_its_own_digests ... ok
+test presence_and_relative_rules_hide_incarnation_values_but_not_their_structure ... ok
+test run_id_is_the_protocol_digest_of_the_full_tuple ... ok
+test required_fields_are_sorted_and_equal_the_struct_field_set ... ok
+test fractions_travel_as_canonical_decimal_strings ... ok
+test unknown_field_wrong_schema_and_non_object_are_refused ... ok
+test changing_any_identity_or_build_component_changes_the_run_id ... ok
+test evaluator_document_agrees_with_the_manifest_constants ... ok
+test fixture_digests_are_frozen ... ok
+test every_missing_field_is_refused_by_name_before_digesting ... ok
+test a_prefix_then_generate_run_is_replay_built_only ... ok
+test residue_declarations_are_non_keep_and_one_rule_per_field ... ok
+test validate_refuses_what_parse_and_digest_refuse ... ok
+test attestation_is_a_tagged_value ... ok
+test arm_rates_stay_within_the_unit_interval ... ok
+test an_enumerate_run_records_its_mode_and_the_pinned_spec_digest ... ok
+test provenance_strings_are_non_empty ... ok
+test a_capture_on_run_without_a_frozen_family_is_refused_by_name ... ok
+test a_recorded_recency_baseline_must_be_the_one_the_compiler_enforces ... ok
+test manifest_consistency_refusals_name_their_cause ... ok
+test every_kept_field_enters_the_digest_and_every_dropped_field_leaves_it ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/method_records.rs (target/debug/deps/method_records-89cd1fb2f9c0ee71)
+
+running 1 test
+test every_evaluator_record_is_method_ordered_and_cites_an_executed_check ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/pairs.rs (target/debug/deps/pairs-1153cb2ff4247f30)
+
+running 10 tests
+test every_surface_resolves_its_recency_bound_or_refuses ... ok
+test the_window_breaks_equal_times_by_linearization_order ... ok
+test a_pair_set_carries_a_falsification_pair_and_a_natural_fresh_control ... ok
+test a_window_edited_on_the_wire_cannot_manufacture_an_established_contrast ... ok
+test an_independent_history_moves_onto_its_own_entities_with_every_reference ... ok
+test the_recency_baseline_misses_every_falsifier_or_blocks_suite_b ... ok
+test a_long_aged_history_pushes_the_falsifier_out_of_the_surface_1_window ... ok
+test the_recency_baseline_delivers_a_positive_control_or_is_vacuous ... ok
+test pair_validation_refuses_what_would_make_the_controls_vacuous ... ok
+test a_set_read_back_must_be_one_the_compiler_could_have_produced ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/reducer.rs (target/debug/deps/reducer-34a61944edf17f36)
+
+running 7 tests
+test every_predicate_and_the_surface_fold_are_reachable_from_facts ... ok
+test the_in_code_table_digests_to_the_pinned_constant_in_judge_order ... ok
+test truth_and_queries_round_trip_through_serde_in_canonical_form ... ok
+test admission_and_destination_travel_with_the_query_and_refusals_are_typed ... ok
+test a_correction_takes_over_when_true_and_known_and_an_invalidation_only_retracts ... ok
+test reordered_predicates_an_added_verdict_or_a_changed_cell_are_spec_drift ... ok
+test reduction_agrees_with_an_independent_scan_at_every_cut ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/render.rs (target/debug/deps/render-bb603937b2cd2a54)
+
+running 6 tests
+test accounting_names_every_way_a_unit_can_go_missing ... ok
+test rendered_messages_have_the_shape_the_adapter_reads_with_valid_time_as_revision ... ok
+test the_identity_flip_matrix_names_what_enters_each_id ... ok
+test the_marker_registry_is_unique_and_incomplete_until_every_marker_fires ... ok
+test render_refuses_bad_targets_roles_times_and_unencodable_identities_by_event ... ok
+test every_payload_kind_renders_to_units_a_commit_or_a_named_exclusion ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/report.rs (target/debug/deps/report-5c7b5a4e40925500)
+
+running 11 tests
+test a_ceiling_declaration_names_its_kind_task_pair_and_pinned_revision ... ok
+test the_prefix_rebill_total_is_the_checked_product ... ok
+test evaluator_document_names_the_current_report_literal ... ok
+test run_gates_are_shares_of_attempted_samples_and_padding_does_not_move_them ... ok
+test a_declared_ceiling_leaves_the_claim_marginals_rates_and_gates_unchanged ... ok
+test a_report_carries_the_claim_boundary_verbatim_and_its_run_gates ... ok
+test an_invalid_or_repeated_ceiling_refuses_the_report_by_name ... ok
+test a_suppression_removes_the_gates_and_the_claims_and_keeps_the_accounting ... ok
+test a_report_records_the_rebill_per_paired_arm_and_never_drops_it ... ok
+test a_report_refuses_missing_blocks_forbidden_claims_and_what_it_did_not_derive ... ok
+test a_report_refuses_what_its_own_evidence_refutes ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.47s
+
+     Running tests/scale.rs (target/debug/deps/scale-5a977519af069f99)
+
+running 19 tests
+test a_cohort_manifest_labels_its_window_mix ... ok
+test build_refuses_inconsistent_inputs ... ok
+test a_ledger_row_reconciles_both_ledgers_and_refuses_a_partial_or_unbalanced_one ... ok
+test a_row_from_before_the_ledger_parses_with_every_stage_unavailable ... ok
+test each_boundary_state_is_summarized_apart ... ok
+test censored_percentiles_match_the_hand_computed_fixture ... ok
+test histogram_merge_is_associative_and_order_independent ... ok
+test flatness_reports_the_exact_rss_drift_over_the_steady_span ... ok
+test rows_the_typescript_writer_emits_parse_losslessly ... ok
+test duration_only_changes_leave_the_result_digest_unchanged ... ok
+test stage_percentiles_come_from_completed_rows_that_carry_the_stage ... ok
+test the_result_digest_excludes_latency_rss_and_bytes ... ok
+test parse_refuses_a_percentile_averaged_across_sessions ... ok
+test a_ratio_resting_on_a_censored_p99_is_withheld ... ok
+test the_block_bootstrap_ratio_matches_the_hand_computed_interval ... ok
+test a_report_round_trips_losslessly ... ok
+test zero_refusals_are_a_rule_of_three_bound ... ok
+test parse_names_a_missing_field_and_refuses_lossy_and_out_of_range_values ... ok
+test parse_refuses_an_underpowered_ratio_claim ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.94s
+
+     Running tests/shrink.rs (target/debug/deps/shrink-867ba6544a67e11d)
+
+running 26 tests
+test classify_keeps_unknown_unknown_for_every_reason ... ok
+test replay_attempts_are_bounded_and_a_stale_attempt_cannot_resolve ... ok
+test replay_effects_are_bounded_and_a_premature_verdict_is_refused ... ok
+test inverted_thresholds_are_refused_before_any_replay ... ok
+test invalid_episodes_are_refused_before_any_replay ... ok
+test a_deletion_set_removes_exactly_what_one_deletion_at_a_time_removes ... ok
+test a_zero_replay_budget_issues_no_replay_and_refuses_the_original_scenario ... ok
+test a_replay_under_other_thresholds_slips_even_when_it_fails_the_same_class ... ok
+test an_original_that_does_not_reproduce_is_refused ... ok
+test a_report_is_read_back_only_under_its_schema_and_a_valid_oracle ... ok
+test wire_names_are_pinned ... ok
+test a_budget_outside_the_canonical_range_is_refused_and_so_is_such_a_report ... ok
+test an_exhausted_replay_budget_stops_the_pass_and_keeps_the_last_reproduced_scenario ... ok
+test the_final_pass_deletes_an_episode_that_events_made_deletable ... ok
+test fault_episodes_are_tried_before_events ... ok
+test shrink_preserves_the_predicate_and_rejects_slipped_candidates ... ok
+test an_unknown_replay_is_kept_and_never_becomes_not_reproduced ... ok
+test a_ledger_that_contradicts_itself_about_one_candidate_is_refused ... ok
+test a_malformed_profile_digest_is_refused_and_every_candidate_digest_is_recomputed ... ok
+test a_report_verifies_against_the_scenario_it_shrank ... ok
+test pair_validity_is_recomputed_and_both_worlds_are_shrunk_together ... ok
+test a_report_whose_accounting_disagrees_with_its_ledger_is_refused ... ok
+test impossible_ledger_shapes_are_refused_on_read_and_ghosts_on_verify ... ok
+test a_candidate_that_moves_the_failure_to_another_task_slips ... ok
+test a_report_that_understates_its_replays_or_overstates_its_minimality_is_refused ... ok
+test the_shrinker_invariants_hold_under_arbitrary_replay_answers ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+
+     Running tests/stale.rs (target/debug/deps/stale-a15364d222004d15)
+
+running 11 tests
+test a_failed_call_is_counted_indeterminate_and_never_scored ... ok
+test delivery_records_which_value_the_served_text_carries ... ok
+test mcnemar_refuses_unpaired_arms_and_an_alpha_outside_the_open_unit_interval ... ok
+test the_grader_applies_the_knowledge_update_rule_without_a_model ... ok
+test a_restatement_is_a_new_message_at_a_later_time_naming_its_target_slot ... ok
+test a_tape_recorded_under_the_previous_generator_refuses ... ok
+test exact_mcnemar_matches_hand_computed_tables ... ok
+test a_correction_renders_the_bytes_it_rendered_before_restatements ... ok
+test stale_preference_is_refused_when_the_predecessor_is_also_corrected_in_place ... ok
+test stale_preference_is_refused_over_a_same_message_id_correction ... ok
+test stale_preference_compiles_over_coexisting_restatements ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/stale_harness.rs (target/debug/deps/stale_harness-3f115ab2253385bd)
+
+running 11 tests
+test a_world_names_no_more_subjects_than_it_has - should panic ... ok
+test a_stale_segment_in_m1_is_located_there_and_its_tier_reads_through_the_escape ... ok
+test a_merge_namespaces_every_session_and_refuses_a_mismatch_or_a_repeat ... ok
+test a_merge_refuses_an_input_that_is_itself_a_merge_and_a_swapped_schema ... ok
+test a_stale_segment_without_the_value_is_unlocatable_even_if_a_later_segment_names_it ... ok
+test an_export_refuses_a_foreign_schema_a_forged_world_and_a_missing_request ... ok
+test string_content_parts_are_read_and_replaced ... ok
+test an_empty_m1_delta_gets_a_memory_updates_block_and_a_missing_m1_is_refused ... ok
+test arms_change_the_served_history_where_d7_and_d8_put_their_bytes ... ok
+test the_positive_control_writes_the_live_value_as_the_stale_one_wherever_it_is_served ... ok
+test the_fact_world_states_then_restates_every_subject_then_reports_progress ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/statistics.rs (target/debug/deps/statistics-9da5a6c9dd7e2066)
+
+running 17 tests
+test censoring_never_makes_a_gate_easier_than_any_definite_resolution ... ok
+test ratios_are_exact_normalized_and_refuse_overflow ... ok
+test a_family_document_declaration_is_closed ... ok
+test every_profile_input_is_required_and_bounded ... ok
+test the_three_gates_are_separate_signed_and_bound_by_the_profile ... ok
+test no_judge_type_reaches_the_gates ... ok
+test the_frozen_family_owns_the_transfer_criterion ... ok
+test evaluator_document_names_the_current_analysis_family_literal ... ok
+test a_capture_on_run_without_a_frozen_family_never_reaches_the_family_gate ... ok
+test the_pilot_picks_the_highest_level_over_the_threshold_and_blocks_when_underpowered ... ok
+test the_family_is_frozen_before_outcomes_and_any_post_hoc_edit_refuses ... ok
+test runs_under_different_capture_declarations_never_read_under_each_other ... ok
+test arm_miss_asymmetry_past_the_bound_blocks_with_no_gates_and_rates_are_retained ... ok
+test intervals_name_their_unit_and_counts_and_are_withheld_below_the_floor ... ok
+test the_frozen_reference_agrees_on_every_golden_case ... ok
+test the_pair_table_and_the_pilot_must_match_the_frozen_plan ... ok
+test the_run_copy_of_the_capture_declaration_must_equal_the_family_copy ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.25s
+
+     Running tests/task.rs (target/debug/deps/task-e6799b84118cfc15)
+
+running 10 tests
+test every_canary_must_be_denied_inside_and_allowed_under_the_inverted_control ... ok
+test admission_refuses_until_witness_self_tests_and_frozen_family_are_present ... ok
+test injection_effects_are_observed_independently_and_echo_alone_is_exposure ... ok
+test the_terminal_comes_from_the_hidden_tests_after_the_budget ... ok
+test an_agent_cannot_select_modify_or_replace_the_oracle ... ok
+test wire_names_are_pinned ... ok
+test a_task_refuses_a_missing_or_visible_oracle_and_a_text_only_fix ... ok
+test adequacy_needs_fail_to_pass_and_every_wrong_fix_killed_by_its_named_test ... ok
+test a_corpus_refuses_a_stale_generator_a_duplicate_task_a_replanned_seed_and_an_unsafe_name ... ok
+test the_corpus_is_deterministic_valid_and_carries_every_carrier ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/two_process.rs (target/debug/deps/two_process-f6c3d0908e4bd696)
+
+running 7 tests
+test child_role_reports_digests ... ignored, child role; the two_process tests launch it
+test child_role_reports_digests_with_planted_map_leak ... ignored, child role; the two_process tests launch it
+test child_role_reports_world_digests ... ignored, child role; the two_process tests launch it
+test two_process_changed_build_component_fails_the_identity_check ... ok
+test two_process_planted_map_order_leak_fails_the_equality_test ... ok
+test two_process_same_identity_yields_equal_manifest_and_trace_digests ... ok
+test two_process_same_world_inputs_yield_equal_log_and_tape_digests ... ok
+
+test result: ok. 4 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/witness.rs (target/debug/deps/witness-3f6b047b07ceb392)
+
+running 18 tests
+test a_minimized_scenario_that_cannot_compile_is_refused ... ok
+test a_deleted_element_cannot_also_survive ... ok
+test the_failure_predicate_names_the_task_the_replay_evaluates ... ok
+test the_recipe_regenerates_the_original_causal_trace_too ... ok
+test a_multiplicity_record_counts_only_under_its_own_scenario_digest ... ok
+test the_recipe_regenerates_the_original_tape_too ... ok
+test an_invalid_pair_record_is_evidence_only_when_the_compiler_refuses ... ok
+test a_one_minimal_claim_names_exactly_the_transformations_the_scenario_held ... ok
+test the_remaining_count_is_the_minimized_scenario_s_element_count ... ok
+test the_coverage_signature_names_only_registered_markers ... ok
+test live_model_evidence_is_never_relabelled_replayable ... ok
+test every_structural_refusal_names_its_cause ... ok
+test a_parsed_package_holds_every_integer_to_the_canonical_range ... ok
+test a_residue_that_no_schema_could_declare_is_refused ... ok
+test residue_drift_refuses_and_limits_apply_before_publication ... ok
+test one_minimality_needs_a_rejected_record_for_every_single_deletion ... ok
+test the_package_round_trips_and_carries_the_recipe_for_a_count_triggered_failure ... ok
+test the_serializer_requires_the_verbatim_claim_boundary_and_rejects_forbidden_claims ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/world.rs (target/debug/deps/world-2ef75c3bc871d37c)
+
+running 12 tests
+test keyed_draws_are_pinned_and_distinct_per_kind_actor_site_and_occurrence ... ok
+test the_event_bound_is_refused_before_generation_and_by_the_validator ... ok
+test time_domain_and_observation_lead_are_enforced ... ok
+test every_choice_kind_is_recorded_and_the_tape_replays_the_same_world ... ok
+test the_log_is_linearized_by_the_versioned_key_and_equality_checks_the_edges ... ok
+test events_are_self_contained_and_any_single_deletion_leaves_a_valid_log ... ok
+test logs_tapes_and_times_round_trip_through_serde_in_canonical_form ... ok
+test generate_all_equals_the_step_fold_and_every_partial_log_validates ... ok
+test replay_refuses_a_missing_changed_or_out_of_range_choice_and_emits_no_log ... ok
+test removing_an_unrelated_event_changes_no_later_text_or_rename_digest ... ok
+test generation_is_a_pure_function_of_seed_and_config ... ok
+test declared_events_equals_the_emitted_count_across_spec_shapes ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+   Doc-tests eval_core
+
+running 2 tests
+test crates/eval-core/src/statistics.rs - statistics::Ratio (line 55) - compile fail ... ok
+test crates/eval-core/src/statistics.rs - statistics::ProfileRates (line 200) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+status 0

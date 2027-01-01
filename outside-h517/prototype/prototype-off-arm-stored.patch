@@ -1,0 +1,147 @@
+diff --git a/crates/eval-core/src/compare_report.rs b/crates/eval-core/src/compare_report.rs
+index 4a49ad45c3..9e1bf6fb66 100644
+--- a/crates/eval-core/src/compare_report.rs
++++ b/crates/eval-core/src/compare_report.rs
+@@ -571,6 +571,14 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
+             text += "- stored no memory: the figures of this arm are of an empty store\n";
+         }
+     }
++    if let (MemoryMeans::EidnaraOff, Some(StoredMemories::Count(count))) =
++        (head.means, &run.stored_memories)
++        && *count > 0
++    {
++        text += &format!(
++            "- stored memories with its memory turned off: count {count}; the switch did not hold in this arm\n"
++        );
++    }
+     let answers = record.rows.iter().filter_map(|row| row.answer.as_ref());
+     let answered = answers.count();
+     let unanswered = tasks - answered;
+diff --git a/crates/eval-core/tests/compare_report.rs b/crates/eval-core/tests/compare_report.rs
+index 19e7a413e3..b52fe1e6a6 100644
+--- a/crates/eval-core/tests/compare_report.rs
++++ b/crates/eval-core/tests/compare_report.rs
+@@ -359,7 +359,8 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
+ }
+ 
+ /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
+-/// help, a store of one memory read as an empty one, a late answer read as none, a stopped task whose
++/// help, a store of one memory read as an empty one, an arm with its memory off that stored six
++/// memories read as one that stored none, a late answer read as none, a stopped task whose
+ /// limit is not named, a task named as stopped that no limit stopped, a price, an estimate printed
+ /// as a measurement, and a route named as started where the daemon refused it.
+ #[test]
+@@ -411,6 +412,16 @@ fn the_report_says_what_each_arm_lived() {
+     // the harness alone a search route.
+     let off = under(&text, "### invented-third, aged, eidnara_off");
+     assert!(!off.iter().any(|line| line.contains("stored")), "{off:?}");
++    // An off arm whose head counts memories stored all the same: its section says so, and a count
++    // of 0 still gets no line.
++    let held = text_of(|run| run_at(run, 6).stored_memories = Some(StoredMemories::Count(6)));
++    let held = under(&held, "### invented-third, aged, eidnara_off");
++    let switch = "- stored memories with its memory turned off: count 6; the switch did not hold \
++                  in this arm";
++    assert_eq!(held[3], switch, "{held:?}");
++    let none = text_of(|run| run_at(run, 6).stored_memories = Some(StoredMemories::Count(0)));
++    let none = under(&none, "### invented-third, aged, eidnara_off");
++    assert!(!none.iter().any(|line| line.contains("stored")), "{none:?}");
+     let alone = ["- sandbox: on", "- tasks: 4 answered, 0 not answered"];
+     assert_eq!(
+         under(&text, "### invented-harness, fresh, none")[..2],
+diff --git a/docs/evaluator.md b/docs/evaluator.md
+index e32615df29..e6e09071f7 100644
+--- a/docs/evaluator.md
++++ b/docs/evaluator.md
+@@ -5030,7 +5030,9 @@ disagree (`cell_agreement`). It neither measures what an arm did with those inpu
+ nor holds a head's fixed inputs against the manifest's. For each harness with a
+ record at both ages it names the inputs in which the two are equal and those in
+ which they are not. It says of each arm what its head's `run` holds and which limit
+-(`censored`) stopped how many of its tasks; says how to read the scores; prints each
++(`censored`) stopped how many of its tasks, and of an arm of `eidnara_off` whose
++head counts stored memories above 0 that the switch did not hold in it; says how to
++read the scores; prints each
+ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
+ denominator, each percentile of a latency whose `bound` is `lower` as "at least",
+ and each other score as the count, the sum or the reading that the scores hold; and
+diff --git a/packages/e2e-tests/README.md b/packages/e2e-tests/README.md
+index db6f903420..25ee03dd60 100644
+--- a/packages/e2e-tests/README.md
++++ b/packages/e2e-tests/README.md
+@@ -622,7 +622,8 @@ an `--out` that is not below `/tmp` or the home directory; it launches each arm
+ route. Without `--kind` it runs the same cells as a trial and writes no gate object.
+ Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+ 
+-The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
++The command ends nonzero, and names the state, where a task got no answer, an arm with Eidnara stored no memory or an arm
++with its memory turned off stored one, where the
+ isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
+ run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
+ where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
+diff --git a/packages/e2e-tests/scripts/eval-compare.test.ts b/packages/e2e-tests/scripts/eval-compare.test.ts
+index 7b6bdd1f3c..fe6ddb0ba8 100644
+--- a/packages/e2e-tests/scripts/eval-compare.test.ts
++++ b/packages/e2e-tests/scripts/eval-compare.test.ts
+@@ -490,6 +490,7 @@ describe("eval:compare", () => {
+         unanswered: 0,
+         failures: [],
+         stored: null,
++        storedWhileOff: false,
+         searchAdmission: null,
+         fusedSearches: [],
+         workTurns: [],
+@@ -508,6 +509,11 @@ describe("eval:compare", () => {
+             report("eidnara", { stored: false }),
+             "outside-aged-eidnara: Eidnara stored no memory",
+         ],
++        [
++            "an arm with its memory off stored a memory",
++            report("eidnara_off", { storedWhileOff: true }),
++            "outside-aged-eidnara_off: Eidnara stored a memory with its memory turned off",
++        ],
+     ])("ends nonzero and says so with the report written where %s", async (_, of, line) => {
+         const live = async ({ dir }: { dir: string }) => {
+             mkdirSync(dir, { recursive: true });
+diff --git a/packages/e2e-tests/src/ab-eval/compare.ts b/packages/e2e-tests/src/ab-eval/compare.ts
+index 6aa1910b41..4fc40c48ea 100644
+--- a/packages/e2e-tests/src/ab-eval/compare.ts
++++ b/packages/e2e-tests/src/ab-eval/compare.ts
+@@ -700,6 +700,8 @@ export interface ArmReport {
+     failures: string[];
+     /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
+     stored: boolean | null;
++    /** Whether an arm with Eidnara's memory turned off held a statement behind the last task all the same. */
++    storedWhileOff: boolean;
+     /** The state of the daemon's fused search route, or null where it reported none. */
+     searchAdmission: unknown;
+     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
+@@ -963,6 +965,7 @@ async function runArm(
+             `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
+         ),
+         stored: means === "eidnara" ? storedCount > 0 : null,
++        storedWhileOff: means === "eidnara_off" && storedCount > 0,
+         ...told,
+     };
+ }
+diff --git a/packages/e2e-tests/src/ab-eval/usage.ts b/packages/e2e-tests/src/ab-eval/usage.ts
+index f2881966fc..b728529792 100644
+--- a/packages/e2e-tests/src/ab-eval/usage.ts
++++ b/packages/e2e-tests/src/ab-eval/usage.ts
+@@ -164,14 +164,17 @@ export interface ArmEnd {
+     failures?: readonly string[];
+     /** Whether Eidnara held a statement behind the last session, or null for an arm without its daemon. */
+     stored: boolean | null;
++    /** Whether an arm with Eidnara's memory turned off held a statement all the same. */
++    storedWhileOff?: boolean;
+ }
+ 
+ /** A line for each thing that keeps one of `ends` from being whole. */
+ export function endLines(ends: readonly ArmEnd[]): string[] {
+-    return ends.flatMap(({ arm, probes, unanswered, failures = [], stored }) => [
++    return ends.flatMap(({ arm, probes, unanswered, failures = [], stored, storedWhileOff }) => [
+         ...(unanswered > 0
+             ? [[`${arm}: ${unanswered} of ${probes} probes got no answer`, ...failures].join("; ")]
+             : []),
+         ...(stored === false ? [`${arm}: Eidnara stored no memory`] : []),
++        ...(storedWhileOff ? [`${arm}: Eidnara stored a memory with its memory turned off`] : []),
+     ]);
+ }
