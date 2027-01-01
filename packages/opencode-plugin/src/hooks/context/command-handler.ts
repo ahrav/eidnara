@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { augmentationBlock } from "../../features/context/context-researcher/core";
 import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
@@ -407,11 +408,12 @@ async function executeAugmentation(
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
-            /** The ContextResearcher child runs in the session's own directory, not the plugin launch directory. */
-            resolveSessionDirectory?: (sessionId: string) => Promise<string> | string;
             client: PluginContext["client"];
             language?: string;
         };
+        /** Where it names none, no researcher runs: the block says that it holds the memory of the session's project. */
+        namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+        sessionDirectory?: (sessionId: string) => string | false | undefined;
         /** Whether the host serves an editor by now, which puts an attachment into the arguments. */
         servesEditor?: () => boolean;
     },
@@ -439,14 +441,14 @@ async function executeAugmentation(
     );
 
     sessionLog(sessionId, "/eidnara-aug: running context_researcher");
+    // A lookup that failed must not keep the wait from its end.
+    const root = await deps.namedProjectRoot?.(sessionId).catch(() => undefined);
+    if (!root) sessionLog(sessionId, "/eidnara-aug: OpenCode named no directory for it");
     const context_researcherResult = await runContextResearcher({
         client: deps.context_researcher.client,
         sessionId,
         projectPath: deps.context_researcher.projectPath,
-        // A lookup that failed must not keep the wait from its end. The researcher then runs in the plugin's directory.
-        sessionDirectory: await Promise.resolve(
-            deps.context_researcher.resolveSessionDirectory?.(sessionId),
-        ).catch(() => undefined),
+        sessionDirectory: root ? deps.sessionDirectory?.(sessionId) || root : null,
         userMessage: prompt,
         config: deps.context_researcher.config,
         language: deps.context_researcher.language,
@@ -460,7 +462,7 @@ async function executeAugmentation(
 
     const augmentation =
         context_researcherResult.kind === "found"
-            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            ? augmentationBlock(context_researcherResult.text)
             : undefined;
     if (context_researcherResult.kind === "found") {
         sessionLog(
@@ -705,7 +707,6 @@ interface CommandHandlerDeps extends ReplyDeps {
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
-        resolveSessionDirectory?: (sessionId: string) => Promise<string> | string;
         client: PluginContext["client"];
         language?: string;
     };

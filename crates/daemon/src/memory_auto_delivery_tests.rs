@@ -6654,15 +6654,18 @@ async fn a_message_that_no_model_answers_rests_and_is_never_given_up() {
 /// one whose last try is longest ago leads, so the younger one is asked alone in between and is read. Rejects the order of
 /// arrival among them, by which the older one leads each time. Where both were tried at once it does lead.
 ///
-/// A try that a later clock dated, ahead of a step back, counts as none, and so does a damaged time. Rejects an order by
-/// which the younger one waits until the clock is there again, and a claim that such a value fails.
+/// A try that a later clock dated, ahead of a step back, counts as none, and so does a damaged time, also beside a wait
+/// of which none is stored. Rejects an order by which the younger one waits until the clock is there again, a claim that
+/// such a value fails, and a reading of it as the earliest time.
 #[tokio::test]
 async fn of_two_messages_behind_the_others_the_one_tried_longest_ago_leads() {
     let both = &[THURSDAY, PNPM][..];
-    for (younger_at, order) in [
-        ("retry_at_ms-200000", [both, &[THURSDAY], &[PNPM]]),
-        ("retry_at_ms+1000000000", [both, &[PNPM], &[THURSDAY]]),
-        ("'damaged'", [both, &[PNPM], &[THURSDAY]]),
+    let past = "retry_at_ms-200000";
+    for (younger_at, older_at, order) in [
+        (past, past, [both, &[THURSDAY], &[PNPM]]),
+        ("retry_at_ms+1000000000", past, [both, &[PNPM], &[THURSDAY]]),
+        ("'damaged'", past, [both, &[PNPM], &[THURSDAY]]),
+        ("'damaged'", "0", [both, &[PNPM], &[THURSDAY]]),
     ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
@@ -6671,7 +6674,7 @@ async fn of_two_messages_behind_the_others_the_one_tried_longest_ago_leads() {
         run("UPDATE memory_capture_jobs SET attempts=12,last_error='provider_unavailable'");
         for held in order {
             let (work, prompt) = issue(&handler, FIRST, "s1").await;
-            assert_eq!(prompt_texts(&prompt), held, "{younger_at}");
+            assert_eq!(prompt_texts(&prompt), held, "{younger_at} {older_at}");
             if held == [PNPM] {
                 answer_with_nothing(&handler, &work, &prompt).await;
                 continue;
@@ -6679,7 +6682,7 @@ async fn of_two_messages_behind_the_others_the_one_tried_longest_ago_leads() {
             end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
             // Time passes for both, past each backoff.
             run(&format!(
-                "UPDATE memory_capture_jobs SET retry_at_ms=iif(message_id='m1',{younger_at},retry_at_ms-200000)"
+                "UPDATE memory_capture_jobs SET retry_at_ms=iif(message_id='m1',{younger_at},{older_at})"
             ));
         }
         assert_eq!(ripe_now(&store, &project), [("bad".to_owned(), 14, 0)]);
@@ -8297,6 +8300,30 @@ async fn a_source_with_three_holds_is_not_read_ahead_of_a_newer_one() {
         let (kind, text) = answer_in_turn(&handler).await;
         assert_eq!((kind, text.as_str()), expected);
     }
+}
+
+/// A statement reading that met no provider settles nothing: the message is read once more, and behind that second end
+/// its changes are read, by the same rule, and it is extracted. Rejects a daemon that settles either reading behind
+/// `provider_unavailable` as it does behind `model_failed`, and one that reads such a message without a bound.
+#[tokio::test]
+async fn a_reading_that_met_no_provider_is_issued_once_more_and_then_left_to_the_extraction() {
+    use crate::memory_capture::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [THURSDAY]).await;
+    enqueue(&handler, SECOND, "s2", &[("m1", "user", TUESDAY)]).await;
+    bind(&handler, SECOND, &project, "s2", reading_config(true));
+    for system in [
+        STATEMENT_READING_SYSTEM_PROMPT,
+        STATEMENT_CHANGE_SYSTEM_PROMPT,
+    ] {
+        for _ in 0..2 {
+            let (work, _) = issue(&handler, SECOND, "s2").await;
+            assert_eq!(work["system"], system);
+            end_without_answer(&handler, SECOND, "s2", &work, "provider_unavailable").await;
+        }
+    }
+    let next = answer_in_turn(&handler).await;
+    assert_eq!(next, ("extraction", TUESDAY.to_owned()));
 }
 
 /// The extractor repeats a stored statement, and a statement reading calls the words
