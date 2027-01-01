@@ -65,7 +65,7 @@ pub struct HistorySummarizerChunk {
     #[serde(default)]
     pub present_ordinals: Vec<u64>,
     /// Gaps wholly within tool_only_ranges may be healed at any size.
-    /// tool_only_ranges may contain only tool-only transcript noise.
+    /// tool_only_ranges may contain only tool-only transcript noise, and a message into whose tool a person typed an answer: that one is in no `tool_only_ordinals`, so no gap over it is healed.
     #[serde(default)]
     pub tool_only_ranges: Vec<MessageRange>,
     /// The messages in which nobody says a word: each holds a tool's call or its output, or nothing at all, and no text, no file and no part that the daemon does not know. The end of a history_segment moves over these alone. A range of `tool_only_ranges` can have others, for the chunk shows no text that has the form of a harness's own.

@@ -32760,10 +32760,15 @@ pub(crate) mod tests {
     /// In Pi a script can call `question`, and what the person typed then stands in the script's result, which names
     /// the script as its call does. Pi's record of the script's calls names the tool. A daemon that goes by the names
     /// on the call and the result alone drops the answer at the agent's request and fails here, and one that refuses
-    /// every script's result fails on the script that read a file.
+    /// every script's result fails on the script that read a file, or on the one whose record is not whole.
     #[test]
     fn an_agent_drop_of_a_scripts_result_is_refused_where_the_script_asked_a_question() {
-        for (called, is_refused) in [("question", true), ("grep", false)] {
+        // A record that is not whole names no tool, so its result is dropped as any other is.
+        for (called, names, is_refused) in [
+            ("question", &["question", "read"][..], true),
+            ("grep", &["grep", "read"], false),
+            ("question", &[""], false),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
             let (mut messages, _) = window_with_a_typed_answer(SerializerProfile::Pi, "codemode");
@@ -32771,15 +32776,14 @@ pub(crate) mod tests {
             asked.ordinal = 2;
             messages[1] = asked;
             // The record on the result's row, as Pi's codec reads it.
-            let record =
-                json!({ "complete": true, "calls": [{ "name": "read" }, { "name": called }] });
+            let record = json!({ "complete": names.len() == 2, "calls": [{ "name": "read" }, { "name": called }] });
             let row = json!({ "id": "answer", "type": "message", "message": {
                 "role": "toolResult", "toolCallId": "ask", "toolName": "codemode", "isError": false,
                 "content": [], "nestedCalls": record, "timestamp": 1,
             } });
             let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
             let calls = decoded.messages[0].ck.content()[0].called_tools.clone();
-            assert_eq!(*calls, [called.to_owned(), "read".to_owned()]);
+            assert_eq!(*calls, *names);
             messages[2].ck.content_mut()[0].called_tools = calls;
             let request = |cfg: &str| {
                 let mut request =

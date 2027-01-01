@@ -313,13 +313,20 @@ shows and counts that text without the mark. An output that is withheld has no m
 
 An answer that a person typed into OpenCode's `question` tool is the user's own in the chunk, and no output of the tool.
 The codec names where each such answer stands in the output (`WireBlock::typed_answers`), by the proof that capture asks
-of the call's record (`crates/daemon/src/harness_sources.rs#question_answers`): the assistant's completed call, in its
-own message and session, whose output is the sentence that OpenCode writes for exactly the answers of the record. The
-result's digest then shows `[typed by the user]` in each answer's place, under the status and the size of the output as the
-tool printed it, and the
-answers stand behind the tool's line on a line of the user's own under the message's ordinal, `[N] U: «sK»…`, each
-cleaned as a typed message is, with ` / ` between two. No chunk ends between the two lines. An option that the person
-chose stays in the tool's output, and so does an answer whose record is not whole. A transient result shows neither.
+of the call's record (`crates/daemon/src/harness_sources.rs#question_answers`): the assistant's completed call, with a
+call id and the time it ended, in its own message, whose output is the sentence that OpenCode writes for exactly the
+answers of the record. The fold does not ask which session the row names or how old the answer is, as it asks neither of
+a typed message, and it names no answer in a row that is the host's own summary or in a record of more than 64 answers
+(`crates/daemon/src/harness_sources.rs#typed_places`). The result's digest then shows `[typed by the user: N]` in each
+answer's place, under the status and the size of the output as the tool printed it; its size with the marks decides
+whether it is shown whole. The answers stand behind the tool's line on a line of the user's own under the message's
+ordinal, `[N] U: «sK»… / «sL»…`: each behind a marker of its own, cleaned as a typed message is, the N-th of them for
+the mark of that number. An answer of which cleaning leaves nothing has no mark and stays in the output, and a tool's own
+text that spells a mark is rewritten. No chunk ends between the two lines, and where the prompt's last cut takes the
+answers' line, that line stands behind the cut, unless the answers take more than half of the budget. An option that the
+person chose stays in the tool's output, and so does an answer whose record is not whole. Where the route's list names
+`question`, the result shows neither the output nor the answer; where the result is withheld for another reason, the
+tool's line says so and the answers stand on their line all the same.
 The boundary shows and counts the output as the tool printed it.
 
 The boundary computes a result's outcome half once per block content. The

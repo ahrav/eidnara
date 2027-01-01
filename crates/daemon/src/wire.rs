@@ -142,6 +142,9 @@ pub struct FlatBlock {
     /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
+    /// Whether the route's list itself names the tool of this result ([`TransientTools::marks`]): the part of [`Self::transient`] that an answer typed into the result goes by.
+    #[serde(skip_serializing)]
+    pub(crate) listed: bool,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -467,7 +470,8 @@ fn project_messages_from_state<'a>(
                 .expect("one receipt per projected block")
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
-            flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+            flat.listed = tools.marks(&flat.wire);
+            flat.transient = flat.listed || ingress.answers.hold(&msg.mid, index);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
@@ -667,6 +671,7 @@ fn flatten_block(
         bytes,
         content_hash,
         transient: false,
+        listed: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,

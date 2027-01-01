@@ -441,10 +441,13 @@ fn blank_line_regex() -> &'static Regex {
 /// attached, is left out as well.
 pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool {
     let metadata = opencode_metadata(block);
+    is_typed_shape(text) && !has_marker_kind(metadata) && !is_editor_attachment(metadata)
+}
+
+/// Whether `text` has neither of the two forms that [`is_typed_text`] leaves out by the words alone. An answer typed into a tool is asked this too, since it has no block of its own.
+pub(crate) fn is_typed_shape(text: &str) -> bool {
     !crate::memory_capture::is_pi_bash_execution_text(text)
         && !crate::transform::is_system_injected_text(text)
-        && !has_marker_kind(metadata)
-        && !is_editor_attachment(metadata)
 }
 
 /// Whether `block` was decoded from an OpenCode part that an editor attached.

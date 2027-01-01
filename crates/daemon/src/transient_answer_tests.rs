@@ -1155,6 +1155,14 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         assert!(prompts.contains(&shown), "{prompts}");
         let is_said = prompts.contains(&format!("{shown}; output withheld"));
         assert_eq!(is_said, is_listed, "{prompts}");
+        // The reply is the person's own: it stands once, on a line of hers behind the tool's, unless `question` is listed.
+        let her_line = format!("] U: «s4»{typed}\n");
+        assert_eq!(
+            prompts.matches(typed).count(),
+            usize::from(takes_it),
+            "{prompts}"
+        );
+        assert_eq!(prompts.contains(&her_line), takes_it, "{prompts}");
         let found = found_below(dir.path(), &planted);
         assert_eq!(found.is_empty(), is_listed, "{found:#?}");
         let kept = found_below(dir.path(), &reply);

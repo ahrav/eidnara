@@ -74,16 +74,16 @@ reads such a part as machine-authored.
 
 An answer that a person typed into OpenCode's `question` tool has ranges too,
 though its message is the assistant's.
-`crates/daemon/src/history_summarizer_chunk.rs#answers_part` presents the
-answers of a message on a part of their own, behind the tool's line, and gives
-`user_text_ranges` each answer as a typed text, so the prose reading judges it
-as it judges a typed block. `crates/daemon/src/history_summarizer_chunk.rs#typed_answers`
+`crates/daemon/src/history_summarizer_chunk.rs#answers_parts` presents each
+answer of a message on a part of its own, behind the tool's line, and gives
+`user_text_ranges` the answer as a typed text, so the prose reading judges it
+as it judges a typed block, by the shape of its words too. `crates/daemon/src/history_summarizer_chunk.rs#typed_answers`
 reads the answers by the places that the OpenCode codec names on the result's
 block (`WireBlock::typed_answers`), which
 `crates/daemon/src/harness_sources.rs#question_answers` proves from the call's
 record and never from a search of the output. An option that the user chose
-stays in the result's digest, which has no range, and a transient result gives
-no such part.
+stays in the result's digest, which has no range, and a result of a tool that
+the route's list names gives no such part.
 
 The codec that derives the window sets `not_typed` on a decoded block whose
 native part or row carries one of the marks memory capture's source adapters

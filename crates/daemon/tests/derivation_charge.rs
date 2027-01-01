@@ -148,6 +148,18 @@ fn opencode_windows() -> Vec<(&'static str, Vec<Value>)> {
             "type": "tool", "callID": "c", "tool": "bash",
             "state": { "status": "pending", "input": { "items": vec![json!({ "x": 0 }); 50_000] } }
         }] })]),
+        // More answers typed into one `question` call than a record names as typed, under a long part id: it names none.
+        ("typed_answers", vec![opencode(7, "assistant", vec![json!({
+            "type": "tool", "id": "p".repeat(128), "sessionID": "ses", "messageID": "msg_000007", "callID": "c", "tool": "question",
+            "state": {
+                "status": "completed", "input": { "questions": [{ "question": "q", "options": [] }] },
+                "metadata": { "answers": [vec!["a"; 50_000]] }, "time": { "start": 1, "end": 2 },
+                "output": format!(
+                    "User has answered your questions: \"q\"=\"{}\". You can now continue with the user's answers in mind.",
+                    vec!["a"; 50_000].join(", ")
+                ),
+            }
+        })])]),
     ]
 }
 

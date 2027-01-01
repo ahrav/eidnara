@@ -2110,7 +2110,7 @@ fn a_lift_typed_as_an_answer_retires_the_constraint_and_a_chosen_option_does_not
             .collect();
         let state = json!({
             "status": "completed", "output": output, "metadata": { "answers": [[lift]] },
-            "input": { "questions": [{ "question": "What now?", "options": options }] },
+            "input": { "questions": [{ "question": "What now?", "options": options }] }, "time": { "end": 2 },
         });
         let part = json!({
             "id": "prt_5", "sessionID": "ses_1", "messageID": "msg_5", "type": "tool", "callID": "call_5",

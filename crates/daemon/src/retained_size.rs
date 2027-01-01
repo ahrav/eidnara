@@ -243,7 +243,9 @@ pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
     let called_tools = size_of_val(&*block.called_tools)
         + (block.called_tools.iter().map(String::capacity)).sum::<usize>();
     let places = block.typed_answers.as_deref();
-    let places = places.map_or(0, |held| size_of_val(held) + size_of_val(&held[..]));
+    let places = places.map_or(0, |held| {
+        size_of_val(held) + 2 * size_of::<usize>() * held.capacity()
+    });
     size_of::<WireBlock>()
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
@@ -346,9 +348,14 @@ mod tests {
         let bare = wire_block_retained_bytes(&bare);
         let headers = 2 * size_of::<String>();
         assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
-        // The places of typed answers stand on no byte of the wire either: the list and two words for each.
-        block.typed_answers = Some(Box::new(vec![0..1, 2..3]));
-        let places = size_of::<Vec<std::ops::Range<usize>>>() + 4 * size_of::<usize>();
+        // The places of typed answers stand on no byte of the wire either: the list, and two words for each place that
+        // it has room for, which is more than it holds.
+        let mut held = Vec::with_capacity(8);
+        held.extend([0..1, 2..3]);
+        let room = held.capacity();
+        block.typed_answers = Some(Box::new(held));
+        let places = size_of::<Vec<std::ops::Range<usize>>>() + room * 2 * size_of::<usize>();
+        assert!(room > 2);
         assert_eq!(
             wire_block_retained_bytes(&block),
             bare + headers + names + places

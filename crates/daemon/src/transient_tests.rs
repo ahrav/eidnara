@@ -3947,8 +3947,11 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
 
 /// A rule that a person typed as an answer reaches the model that writes the session's summary as her own words: once,
 /// on a line of the user's, with a mark in its place in the tool's output. Where `question` is listed, the result is
-/// withheld and the rule with it. A chunk that shows the tool's output whole holds the rule twice, and one that goes by
-/// the member alone shows it under the list.
+/// withheld and the rule with it, so no file of the daemon's holds the rule or its digest, and the publication that a fold
+/// with a fact keeps holds none either. Where a pass withheld the result under a list that named `question`, and the list
+/// names another tool alone by the fold, the output stays withheld and the rule stands on her line. A chunk that shows the
+/// tool's output whole holds the rule twice, one that goes by the member alone shows it under the list, and one that goes
+/// by what is withheld loses it behind the other list.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_rule_typed_as_an_answer_is_folded_as_the_users_words() {
     let rule = "Always squash the pull requests of this project";
@@ -3960,31 +3963,59 @@ async fn a_rule_typed_as_an_answer_is_folded_as_the_users_words() {
         "tool": "question", "state": { "status": "completed", "title": "", "output": output,
             "input": { "questions": [{ "question": "Which merge policy?", "options": [{ "label": "merge" }] }] },
             "metadata": { "answers": [[rule]] }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 } } }]);
-    for (tools, lines) in [
+    let withheld = "\n[2] A: «s2»TC: question; completed; bytes=160; output withheld\n";
+    let digest = hex(&sha2::Sha256::digest(rule.as_bytes())[1..16]).into_bytes();
+    let needles = [
+        ("the rule".to_owned(), rule.as_bytes().to_vec()),
+        ("its digest".to_owned(), digest),
+    ];
+    for (first, tools, lines, times) in [
         (
             &[][..],
+            &[][..],
             format!(
-                "\n[2] A: «s2»TC: question; completed; bytes=160; output=\"User has answered your questions: 'Which merge policy?'='[typed by the user]'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»{rule}\n"
+                "\n[2] A: «s2»TC: question; completed; bytes=160; output=\"User has answered your questions: 'Which merge policy?'='[typed by the user: 1]'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»{rule}\n"
             ),
+            1,
         ),
+        (&["question"], &["question"], withheld.to_owned(), 0),
         (
-            &["question"][..],
-            "\n[2] A: «s2»TC: question; completed; bytes=160; output withheld\n".to_owned(),
+            &["question", VAULT],
+            &[VAULT],
+            format!("{withheld}[2] U: «s3»{rule}\n"),
+            1,
         ),
     ] {
         let producer = Arc::new(ProducerState::default());
         let unlisted = keeping(TransientTools::default());
-        let (handler, store, _dir, project) =
+        let (handler, store, dir, project) =
             handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
-        bind_list(&handler, &turn, &project, tools, false);
+        bind_list(&handler, &turn, &project, first, false);
+        // With an owner on record and the review's gate open, a fold that finds a fact keeps its publication, and the
+        // store copies it.
+        let root = project.to_str().unwrap();
+        activate_module_authority(&store, "ctx-made", "git:made", root, "memories");
+        (handler.memory_reviewer_status)
+            .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
+        copy_each_retained_publication(&dir.path().join("data"));
+        *producer.next_fact.lock().unwrap() = Some("[s1:0-3] A rule of the session.".to_owned());
         source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        settled(&handler).await;
+        bind_list(&handler, &turn, &project, tools, false);
         source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
         wait_for_count(&producer.starts, 1).await;
         wait_for_idle(&store).await;
         settled(&handler).await;
         let prompts = producer.prompts.lock().unwrap().concat();
         assert!(prompts.contains(&lines), "{tools:?}: {prompts}");
-        assert_eq!(prompts.matches(rule).count(), 1 - tools.len(), "{prompts}");
+        assert_eq!(prompts.matches(rule).count(), times, "{prompts}");
+        let found = found_below(dir.path(), &needles);
+        let is_retained = found.iter().any(|at| at.contains("made_copies.payload"));
+        assert_eq!(
+            (is_retained, found.is_empty()),
+            (times == 1, times == 0),
+            "{tools:?}: {found:#?}"
+        );
     }
 }
 

@@ -517,8 +517,8 @@ repository.
 
 ### D29. An agent's drop of a user's text is refused
 
-- State: in force from the pull request that lands this entry. Ticket #1324 changes what a fold reads of an answer
-  that the user typed into OpenCode's question tool (D35) and leaves the request as this entry has it.
+- State: in force from the pull request that lands this entry. A later pull request, recorded in D35, changes what a
+  fold reads of an answer that the user typed into OpenCode's question tool and leaves the request as this entry has it.
 - Choice: `eidnara_reduce` takes no text of a user's message out of the model's view. A request to do so applies
   nothing. The next full pass that Eidnara folds, with the message in its window, takes the request out of the queue
   when it commits. A pass under the harness's own compaction, or one that waits for a pending rewrite, serves the
@@ -687,9 +687,9 @@ repository.
 
 ### D35. A typed answer to OpenCode's question tool and a line comment are captured from the host's record
 
-- State: in force from 2026-12-24. From the pull request for ticket #1324 that changes this line, the model that
-  writes a session's summary is shown a typed answer as the user's words too, by the same proof of the record, and
-  its lift evidence reads the answer.
+- State: in force from 2026-12-24. From the pull request that changes this line, the model that writes a session's
+  summary is shown a typed answer as the user's words too, by the same proof of the record, and its lift evidence
+  reads the answer.
 - Choice: an answer the user typed into OpenCode's `question` tool, and the comment they wrote on a line in its app, are
   offered to memory as messages of the user, each under an id made from its part's. An answer counts when the part is
   the tool's completed call and its output is exactly what OpenCode writes for the answers it records; a chosen option
@@ -714,12 +714,15 @@ repository.
   turn ends, as a prompt is, so what is typed in between reaches the daemon ahead of it. In a session that never comes
   to rest again after a refused offer, the answer waits until the session comes to rest in a later process, within 48
   hours. The summarizer is shown a typed answer on a line of the user's own behind the tool's line, whose output has a
-  mark in the answer's place, and its lift evidence reads the answer. It still reads no line comment as such evidence:
-  a constraint that the user lifts only in a line comment stays in the folded history. Where `question` is a transient
-  tool, the summarizer is shown neither the output nor the answer. It is shown an answer of any age, where memory takes
-  the last 48 hours: a fold reads each message of its window, and the summarizer had the same words as the tool's
-  output before. An answer that equals the label of an option of its
-  question counts as chosen for the summarizer too, since the record does not say which the user typed.
+  numbered mark in the answer's place, and its lift evidence reads the answer. It still reads no line comment as such
+  evidence: a constraint that the user lifts only in a line comment stays in the folded history. Where the list names
+  `question`, the summarizer is shown neither the output nor the answer; where the result is withheld for another
+  reason, the tool's line says so and the answer stands on the user's line, as memory takes it. It is shown an answer of
+  any age, where memory takes the last 48 hours: a fold reads each message of its window, whichever session its row
+  names, and the summarizer had the same words as the tool's output before. An answer that equals the label of an option
+  of its question counts as chosen for the summarizer too, since the record does not say which the user typed. A
+  harness's own summary row names no answer, and neither does a record of more than 64 answers, whose text stays the
+  tool's: each answer costs a decode more than the bytes that the decode is charged by.
 - Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
   a read of the binary); `answers to OpenCode's question tool` in

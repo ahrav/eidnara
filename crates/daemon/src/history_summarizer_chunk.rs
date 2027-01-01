@@ -66,6 +66,8 @@ pub struct HistorySummarizerBuiltChunk {
     pub token_estimate: usize,
     pub has_more: bool,
     pub commit_cluster_count: usize,
+    /// Each line of `text` that shows what a person typed into a tool, which [`presented_input`] keeps through its cut.
+    pub typed_lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +93,8 @@ struct RunPart {
     part: FrozenAlias,
     commit_hashes: Vec<String>,
     has_narrative: bool,
+    /// What a person typed into the message ahead of it ([`Builder::push_answers`]): the run shows it on a line of the user's own.
+    is_typed: bool,
 }
 
 /// A run: the messages of one side in a row, which the chunk shows on one line. `parts` has the
@@ -227,6 +231,8 @@ struct Builder<'a> {
     pending_noise_meta: Vec<MessageMeta>,
     current_block: Option<ChunkBlock>,
     tool_only_ranges: Vec<MessageRange>,
+    /// Each line of the chunk that shows what a person typed into a tool ([`format_block`]).
+    typed_lines: Vec<String>,
     last_ordinal: u64,
     last_message_id: String,
     commit_cluster_count: usize,
@@ -252,6 +258,7 @@ impl<'a> Builder<'a> {
             pending_noise_meta: Vec::new(),
             current_block: None,
             tool_only_ranges: Vec::new(),
+            typed_lines: Vec::new(),
             last_ordinal: start_ordinal.saturating_sub(1),
             last_message_id: String::new(),
             commit_cluster_count: 0,
@@ -299,6 +306,7 @@ impl<'a> Builder<'a> {
                     part,
                     commit_hashes: Vec::new(),
                     has_narrative: false,
+                    is_typed: false,
                 },
             ),
             MessagePart::Text {
@@ -312,6 +320,7 @@ impl<'a> Builder<'a> {
                     part,
                     commit_hashes,
                     has_narrative,
+                    is_typed: false,
                 },
             ),
         };
@@ -344,10 +353,16 @@ impl<'a> Builder<'a> {
         true
     }
 
-    /// Ends the run of the message pushed last, one of the assistant's, on `part`, what a person typed into that message ([`answers_part`]). The message's entry goes on with it, so the message has two parts, which no chunk end parts and of which the second stands on a line of the user's own ([`format_block`]).
-    fn push_answers(&mut self, part: FrozenAlias) -> bool {
-        if let Some(meta) = self.current_block.as_mut().and_then(|run| run.meta.pop()) {
-            self.push_message(meta, MessagePart::ToolOnly(part));
+    /// Ends the run of the message pushed last, one of the assistant's, on `parts`: what a person typed into that message ([`answers_parts`]), each answer a part of its own. The message's entry goes on with them, so the run shows them on a line of the user's own ([`format_block`]) and no chunk ends ahead of one.
+    fn push_answers(&mut self, parts: Vec<FrozenAlias>) -> bool {
+        let typed = |part| RunPart {
+            part,
+            commit_hashes: Vec::new(),
+            has_narrative: false,
+            is_typed: true,
+        };
+        if let Some(run) = self.current_block.as_mut() {
+            run.parts.extend(parts.into_iter().map(typed));
         }
         self.flush_current_block()
     }
@@ -369,6 +384,9 @@ impl<'a> Builder<'a> {
             (text, tokens) = self.render_run(&block, &markers, count);
         }
         let end_ordinal = block.end_ordinal(count);
+        // What was typed is the last line of the run's text: a part holds no line break.
+        let typed =
+            (block.parts[count - 1].is_typed).then(|| text.rsplit('\n').next().map(str::to_owned));
         let has_commits = !block.commit_hashes(count).is_empty();
         let is_tool_only = !block.parts[..count].iter().any(|part| part.has_narrative);
         block.truncate(count);
@@ -400,6 +418,7 @@ impl<'a> Builder<'a> {
                 anchorable: meta.anchorable,
             }));
         self.lines.push(text);
+        self.typed_lines.extend(typed.flatten());
         self.total_tokens += tokens;
         if is_tool_only {
             self.tool_only_ranges.push(MessageRange {
@@ -451,8 +470,7 @@ impl<'a> Builder<'a> {
         let can_end = |count: &usize| {
             let last = block.meta_through(*count).last();
             last.is_some_and(|meta| meta.anchorable && !self.splits_an_arc(meta.ordinal))
-                && (block.parts.get(*count))
-                    .is_none_or(|next| next.part.ordinal > block.end_ordinal(*count))
+                && (block.parts.get(*count)).is_none_or(|next| !next.is_typed)
         };
         if let Some(count) = (1..=fitting).rev().find(can_end) {
             return count;
@@ -638,12 +656,12 @@ fn build_chunk<'a>(
             (
                 message_meta(&message),
                 message_part(&message, &tool_pairs, digest_call),
-                answers_part(&message),
+                answers_parts(&message),
             )
         },
         |(meta, part, answers)| {
             let is_whole = builder.push_message(meta, part);
-            if !is_whole || answers.is_some_and(|answers| !builder.push_answers(answers)) {
+            if !is_whole || (!answers.is_empty() && !builder.push_answers(answers)) {
                 is_cut = true;
                 return false;
             }
@@ -684,6 +702,7 @@ fn build_chunk<'a>(
         .collect();
     let built = HistorySummarizerBuiltChunk {
         text,
+        typed_lines: builder.typed_lines,
         chunk: HistorySummarizerChunk {
             start_index: start,
             end_index: end,
@@ -1575,7 +1594,7 @@ fn tool_parts(
     bare_calls: bool,
     digest_call: CallDigest,
 ) -> Vec<(String, bool)> {
-    let mut parts = Vec::new();
+    let (mut parts, mut typed_ahead) = (Vec::new(), 0);
     for block in &message.blocks {
         match block.wire.kind() {
             BlockKind::ToolCall { name, input, .. }
@@ -1589,9 +1608,13 @@ fn tool_parts(
             } => {
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
                 let call = digest_call(name, input);
-                let outcome = match typed_answers(block) {
-                    Some((_, shown)) => crate::tool_outcome::outcome_showing(output, &shown),
-                    None => crate::tool_outcome::shown_outcome(block.transient, output),
+                let typed = typed_answers(block, typed_ahead);
+                typed_ahead += typed.as_ref().map_or(0, |typed| typed.0.len());
+                let outcome = match typed {
+                    Some((_, shown)) if !block.transient => {
+                        crate::tool_outcome::outcome_showing(output, &shown)
+                    }
+                    _ => own_text(&crate::tool_outcome::shown_outcome(block.transient, output)),
                 };
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
@@ -1601,33 +1624,52 @@ fn tool_parts(
     parts
 }
 
-/// The answers that a person typed into the result `block` ([`crate::wire::WireBlock::typed_answers`]), and its output with `[typed by the user]` in the place of each, since they stand on a line of the user's own ([`answers_part`]). `None` for a transient result, whose output is withheld whole, for a block that names no such answer, and where a place does not fit the text.
-fn typed_answers<'a>(block: &&'a FlatBlock) -> Option<(Vec<&'a str>, String)> {
+/// How the mark of a typed answer in its tool's output begins. The answer's number among the answers of its message and `]` stand behind it.
+const TYPED_MARK: &str = "[typed by the user: ";
+
+/// A tool's own `text`, which spells no mark of a typed answer: the daemon alone writes one.
+fn own_text(text: &str) -> String {
+    text.replace(TYPED_MARK, "(typed by the user: ")
+}
+
+/// The answers that a person typed into the result `block` ([`crate::wire::WireBlock::typed_answers`]) and that stand on a line of the user's own ([`answers_parts`]), and its output with a numbered mark in the place of each: `ahead` is how many answers the earlier results of its message have. An answer of which cleaning leaves nothing is none, and stays in the output. `None` where the route's list names the tool, since its result is withheld whole with what was typed into it, for a block that names no answer, and for one whose places do not fit its text, which a changed payload has.
+fn typed_answers<'a>(block: &&'a FlatBlock, ahead: usize) -> Option<(Vec<&'a str>, String)> {
     let BlockKind::ToolResult { output, .. } = block.wire.kind() else {
         return None;
     };
     let (text, mut from) = (crate::transform::tool_output_text(output)?, 0);
     let (mut answers, mut shown) = (Vec::new(), String::new());
-    for place in (block.wire.typed_answers.as_deref()).filter(|_| !block.transient)? {
-        answers.push(text.get(place.clone())?);
-        shown = shown + text.get(from..place.start)? + "[typed by the user]";
+    for place in (block.wire.typed_answers.as_deref()).filter(|_| !block.listed)? {
+        let answer = text.get(place.clone())?;
+        if normalize_text(&clean_user_text(answer)).is_empty() {
+            continue;
+        }
+        answers.push(answer);
+        let tools = own_text(text.get(from..place.start)?);
+        shown = format!("{shown}{tools}{TYPED_MARK}{}]", ahead + answers.len());
         from = place.end;
     }
-    Some((answers, shown + &text[from..]))
+    Some((answers, shown + &own_text(&text[from..])))
 }
 
-/// The part that shows what a person typed into the results of `message` as the user's own words: each answer cleaned as a typed text is, with the ranges that the evidence of a lift reads ([`user_text_ranges`]).
-fn answers_part(message: &FlatMessage<'_>) -> Option<FrozenAlias> {
-    let mut parts = Vec::new();
-    for answer in (message.blocks.iter().filter_map(typed_answers)).flat_map(|typed| typed.0) {
-        let shown = normalize_text(&clean_user_text(answer));
-        parts.extend((!shown.is_empty()).then_some((shown, Some((answer, answer.len())))));
+/// The parts that show what a person typed into the results of `message` as the user's own words, one for each answer, so that a marker stands between two: the answer cleaned as a typed text is, with the result's block as its only source and with the ranges that the evidence of a lift reads ([`user_text_ranges`]), where its words have the shape of typed text ([`crate::chunk_text::is_typed_shape`]).
+fn answers_parts(message: &FlatMessage<'_>) -> Vec<FrozenAlias> {
+    let (mut parts, mut of_block) = (Vec::new(), message.clone());
+    for block in &message.blocks {
+        of_block.blocks = vec![*block];
+        let answers = typed_answers(block, 0).map(|typed| typed.0);
+        for answer in answers.into_iter().flatten() {
+            let is_typed = crate::chunk_text::is_typed_shape(answer);
+            let shown = [(
+                normalize_text(&clean_user_text(answer)),
+                is_typed.then_some((answer, answer.len())),
+            )];
+            let ranges = user_text_ranges("user", message.mid, &shown);
+            let [(shown, _)] = shown;
+            parts.push(Builder::part(&of_block, shown, true).with_user_text(ranges));
+        }
     }
-    let texts: Vec<_> = parts.iter().map(|(text, _)| text.as_str()).collect();
-    (!texts.is_empty()).then(|| {
-        let ranges = user_text_ranges("user", message.mid, &parts);
-        Builder::part(message, texts.join(" / "), true).with_user_text(ranges)
-    })
+    parts
 }
 
 /// `tool_pairs` pairs results with calls across message boundaries in `blocks`.
@@ -1688,9 +1730,9 @@ fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<Stri
     normalize_text(&summary)
 }
 
-/// Renders the first `count` parts of a run, each prefixed by its marker; a part the full table could not alias renders bare. The second part of a message, what a person typed into it, ends its run on a line of the user's own.
+/// Renders the first `count` parts of a run, each prefixed by its marker; a part the full table could not alias renders bare. What a person typed into the run's last message ([`RunPart::is_typed`]) ends the run on a line of the user's own, under that message's ordinal, each answer behind a marker of its own.
 fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) -> String {
-    let mut parts: Vec<String> = block.parts[..count]
+    let parts: Vec<String> = block.parts[..count]
         .iter()
         .zip(markers)
         .map(|(part, alias)| match alias {
@@ -1698,17 +1740,19 @@ fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) ->
             None => part.part.presented.clone(),
         })
         .collect();
+    let own = block.parts[..count]
+        .iter()
+        .take_while(|part| !part.is_typed);
+    let (own, typed) = parts.split_at(own.count());
     let end = block.end_ordinal(count);
-    let is_answered = count > 1 && block.end_ordinal(count - 1) == end;
-    let typed = parts.split_off(count - usize::from(is_answered));
-    let typed = is_answered.then(|| format!("\n{}", format_block_line("U", end, end, &[], &typed)));
+    let typed = (!typed.is_empty()).then(|| format_block_line("U", end, end, &[], typed));
     format_block_line(
         &block.role,
         block.start_ordinal,
         block.end_ordinal(count),
         &block.commit_hashes(count),
-        &parts,
-    ) + &typed.unwrap_or_default()
+        own,
+    ) + &typed.map_or_else(String::new, |typed| format!("\n{typed}"))
 }
 
 /// [`presented_input`] for a chunk of `messages` and `blocks`. Where the budget would cut its text, commands and addresses are left out first, so that they take no output and no words out at its end.
@@ -1749,39 +1793,43 @@ fn leave_commands_out(
     let shorter = whole_range(messages, blocks, &built.chunk, format_tool_summary);
     built.text = shorter.text;
     built.chunk.aliases = shorter.chunk.aliases;
+    built.typed_lines = shorter.typed_lines;
 }
 
-/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive inside the kept prefix is withdrawn from the chunk: a citation can only name bytes the model saw whole.
+/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So each such line that the cut takes stands behind the cut, where all of them take at most half of the budget; a longer one is cut as any text is.
 pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: usize) -> String {
-    let truncated = truncate_history_summarizer_input_if_needed(&built.text, token_budget);
+    let mut truncated = truncate_history_summarizer_input_if_needed(&built.text, token_budget);
     if truncated != built.text {
-        let kept_len = truncated
+        let typed: Vec<String> = (built.typed_lines.iter())
+            .map(|line| format!("\n{line}"))
+            .collect();
+        let room = token_budget.saturating_sub(estimate_tokens(&typed.concat()));
+        let head = truncate_history_summarizer_input_if_needed(&built.text, room);
+        let kept = head
             .strip_suffix(HISTORY_SUMMARIZER_TRUNCATION_MARKER)
-            .unwrap_or(&truncated)
-            .len();
-        let kept = &truncated[..kept_len];
-        // Marker brackets are escaped out of native text, so the marker followed by the presented bytes occurs in the rendered input exactly when the model saw that part whole. Aliases are issued in rendering order and `kept` is a prefix of the rendered text, so one forward cursor finds each alias after the previous one, and the first alias not found whole is the cut: every later alias lies beyond it.
+            .unwrap_or(&head);
+        let cut = typed.iter().filter(|line| !kept.contains(line.as_str()));
+        let with_answers = format!("{head}{}", cut.cloned().collect::<String>());
+        if with_answers.len() > head.len()
+            && room >= token_budget / 2
+            && estimate_tokens(&with_answers) <= token_budget
+        {
+            truncated = with_answers;
+        }
+        // Marker brackets are escaped out of native text, so the marker followed by the presented bytes occurs in the rendered input exactly when the model saw that part whole. Aliases are issued in rendering order, so one cursor that moves forward finds each.
         let mut cursor = 0usize;
-        let kept_count = built
-            .chunk
-            .aliases
-            .aliases
-            .iter()
-            .take_while(|alias| {
-                let marker = alias_marker(&alias.alias);
-                let Some(at) = kept[cursor..].find(&marker) else {
-                    return false;
-                };
-                let end = cursor + at + marker.len();
-                if kept[end..].starts_with(&alias.presented) {
-                    cursor = end + alias.presented.len();
-                    true
-                } else {
-                    false
-                }
-            })
-            .count();
-        built.chunk.aliases.aliases.truncate(kept_count);
+        built.chunk.aliases.aliases.retain(|alias| {
+            let marker = alias_marker(&alias.alias);
+            let Some(at) = truncated[cursor..].find(&marker) else {
+                return false;
+            };
+            let end = cursor + at + marker.len();
+            let is_whole = truncated[end..].starts_with(&alias.presented);
+            if is_whole {
+                cursor = end + alias.presented.len();
+            }
+            is_whole
+        });
     }
     truncated
 }
