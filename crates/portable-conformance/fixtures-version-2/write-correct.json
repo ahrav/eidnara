@@ -2,7 +2,7 @@
   "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "model", "lineage": "kept", "author": "alice"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "model", "lineage": "eidnara_memory", "author": "alice"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "FACT", "summary": "delta foxtrot", "rationale": "the first text that a correct gave"}}}, "expect": {"written": {"memory": "kept"}}}},
