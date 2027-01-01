@@ -9743,7 +9743,8 @@ describe("eidnara hook", () => {
     it("tells of both returns at one request, and of a request without an answer nothing else, also where the notices wait", async () => {
         useTempDataHome("hook-no-answer-waits-");
         const client = createClientMock(undefined, "/project");
-        const { send, goesUp } = startingHook(client);
+        const liveSessionState = createLiveSessionState();
+        const { send, goesUp } = startingHook(client, liveSessionState);
         const held = screenHeld(client);
         const SILENT =
             "This request went out without the project's memory: Eidnara's daemon gave no answer.";
@@ -9769,6 +9770,11 @@ describe("eidnara hook", () => {
         await held.leave();
         await held.leave();
         expect(held.said().slice(4)).toEqual([SILENT]);
+        for (const reply of ["a summary", "no answer", "no answer"] as const) {
+            goesUp(true, reply);
+            await send("ses-status");
+        }
+        expect(liveSessionState.standingNotices.get("ses-status")).toBeUndefined();
     });
 
     it("tells no terminal of a request whose session is deleted while the word of it waits", async () => {
