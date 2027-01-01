@@ -211,8 +211,16 @@ started on the same data root):
 The log line of the Find with the guard (`results/logs/guard-idq-tip.err`):
 `{"event":"answered","outcome":"complete","duration_us":2061,"wait_us":60}`.
 
+What the guard costs the largest Find, with a timing harness that stays with the seat's research files
+(`~/research/outside/bench/findbench.rs`: one binding of `host_records`, Finds of 1,024 candidates with one field of
+4,000 bytes each, a line of about 4.2 MiB, one at a time, 50 a run behind 5 of warm-up; debug builds): the median of a
+Find was 79.67, 79.77 and 79.79 ms with the guard, 79.42, 79.63 and 80.34 ms on the tip's `serve.rs` without it, and
+79.68, 79.55 and 79.97 ms with the guard again, each behind a new build and a new start of the daemon. The guard's
+two sessions spread by 0.4 ms, half a percent, and the runs without it lie across them: no difference is seen at
+this size.
+
 What the prototype leaves open: an id built from a part of a value or from its digest; memory text that the request
-does not hold (a Read's content); the cost of the comparison on a Find with 1,024 candidates, which was not measured;
+does not hold (a Read's content);
 the tool mode, whose calls go under ids of its own (`call-<n>`, `crates/portable-gateway/src/tools.rs`) and whose log
 I did not read; and the README's sentence on the log's line, which would say that the
 id is left out in this case.
