@@ -29,6 +29,25 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 // quality; canonical fallbacks still protect individual requests.
 const COMPACT_CAPTURE_REFERENCES: bool = true;
 
+/// A prototype of the outside seat h493: how far a source that a conflict at the commit released is planned again
+/// from the answer in hand, in place of a further extraction ([`CaptureWork::plan_again_from_the_answer`]). The
+/// request that the queue would send for the released sources next is prepared at once, from the project's rows as
+/// they stand, and the daemon's own part then runs again on those rows; what is kept is the model's part alone.
+///
+/// - 0: never, as on the default branch.
+/// - 1: where every source of the answered request was released and the next request is the one that was answered,
+///   byte for byte. A model that read it again would be asked nothing new.
+/// - 2: also where that request offers the same rows in another order. A rewrite that keeps a statement's text gives
+///   the row a new id and a new commit, and both decide the place of a row among rows of equal rank
+///   (`select_existing_memories`). This rests on more than step 1: that an answer does not turn on the order of the
+///   offered rows.
+/// - 3: also where only some sources of the request were released, or the next request offers other rows, and each
+///   row that the answer names for a released source is offered again and shows what it showed
+///   ([`NativePlan::answer_for`]). This is the rule by which the default branch commits a first plan: the rows that
+///   the plan names stand as they were read, whatever else the project has gained since. It rests on more again:
+///   that the answer for a message holds without the messages that were read beside it.
+const PLAN_AGAIN_STEPS: u8 = 3;
+
 type LeaseKey = (String, String);
 
 /// The ids held at most of each member of an answer, over all sessions, and the dropped links.
@@ -52,6 +71,9 @@ pub(crate) struct NativeCaptureState {
     pub(super) erases: u64,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
+    /// [`PLAN_AGAIN_STEPS`] for this state.
+    #[cfg(test)]
+    pub(crate) plan_again_steps_for_test: Option<u8>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -397,6 +419,8 @@ struct NativeLease {
     route: Option<RouteHandle>,
     expires: Instant,
     plan: Option<NativePlan>,
+    /// The SHA-256 of the prompt that the lease's work carried; all zero until work is issued.
+    asked: [u8; 32],
     /// The lease of this queue whose route was gone, while the claim that made this one looks for work. With work it is
     /// over; without, it stands again.
     displaced: Option<Displaced>,
@@ -441,6 +465,103 @@ struct NativePlan {
 }
 
 impl NativePlan {
+    /// For a plan whose request named its rows by their place: each row as the request offered it.
+    fn offered_as(&self) -> Option<Vec<OfferedRow>> {
+        let ReferenceIds::Ordinals(names) = &self.reference_ids else {
+            return None;
+        };
+        let offered = names
+            .iter()
+            .zip(&self.existing)
+            .map(|(name, row)| OfferedRow {
+                name: name.clone(),
+                shown: shown_of(row),
+                id: row.id.clone(),
+            });
+        Some(offered.collect())
+    }
+
+    /// The names under which `offered`, the rows of an answered request, showed the rows of this plan, in this plan's
+    /// order: `None` unless both requests name their rows by their place and show the same rows, each once.
+    fn names_as_offered(&self, offered: &[OfferedRow]) -> Option<Vec<String>> {
+        let ReferenceIds::Ordinals(_) = &self.reference_ids else {
+            return None;
+        };
+        if self.existing.len() != offered.len() {
+            return None;
+        }
+        let mut names = Vec::with_capacity(offered.len());
+        for row in &self.existing {
+            let shown = shown_of(row);
+            let mut same = offered.iter().filter(|was| was.shown == shown);
+            let name = &same.next()?.name;
+            if same.next().is_some() || names.contains(name) {
+                return None;
+            }
+            names.push(name.clone());
+        }
+        Some(names)
+    }
+
+    /// For the third step of [`PLAN_AGAIN_STEPS`]: what `output`, the answer to a request that offered `offered`,
+    /// says of this plan's sources, which stood at `places` in that request, as an answer to this plan's request, and
+    /// the names that it is read under. A row of this plan has the name of the one row of `offered` that showed what
+    /// it shows, and a name that no answer holds where there is none or more than one. `None` unless the answer holds
+    /// one decision for each source, and each row that those decisions name, and each of `held_to`, the rows that
+    /// the sources' released plans named, is such a row of this plan.
+    fn answer_for(
+        &self,
+        places: &[usize],
+        offered: &[OfferedRow],
+        held_to: &[String],
+        output: &str,
+    ) -> Option<(Vec<String>, String)> {
+        let ReferenceIds::Ordinals(_) = &self.reference_ids else {
+            return None;
+        };
+        let document: Value = serde_json::from_str(super::capture_json_text(output).ok()?).ok()?;
+        let decisions = document.get("decisions")?.as_array()?;
+        let (mut kept, mut named) = (Vec::new(), Vec::new());
+        for (at, place) in places.iter().enumerate() {
+            let id = format!("source_{}", place + 1);
+            let is_of_source =
+                |decision: &&Value| decision.get("message_id").and_then(Value::as_str) == Some(&id);
+            let mut of_source = decisions.iter().filter(is_of_source);
+            let mut decision = of_source.next()?.clone();
+            if of_source.next().is_some() {
+                return None;
+            }
+            for memory in decision.get("memories")?.as_array()? {
+                let one = ["replaces", "duplicate_of"].map(|link| memory.get(link));
+                let several = ["also_replaces", "contests"].map(|link| memory.get(link));
+                let several = several.into_iter().flatten().filter_map(Value::as_array);
+                let links = one.into_iter().flatten().chain(several.flatten());
+                named.extend(links.filter_map(Value::as_str).map(str::to_owned));
+            }
+            decision["message_id"] = json!(format!("source_{}", at + 1));
+            kept.push(decision);
+        }
+        for id in held_to {
+            named.push(offered.iter().find(|row| row.id == *id)?.name.clone());
+        }
+        let shown: Vec<String> = self.existing.iter().map(shown_of).collect();
+        let names: Vec<String> = (shown.iter().enumerate())
+            .map(|(at, row)| {
+                let mut same = offered.iter().filter(|was| was.shown == *row);
+                let once = shown.iter().filter(|other| *other == row).count() == 1;
+                match (same.next(), same.next()) {
+                    (Some(was), None) if once => was.name.clone(),
+                    _ => format!("-{at}"),
+                }
+            })
+            .collect();
+        if !named.iter().all(|name| names.contains(name)) {
+            return None;
+        }
+        let answer = json!({"version": document.get("version")?, "decisions": kept});
+        Some((names, answer.to_string()))
+    }
+
     /// Whether the user's file lets this work go out as it stands now, behind a claim that made it under `reading`. Work
     /// that names no model goes back also where it carries what a reading named that the file has turned off since. A
     /// plugin's extraction goes out with that.
@@ -464,6 +585,25 @@ impl NativePlan {
             .chain(&self.withheld)
             .find_map(|rows| class_copy(rows, states_whole, prose, memory))
     }
+}
+
+/// A row of an answered request that named its rows by their place: its name there, what the request showed of it
+/// ([`shown_of`]), and its id.
+struct OfferedRow {
+    name: String,
+    shown: String,
+    id: String,
+}
+
+/// What a request that names its rows by their place shows of `row`, beside its name.
+fn shown_of(row: &ExistingCaptureMemory) -> String {
+    let marks = [
+        row.can_replace,
+        row.automatic,
+        row.contested,
+        row.current_work,
+    ];
+    format!("{}\0{}\0{marks:?}", row.category, row.content)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -640,6 +780,7 @@ impl HandlerCore {
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
             capture_consent: self.capture_consent.clone(),
+            released: Mutex::default(),
         }
     }
 
@@ -774,6 +915,7 @@ impl HandlerCore {
                     route: Some(channel),
                     expires: Instant::now() + LEASE_DURATION,
                     plan: None,
+                    asked: [0; 32],
                     displaced,
                 },
             );
@@ -907,6 +1049,10 @@ impl HandlerCore {
             let mut response = json!({"state":"work", "lease":guard.token,
                 "system":system,"prompt":prompt,
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
+            let asked_prompt: [u8; 32] = {
+                use sha2::Digest;
+                sha2::Sha256::digest(prompt.as_bytes()).into()
+            };
             if let Some(model) = &plan.model {
                 response["model"] = json!(model);
             }
@@ -940,6 +1086,7 @@ impl HandlerCore {
                         // A reading counts as issued once its work is handed out.
                         let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
                         lease.plan = Some(plan);
+                        lease.asked = asked_prompt;
                         lease.displaced = None;
                         match (kind, read) {
                             (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
@@ -1045,7 +1192,7 @@ impl HandlerCore {
             );
         }
         let key = (capture_project(&binding), binding.harness.clone());
-        let plan = loop {
+        let (plan, asked) = loop {
             let decided = {
                 let mut state = self
                     .native_capture
@@ -1067,7 +1214,7 @@ impl HandlerCore {
                     let Some(plan) = lease.plan.take() else {
                         return respond(json!({"state":"pending"}));
                     };
-                    break plan;
+                    break (plan, lease.asked);
                 }
                 match &lease.displaced {
                     Some(displaced) if displaced.lease.is_held_by(token, &session) => {
@@ -1122,6 +1269,7 @@ impl HandlerCore {
             }
             work.settle(
                 plan,
+                asked,
                 output.as_deref(),
                 error.as_deref(),
                 &settlements,
@@ -1840,6 +1988,7 @@ impl CaptureWork {
     fn settle(
         &self,
         plan: NativePlan,
+        asked: [u8; 32],
         output: Option<&str>,
         error: Option<&str>,
         settlements: &JobSettlements,
@@ -1900,10 +2049,22 @@ impl CaptureWork {
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
-        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements, counted)
-        {
+        let offered = plan.offered_as();
+        let output = output.unwrap_or_default();
+        match self.accept_native_output(plan, output, now, settlements, counted) {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
+                if self.plan_again_steps() > 0
+                    && let Err(code) = self.plan_again_from_the_answer(
+                        &jobs,
+                        (asked, offered),
+                        output,
+                        settlements,
+                        now,
+                    )
+                {
+                    reportln!("daemon: native memory capture plan not made again: {code}");
+                }
                 respond(json!({"state":"processed"}))
             }
             Err(code) => {
@@ -1914,6 +2075,96 @@ impl CaptureWork {
                 respond(json!({"state":"pending"}))
             }
         }
+    }
+
+    /// [`PLAN_AGAIN_STEPS`], as this work's state has it.
+    fn plan_again_steps(&self) -> u8 {
+        #[cfg(test)]
+        if let Some(steps) = (self.native.lock())
+            .expect("native capture leases mutex")
+            .plan_again_steps_for_test
+        {
+            return steps;
+        }
+        PLAN_AGAIN_STEPS
+    }
+
+    /// A prototype of the outside seat h493 ([`PLAN_AGAIN_STEPS`]). `jobs` are the sources of a request that the
+    /// host's model answered with `output`; `asked` is the digest of that request's prompt, and beside it stand the
+    /// rows that it offered by their place. The sources among them whose plans a conflict at the commit released are
+    /// planned again from that answer where a step allows it, and the host is charged no second call. In every other
+    /// case they wait for their next extraction, as without this. It runs once for a submission, so a plan that
+    /// meets a conflict again is released, and the plan count bounds it as it bounds every plan.
+    fn plan_again_from_the_answer(
+        &self,
+        jobs: &[CaptureJob],
+        (asked, offered): ([u8; 32], Option<Vec<OfferedRow>>),
+        output: &str,
+        settlements: &JobSettlements,
+        now: i64,
+    ) -> Result<(), &'static str> {
+        let steps = self.plan_again_steps();
+        let released = std::mem::take(
+            &mut *(self.released.lock()).unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        let released_plan = |job: &CaptureJob| released.iter().find(|(row, _)| *row == job.rowid);
+        // Where each released source stood in the answered request.
+        let places: Vec<usize> = (0..jobs.len())
+            .filter(|&at| released_plan(&jobs[at]).is_some())
+            .collect();
+        let is_whole = places.len() == jobs.len();
+        if places.is_empty() || (!is_whole && steps < 3) {
+            return Ok(());
+        }
+        let again: Vec<CaptureJob> = places.iter().map(|&at| jobs[at].clone()).collect();
+        // The rows that the released plans named, and `None` where one of the plans cannot be read.
+        let held_to: Option<Vec<String>> = (again.iter())
+            .map(|job| released_plan(job).and_then(|(_, named)| named.clone()))
+            .collect::<Option<Vec<_>>>()
+            .map(|named| named.concat());
+        let (stage, compact) = {
+            let state = self.native.lock().expect("native capture leases mutex");
+            let compact = COMPACT_CAPTURE_REFERENCES;
+            #[cfg(test)]
+            let compact = state.compact_for_test.unwrap_or(compact);
+            (state.unanswered.stage(&again[0]), compact)
+        };
+        let model = self.model_at(stage)?;
+        let sources = again.len();
+        let Some((mut plan, prompt)) = self.extraction_request(again, stage, model, compact)?
+        else {
+            return Ok(());
+        };
+        if plan.jobs.len() != sources {
+            return Ok(());
+        }
+        let next: [u8; 32] = {
+            use sha2::Digest;
+            sha2::Sha256::digest(prompt.as_bytes()).into()
+        };
+        if is_whole && next == asked {
+            return self
+                .accept_native_output(plan, output, now, settlements, None)
+                .map(|_| ());
+        }
+        let Some(offered) = offered.filter(|_| steps >= 2) else {
+            return Ok(());
+        };
+        if is_whole && let Some(names) = plan.names_as_offered(&offered) {
+            plan.reference_ids = ReferenceIds::Ordinals(names);
+            return self
+                .accept_native_output(plan, output, now, settlements, None)
+                .map(|_| ());
+        }
+        let Some(held_to) = held_to.filter(|_| steps >= 3) else {
+            return Ok(());
+        };
+        let Some((names, output)) = plan.answer_for(&places, &offered, &held_to, output) else {
+            return Ok(());
+        };
+        plan.reference_ids = ReferenceIds::Ordinals(names);
+        self.accept_native_output(plan, &output, now, settlements, None)
+            .map(|_| ())
     }
 
     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
@@ -2365,6 +2616,18 @@ impl CaptureWork {
                 }
             }
         }
+        self.extraction_request(unprepared, stage, model, compact_references)
+    }
+
+    /// The extraction request of `unprepared`, sources of one `stage` in the order of their arrival, for `model`: its
+    /// plan and its prompt, made from the project's rows as they stand now.
+    fn extraction_request(
+        &self,
+        mut unprepared: Vec<CaptureJob>,
+        stage: u32,
+        model: Option<String>,
+        compact_references: bool,
+    ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
         let mut withheld = None;

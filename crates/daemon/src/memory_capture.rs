@@ -3293,6 +3293,10 @@ struct CaptureWork {
     judging: crate::block_order::Starter,
     pasted_text: UserConsent,
     capture_consent: UserConsent<CaptureWord>,
+    /// The rows of the sources whose plans a conflict at the commit released while this work published them, for
+    /// [`CaptureWork::plan_again_from_the_answer`]: beside each, the ids of the project's rows that its released
+    /// plan named, and `None` where that plan cannot be read.
+    released: Mutex<Vec<(i64, Option<Vec<String>>)>>,
 }
 
 /// How long capture waits for the user's configuration file.
@@ -3851,9 +3855,21 @@ impl CaptureWork {
                 "kernel_write_failed",
             ),
         };
-        if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
+        let outcome = outcome.map_err(|_| "store_failed")?;
+        if outcome == CaptureRefusal::Abandoned {
             debug_assert!(GIVEN_UP_ERRORS.contains(&code), "{code}");
             report_abandoned_source(code);
+        }
+        if recovery == Unpublished::Replan && outcome == CaptureRefusal::Retried {
+            // What the commit holds a plan to: the rows that its links, its repeats and its `beside` name.
+            let named = serde_json::from_str::<PreparedCapture>(&frozen.plan).ok();
+            let named = named.map(|plan| {
+                let listed = plan.existing.into_iter().map(|row| row.id);
+                listed.chain(plan.beside).collect()
+            });
+            (self.released.lock())
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((job.rowid, named));
         }
         Ok(match recovery {
             Unpublished::Committed(seq) => Published::Completed(seq),
