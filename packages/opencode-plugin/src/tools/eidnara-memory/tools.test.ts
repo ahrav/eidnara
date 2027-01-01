@@ -1115,13 +1115,13 @@ describe("eidnara_memory anti-memory", () => {
             rejectionReason: "The project must work offline",
             expiresAt: Date.now() - 1_000,
         };
-        const created = parseJson<CommitJson>(
-            await tool.execute(
-                reduced({ action: "create", category: "REJECTED_APPROACH", antiMemory: expired }),
-                "call-anti-expired",
-            ),
-        );
-        const objectId = created.objects[0] as string;
+        // Outside seat h583, with its prototype: the tool refuses a create whose expiry has passed, so the row is planted.
+        const objectId = "mem_00000000000000000000000000000583";
+        tool.kernel.seedDecision({
+            object_id: objectId,
+            decision_kind: "REJECTED_APPROACH",
+            summary: `Trigger: ${expired.trigger}\nRejected strategy: ${expired.rejectedStrategy}\nRejection reason: ${expired.rejectionReason}\nExpires at: ${expired.expiresAt}`,
+        });
         const got = parseJson<ReadJson>(
             await tool.execute({ action: "get", objectIds: [objectId] }, "call-anti-expired-get"),
         );

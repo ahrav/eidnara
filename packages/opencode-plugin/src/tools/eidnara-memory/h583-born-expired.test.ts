@@ -16,7 +16,12 @@ const ANTI_MEMORY = {
 function harness() {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({ transport, enabled: true, sessionId: SESSION, projectRoot: "/tmp/h583" });
+    const client = new KernelClient({
+        transport,
+        enabled: true,
+        sessionId: SESSION,
+        projectRoot: "/tmp/h583",
+    });
     const call = (action: EidnaraMemoryAction, args: EidnaraMemoryArgs, toolCallId: string) =>
         executeEidnaraMemory({
             client,
@@ -28,7 +33,11 @@ function harness() {
         });
     /** The stored row of `objectId` as the explicit search's read answers it. */
     const stored = async (objectId: string) => {
-        const read = await client.read({ surface: "explicit_search", gated: false, objectIds: [objectId] });
+        const read = await client.read({
+            surface: "explicit_search",
+            gated: false,
+            objectIds: [objectId],
+        });
         if (!isAvailable(read)) throw new Error("the read is not available");
         return read.rows.find((row) => row.object.object_id === objectId);
     };
@@ -50,26 +59,39 @@ describe("h583: a rejected approach that is stored already expired", () => {
                 "create",
                 { category: "REJECTED_APPROACH", antiMemory: { ...ANTI_MEMORY, expiresAt } },
                 "call-1",
-            );
-            const objectId = (JSON.parse(answer) as { objectId?: string }).objectId ?? "";
-            const row = await stored(objectId);
+            ).catch(String);
+            const objectId = answer.startsWith("{")
+                ? ((JSON.parse(answer) as { objectId?: string }).objectId ?? "")
+                : "";
+            const row = objectId === "" ? undefined : await stored(objectId);
             const summary = row?.decision?.payload.summary ?? "";
             const served = row ? isServedMemoryDecisionRow(row, Date.now()) : undefined;
-            const read = await call("get", { objectIds: [objectId] }, "call-2").catch(String);
+            const read =
+                objectId === ""
+                    ? "(not asked: nothing was stored)"
+                    : await call("get", { objectIds: [objectId] }, "call-2").catch(String);
             console.log(
                 `H583 ${name}: expiresAt=${expiresAt}\n  create answered: ${answer}\n  rows that stand in the store: ${kernel.liveRows().length}\n  stored last line: ${summary.split("\n").at(-1)}\n  served by list, search and counters now: ${served}\n  get answered: ${read}`,
             );
             // What the seat holds for right: nothing is stored, or the answer to the create tells the agent.
-            expect(row === undefined || /expir|already|past|will not|no list|no search/i.test(answer)).toBe(true);
+            expect(
+                row === undefined || /expir|already|past|will not|no list|no search/i.test(answer),
+            ).toBe(true);
         });
     }
 
     test("control: an expiry left out is stored 90 days out and served", async () => {
         const { call, stored } = harness();
-        const answer = await call("create", { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY }, "call-1");
+        const answer = await call(
+            "create",
+            { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY },
+            "call-1",
+        );
         const row = await stored((JSON.parse(answer) as { objectId: string }).objectId);
         const summary = row?.decision?.payload.summary ?? "";
-        console.log(`H583 control: create answered: ${answer}\n  stored last line: ${summary.split("\n").at(-1)}`);
+        console.log(
+            `H583 control: create answered: ${answer}\n  stored last line: ${summary.split("\n").at(-1)}`,
+        );
         expect(row && isServedMemoryDecisionRow(row, Date.now())).toBe(true);
     });
 });

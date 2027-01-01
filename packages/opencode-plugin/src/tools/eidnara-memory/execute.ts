@@ -688,6 +688,22 @@ function operationIdOf(identity: EidnaraMemoryWriteIdentity): string {
     return `${identity.sessionId}${OPERATION_KEY_SEPARATOR}${identity.toolCallId}`;
 }
 
+/**
+ * Outside seat h583, a prototype on the seat's own branch: a rejected approach whose explicit expiry has already passed
+ * would be stored and answered `applied`, and from that moment no list, search, counter or `get` would show it, since
+ * each of them leaves out an approach past its `Expires at` line. The most likely cause is a count of seconds. The
+ * call is refused with the instant that the number names, and nothing is written. A value that is no positive safe
+ * integer is left to the payload's own check.
+ */
+function assertAntiMemoryExpiryAhead(args: EidnaraMemoryArgs, nowMs: number): void {
+    const expiresAt = args.antiMemory?.expiresAt;
+    if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) return;
+    if (expiresAt > nowMs) return;
+    throw new MemoryInputError(
+        `antiMemory.expiresAt ${expiresAt} is ${new Date(expiresAt).toISOString()}, which has passed: no list and no search would show the memory. Nothing was written. Give a time ahead as a count of milliseconds since 1970, or leave expiresAt out for 90 days.`,
+    );
+}
+
 /** A caller-supplied anti-memory without an explicit expiry gets the default horizon: kernel writes have no lifecycle expiry, so the horizon rides in the rendered payload and the read sites filter on it. The expiry is day-aligned because the rendered payload feeds the commit's request digest: a redelivered tool call must produce byte-identical operations to replay instead of hitting `operation_key_reused`. */
 function withAntiMemoryExpiry(args: EidnaraMemoryArgs): EidnaraMemoryArgs {
     if (!args.antiMemory || args.antiMemory.expiresAt != null) return args;
@@ -1008,6 +1024,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `content cannot open with "${label}": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.`,
             );
         }
+    }
+    // A prototype of the outside seat h583: see `assertAntiMemoryExpiryAhead`.
+    if (action === "create" || action === "revise" || action === "merge") {
+        assertAntiMemoryExpiryAhead(input.args, Date.now());
     }
     const args = withAntiMemoryExpiry(input.args);
     // A generated expiry drifts across UTC day boundaries, so a redelivered call renders a different expiry line under the same operation key; the replay probes compare such requests under the stored expiry instead.
