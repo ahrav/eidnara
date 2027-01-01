@@ -8,7 +8,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import {
@@ -72,9 +72,11 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
 
     /** `opencode session delete` of the installed OpenCode with the built plugin, as she runs it at a shell. */
     function deleteAtShell(sessionId: string): void {
-        // OpenCode reads its project directory from `PWD` ahead of its own, and each command has locks of its own.
+        // OpenCode reads its project directory from `PWD` ahead of its own, and each command has locks of its own. The
+        // plugin's log goes where the fixture's own does.
         const cwd = h.env.workdir;
-        const extraEnv = { PWD: cwd, XDG_STATE_HOME: join(h.env.cacheDir, sessionId) };
+        const state = join(h.env.cacheDir, sessionId);
+        const extraEnv = { PWD: cwd, XDG_STATE_HOME: state, EIDNARA_LOG_PATH: h.logPath };
         const env = openCodeChildEnv(h.env, { fixtureKey: true, extraEnv });
         const options = { cwd, env, timeout: 60_000, killSignal: "SIGKILL" } as const;
         const command = ["opencode", "session", "delete", sessionId];
@@ -101,7 +103,14 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
         const file = userEidnaraConfigPath(h.env);
         const off = { ...JSON.parse(readFileSync(file, "utf8")), enabled: false };
         writeFileSync(file, JSON.stringify(off));
-        for (const session of sessions.slice(0, 2)) deleteAtShell(session);
+        const deleted = sessions.slice(0, 2);
+        for (const session of deleted) deleteAtShell(session);
+        // Nothing is deleted while Eidnara is off: a note names each deleted session and no other, and each word stands.
+        const notes = join(h.env.dataDir, "eidnara", "context", "deletions");
+        const read = (name: string) => JSON.parse(readFileSync(join(notes, name), "utf8"));
+        const noted = () => [...new Set(readdirSync(notes).map((name) => read(name).sessionId))];
+        expect(noted().sort()).toEqual([...deleted].sort());
+        expect(places()).toEqual(expect.arrayContaining(stands));
 
         const model = new ScriptedModel([...RULES, KEPT]);
         model.install(h.mock);
@@ -128,5 +137,6 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
         expect([...model.offered.keys()].filter((text) => RULES.includes(text))).toEqual([]);
         expect(places().filter((place) => !place.startsWith("kp93"))).toEqual([]);
         expect(places()).toContain("kp93 tags");
+        expect(noted()).toEqual([]);
     }, 600_000);
 });
