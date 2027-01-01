@@ -11848,6 +11848,69 @@ describe("eidnara hook", () => {
         }
     });
 
+    // Rejects an offer that stays behind the folder's question through a quit, one that is handed in under the checkout's root
+    // against the folder's own settings file, and one that leaves the root that a question has answered. The daemon of an
+    // update comes up behind the start of the quit: a call that stands in the transport by then is taken.
+    it.each<[string, { fileSaysNo?: boolean; inUse?: boolean }, "first" | "below" | undefined]>([
+        ["under the checkout's root where the folder's question is out", {}, "first"],
+        ["nowhere where the folder's own settings file says no", { fileSaysNo: true }, undefined],
+        ["under the folder where its question was answered so", { inUse: true }, "below"],
+    ])(
+        "hands a message typed in a folder in at the end of its instance, %s",
+        async (_, folder, under) => {
+            useTempDataHome("hook-quit-unanswered-");
+            const tree = checkoutTree();
+            __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+            try {
+                const up = Promise.withResolvers<void>();
+                const answered: unknown[] = [];
+                const fake = createFakeModuleClient(async ({ method, projectRoot, body }) => {
+                    if (method !== "memory.capture") return { ok: true };
+                    const [typed] = (body as { messages: CaptureMessage[] }).messages;
+                    if (typed?.id === "m-quit") await up.promise;
+                    answered.push([typed?.id, projectRoot]);
+                    return { ok: true, state: "accepted" };
+                });
+                const sessionID = "ses-quit-unanswered";
+                const client = createClientMock(undefined, tree.below);
+                const deps = createDeps({ client, rustModeModuleClient: fake.client });
+                const hook = requireHook(createEidnaraHook(deps));
+                fake.folders.holds = () => {
+                    if (folder.inUse) return { memories: 1 };
+                    throw Object.assign(new Error("starting"), { code: "storage_starting" });
+                };
+                if (folder.fileSaysNo) {
+                    mkdirSync(join(tree.below, ".eidnara"));
+                    const no = JSON.stringify({ memory: { auto_capture: false } });
+                    writeFileSync(join(tree.below, ".eidnara", "eidnara.jsonc"), no);
+                }
+                const types = (id: string) => {
+                    const message = { id, sessionID, role: "user", time: { created: Date.now() } };
+                    const parts = [{ type: "text", text: "Always run clippy." }];
+                    return hook["chat.message"]({ sessionID }, { message, parts });
+                };
+                // The question is answered, or out, behind the session's first message. The look at the folder's own file
+                // would answer it there, so with that file the instance ends ahead of the question.
+                if (!folder.fileSaysNo) await types("m-first");
+                for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
+                void types("m-quit");
+                await Promise.resolve();
+                const began = performance.now();
+                const closing = hook.closeMemoryCapture();
+                setTimeout(up.resolve, 2_000);
+                await closing;
+                expect(performance.now() - began).toBeLessThan(CLOSE_WAIT.forMs);
+                const last = under && ["m-quit", tree[under]];
+                expect(answered.filter(([id]: never) => id === "m-quit")).toEqual(
+                    last ? [last] : [],
+                );
+            } finally {
+                tree.remove();
+            }
+        },
+        30_000,
+    );
+
     it("asks again at a later request or tool call of one turn, once in each few seconds and briefly", async () => {
         useTempDataHome("hook-later-request-");
         const tree = checkoutTree();

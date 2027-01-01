@@ -161,6 +161,22 @@ async function firstRootOf(
 }
 
 /**
+ * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
+ * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
+ */
+export function folderFileSaysNo(directory: string): boolean {
+    const folder = physical(directory);
+    try {
+        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
+        const { memoryOffSources = [], captureOffSources = [] } =
+            inspectPluginConfig(folder).config;
+        return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
+    } catch {
+        return true;
+    }
+}
+
+/**
  * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
  * its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
  * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
@@ -185,16 +201,7 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
         };
-        const isOff = () => {
-            const { memoryOffSources = [], captureOffSources = [] } =
-                inspectPluginConfig(folder).config;
-            return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
-        };
-        try {
-            if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff()) return true;
-        } catch {
-            return true;
-        }
+        if (folderFileSaysNo(folder)) return true;
         do {
             const { until } = open;
             try {

@@ -143,6 +143,7 @@ import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-
 import {
     answeredSessionRoot,
     askRootAgain,
+    folderFileSaysNo,
     folderUse,
     knownSessionDirectory,
     knownSessionRoot,
@@ -379,13 +380,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.unreadCommandLines ??
         new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root and OpenCode is asked by one directory.
+    /** The question of a session's folder, which ends with no answer as the instance ends: see `captureClosing`. */
+    const askFolder = folderUse(deps.rustModeModuleClient);
+    const isFolderUsed: typeof askFolder = (...asked) =>
+        isCaptureClosing
+            ? captureClosing.promise
+            : Promise.race([askFolder(...asked), captureClosing.promise]);
     const sessionDirectoryDeps = {
         client: deps.client,
         directory: deps.directory,
         sessionDirectoryBySession,
         projectRootBySession,
         withHome: deps.config.allow_home_project,
-        isFolderUsed: folderUse(deps.rustModeModuleClient),
+        isFolderUsed,
         namedDirectoryBySession,
         sessionMetadataReadStateBySession,
         subagentSessions,
@@ -801,6 +808,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
+    /** Rejects as that is set. The question of a folder is then asked no more, and one that is out is waited for no
+     * longer: a daemon that an update brings can come up behind the quit. */
+    const captureClosing = Promise.withResolvers<never>();
+    captureClosing.promise.catch(() => undefined);
     /** Set by `closeMemoryCapture` behind its wait; checkpoints that resume afterwards write nothing. */
     let captureClosed = false;
     /** Aborted by `closeMemoryCapture` behind its wait: a checkpoint's call that waits in the transport is never sent,
@@ -883,6 +894,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * as one that ends can, the session is taken for one of the folder in which OpenCode was started. */
     const isUnsureAtClose = (sessionId: string, directory: string): boolean =>
         isCaptureClosing && namedDirectoryBySession.get(sessionId) !== directory;
+    /** The root that an offer is handed in under: the session's own, and at the end of its instance, with no answer, the
+     * root of its checkout, so that the call stands in the transport as one at a checkout's root does. None where the
+     * folder's own settings file says no or cannot be read: under the folder's key a guess would keep the folder apart. */
+    const rootForOffer = (sessionId: string, directory: string): string | undefined => {
+        if (!isCaptureClosing || hasRoot(sessionId))
+            return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        if (folderFileSaysNo(directory)) return undefined;
+        return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+    };
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
@@ -918,9 +938,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (isUnsureAtClose(sessionId, directory)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
+                const projectRoot = rootForOffer(sessionId, directory);
+                if (projectRoot === undefined) return "held";
                 const outcome = await captureCheckpoint({
                     sessionId,
-                    projectRoot: answeredSessionRoot(sessionDirectoryDeps, sessionId, directory),
+                    projectRoot,
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
                     stop: () => guard.stop() || captureDisabled(sessionId),
@@ -1149,8 +1171,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (guard.stop()) return;
             // A question that a daemon on its way up did not answer fails as its call would, so the session waits.
             isOffering = true;
-            const projectRoot = answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
+            const projectRoot = rootForOffer(sessionId, directory);
             isOffering = false;
+            if (projectRoot === undefined) return;
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
@@ -1450,6 +1473,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
         isCaptureClosing = true;
+        captureClosing.reject(new Error("the instance is ending"));
         // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
         const drained = memoryCaptureDrain.close();
         clearTimeout(furtherTimer);
