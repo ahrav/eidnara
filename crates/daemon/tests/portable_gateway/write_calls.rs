@@ -760,13 +760,14 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     assert_eq!(daemon.tip().await, tip);
 }
 
-/// Two corrections go under one `write_id`: one of the revision behind the last lands ahead of the other's Read, which then
-/// finds its pair at the last revision, where nothing is corrected. The spent `write_id` is told ahead of that.
+/// Two corrections go under one `write_id`: one of the last revision that is corrected, 65,000, lands ahead of the other's
+/// Read, which then finds its pair past the 65,000 corrections that release 1 promises, where nothing is corrected. The
+/// spent `write_id` is told ahead of that.
 #[tokio::test]
 async fn a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
-    let last = ("a-kite".to_owned(), 9_007_199_254_740_991_u64);
+    let last = ("a-kite".to_owned(), 65_001_u64);
     let before = (last.0.clone(), last.1 - 1);
     let near = insert_decision("a-kite", "a tin kite", json!({"source_revision": before.1}));
     let root = Path::new(ALPHA_ROOT);

@@ -699,7 +699,8 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
 }
 
 /// A `correct` that the commit could not write as the record's next revision is refused and commits nothing: at the last
-/// revision, of a source kind that the commit does not take, of a shared record that names whom it applies to, and of a
+/// revision, of a record that has had the 65,000 corrections that release 1 promises, of a source kind that the commit
+/// does not take, of a shared record that names whom it applies to, and of a
 /// principal's own record that names nobody or another than the binding's principal. A
 /// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept, and so is the scope
 /// of the principal's own record; sent again, each is known again.
@@ -708,14 +709,12 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let last = 9_007_199_254_740_991_u64;
-    let operation = insert_decision(
-        "at-the-last",
-        "a tin kite",
-        json!({"source_revision": last}),
-    );
-    daemon
-        .commit(Path::new(ALPHA_ROOT), "at-the-last", vec![operation])
-        .await;
+    // A record of 65,000 corrections stands at revision 65,001: its first revision is 1.
+    for (name, revision) in [("at-the-last", last), ("at-the-bound", 65_001)] {
+        let operation = insert_decision(name, "a tin kite", json!({"source_revision": revision}));
+        let root = Path::new(ALPHA_ROOT);
+        daemon.commit(root, name, vec![operation]).await;
+    }
     let of_kind = async |kind: &str| {
         let pair = pair_of(
             &writer
@@ -803,6 +802,7 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     }
     let unkept = [
         ("at-the-last".to_owned(), last),
+        ("at-the-bound".to_owned(), 65_001),
         kind,
         names,
         nobodys,

@@ -164,7 +164,10 @@ fn is_of_capture(lineage: &str) -> bool {
 /// which is the binding's `principal` on that principal's own record and nobody on a shared one.
 fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool {
     let written = (provenance.scope == Scope::Principal).then_some(principal);
-    revision >= MAX_REVISION
+    // Each correction raises the revision, so a record that has had the corrections release 1 promises stands past this
+    // bound. The walk ends later, but a `correct` up to its end is not written either: an operator's erase of a record of
+    // 65,001 revisions still fits one commit's bound of 65,536 rows, and one of 65,537 does not.
+    revision > u64::from(portable_contract::RELEASE_1_CORRECTIONS_BOUND)
         || !COMMITTED_KINDS.contains(&&*provenance.source_kind)
         || provenance.applies_to.as_deref() != written
 }

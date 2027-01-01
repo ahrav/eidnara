@@ -2056,7 +2056,8 @@ says so.
   stored the record, a later part of `user` can correct it, if the output of that part's work names the record as the
   one it replaces; the operator's erase that Deployment describes, with the principal that the record is kept for,
   takes it out. A `correct` is also refused with
-  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the build's
+  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the record
+  has had 65,000 corrections, or if the build's
   Read of the pair for this write answers the same `content` that the `correct` sends, or the record's `category` and
   `summary` with a `rationale` in the form of the product's capture of which Read would answer the same text, compared
   as it was sent, so a text that holds a secret which the store masked is another text, with the label `outdated` or
