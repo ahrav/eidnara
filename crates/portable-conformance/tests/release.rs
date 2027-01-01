@@ -18,9 +18,32 @@ const HOST_REVISION: &str = "release-check";
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
 
+/// The repository's root, and `stands_in`'s refusal where this test was compiled in another checkout than the run's.
 fn repository() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::fs::canonicalize(root).expect("the repository's root")
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let run = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    if let Err(refusal) = stands_in(built, run.as_deref()) {
+        panic!("{refusal}");
+    }
+    std::fs::canonicalize(built.join("../..")).expect("the repository's root")
+}
+
+/// Holds the package's directory fixed at the build to the one cargo gives the test at its run. Cargo takes a compiled
+/// test for fresh by the age of its sources and not by where the checkout stands, so the two differ where two
+/// checkouts share a build tree and where the checkout was renamed since its build: the test would then judge the
+/// other checkout, or find none. A run that cargo did not start names no directory and is taken as it is.
+fn stands_in(built: &Path, run: Option<&Path>) -> Result<(), String> {
+    let Some(run) = run else { return Ok(()) };
+    let same =
+        matches!((built.canonicalize(), run.canonicalize()), (Ok(built), Ok(run)) if built == run);
+    same.then_some(()).ok_or_else(|| {
+        format!(
+            "this test was compiled in {} and runs in {}: clean both crates with `cargo clean -p portable-conformance \
+             -p portable-contract` and run it again",
+            built.display(),
+            run.display()
+        )
+    })
 }
 
 fn manifest(root: &Path) -> Value {
@@ -353,6 +376,34 @@ fn a_manifest_with_one_fault_fails_the_check() {
         with("/contract_version", json!("1")),
         ["build has another SHA-256"]
     );
+}
+
+/// A test compiled in one checkout and run in another is refused with both directories and the way on, also where
+/// the first is gone; the same directory by another spelling, and a run that names none, pass.
+#[test]
+fn a_test_compiled_in_another_checkout_is_refused() {
+    let scratch = Scratch::new("checkouts");
+    let (built, run) = (scratch.0.join("built"), scratch.0.join("run"));
+    for directory in [&built, &run] {
+        std::fs::create_dir(directory).expect("a checkout's directory");
+    }
+    assert_eq!(stands_in(&built, None), Ok(()));
+    assert_eq!(stands_in(&built, Some(&built.join("../built"))), Ok(()));
+    let way_on = "clean both crates with `cargo clean -p portable-conformance -p portable-contract` and run it again";
+    let refused = |built: &Path| {
+        let refusal = stands_in(built, Some(&run)).expect_err("another checkout");
+        let named = format!(
+            "compiled in {} and runs in {}: ",
+            built.display(),
+            run.display()
+        );
+        assert!(
+            refusal.contains(&named) && refusal.ends_with(way_on),
+            "{refusal}"
+        );
+    };
+    refused(&built);
+    refused(&scratch.0.join("gone"));
 }
 
 /// C3 on the pinned build itself: the real-build provider decodes and unpacks it, and the suite passes against it,
