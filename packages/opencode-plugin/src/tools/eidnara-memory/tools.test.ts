@@ -2995,9 +2995,17 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
 });
 
 describe("eidnara_memory on an install whose user file names a person", () => {
+    /** The test's own directory. Each install takes a directory of its own in it for its session, so no test reads a path that another program of the host can hold. */
+    let scratch = "";
+    beforeEach(() => {
+        scratch = mkdtempSync(join(tmpdir(), "eidnara-memory-person-"));
+    });
+    afterEach(() => rmSync(scratch, { recursive: true, force: true }));
+
     function install(namesPerson?: boolean, name?: string) {
         const transport = new FakeKernelTransport();
         if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const directory = mkdtempSync(join(scratch, "install-"));
         const definition = createEidnaraMemoryTools({
             kernelClient: ({ sessionId, projectRoot }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
@@ -3010,7 +3018,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
                 args as never,
                 {
                     sessionID: SESSION,
-                    directory: ROOT,
+                    directory,
                     callID: "call-1",
                     agent: "primary",
                 } as never,
@@ -3064,24 +3072,248 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         }
     });
 
-    // Rejects a word that is lost on its way to the check, and a check that goes by the install.
-    test("an archive of the project's memory needs the word on a route that names a person, also as a reduced call", async () => {
-        const refusal =
-            "Error: mem_a is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.";
+    const NOTE = { category: "NAMING", content: "Made up: use tabs." };
+    /** Each change with the memories of its store, what its refusal names, and the texts that the store holds once it is applied. The archive runs on a store of its one memory. */
+    const CHANGES = [
+        ["archive", { objectId: "mem_a" }, ["mem_a"], "mem_a is a memory", []],
+        [
+            "revise",
+            { objectId: "mem_a", ...NOTE },
+            ["mem_a", "mem_b"],
+            "mem_a is a memory",
+            ["A.", NOTE.content],
+        ],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_b"], ...NOTE },
+            ["mem_a", "mem_b"],
+            "mem_a and mem_b are memories",
+            [NOTE.content],
+        ],
+    ] as const;
+
+    // Rejects a word that is lost on its way to the check, for this change or for all three, a check that goes by the install, and a call with the word that loses its content or leaves the memory that it retires.
+    test.each(
+        CHANGES,
+    )("a %s of the project's memory needs the word on a route that names a person, also as a reduced call", async (action, args, seeded, which, left) => {
+        const refusal = `Error: ${which} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`;
+        const change = { action, ...args };
         for (const namesPerson of [true, false]) {
             for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
                 const { execute, transport } = install(namesPerson, "alice");
-                transport.kernel.seedDecision({
-                    object_id: "mem_a",
-                    decision_kind: "NAMING",
-                    summary: "A.",
-                });
-                const archive = { action: "archive", objectId: "mem_a" };
-                expect(await execute(shape(archive))).toBe(refusal);
+                for (const object_id of seeded)
+                    transport.kernel.seedDecision({
+                        object_id,
+                        decision_kind: "NAMING",
+                        summary: "A.",
+                    });
+                expect(await execute(shape(change))).toBe(refusal);
                 expect(transport.methods()).toEqual(["kernel.read"]);
-                const said = await execute(shape({ ...archive, forProject: true }));
+                const said = await execute(shape({ ...change, forProject: true }));
                 expect(parseJson<CommitJson>(said).outcome).toBe("applied");
+                const texts = transport.kernel
+                    .liveRows()
+                    .map((row) => row.decision?.payload.summary);
+                expect(texts.sort()).toEqual([...left]);
             }
         }
+    });
+});
+
+describe("eidnara_memory under a permission rule of OpenCode", () => {
+    /** The tool with every action admitted, in a context whose `ask` records each question and then answers it. */
+    function asking(
+        answer: () => void = () => {},
+        resolveSessionDirectory: (
+            sessionId: string,
+            directory?: string,
+            isRead?: boolean,
+        ) => Promise<string> = async () => ROOT,
+    ) {
+        const { kernel, kernelClient, transport } = harness();
+        const roots: string[] = [];
+        const asked: unknown[] = [];
+        /** The daemon calls made by the time that each question is answered. */
+        const sentWhileOpen: number[] = [];
+        const definition = createEidnaraMemoryTools({
+            kernelClient: (scope) => {
+                roots.push(scope.projectRoot);
+                return kernelClient(scope);
+            },
+            resolveProjectPath: () => PROJECT,
+            resolveSessionDirectory,
+            allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+        }).eidnara_memory;
+        const ask = async (question: unknown) => {
+            asked.push(question);
+            await Bun.sleep(1);
+            sentWhileOpen.push(transport.calls.length);
+            answer();
+        };
+        const execute = (args: Record<string, unknown>, callID?: string, abort?: AbortSignal) =>
+            definition.execute(args as never, {
+                ...({ sessionID: SESSION, directory: ROOT, callID, agent: "primary" } as never),
+                abort,
+                ask,
+            }) as Promise<string>;
+        return { execute, asked, sentWhileOpen, roots, transport, kernel };
+    }
+
+    function question(action: EidnaraMemoryAction, ids = {}) {
+        const metadata = { action, ...ids };
+        return { permission: "eidnara_memory", patterns: [action], always: [action], metadata };
+    }
+
+    test("a create is asked for once, ahead of every call to the daemon", async () => {
+        const tool = asking();
+        const text = await tool.execute(createArgs("Asked first."), "call-ask-create");
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.sentWhileOpen).toEqual([0]);
+        expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+    });
+
+    test("a rejected question leaves the tool as it came, and nothing reaches the daemon", async () => {
+        const rejection = new Error("The user rejected permission to use this specific tool call.");
+        const tool = asking(() => {
+            throw rejection;
+        });
+        // OpenCode ends the turn by the error's class, which an equal message does not show.
+        await expect(tool.execute(createArgs("Refused."), "call-ask-reject")).rejects.toBe(
+            rejection,
+        );
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a session deleted while its question stands open writes nothing", async () => {
+        let deleted = false;
+        const refusal = new Error("Session was deleted before the Rust tool could run.");
+        const tool = asking(
+            () => {
+                deleted = true;
+            },
+            async (_sessionId, _directory, isRead) => {
+                if (deleted && !isRead) throw refusal;
+                return ROOT;
+            },
+        );
+        await expect(
+            tool.execute(createArgs("Allowed too late."), "call-ask-deleted"),
+        ).rejects.toBe(refusal);
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a write goes to the project that stood when its question was put", async () => {
+        const outer = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-ask-")));
+        const inner = join(outer, "inner");
+        mkdirSync(join(inner, ".git"), { recursive: true });
+        mkdirSync(join(outer, ".git"));
+        try {
+            const tool = asking(
+                () => rmSync(join(inner, ".git"), { recursive: true }),
+                async () => inner,
+            );
+            await tool.execute(createArgs("Asked for inner."), "call-ask-root");
+            expect(resolveProjectRootDirectory(inner)).toBe(outer);
+            expect(tool.roots).toEqual([inner]);
+        } finally {
+            rmSync(outer, { recursive: true, force: true });
+        }
+    });
+
+    test("a write whose call was aborted ahead of its question is asked for nothing", async () => {
+        const tool = asking();
+        expect(
+            await tool.execute(createArgs("Aborted."), "call-ask-abort", AbortSignal.abort()),
+        ).toBe("Error: The memory request was cancelled before it completed.");
+        expect(tool.asked).toEqual([]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("each write is asked for under its own action, with the ids that it reads and no word of its text", async () => {
+        const objectId = "mem_a";
+        const objectIds = ["mem_a", "mem_b"];
+        for (const [args, expected] of [
+            [
+                {
+                    action: "create",
+                    objectId: "mem_stray",
+                    category: "REJECTED_APPROACH",
+                    antiMemory: {
+                        trigger: "Choosing a cache backend",
+                        rejectedStrategy: "Use Redis",
+                        rejectionReason: "The project must work offline",
+                    },
+                },
+                question("create"),
+            ],
+            [
+                {
+                    action: "revise",
+                    objectId,
+                    content: "A2.",
+                    reason: "Reworded.",
+                    evidence: "Run.",
+                },
+                question("revise", { objectId }),
+            ],
+            [reduced({ action: "archive", objectId }), question("archive", { objectId })],
+            [
+                { action: "merge", objectIds, objectId: "mem_stray", content: "A and B." },
+                question("merge", { objectIds }),
+            ],
+            [
+                { action: "dispute", objectId, event: "mark_disputed", evidenceId: "ev-1" },
+                question("dispute", { objectId }),
+            ],
+        ] as const) {
+            const tool = asking();
+            for (const object_id of objectIds) {
+                tool.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "ARCHITECTURE",
+                    summary: `${object_id}.`,
+                });
+            }
+            const text = await tool.execute(args, "call-ask-write");
+            expect(tool.asked).toEqual([expected]);
+            expect(tool.sentWhileOpen).toEqual([0]);
+            expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+        }
+    });
+
+    test("get and candidates are asked for nothing", async () => {
+        const tool = asking();
+        await tool.execute({ action: "get", objectIds: ["mem_a"] }, "call-ask-get");
+        await tool.execute({ action: "candidates", objectId: "mem_a" }, "call-ask-candidates");
+        expect(tool.transport.methods()).toEqual(["kernel.read", "review.candidates"]);
+        expect(tool.asked).toEqual([]);
+    });
+
+    test("a write that the tool itself refuses is asked for nothing", async () => {
+        const tool = asking();
+        for (const [args, callID, error] of [
+            [{ action: "approve" }, "call-ask-approve", "human-host-owned"],
+            [
+                { action: "create", category: "ARCHITECTURE" },
+                "call-ask-empty",
+                "create requires non-empty content",
+            ],
+            [createArgs("No call id."), undefined, "requires a stable tool-call identity"],
+        ] as const) {
+            expect(await tool.execute(args, callID)).toContain(error);
+        }
+        expect(tool.asked).toEqual([]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a second delivery of one call id is asked for again and takes effect once", async () => {
+        const tool = asking();
+        const args = createArgs("Delivered twice.");
+        const first = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        const second = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        expect(tool.asked).toEqual([question("create"), question("create")]);
+        expect([first.outcome, second.outcome]).toEqual(["applied", "already applied"]);
+        expect(tool.kernel.liveRows()).toHaveLength(1);
     });
 });

@@ -775,6 +775,107 @@ describe("the connection of one process", () => {
         });
     });
 
+    // The capture lane of a session opens the route anew, under the name that the user's file says by then, while a pass of
+    // the session is under way and ends well over the old route. What that pass gave is alice's: bob's next pass, which the
+    // daemon refuses, leaves the harness's own array as it is. Rejects a client that asks whose the output is behind the
+    // answer. In the second case the route is opened anew ahead of the send, and nothing goes out under a name that the pass
+    // did not begin with.
+    test.each([
+        "while the pass is under way",
+        "ahead of its send",
+    ])("what a pass gave under one name goes to no other where the route is opened anew %s", async (when) => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        await overOneFile(async ({ transport, bring }) => {
+            const names = new Map<unknown, string | undefined>();
+            /** The name of the route that each pass came over. */
+            const passes: (string | undefined)[] = [];
+            const openAnew = async () => {
+                configurePrincipal({ ...ALICE, name: "bob" });
+                process.env[key] = `${previous ?? ""}changed`;
+                const body = { method: "memory.capture.next", session_id: "ses" };
+                await opened.call({
+                    sessionId: "ses",
+                    projectRoot: "/tmp",
+                    method: "memory.capture.next",
+                    body,
+                });
+                expect([...names.values()]).toEqual(["alice", "bob"]);
+            };
+            const { client } = servingClient({
+                routeOpen: async (_target: unknown, { principal }: { principal?: string }) => {
+                    const route = new RouteHandle(7 + names.size, 1);
+                    names.set(route, principal);
+                    return route;
+                },
+                request: async (route: RouteHandle, body: Record<string, unknown>) => {
+                    if (body.method === "transform.boundary") return { anchors: [] };
+                    if (body.method !== "transform") return { ok: true };
+                    passes.push(names.get(route));
+                    if (names.get(route) === "bob")
+                        throw new HostCallError("terminal", "not open", "session_unresolved");
+                    if (when === "while the pass is under way") await openAnew();
+                    return {
+                        status: "ok",
+                        action: "HARD",
+                        boundary: null,
+                        base_revision: body.base_revision,
+                        output_revision: "out-1",
+                        operations: [
+                            { op: "insert", values: [{ id: "m0", text: "her summary" }] },
+                            { op: "keep", source: "input", start: 0, count: 1 },
+                        ],
+                    };
+                },
+            });
+            bring(asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const session = createTransformSessionClient({
+                moduleClient: opened as unknown as HostModuleTransport,
+            });
+            const published: unknown[] = [];
+            const run = async (source: Partial<TransformPassSource> = {}) => {
+                const admitted = new TransformCaptureAdmission().admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const publish = (values: readonly unknown[]) => {
+                    published.push(...values);
+                    return undefined;
+                };
+                const values = [{ id: "m1", text: "a made-up line" }];
+                return session.run("ses", admitted.lease, {
+                    ...sourceOf(values),
+                    publish,
+                    ...source,
+                });
+            };
+            try {
+                configurePrincipal(ALICE);
+                if (when === "ahead of its send") {
+                    const prepare = async () => {
+                        await openAnew();
+                        return { fields: {} };
+                    };
+                    expect((await run({ prepare })).kind).toBe("declined");
+                    expect([passes, published]).toEqual([[], []]);
+                    return;
+                }
+                expect((await run()).kind).toBe("applied");
+                expect(JSON.stringify(published.splice(0))).toContain("her summary");
+                const refused = await run();
+                expect([passes, published]).toEqual([["alice", "bob"], []]);
+                expect(refused).toEqual({
+                    kind: "declined",
+                    servedLastApplied: false,
+                    sessionUnresolved: "not open",
+                });
+            } finally {
+                configurePrincipal(undefined);
+                if (previous === undefined) delete process.env[key];
+                else process.env[key] = previous;
+            }
+        });
+    });
+
     // Rejects a mark whose name is read behind the preview's answer: a call of the session that waited there has opened the
     // route anew by then, and the mark that was judged under one name is committed under the other. Rejects judgments without
     // an end, one behind a command that was cancelled, and one that goes by what the caller has made of its arguments since.
