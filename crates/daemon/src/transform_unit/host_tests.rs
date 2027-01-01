@@ -722,19 +722,21 @@ async fn a_killed_harness_leaves_the_run_of_its_summary_two_minutes() {
     let DaemonHost {
         core, client, gone, ..
     } = host;
+    let before = tokio::time::Instant::now();
     drop(client);
     watchdog(gone).await.unwrap();
+    let after = tokio::time::Instant::now();
     let retired = || {
         let live = core.live_history_summarizer_sessions.lock().unwrap();
         live.get("ses").is_none_or(|run| run.retired.is_cancelled())
     };
     tokio::time::pause();
-    // The clock ran from the close of the route to this pause, for less than a second.
+    // The route closed between the two readings of the clock, however long the host took to tell of it.
     let due = core.live_history_summarizer_sessions.lock().unwrap()["ses"].ends_at;
-    let left = due.expect("the close set the run's instant") - tokio::time::Instant::now();
-    let bound = Duration::from_secs(119)..=Duration::from_secs(120);
-    assert!(bound.contains(&left), "{left:?}");
-    pass(left - Duration::from_millis(1)).await;
+    let due = due.expect("the close set the run's instant");
+    let bound = Duration::from_secs(120);
+    assert!((before + bound..=after + bound).contains(&due));
+    pass(due - tokio::time::Instant::now() - Duration::from_millis(1)).await;
     let early = retired();
     pass(Duration::from_millis(3)).await;
     let ended = retired();

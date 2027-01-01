@@ -669,6 +669,18 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// Whether a live evidence object names the artifact `digest`. The read ends at the first live row; it passes the ended rows ahead of it, and every row of a digest that no live one names.
+    pub fn has_live_evidence(&self, digest: &str) -> Result<bool, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT EXISTS(SELECT 1 FROM evidence_meta
+                               WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL)",
+                [digest],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
     fn retire_evidence_inner(&mut self, object_id: &str) -> Result<RetirementOutcome, KernelError> {
         let object_id = identity_field(object_id)?;
         let mut object = load_live_typed_object(self.tx, &object_id.text, "evidence")?;

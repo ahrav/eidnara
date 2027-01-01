@@ -174,6 +174,10 @@ impl NamedFileMemo {
 pub(crate) struct NamedFiles {
     memo: Mutex<NamedFileMemo>,
     slots: Arc<Semaphore>,
+    /// The session whose rows a `session.delete` is taking, while that delete holds it: one at a time, by the capture gate.
+    /// A reader looks at it inside its hold of the session's roots, which the delete takes ahead of letting go of this, and
+    /// nothing takes the roots while it holds this lock.
+    pub(crate) deleting: Mutex<std::sync::Weak<String>>,
 }
 
 impl Default for NamedFiles {
@@ -181,6 +185,7 @@ impl Default for NamedFiles {
         Self {
             memo: Mutex::default(),
             slots: Arc::new(Semaphore::new(WRITE_SLOTS)),
+            deleting: Mutex::default(),
         }
     }
 }
@@ -787,6 +792,14 @@ impl NamedFiles {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .delete_session(session);
+    }
+
+    /// The deletion count, past a poisoned memo as the calls that advance it. A delete advances it ahead of its first change
+    /// of a store too, and the compares of `lib.rs` (`is_overtaken`) go by that.
+    pub(crate) fn deletes(&self) -> u64 {
+        let memo = self.memo.lock();
+        memo.unwrap_or_else(std::sync::PoisonError::into_inner)
+            .deletes
     }
 
     /// The record of what an admitted pass showed: the first

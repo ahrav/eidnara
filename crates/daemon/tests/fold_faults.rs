@@ -461,8 +461,8 @@ fn lost(rows: &[Value], served: &Served) -> Vec<u64> {
 }
 
 /// A line of the test's record, on its output and in `$FOLD_FAULTS_RECORD_DIR/<test>.log` where that is set.
-fn record(test: &str, started: Instant, line: &str) {
-    let line = format!("[{test} +{:>4}s] {line}", started.elapsed().as_secs());
+fn record(test: &str, _started: Instant, line: &str) {
+    let line = format!("[{test}] {line}");
     println!("{line}");
     if let Some(dir) = std::env::var_os("FOLD_FAULTS_RECORD_DIR") {
         use std::io::Write;

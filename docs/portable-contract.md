@@ -1270,7 +1270,12 @@ whether the first send ended the lease: it did not.
 `outcome` is `refused`, where the host's model or policy refused the work; `cancelled`, where a person or the host called
 the work off; or `failed`, where the host's own deadline ended the call or it failed for another cause. The provider
 stores no record from any of the three, and it may hand the piece out again later, until it gives the piece up; how often
-and how long is the build's to state.
+and how long is the build's to state. `refused` is for what the piece says: a budget, a size or a deadline of the host
+is no cause for it. A provider may give the piece up the sooner for a `refused`, and no answer tells that it did. A
+host whose budget is spent asks for no `work` until it has budget again, whatever this section and the table of a
+caller's actions say of asking, and hands back as `cancelled` a piece that it already holds. A host whose model takes
+less than the piece hands it back as `failed`, behind which its parts can come in smaller pieces. What comes behind
+each is the build's to state as well.
 
 A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
 still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
@@ -2080,8 +2085,10 @@ says so.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
-  a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
-  integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
+  a record that the product's explicit memory tools write, and the label `inferred` from its write on, or `outdated`
+  where its `rationale` has the form of a record of ended work, or of a statement that a later one replaced or made moot,
+  that this section's item on that label names.
+  The product's integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
   given can quote up to 240 characters of the record's summary. The build protects a record approved as the user's own
@@ -2121,6 +2128,10 @@ says so.
   makes one piece of work of the parts that wait, with at most 32 parts and 65,536 bytes of their texts in a piece;
   the user's file can ask for further readings. What a `capture` stores is a record of scope `principal`, kept for the
   binding's principal: no binding of another principal and no binding of version 1 finds or reads it.
+  A piece of this build holds at most 12,288 bytes of `system` and 245,760 bytes of `prompt`, and its
+  `max_output_tokens` is at most 8,192. The build fits no piece to the host's model, and a host learns a piece's size
+  only with its lease. It divides no part: a host whose model takes less than one part with the `system` hands that
+  text in as smaller parts, each with its own `id`.
   A lease lasts at most 180 seconds. The build holds one lease at a
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. At most 1,024 parts wait for one workspace and principal, those of all its
@@ -2134,7 +2145,13 @@ says so.
   only where it is the JSON document that `system` asks for, alone or inside one code fence, with nothing but white
   space ahead of it and behind it; the fence is a first line of exactly three backticks, bare or with `json` directly
   behind them, that ends in a line feed, and a closing three backticks, and the build takes no other. The part can
-  come back alone or beside other parts than before. A part that
+  come back alone or beside other parts than before.
+  The parts of an extraction that ends with `cancelled` come again, as a rule in one piece and as often as it is called
+  off, until they expire. Behind a `failed`, a `refused` or an unusable `output` they come as a rule one to a piece,
+  each with the whole `system`; behind the third such end of a part it can come beside others again. Such a `refused`
+  is a counted failure of every part of its piece. A part that is given up comes in no later `work`, and handed in
+  again unchanged it is `accepted` and not read while the build knows it.
+  A part that
   has waited more than seven
   days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the
   `outcome` that the section on Capture gives for the cause, or hand back no `result` and let the lease end. The build
@@ -2198,6 +2215,16 @@ says so.
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
+- The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
+  memory that the product captured as work in progress of the user's own and that a later statement of the user ended
+  while it was approved, as a remark that it is finished or a cancellation, is served with `outdated` and not with
+  `inferred`, and so is a statement of the user that was approved until the product's review of a session recorded
+  that a later message of the user replaced it or made it moot. The gateway decides this label from the record's own
+  stored text, by the form of the record that the product's capture writes, behind the lookup of its key. For such a
+  memory this replaces what the sections above say of `inferred` for an approval that was withdrawn and of `outdated`
+  as the mark of a stale record; the caller's action for the word stands: use it as history, and look for the current
+  fact. Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its
+  place, so a caller that meets the label looks for the current fact with a Find.
 
 ## Deployment
 
@@ -2329,10 +2356,13 @@ says so.
   refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
   messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
   digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
-  the result can be kept as any message is. A later message, a later tool call or a summary of the harness's own that
-  repeats the content is kept as any text is if it is not itself withheld, but for the result of a to-do call in the
-  transient answer or of its call of a tool named `question`: such a result can repeat what the call was given, and it
-  is withheld with the answer.
+  the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
+  text is if it is not itself withheld, but for the result of a to-do call in the transient answer or of its call of a
+  tool named `question`: such a result can repeat what the call was given, and it is withheld with the answer. While a
+  tool is listed, or the list is invalid or cannot be read, the daemon writes neither the text of a compaction or branch
+  summary it recognizes in the harness's native messages nor a digest of that text under the data root; it can keep the
+  summary's size. A client that supplies the daemon's own message form does not withhold a message's text merely by
+  marking it as a summary.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
@@ -2396,7 +2426,9 @@ says so.
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
-  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
+  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
+  `outdated` where it is work that was ended or a statement that a later one replaced or made
+  moot.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
   stops at a record that was erased since in the workspace that it is imported into, under the same data root, where the
