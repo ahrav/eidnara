@@ -679,7 +679,9 @@ async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
 }
 
 /// Row 1.30. The sessions name nobody, since an erase on a route that names nobody does not reach a memory that is kept for
-/// one. Each look passes over the bytes of the Memory Store's file, where the gap of a moved row can keep the rule. The stop
+/// one. Each look passes over every byte of the Memory Store's file, as each of 1.29 does. That is wider than the cited
+/// sentence, which leaves a moved row's gap and a page that an earlier build freed: the bytes of a deleted or rewritten
+/// row would pass too, and those the `memory-store` crate's own test of a deleted session's bytes holds. The stop
 /// of a real build's daemon takes the site's client, so nothing follows on the site.
 async fn typed_rule(site: &Site, project: &Path, table: &mut Table) {
     const SPOKEN: (&str, &str) = ("r-1", "Tie the skiff with two half hitches.");
