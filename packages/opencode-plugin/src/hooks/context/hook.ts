@@ -214,9 +214,8 @@ const HOLD_MS = 60_000;
 /** Of each model that OpenCode does not list, what a terminal of this process was told: each directory has an instance of
  * its own, and a toast reaches every terminal. */
 const UNLISTED_TOLD: unique symbol = Symbol.for("eidnara.unlisted-models-told") as never;
-/** How long a close waits for such checkpoints at most, beside what the user typed last and inside the same wait. */
-const CLOSE_ATTEMPT_MS = 1_800;
-/** Each reads a transcript, which can hold the event loop and with it the timer of that wait. */
+/** How many waiting sessions a close tries at once. Each try reads a transcript, which can hold the event loop and with it
+ * the timer of the close's wait. */
 const CLOSE_ATTEMPTS_AT_ONCE = 8;
 
 /** Long enough to copy a memory's id out of the toast that names it. */
@@ -901,15 +900,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isCaptureClosing && namedDirectoryBySession.get(sessionId) !== directory;
     /** The root that an offer is handed in under: the session's own. At the end of its instance the question of its folder
      * is tried again until the last second of the quit's wait; with no answer by then it is the root of its checkout, so
-     * that the call stands in the transport as one at a checkout's root does. None where the folder's own settings file
-     * says no or cannot be read: under the folder's key a guess would keep the folder apart. */
+     * that the call stands in the transport as one at a checkout's root does. A folder whose own settings file says no or
+     * cannot be read counts as in use by the question's own look at it, so ahead of that last second the daemon is asked
+     * under the folder's key, where it reads that file and answers `disabled` to a no. In the last second no question is
+     * asked and nothing is handed in, since under the folder's key a guess would keep the folder apart. So nothing is
+     * stored under either key. */
     const rootForOffer = async (sessionId: string, directory: string) => {
         while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
             askRootAgain(sessionDirectoryDeps, sessionId);
             await sessionDirectoryFor(sessionId);
             // A daemon that is away answers at once, and is asked again as one that starts is.
-            const pause = Promise.race([delay(250), captureClosing.promise]);
-            if (!hasRoot(sessionId)) await pause.catch(() => undefined);
+            const pause = Promise.race([delay(250), captureClosing.promise]).catch(() => undefined);
+            if (!hasRoot(sessionId)) await pause;
         }
         if (!isCaptureClosing || hasRoot(sessionId))
             return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
@@ -1509,7 +1511,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (leftMs > HAND_IN_MS) setTimeout(endQuestions, leftMs - HAND_IN_MS).unref();
         else endQuestions();
         if (leftMs > 0) nameLinesOnTheirWay();
-        const attempted = attemptAtClose(Math.min(leftMs, CLOSE_ATTEMPT_MS));
+        // The close's own try of a waiting session lasts as long as the wait: the question of its folder holds it to the
+        // last second, in which it is handed in.
+        const attempted = attemptAtClose(leftMs);
         // Nobody else hands in what the user typed last, unless the session is opened again.
         if (pendingUserCaptures.size > 0 && leftMs > 0) {
             const taken = new AbortController();
