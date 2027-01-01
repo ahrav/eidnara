@@ -34,10 +34,12 @@ import { isRecord } from "./host-inputs";
 /**
  * The manifest of the portable contract's release. This script writes `path`, `sha256`, `launcher` and `payload_dir` of its
  * `build`. Every other member is kept by hand, `build.contract_versions` and `build.program_sha256` among them, for which
- * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale.
+ * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale, as it
+ * does for its own constant `PROGRAM`.
  */
 export const RELEASE_MANIFEST = "release/contract-release.json";
 export const BUILD_FILE = "release/contract-build-linux-x64-gnu.tar.xz.b32";
+const RELEASE_CHECK = "crates/portable-conformance/tests/release.rs";
 const RUST_TARGET = "x86_64-unknown-linux-gnu";
 const WORKFLOW = ".github/workflows/ci.yml";
 const SCAN = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
@@ -258,6 +260,9 @@ function main(): void {
         writeRelease(rootDir, text);
         console.log(`wrote ${BUILD_FILE} and its pin in ${RELEASE_MANIFEST}`);
         console.log("build again and compare, with the same tool versions: bun scripts/build-contract-release.ts --check");
+        console.log("kept by hand, each named with its right value by the check below where it is stale: contract_version,");
+        console.log(`build.contract_versions, build.program_sha256 and not_served of ${RELEASE_MANIFEST}, and PROGRAM of ${RELEASE_CHECK}`);
+        console.log("check the release: cargo test --locked -p portable-conformance --test release");
     } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         process.exit(1);

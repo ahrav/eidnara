@@ -2654,6 +2654,29 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 `.github/workflows/ci.yml` is the source of truth for required checks. `AGENTS.md` and `REVIEW.md` state how
 changes are made and reviewed. `docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md` are the project's records.
 
+### Cutting a contract release
+
+A contract release is a tag `contract-release-<number>` whose tree holds the manifest `release/contract-release.json`
+and the build that it pins; `contract-release-1` is the only one so far (D137 in `docs/DECISIONS.md`). No workflow makes
+one: the steps are run by hand on x86-64 Linux, from the root of a checkout, with no cargo configuration file in a
+directory above it or in the cargo home.
+
+```bash
+bun scripts/build-contract-release.ts            # builds, packs and pins; needs zig 0.15.2, cargo-zigbuild 0.24.1
+bun scripts/build-contract-release.ts --check    # builds again, writes nothing; ends with "equal to" and the file
+cargo test --locked -p portable-conformance --test release
+```
+
+The first line builds `eidnara-host` and the reference client against glibc 2.28, writes
+`release/contract-build-linux-x64-gnu.tar.xz.b32`, and sets `path`, `sha256`, `launcher` and `payload_dir` of the
+manifest's `build`; it stops where the packed build holds more than 16,000,000 bytes. Every other member is kept by
+hand. The third line names the right value of `contract_version`, `build.contract_versions`, `build.program_sha256`
+and `not_served`, and of the constant `PROGRAM` in its own file, `crates/portable-conformance/tests/release.rs`, where
+one is stale. That file also holds what release 1's build does and the default branch's does not: the count of its
+connections, its refusal of a data root whose parent the group may write, and a provider that lists `memory` alone. A
+release that pins another build changes those with the build, and the sections "What a build of release 1 serves" and
+"What the default branch's build serves" of the [contract](docs/portable-contract.md) with them.
+
 ## License
 
 MIT. Third-party notices for the native payload are in `packages/host-linux-x64-gnu/NOTICE`.

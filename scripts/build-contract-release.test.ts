@@ -349,6 +349,7 @@ chmod 700 "$out/eidnara-host"`,
         expect(wrote.stdout).toContain(`archive: ${(text.length / 8) * 5} bytes of at most 16000000\n`);
         expect(wrote.stdout).toContain(`encoded build: ${text.length} bytes of at most 25600000, sha256 ${sum}\n`);
         expect(wrote.stdout).toContain("eidnara-host: highest glibc symbol version 2.28\nreference_client: highest glibc symbol version 2.28\n");
+        expect(wrote.stdout).toEndWith("check the release: cargo test --locked -p portable-conformance --test release\n");
         const written = state();
 
         const same = script("--check");
