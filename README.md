@@ -2590,8 +2590,9 @@ The first extraction of an OpenCode that starts ten minutes later or more, under
 remove it.
 
 While an extraction runs, a client of that OpenCode server that lists the sessions of all projects sees one titled
-`eidnara-memory-capture`; a client that aborts it ends that extraction, and the message is read again later and has lost
-none of its tries, and that call stands in no count of `/eidnara-status`.
+`eidnara-memory-capture`; a client that aborts it ends that extraction, and where OpenCode reports the abort, as it does
+but for one in the first instants of the call, the message is read again later and has lost none of its tries, and that
+call stands in no count of `/eidnara-status`.
 
 ## What the measurements say
 
