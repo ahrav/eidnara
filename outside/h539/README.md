@@ -66,3 +66,17 @@ The requests of the seat (`outside/h539/requests/`), as they stood when the seat
 `OUTSIDE-explore-bet`, `OUTSIDE-explore-hold-until-declared` with its parts `-2` and `-3`,
 `OUTSIDE-explore-one-lost-answer-folds-twice-in-pi`, `OUTSIDE-explore-edit-behind-a-lost-answer`,
 `OUTSIDE-explore-result-table` with `-2`, `OUTSIDE-explore-result`, `OUTSIDE-explore-python-started-once`.
+
+Added at the seat's end:
+
+- `packages/e2e-tests/outside-h539/pi-real.ts` takes `H539_BALLAST` (the tokens of ballast in each prompt, 2,000
+  where it is not set). `outside/h539/records/real-pi/other-sizes/`: the lines of 36 runs at 1,000 tokens a turn
+  (80 turns) and at 4,000 (26 turns): three arms; no answer lost, the third fold's answer lost
+  (`H539_LOSE_ADVANCING_ANSWERS=2:1`) and the fourth's (`3:1`); two runs each, the same lines.
+- `crates/daemon/src/transform/outside_h539.rs` holds a fifth test,
+  `h539_a_boundary_found_by_discovery_is_taken_as_declared`: a consumer that starts anew behind a lost answer finds
+  the rendered boundary by `transform.boundary` and declares it, and the pass moves on under every arm.
+  `outside/h539/records/both-parts/h539-lib-table-with-discovery-run1.txt` to `run3.txt`: the lines of three runs of
+  the five tests (519 lines each, the same byte for byte; the last 485 are the lines of
+  `h539-lib-table-both-parts-run*.txt`).
+- One more request stands in `outside/h539/requests/`: `OUTSIDE-explore-listed-the-scratch-root`.
