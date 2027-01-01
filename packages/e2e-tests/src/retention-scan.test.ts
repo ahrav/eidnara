@@ -23,7 +23,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
-import { type Held, INFLATED_BOUND, scan, scanEach } from "./retention-scan";
+import { FORMS, type Held, INFLATED_BOUND, scan, scanEach } from "./retention-scan";
 
 const VALUE = "a made up vermilion lantern";
 const TEXT = "the harbor log says a made up vermilion lantern hangs by the gate";
@@ -426,7 +426,8 @@ describe("the scan of a run's directory", () => {
             sha1: hash("sha1", sent),
         };
         for (const [name, text] of Object.entries(written)) writeFileSync(join(root, name), text);
-        expect(await scan(root, quoted, [sent])).toMatchObject({
+        const found = await scan(root, quoted, [sent]);
+        expect(found).toMatchObject({
             places: [],
             further: [
                 "base64_0: bytes: value as base64",
@@ -440,6 +441,8 @@ describe("the scan of a run's directory", () => {
                 "utf16: bytes: value as UTF-16",
             ],
         });
+        // A run lists each form by the name that a place ends with, also the one that differs by an escape alone.
+        for (const place of found.further) expect(FORMS).toContain(place.split(": ")[2]);
     });
 
     it("takes no base64 for the value's that differs in the bits beside it", async () => {

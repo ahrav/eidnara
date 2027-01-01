@@ -7,6 +7,7 @@ import {
     mkdirSync,
     mkdtempSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     unlinkSync,
@@ -20,6 +21,7 @@ import {
     piPluginRecords,
     readSearch,
     requireLinks,
+    requireSameFixture,
     requireSources,
     requireStored,
     roomFault,
@@ -294,5 +296,20 @@ describe("the harness's own store", () => {
             expect(written).toContain(text);
         for (const text of ["OpenCode's", "part of own", "part of typed", "amazon"])
             expect(written).not.toContain(text);
+    });
+});
+
+describe("the fixture daemon of a run", () => {
+    it("is the file that the run first started, and none that a build writes under its name later", () => {
+        const fixture = join(root, "fixture");
+        writeFileSync(fixture, "the first build");
+        requireSameFixture(fixture);
+        requireSameFixture(fixture);
+        // As cargo writes a build: a new file, moved to the old name.
+        writeFileSync(join(root, "built"), "the next build");
+        renameSync(join(root, "built"), fixture);
+        expect(() => requireSameFixture(fixture)).toThrow("changed under the run");
+        // It holds to the first from then on, so no later session of the run starts either.
+        expect(() => requireSameFixture(fixture)).toThrow("changed under the run");
     });
 });
