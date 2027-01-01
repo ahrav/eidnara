@@ -1,0 +1,10 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 1.40s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+test the_file_alone_names_the_ended_row_and_gives_its_words_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.06s
+
+exit 0

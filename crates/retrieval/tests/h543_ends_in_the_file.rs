@@ -1332,3 +1332,37 @@ fn the_index_alone_gives_an_ended_rows_words_back_in_order_until_its_terms_are_t
         }
     }
 }
+
+/// The numbers of the lexical rows that the index's segments still hold postings for and that the table no longer
+/// has: what a holder of the file, who knows no occurrence identifier, takes as the rows that ended.
+fn ended_rowids(store: &SqliteStore) -> std::collections::BTreeSet<i64> {
+    let live: std::collections::BTreeSet<i64> = store
+        .with_conn(|conn| {
+            conn.prepare("SELECT id FROM lexical_docsize")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()
+        })
+        .unwrap();
+    segment_leaves(store)
+        .iter()
+        .flat_map(|leaf| leaf_postings(leaf))
+        .filter(|posting| !posting.delete_key && !live.contains(&posting.rowid))
+        .map(|posting| posting.rowid)
+        .collect()
+}
+
+/// A holder of the file needs no identifier to find an ended row: on the tip the one row number that the segments
+/// hold postings for and the table no longer has is the ended row's, and the index gives its words back.
+#[test]
+fn the_file_alone_names_the_ended_row_and_gives_its_words_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arm::Tip.open(dir.path());
+    let (rows, ended) = walk_rows("canonical_claims");
+    let through = apply_rows(&store, &rows, 2, true) + 1;
+    assert!(ended_rowids(&store).is_empty(), "no row has ended yet");
+    end_rows(&store, &[&ended], through, TombstoneReason::Purged);
+    let found = ended_rowids(&store);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let rowid = *found.iter().next().unwrap();
+    assert_eq!(read_back(&store, rowid, 0), ended_text());
+}
