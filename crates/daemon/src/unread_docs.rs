@@ -191,8 +191,8 @@ fn oldest_row(
 /// The governed markdown paths of the root and of `docs/`: of the first
 /// [`MAX_DIR_ENTRIES`] entries of each directory, the [`HISTORY_ASK_CAP`]
 /// changed on disk last, a checkout or a pull setting that time, ties by
-/// path. One that the confinement beneath the root does not open, which no
-/// sample could read, takes no place. The set is the same from pass to pass at an unchanged tree, so the
+/// path. One that does not open for reading under the confinement beneath
+/// the root, which no sample could read, takes no place. The set is the same from pass to pass at an unchanged tree, so the
 /// history reader's kept answers serve it, and a document changed last is
 /// asked about however its name sorts.
 fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
@@ -205,7 +205,7 @@ fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
         right_ms.cmp(left_ms).then_with(|| left.cmp(right))
     });
     let paths = found.into_iter().map(|(path, _)| path);
-    let opens = |path: &String| open_named_file(root, path, NamedFileAccess::Metadata).is_ok();
+    let opens = |path: &String| open_named_file(root, path, NamedFileAccess::Read).is_ok();
     paths.filter(opens).take(HISTORY_ASK_CAP).collect()
 }
 
@@ -794,7 +794,9 @@ mod tests {
 
     /// Files that do not open beneath the root, as where each is a mount, push
     /// no older document of the root out, whether they stand at the root or in a
-    /// `docs` that opens. Rejects a ranking of what no sample could read.
+    /// `docs` that opens. Neither do files that this user may not read. Rejects
+    /// a ranking of what no sample could read, and a check that opens a file
+    /// without the right to read it.
     #[test]
     fn files_that_do_not_open_beneath_the_root_take_no_place() {
         let more = HISTORY_ASK_CAP + 1;
@@ -813,6 +815,23 @@ mod tests {
             script(std::iter::once(Ok(open_dir(&docs).unwrap())).chain(refusals));
             assert_eq!(scripted_candidates(root), ["Guide.md"], "{refused_in:?}");
         }
+
+        // Files that this user may not read, which no sample could read either.
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Guide.md"), "Made up.\n").unwrap();
+        aged(&dir.path().join("Guide.md"), 1);
+        for index in 0..more {
+            let unread = dir.path().join(format!("d{index}.md"));
+            std::fs::write(&unread, "Made up.\n").unwrap();
+            std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        if std::fs::File::open(dir.path().join("d0.md")).is_ok() {
+            eprintln!("this user reads any file; nothing was shown of a file that may not be read");
+            return;
+        }
+        let root = open_dir(dir.path()).unwrap();
+        assert_eq!(list_markdown(root.as_fd()), ["Guide.md"]);
     }
 
     /// Of more documents than history is asked about, each changed at a time of
