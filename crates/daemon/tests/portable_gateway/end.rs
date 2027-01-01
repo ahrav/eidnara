@@ -37,7 +37,7 @@ async fn reached(double: &Workspaces, entries: &[(&str, &str)]) -> Bound {
 }
 
 /// An `end` of the source, or of the binding where there is none.
-fn end_request(handle: &str, source: Option<&str>) -> EndRequest {
+pub(super) fn end_request(handle: &str, source: Option<&str>) -> EndRequest {
     EndRequest {
         request_id: "e-1".to_owned(),
         handle: handle.to_owned(),

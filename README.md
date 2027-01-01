@@ -56,7 +56,8 @@ sessions, and a long session keeps working inside its context window where the h
   summary, if there is room for it: such rules take up to a quarter of the block's budget, the newest first, and open
   work and then the last statements give way to them. What you left open in this session does not come back this way. A
   rule that you typed as an answer to the agent's question, or as a comment on a line, stays out of its own session,
-  and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
+  and so does one in a message of more than 16 KiB: type it as a message of its own. In OpenCode, an agent's
+  drop of your answer to its question is refused, as the drop of a message of yours is. Behind a compaction by the harness
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
@@ -1536,6 +1537,9 @@ arguments. The program starts that command as its gateway within 10 seconds of i
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
 the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
 seconds. Where its client has no answer for a Bind, a `reach` or an `end`, it writes none and ends, and the step fails.
+Where it hands on a `work` under a `work_id` that its gateway did not send, or with another `system`, `prompt` or
+`max_output_tokens` than its gateway sent under that `work_id`, or with a `lease_ms` above the one sent or below it by
+more than the step's deadline and 2.25 seconds, the step fails and names the member.
 A step that fails ends the program and its process group, and the gateway's next step starts the program anew. The same
 program stands in a gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
