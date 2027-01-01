@@ -129,14 +129,20 @@ pub(crate) fn lines(
 /// is at neither the bound root nor the name noted for a root that was gone at
 /// the bind. The name is asked of the descriptor, behind the open, so no
 /// exchange of the path changes which directory the pass lists and samples.
+/// A root that was gone at the bind keeps each `..` of its spelling, and the
+/// kernel names a directory without one: a `..` is taken here against the
+/// name ahead of it, by the spelling alone, so a link that has come to stand
+/// in that name's place leads to a directory of another name.
 fn open_own_root(
     project: &ProjectBinding,
     open: impl FnOnce(&Path) -> Option<OwnedFd>,
 ) -> Option<OwnedFd> {
     let root = open(project.root())?;
     let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
-    let named = project.named.as_deref().map(ProjectBinding::root);
-    (name == project.root() || named == Some(name.as_path())).then_some(root)
+    let names = |bound: &ProjectBinding| {
+        gix::path::normalize_saturating(bound.root().into(), Path::new("/")) == name
+    };
+    (names(project) || project.named.as_deref().is_some_and(names)).then_some(root)
 }
 
 /// Opens the directory at `root`, and no link that has taken its place.
@@ -675,6 +681,44 @@ mod tests {
                 assert!(listed.is_empty(), "{listed:?}");
                 assert!(!wait.lacks_an_answer(), "the history was asked");
             }
+        }
+    }
+
+    /// A root that was gone at the bind and is spelled with `..` beneath what
+    /// stood then lists when its directories are made, whether or not a link
+    /// above leads to it. Where a link then stands in the place of the name
+    /// ahead of the `..`, the spelling leads elsewhere and is not taken.
+    /// Rejects a comparison of the kernel's name with the spelling as it was
+    /// bound, and one that follows the spelling through that link.
+    #[test]
+    fn a_root_bound_by_a_spelling_with_two_dots_lists() {
+        for above in ["real", "above"] {
+            let dir = tempfile::tempdir().unwrap();
+            let at = |name: &str| dir.path().canonicalize().unwrap().join(name);
+            std::fs::create_dir(at("real")).unwrap();
+            symlink(at("real"), at("above")).unwrap();
+            let (_store_dir, store, project) = begun(&at(above).join("gone/../own"));
+            assert_eq!(project.named.is_some(), above == "above");
+            repository_with(&at("real/own"), "Own.md");
+            std::fs::create_dir(at("real/gone")).unwrap();
+            let at_commit = store.capture_commit_read_target().unwrap();
+            let listed = listing_past_partial_passes(&store, &project, at_commit);
+            assert!(
+                matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
+                "{listed:?}"
+            );
+
+            std::fs::create_dir_all(at("second/inner")).unwrap();
+            std::fs::create_dir(at("second/own")).unwrap();
+            std::fs::remove_dir(at("real/gone")).unwrap();
+            symlink(at("second/inner"), at("real/gone")).unwrap();
+            let second = std::fs::metadata(at("second/own")).unwrap().ino();
+            let opened = open_own_root(&project, |root| {
+                let opened = std::fs::File::from(open_dir(root)?);
+                assert_eq!(opened.metadata().unwrap().ino(), second);
+                Some(opened.into())
+            });
+            assert!(opened.is_none());
         }
     }
 
