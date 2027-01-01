@@ -4,13 +4,17 @@
 //! The rule is off unless [`KernelStore::defer_purges`] turns it on, so every caller of the landed rule is served as
 //! before. Under it a commit that overwrote owes a purge ([`KernelStore::owe_purge`]). A debt is paid by one
 //! truncating checkpoint that waits for a reader no longer than the rule's short wait, and one that passed pays
-//! everything owed ahead of its begin. Two callers pay. A request that owes while the oldest unpaid debt is a period
-//! old pays inside itself, as a group commit's leader syncs for its group, so that a host that sends one request behind
-//! the other runs one checkpoint a period and not one a request. A thread pays what no request came to pay, two periods
-//! behind the debt, and runs a checkpoint that a reader held back again: a period later, and behind [`QUICK_RUNS`] such runs
-//! in a row at twice the pause each time, a second at most, until one passes. No request pays while the last run
-//! stands held back. Turning the rule on owes one purge, which pays what a process that was killed left in the log.
-//! The debt itself is kept in memory.
+//! everything owed ahead of its begin. Two callers pay.
+//!
+//! A request pays inside itself in two cases. Its debt stands alone, a period or more behind the last checkpoint: a
+//! single change then leaves its earlier text in no file at its answer, as under the landed rule. Or the oldest unpaid
+//! debt is a period old: the request then pays for all, as a group commit's leader syncs for its group, so that a host
+//! that sends one request behind the other runs one checkpoint a period and not one a request.
+//!
+//! A thread pays what no request came to pay, two periods behind the debt, and runs a checkpoint that a reader held
+//! back again: a period later, and behind [`QUICK_RUNS`] such runs in a row at twice the pause each time, a second at
+//! most, until one passes. No request pays while the last run stands held back. Turning the rule on owes one purge,
+//! which pays what a process that was killed left in the log. The debt itself is kept in memory.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -41,8 +45,9 @@ struct State {
     paid: u64,
     /// When the oldest debt that no run has begun to pay was owed.
     oldest: Option<Instant>,
-    /// Whether a run is under way, and how many runs in a row a reader has held back.
+    /// Whether a run is under way, when the last one ended, and how many runs in a row a reader has held back.
     is_paying: bool,
+    last_run: Option<Instant>,
     held_in_a_row: u32,
     /// The checkpoints that were run, those of them that a request ran, and those that a reader held back.
     runs: u64,
@@ -70,7 +75,7 @@ pub enum PurgeOwed {
     Off,
     /// The debt stands, and another caller pays it.
     Later,
-    /// The oldest debt is a period old: the caller pays with [`KernelStore::pay_purge`].
+    /// The debt stands alone or the oldest one is a period old: the caller pays with [`KernelStore::pay_purge`].
     Now,
 }
 
@@ -103,8 +108,12 @@ impl KernelStore {
             return PurgeOwed::Off;
         };
         state.owed += 1;
+        // A debt with none ahead of it, a period or more behind the last run, is no part of a burst.
+        let is_alone = state.owed == state.paid + 1
+            && state.last_run.is_none_or(|ended| ended.elapsed() >= period);
         let oldest = *state.oldest.get_or_insert_with(Instant::now);
-        if !state.is_paying && state.held_in_a_row == 0 && oldest.elapsed() >= period {
+        let is_due = is_alone || oldest.elapsed() >= period;
+        if !state.is_paying && state.held_in_a_row == 0 && is_due {
             state.is_paying = true;
             return PurgeOwed::Now;
         }
@@ -125,6 +134,7 @@ impl KernelStore {
         let passed = self.checkpoint_truncate_waiting(soon, reader_wait) == Ok(true);
         let mut state = self.purge_debt.state();
         state.is_paying = false;
+        state.last_run = Some(Instant::now());
         state.runs += 1;
         state.runs_in_a_request += u64::from(in_a_request);
         if passed {

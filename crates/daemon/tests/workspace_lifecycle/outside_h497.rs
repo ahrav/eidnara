@@ -173,7 +173,8 @@ async fn h497_the_operations_in_turn() {
     let checkpoints = set_arm(&daemon, origin);
     let count = keys();
     println!(
-        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tcheckpoints\tin_checkpoint_s\tstore_bytes\tlog_bytes\tunpaid_median_us\tunpaid_p95_us\tunpaid_max_us\tpayer_runs\tof_them_in_a_request\theld_back"
+        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tcheckpoints\tin_checkpoint_s\t{}",
+        "store_bytes\tlog_bytes\tunpaid_median_us\tunpaid_p95_us\tunpaid_max_us\tpayer_runs\tof_them_in_a_request\theld_back"
     );
     let phases: [(&str, i64, bool); 5] = [
         ("first", 1, false),
@@ -278,7 +279,8 @@ async fn h497_what_an_operation_leaves() {
     };
     let mut before = settle();
     println!(
-        "h497\tleaves\tphase\tcalls\tbytes_in_use_per_call\trows_per_call_by_table\tpage_bytes_per_call_by_table_and_index"
+        "h497\tleaves\tphase\tcalls\tbytes_in_use_per_call\trows_per_call_by_table\t{}",
+        "page_bytes_per_call_by_table_and_index"
     );
     let phases: [(&str, i64, bool); 5] = [
         ("first", 1, false),
@@ -660,7 +662,8 @@ async fn a_deferred_purge_takes_the_earlier_field_with_no_further_write() {
 
 /// The prototype's rule behind a reader that stands on an earlier snapshot: the retirement answers without the reader's
 /// leave, the field stands while the reader does, and it is in no file once the reader has gone, with nothing written.
-/// Rejects a request that waits for the reader as the landed one does, and a payer that gives up behind a held-back run.
+/// Rejects a request that waits for the reader as the landed one does, and a payer that gives up behind a held-back
+/// run.
 #[tokio::test]
 async fn a_deferred_purge_is_run_again_behind_a_reader() {
     let daemon = KernelDaemon::start().await;
@@ -693,4 +696,59 @@ async fn a_deferred_purge_is_run_again_behind_a_reader() {
     drop(reader);
     paid(&daemon).await;
     assert!(!stands(&root, "cobaltmooring"));
+}
+
+/// Part 3, single changes: hand-ins over earlier ones, each `H497_GAP_MS` (60 ms unless set) behind the answer to the
+/// last, so that none is part of a burst. At most 200 keys.
+#[tokio::test]
+#[ignore = "a measurement of outside seat h497"]
+async fn h497_changes_far_apart() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let checkpoints = set_arm(&daemon, Instant::now());
+    let count = keys().min(200);
+    let gap = std::env::var("H497_GAP_MS")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    let gap = Duration::from_millis(gap.unwrap_or(60));
+    for index in 0..count {
+        let operation = refer(&format!("ledger-{index:06}"), 1, 1, &fields(index, 1));
+        timed(&daemon, alice, &format!("first-{index}"), operation).await;
+    }
+    if arm() == "debt" {
+        paid(&daemon).await;
+    }
+    let (began, payer_ahead) = (checkpoints.began.load(SeqCst), daemon.store().purge_debt());
+    let (mut took, mut answered) = (Vec::new(), Vec::new());
+    for index in 0..count {
+        tokio::time::sleep(gap).await;
+        let operation = refer(&format!("ledger-{index:06}"), 2, 2, &fields(index, 2));
+        let (answer, call) = timed(&daemon, alice, &format!("over-{index}"), operation).await;
+        assert_eq!(answer["outcome"], "done", "{answer}");
+        took.push(call);
+        answered.push(Instant::now());
+    }
+    let stood = unpaid(&daemon, payer_ahead.owed, &answered).await;
+    let at = |share: f64| match stood.len() {
+        0 => 0.0,
+        calls => stood[((calls - 1) as f64 * share).round() as usize],
+    };
+    let payer = daemon.store().purge_debt();
+    println!(
+        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tcheckpoints\t{}",
+        "unpaid_median_us\tunpaid_max_us\tpayer_runs\tof_them_in_a_request"
+    );
+    let more = format!(
+        "{}\t{:.0}\t{:.0}\t{}\t{}",
+        checkpoints.began.load(SeqCst) - began,
+        at(0.5),
+        at(1.0),
+        payer.runs - payer_ahead.runs,
+        payer.runs_in_a_request - payer_ahead.runs_in_a_request,
+    );
+    row(
+        &format!("over, {} ms apart", gap.as_millis()),
+        &mut took,
+        &more,
+    );
 }
