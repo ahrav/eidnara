@@ -114,7 +114,7 @@ enum Fault {
     /// A `retire` takes out what stands by another comparison. Where `true` it is answered so, else as the rule has it.
     Judges(By, bool),
     /// A later hand-in at or below the order of a `retire` is taken out too, and told `missing` where the first word is
-    /// `true`, else `written`. The `retire` was `missing` where the second is `true`, and found a reference where it is not.
+    /// `true`, else `written`. The `retire` was `missing` where the second is `true`, and had another answer where it is not.
     RaisesTheOrder(bool, bool),
     /// A `retire` that is `written` names the pair that stood in the place of the one sent.
     NamesWhatStood,

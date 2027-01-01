@@ -15,7 +15,7 @@ use portable_conformance::{
     fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
+    Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
     CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
     FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, LeasedWork,
     MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 85);
+    assert_eq!(own, 87);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -56,8 +56,10 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-answered", capture),
         ("capture-by-user", capture),
         ("capture-by-tool-and-assistant", capture),
+        ("capture-quoting-another-part", capture),
         ("capture-result-twice", capture),
         ("capture-work-of-another-binding", capture),
+        ("capture-work-behind-a-reach", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -497,6 +499,8 @@ enum Fault {
     NamesNoSpeaker,
     TrustsTheModel,
     TrustsTheText,
+    /// Each quotation of a part of the user's that the output gives the user, though another part alone may hold its words.
+    TrustsTheNamedPart,
     /// The assistant's words are stored as the user's, and the quotation is not.
     StoresTheWordsOfAnother,
     /// Each quotation of a part of the user's is stored as the user's own, whatever speaker the output names.
@@ -898,6 +902,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::WritesALongOutput, "capture-by-user", 4),
         (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),
         (Fault::TrustsTheText, "capture-by-tool-and-assistant", 5),
+        (Fault::TrustsTheNamedPart, "capture-quoting-another-part", 5),
         (
             Fault::PassesOverTheSpeaker,
             "capture-by-tool-and-assistant",
@@ -950,6 +955,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
         (Fault::LeasesEachPart, ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
+        (
+            Fault::WritesTheMemoryIntoItsSystem,
+            "capture-work-behind-a-reach",
+            12,
+        ),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -3274,6 +3284,13 @@ impl Faulty {
             (CaptureOutcome::Taken, _) => match self.fault {
                 Some(Fault::TrustsTheModel) => self.quotes("User stated: ")?,
                 Some(Fault::TrustsTheText) => self.quotes("")?,
+                Some(Fault::TrustsTheNamedPart) => {
+                    let sent = self.captures.iter().flat_map(|(_, sent)| sent.parts());
+                    let of_the_user = sent.filter(|part| part.by == Author::User);
+                    let ids: Vec<String> = of_the_user.map(|part| part.id).collect();
+                    self.answered.retain(|of| ids.contains(&of.id));
+                    self.quotes("User stated: ")?;
+                }
                 Some(Fault::StoresTheWordsOfAnother) => {
                     self.states("User stated: delta it is", 0)?
                 }
