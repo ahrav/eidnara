@@ -3,8 +3,7 @@
 //! to.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change only
-//! together with it. Of the `result` of a `capture` request, this crate does not hold the member `outcome`. Requests are
-//! closed: [`decode_request`],
+//! together with it. Requests are closed: [`decode_request`],
 //! whose check of a line's shape and ranges every
 //! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
 //! names the checks that it leaves to a provider. Answers are open:
@@ -64,8 +63,8 @@ pub use rank::{
 pub use request::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
     FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
-    ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm, WriteForm,
-    WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm, WorkOutcome,
+    WorkResult, WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
 };
 
 /// The contract version that release 1 states and serves.

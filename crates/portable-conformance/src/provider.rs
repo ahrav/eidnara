@@ -116,6 +116,14 @@ pub trait Provider {
     /// Puts the store into a state a case asks for.
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
 
+    /// Ends the lease that `work_id` names as its time running out does, with no wait: a later `result` under it is
+    /// `expired`, and the parts of its piece wait to be leased again. A provider may end every other lease with it, as by a
+    /// restart; no gateway is bound at the call. The default is the error of a provider that leases no work.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} ends no lease")))
+    }
+
     /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
     /// of a run issues a handle no earlier Bind of the run issued, and never `NO_BINDING`.
     fn bind(
@@ -173,7 +181,7 @@ pub trait Provider {
     /// which it does not keep. A piece may hold that text where a part that was handed in under
     /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
     /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
-    /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as
+    /// session handed it in, or its `offer` was denied or refused. A piece whose `result` quotes parts holds one of the quotations, as
     /// [`infer`](Self::infer) says. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
@@ -219,6 +227,13 @@ pub trait Provider {
     /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
+    }
+
+    /// How long a step that expects `work` asks again where it is answered `idle`, since a provider may let a piece wait
+    /// before it leases it again. The run pauses 100 ms ahead of each further ask and starts none past the wait, so one of no
+    /// more than that asks once, as the default does.
+    fn work_wait(&self) -> Duration {
+        Duration::ZERO
     }
 }
 
