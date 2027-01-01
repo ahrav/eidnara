@@ -1231,7 +1231,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             return registered as (event: unknown, ctx: unknown) => unknown;
         };
         const drains = () => methods.filter((method) => method === "memory.capture.next").length;
-        return { call, drains, handler, methods, shutdown };
+        const commands = registrations.commandHandlers;
+        return { call, commands, drains, handler, methods, shutdown };
     }
 
     it.each([
@@ -1306,50 +1307,150 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("leaves the queue alone at the first opening behind a session that was deleted in Pi, and says so", async () => {
-        // A build that reads the queue at this opening has the deleted session's messages at a model before the user can
-        // type /eidnara-forget. One that holds the queue at every later opening too keeps the first request without it.
+    const goneNotice = (which: string, them: string) =>
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
+
+    /**
+     * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
+     * `stay`. `open` starts a session there and lets both of its opening times pass.
+     */
+    async function behindDeletion(
+        ids: string[],
+        walk: (
+            runtime: Awaited<ReturnType<typeof openingRuntime>> & {
+                open: (id: string, hasUI?: boolean) => Promise<ReturnType<typeof captureContext>>;
+            },
+        ) => Promise<void>,
+        { named = false, stay = false } = {},
+    ): Promise<void> {
         const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
-        const sessionFile = join(folder, "2027-01-01_deleted.jsonl");
-        const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
-        writeFileSync(sessionFile, "{}\n");
-        noteOpened({ sessionId: "deleted-in-pi", projectRoot: folder, sessionFile });
-        rmSync(sessionFile);
-        const opening = (sessionId: string) => {
+        tempRoots.push(folder);
+        const host = { connection_file: join(folder, "host.json") };
+        if (named) writeFileSync(host.connection_file, "{}");
+        const runtime = await openingRuntime(
+            named ? { ...SUMMARIZER, host } : SUMMARIZER,
+            ({ method }) =>
+                method === "session.delete"
+                    ? { ok: true }
+                    : { state: method === "memory.capture" ? "accepted" : "ready" },
+        );
+        for (const sessionId of ids) {
+            const sessionFile = join(folder, `2027-01-01_${sessionId}.jsonl`);
+            writeFileSync(sessionFile, "{}\n");
+            noteOpened({ sessionId, projectRoot: folder, sessionFile });
+            if (!stay) rmSync(sessionFile);
+        }
+        let last: unknown;
+        const open = async (sessionId: string, hasUI = true) => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
             const sessionManager = { ...ctx.sessionManager, getSessionId: () => sessionId };
-            return { ...ctx, cwd: folder, mode: "tui", sessionManager };
-        };
-        const [first, second] = [opening("first-behind-it"), opening("second-behind-it")];
-        jest.useFakeTimers();
-        try {
-            await handler("session_start")({ reason: "startup" }, first);
+            const opened = { ...ctx, cwd: folder, mode: "tui", hasUI, sessionManager };
+            last = opened;
+            await runtime.handler("session_start")({ reason: "startup" }, opened);
             await advanceCapture(250);
             await advanceCapture(2_250);
-            expect(drains()).toBe(0);
-            expect(first.ui.notify.mock.calls).toEqual([
-                [
-                    "Pi has no file any more of a session of this project. Messages of it can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of it, with what waits, run /eidnara-forget.",
-                    "warning",
-                ],
-            ]);
-            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
-            await __test.settleMemoryCapture();
-            expect(drains()).toBe(1);
-
-            await handler("session_start")({ reason: "startup" }, second);
-            await advanceCapture(250);
-            expect(drains()).toBe(2);
-            expect(second.ui.notify).not.toHaveBeenCalled();
+            return opened;
+        };
+        jest.useFakeTimers();
+        try {
+            await walk({ ...runtime, open });
         } finally {
             jest.useRealTimers();
             try {
-                await shutdown({ reason: "quit" }, second);
+                await runtime.shutdown({ reason: "quit" }, last);
             } finally {
-                call.mockRestore();
-                rmSync(folder, { recursive: true, force: true });
+                runtime.call.mockRestore();
             }
         }
+    }
+
+    // Rejects a build that reads the queue at this opening, as each build before did: the deleted session's messages are
+    // at a model before the user can type /eidnara-forget.
+    it("leaves the queue alone at an opening behind a session that was deleted in Pi, and says so", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, open }) => {
+            const first = await open("first-behind-it");
+            expect(drains()).toBe(0);
+            expect(first.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a mark that is written with the notice: the opening behind one that ended with no message would read what
+    // waits, though nobody has answered the notice with a message or with the command.
+    it("holds and tells again behind an opening that told and ended with no message", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, open }) => {
+            await open("first-behind-it");
+            const second = await open("second-behind-it");
+            expect(drains()).toBe(0);
+            expect(second.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a hold that never ends: what waits of any session of the project would be read at prompts alone.
+    it("reads the queue at the message behind the notice and at each later opening, and tells no more", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const first = await open("first-behind-it");
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(1);
+            const later = await open("later");
+            expect(drains()).toBe(3);
+            expect(first.ui.notify).toHaveBeenCalledTimes(1);
+            expect(later.ui.notify).not.toHaveBeenCalled();
+        });
+    });
+
+    // Rejects a hold that a typed /compact ends: its claim would read what waits before the command can be typed.
+    it("leaves the queue alone at a compaction ahead of the first message behind the notice", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, methods, open }) => {
+            const first = await open("first-behind-it");
+            await handler("session_before_compact")({ reason: "manual" }, first);
+            await __test.settleMemoryCapture();
+            // The session's own messages are still handed in.
+            expect(methods).toEqual(["memory.capture"]);
+            expect(drains()).toBe(0);
+        });
+    });
+
+    // Rejects a hold that ends with the first yes: the other session's messages would be read before its own yes.
+    it("holds on for the session that is left where /eidnara-forget took one of two", async () => {
+        await behindDeletion(["gone-a", "gone-b"], async ({ commands, drains, methods, open }) => {
+            const first = await open("first-behind-them");
+            expect(first.ui.notify.mock.calls).toEqual([
+                [goneNotice("2 sessions", "them"), "warning"],
+            ]);
+            const select = async (_title: string, lines: string[]) => lines[0];
+            const ui = { ...first.ui, select, input: async () => "yes" };
+            await commands.get("eidnara-forget")?.("", { ...first, ui });
+            expect(methods.filter((method) => method === "session.delete")).toHaveLength(1);
+            const second = await open("second-behind-them");
+            expect(drains()).toBe(0);
+            expect(second.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Each row rejects a hold that helps nobody: one that nobody is told of, one behind which the command deletes
+    // nothing, and one for a session whose file is there.
+    const AS_BEFORE: [string, { hasUI?: boolean; named?: boolean; stay?: boolean }][] = [
+        ["without a screen", { hasUI: false }],
+        ["with a daemon that the configuration names", { named: true }],
+        ["with no session gone", { stay: true }],
+    ];
+    it.each(AS_BEFORE)("reads the queue at both opening times %s", async (_name, row) => {
+        await behindDeletion(
+            ["noted"],
+            async ({ drains, open }) => {
+                const opened = await open("behind-it", row.hasUI);
+                expect(drains()).toBe(2);
+                expect(opened.ui.notify).not.toHaveBeenCalled();
+            },
+            row,
+        );
     });
 
     it("tells of an extraction that failed behind a session's opening, with its cause", async () => {

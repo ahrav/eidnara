@@ -172,12 +172,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import {
-    goneSessionsNotice,
-    noteGoneTold,
-    noteOpened,
-    untoldGoneSessions,
-} from "./opened-sessions";
+import { goneNotice, noteGoneTold, noteOpened, untoldGoneSessions } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -2304,7 +2299,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function scheduleMemoryDrainFor(ctx: ExtensionContext): void {
         try {
             const scope = captureScope(ctx);
-            if (scope) scheduleMemoryDrain(ctx, scope);
+            if (scope) {
+                scheduleMemoryDrain(ctx, scope);
+                endHoldForGone(scope);
+            }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
         }
@@ -2320,23 +2318,35 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function dropOpeningDrains(): void {
         for (const timer of openingDrains.splice(0)) clearTimeout(timer);
     }
-    /** The sessions whose opening leaves the queue alone, by {@link holdsQueueForGone}. */
-    const heldOpenings = new Set<string>();
+    /** What the opening of a session told of, by {@link holdsQueueForGone}, until that session's first prompt. */
+    const toldAtOpening = new Map<string, string[]>();
     /**
      * A session that the user deleted in Pi can still have messages in the queue, and an opening hands what waits to a
-     * model before the user can type `/eidnara-forget`, which takes them. So the first opening behind such a deletion
-     * leaves the queue alone and says so. The first prompt reads it as before, and so does each later opening.
+     * model before the user can type `/eidnara-forget`, which takes them. So an opening behind such a deletion leaves
+     * the queue alone and says so, until a prompt has come behind one that did.
      */
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
-        if (heldOpenings.has(scope.sessionId)) return true;
+        if (toldAtOpening.has(scope.sessionId)) return true;
         // The command deletes nothing in a named daemon, and without a screen nobody could be told.
         if (!ctx.hasUI || daemonSessionDeps.isNamedDaemon === true) return false;
         const untold = untoldGoneSessions(scope.projectRoot, scope.sessionId);
         if (untold.length === 0) return false;
-        ctx.ui.notify(goneSessionsNotice(untold.length), "warning");
-        noteGoneTold(untold);
-        heldOpenings.add(scope.sessionId);
+        ctx.ui.notify(goneNotice(untold.length), "warning");
+        toldAtOpening.set(scope.sessionId, untold);
         return true;
+    }
+    /**
+     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark and a later opening
+     * reads the queue again. An opening that ends with no prompt leaves no mark: the next one holds and tells again.
+     */
+    function endHoldForGone({ sessionId, projectRoot }: MemoryCaptureScope): void {
+        const told = toldAtOpening.get(sessionId);
+        toldAtOpening.delete(sessionId);
+        try {
+            if (told) noteGoneTold(projectRoot, sessionId, told);
+        } catch (error) {
+            warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
+        }
     }
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
@@ -2472,7 +2482,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     async function checkpointAndDrainMemory(ctx: ExtensionContext, turn?: Turn): Promise<void> {
         const scope = await checkpointMemory(ctx, turn);
-        if (scope && !turn?.stop?.()) scheduleMemoryDrain(ctx, scope);
+        // A compaction ahead of the first prompt behind a deletion's notice leaves the queue alone, as the opening did.
+        if (scope && !turn?.stop?.() && !toldAtOpening.has(scope.sessionId))
+            scheduleMemoryDrain(ctx, scope);
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a

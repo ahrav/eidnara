@@ -97,26 +97,27 @@ export function goneSessions(
     return { gone, elsewhere: all.length - gone.length };
 }
 
-/** The mark that an opening has told of a session whose file is gone. No note of a place ends as it does. */
+/** The mark of a gone session that an opening told of, with a prompt behind it. No note of a place ends as it does. */
 export const toldFile = (sessionId: string): string => join(directory(), `${hash(sessionId)}.told`);
 
 /**
- * Those of {@link goneSessions} that no opening has told of. Messages of such a session can still wait to be read for
+ * The ids of those of {@link goneSessions} that have no mark. Messages of such a session can still wait to be read for
  * memory, an opening hands what waits to a model, and `/eidnara-forget` takes them only ahead of that.
  */
-export function untoldGoneSessions(projectRoot: string, current: string): Place[][] {
-    return goneSessions(projectRoot, current).gone.filter(
-        ([place]) => place !== undefined && !existsSync(toldFile(place.sessionId)),
-    );
+export function untoldGoneSessions(projectRoot: string, current: string): string[] {
+    return goneSessions(projectRoot, current)
+        .gone.flatMap(([place]) => (place ? [place.sessionId] : []))
+        .filter((sessionId) => !existsSync(toldFile(sessionId)));
 }
 
-/** Marks each of `sessions` as told, so that a later opening reads the queue as every opening does. */
-export function noteGoneTold(sessions: readonly Place[][]): void {
-    for (const [place] of sessions) if (place) writeFileAtomicSync(toldFile(place.sessionId), "");
+/** Marks those of `told` that are still gone: `/eidnara-forget` can have taken the notes of one since. */
+export function noteGoneTold(projectRoot: string, current: string, told: readonly string[]): void {
+    for (const sessionId of untoldGoneSessions(projectRoot, current))
+        if (told.includes(sessionId)) writeFileAtomicSync(toldFile(sessionId), "");
 }
 
-/** What the first opening behind a deletion says of `count` such sessions, in the place of reading what waits. */
-export function goneSessionsNotice(count: number): string {
+/** What an opening behind a deletion says of `count` such sessions, in the place of reading what waits. */
+export function goneNotice(count: number): string {
     const [which, them] = count === 1 ? ["a session", "it"] : [`${count} sessions`, "them"];
     return (
         `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. ` +

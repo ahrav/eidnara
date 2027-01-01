@@ -18,7 +18,7 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
-import { goneSessions, noteFile, noteGoneTold, noteOpened, type Place } from "../opened-sessions";
+import { noteFile, noteGoneTold, noteOpened, type Place } from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
 import type { CtxStatusEntryData } from "./pi-command-utils";
 
@@ -155,14 +155,17 @@ describe("/eidnara-forget", () => {
         expect(sent).toEqual([]);
         expect(notes()).toHaveLength(2);
 
-        // An opening that told of the session left its mark, which goes with the notes.
-        noteGoneTold(goneSessions(project, "open-now").gone);
+        // A message behind an opening that told of the session left its mark, which goes with the notes.
+        noteGoneTold(project, "open-now", ["one"]);
         expect(notes()).toHaveLength(3);
 
         const { told } = await run({ typed: " YES " });
         expect(sent).toEqual([["one", project]]);
         expect(closeSession.mock.calls).toEqual([["one"]]);
         expect(told).toBe(`${HEAD}Deleted: 1. ${sessionFile}`);
+        expect(notes()).toHaveLength(1);
+        // A message that comes behind the yes marks nothing: the session has no note any more.
+        noteGoneTold(project, "open-now", ["one"]);
         expect(notes()).toHaveLength(1);
         expect((await run()).asked).toBeUndefined();
     });
