@@ -2288,8 +2288,8 @@ In OpenCode 1.19.6 a `permission` rule for `eidnara_memory` holds for the agent'
 question before each create, revise, archive and merge, and a rule by action, written behind the star, holds for that
 action alone. An "always" allows that action until OpenCode is restarted, for every agent, also one whose own rule by
 action denies it. `opencode run` without `--auto` rejects the question and writes nothing. Reads are never asked for,
-and a rule by action does not stop them. In OpenCode 1.15.0 to 1.15.4 no such rule holds and the write goes on unasked;
-the releases from 1.15.5 to 1.19.5 were not checked.
+and a rule by action does not stop them. In OpenCode 1.15.0 to 1.15.4 the question is never put and the write goes on
+unasked; the releases from 1.15.5 to 1.19.5 were not checked.
 
 ## Repository layout
 
