@@ -198,7 +198,8 @@ sessions, and a long session keeps working inside its context window where the h
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
-  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder. In
+  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
+  seconds of an instance that never had the daemon's answer for its folder goes to the checkout's memory. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
   deletion's note names. In the
   memories a question of more than 16 words is
