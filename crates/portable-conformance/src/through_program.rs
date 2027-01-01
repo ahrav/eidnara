@@ -1,6 +1,6 @@
 //! The provider that puts a client that is a program between the suite and another provider, [`ThroughProgram`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
-    DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest, LeasedWork, MAX_LINE_BYTES,
-    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
-    decode_request,
+    DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindRequest, LeasedWork,
+    MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer,
+    WriteRequest, decode_request,
 };
 use serde::Serialize;
 
@@ -39,6 +39,8 @@ const END_WAIT: Duration = Duration::from_secs(10);
 /// those is under 16 KiB, and a program may write its text in escapes.
 const MOST_OF_A_LINE_AHEAD: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(1);
+/// How long a program whose output has ended has to leave, where the form asks whether it ended behind an `end`.
+const LEAVE_WAIT: Duration = Duration::from_millis(500);
 /// The relay the program starts as its gateway: it copies the answers' pipe to its output and its input to the
 /// requests' pipe, and ends with status 0 when its input ends.
 const RELAY: &str = "cat \"$1\" & exec cat > \"$2\"";
@@ -114,6 +116,9 @@ struct Running {
     child: Child,
     /// The [`GUARD`] of the program's group.
     guard: Child,
+    /// Set behind an `end` that the program answered with another word than `ended`, until its gateway's next answer:
+    /// the contract has a host end its gateway there, so the program may end too.
+    may_end: bool,
     /// Set by a `close` that passes: the drop then leaves the group as the program left it.
     spared: bool,
     /// Each answer line the program wrote; the sender leaves at the end of its output.
@@ -134,6 +139,18 @@ impl Running {
                 None => error(format!("{left}{failure}")),
             },
             None => by_program(format!("{left}{cause}")),
+        }
+    }
+
+    /// Whether the program has ended, which it has [`LEAVE_WAIT`] for.
+    fn has_left(&mut self) -> bool {
+        let until = Instant::now() + LEAVE_WAIT;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) if Instant::now() < until => thread::sleep(POLL),
+                Ok(None) | Err(_) => return false,
+            }
         }
     }
 
@@ -191,6 +208,11 @@ impl Drop for Running {
 /// ahead of that step closes no gateway of the wrapped provider, which its next `open` drops: a caller that drives the form
 /// by hand and opens no further case closes it itself, behind [`ThroughProgram::into_inner`].
 ///
+/// The contract has a host end its gateway behind an `end` that ended nothing, where the binding it was to end still
+/// stands. A program that answered an `end` with another word than `ended`, and has ended, with whatever status, by the
+/// time it is to answer the next line of its gateway, is started anew for that line, over the wrapped provider's gateway,
+/// which stands; such an end fails no `close` and no end of its case. A failure of the far end stays the step's.
+///
 /// A failure names its party. A step whose answer line holds a member or an entry that its decoding does not keep
 /// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
@@ -228,7 +250,9 @@ impl Drop for Running {
 ///   does where the gateway serves on behind its first refusal.
 /// - Of version 2's files `end-denied`, `end-of-an-alias` and `end-of-a-binding` go on with a gateway behind an `end` that
 ///   is `denied`. They hold a provider to leaving the binding as it was. A program whose client ends its gateway there, as
-///   the contract crate's does behind every answer to an `end` it sends but `ended`, fails them with no fault of its own.
+///   the contract crate's does behind every answer to an `end` it sends but `ended`, passes them where it ends with its
+///   gateway, since the form starts it anew. One that runs on with no gateway fails them at the first line that its own
+///   `unavailable` answers, with no fault of its own.
 /// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 ///   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
 ///   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
@@ -255,6 +279,9 @@ pub struct ThroughProgram<P> {
     /// The client's program and its own arguments; the gateway command follows them.
     program: Vec<OsString>,
     env: Vec<(OsString, OsString)>,
+    /// The gateways of the wrapped provider that a line reached through a program which has since ended behind an
+    /// `end` that ended nothing.
+    reached: HashSet<String>,
     /// A directory of the caller's, in which each relay's pipes stand in a directory of their own.
     scratch: PathBuf,
     start_wait: Duration,
@@ -276,6 +303,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     ) -> Self {
         Self {
             running: HashMap::new(),
+            reached: HashSet::new(),
             inner: Arc::new(Mutex::new(inner)),
             program,
             env,
@@ -332,6 +360,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             });
             left = left.and(ended);
         }
+        self.reached.clear();
         left
     }
 
@@ -411,6 +440,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let running = Running {
             child,
             guard,
+            may_end: false,
             spared: false,
             answers,
             seen,
@@ -472,7 +502,45 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
 
     /// The answer line of the program of `gateway` to `line`. A program that has yet to open its relay's pipes has
     /// the start wait for that, from the line's write.
+    ///
+    /// Behind an `end` that ended nothing the contract has a host end its gateway, where the binding it was to end still
+    /// stands. So a program that has ended by the time it is to answer the next line of its gateway, with whatever
+    /// status, is started anew, and the line is written once more: the wrapped provider's gateway stands.
     fn answer_line(
+        &mut self,
+        gateway: &str,
+        line: &[u8],
+        wait: Duration,
+    ) -> Result<Vec<u8>, ProviderError> {
+        let answer = self.line_once(gateway, line, wait);
+        // A failure of the far end is the wrapped provider's or the form's own, and stays the step's.
+        let ended_behind_an_end = |running: &mut Running| {
+            running.may_end && held(&running.seen.failure).is_none() && running.has_left()
+        };
+        if answer.is_err() && (self.running.get_mut(gateway)).is_some_and(ended_behind_an_end) {
+            self.retire(gateway);
+            return self.line_once(gateway, line, wait);
+        }
+        if let Some(running) = self.running.get_mut(gateway) {
+            running.may_end = false;
+        }
+        answer
+    }
+
+    /// Ends the program of `gateway` unchecked, and keeps whether a line of it reached the wrapped provider's gateway,
+    /// which a later `close` then closes.
+    fn retire(&mut self, gateway: &str) {
+        if let Some(running) = self.running.remove(gateway) {
+            let seen = Arc::clone(&running.seen);
+            // The drop retires the far end and waits for it to leave, so `called` holds its last line.
+            drop(running);
+            if seen.called.load(Ordering::SeqCst) {
+                self.reached.insert(gateway.to_owned());
+            }
+        }
+    }
+
+    fn line_once(
         &mut self,
         gateway: &str,
         line: &[u8],
@@ -533,9 +601,13 @@ fn with_margin(deadline_ms: u32) -> Duration {
 }
 
 /// Ends `running`'s program as a `close` asks: it has not ended with its input open, and once that closes it exits
-/// with status 0 within [`CLOSE_WAIT`] and its output ends behind its last answer.
+/// with status 0 within [`CLOSE_WAIT`] and its output ends behind its last answer. A program that answered its last
+/// line, an `end`, with another word than `ended` may have ended by itself, with whatever status.
 fn ended(running: &mut Running) -> Result<(), String> {
     if let Ok(Some(status)) = running.child.try_wait() {
+        if running.may_end {
+            return Ok(());
+        }
         let early = format!("the client's program ended on its own with {status}");
         return Err(early);
     }
@@ -560,7 +632,7 @@ fn ended(running: &mut Running) -> Result<(), String> {
         .answers
         .recv_timeout(until.saturating_duration_since(Instant::now()))
     {
-        Err(RecvTimeoutError::Disconnected) if status.success() => Ok(()),
+        Err(RecvTimeoutError::Disconnected) if status.success() || running.may_end => Ok(()),
         Err(RecvTimeoutError::Disconnected) => {
             Err(format!("the client's program ended with {status}"))
         }
@@ -625,7 +697,14 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
         let wait = held(&self.inner).bind_wait();
-        self.exchange(gateway, &request.line(), wait, None)
+        let answer: EndAnswer = self.exchange(gateway, &request.line(), wait, None)?;
+        let ended = EndBody::Answered {
+            outcome: EndOutcome::Ended,
+        };
+        if let Some(running) = self.running.get_mut(gateway) {
+            running.may_end = answer.body != ended;
+        }
+        Ok(answer)
     }
 
     fn write(
@@ -673,8 +752,13 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
     /// Ends the program by the rule of a close on [`ThroughProgram`], then closes the wrapped provider's gateway where
     /// a line of the program's client reached it.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        let reached = self.reached.remove(gateway);
         let Some(mut running) = self.running.remove(gateway) else {
-            return Ok(());
+            return if reached {
+                held(&self.inner).close(gateway)
+            } else {
+                Ok(())
+            };
         };
         let ended = ended(&mut running).map_err(|cause| running.failure("", cause));
         running.spared = ended.is_ok();
@@ -682,7 +766,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         // The drop retires the far end and waits for it to leave, so `called` holds its last line.
         drop(running);
         ended?;
-        if seen.called.load(Ordering::SeqCst) {
+        if reached || seen.called.load(Ordering::SeqCst) {
             held(&self.inner).close(gateway)
         } else {
             Ok(())

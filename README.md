@@ -1414,7 +1414,11 @@ arguments. The program starts that command as its gateway within 10 seconds of i
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
 the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
 seconds. Where its client has no answer for a Bind, a `reach` or an `end`, it writes none and ends, and the step fails.
-A step that fails ends the program and its process group, and the gateway's next step starts the program anew. The same
+A step that fails ends the program and its process group, and the gateway's next step starts the program anew. In the
+crates of the default branch, a program that ends its gateway behind an `end` which answered another word than `ended`,
+as the contract's row for `denied` has a host do, ends there too, with any status, and the gateway's next step starts it
+anew with no failure; one that runs on with no gateway fails the first step that its own `unavailable`
+answers. The same
 program stands in a gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
 build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,

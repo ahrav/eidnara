@@ -2327,3 +2327,37 @@ fn a_program_that_ends_behind_an_end_that_ended_nothing_passes_the_files_that_go
     assert!(through.passed);
     left.expect("each program ends");
 }
+
+/// A `close` closes the wrapped provider's gateway where a line reached it through the program that ended behind an
+/// `end`, also where the program that was started anew sent it none: the Find between is one that the contract's
+/// decoding refuses, which reaches no provider, and the Bind behind the `close` binds the gateway again.
+///
+/// Rejects a form that asks only the program it closes whether a line reached the provider, and so leaves the
+/// provider's gateway bound, where the second Bind answers `already_bound`.
+#[test]
+fn a_close_behind_a_program_that_was_started_anew_closes_the_gateway_that_the_first_one_bound() {
+    let bind = json!({"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
+        "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}});
+    let case: Case = serde_json::from_value(json!({
+        "name": "a close behind an end that ended nothing",
+        "steps": [
+            {"workspace": {"name": "a"}},
+            {"bind": bind},
+            {"end": {"gateway": "g", "expect": "denied"}},
+            {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+                "extra": {"end": "north"}, "expect": {"refused": "malformed_request"}}},
+            {"close": {"gateway": "g"}},
+            {"bind": bind},
+        ],
+    }))
+    .expect("a case");
+    let scratch = scratch("through-program-close-behind-an-end");
+    let program = ["sh", "-c", ENDS_BEHIND_A_DENIED_END, "sh"].map(OsString::from);
+    let serving = ScriptedProvider::optional_operations().with_write();
+    let mut provider = ThroughProgram::new(serving, program.to_vec(), Vec::new(), scratch.clone());
+    let through = run(&mut provider, std::slice::from_ref(&case), HOST_REVISION);
+    let left = provider.into_inner().map(drop);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert!(through.passed, "{:#?}", through.cases);
+    left.expect("each program ends");
+}
