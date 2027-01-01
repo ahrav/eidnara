@@ -33,9 +33,9 @@ pub(crate) struct Look<'w> {
     known: &'w Looked,
     /// Whether the window holds each result that a pass has seen ahead of its blocks.
     is_whole: bool,
-    found: Looked,
-    /// The results so far whose lines are not in `lines` yet. They are taken apart for the first block that is new.
-    ahead: Vec<&'w WireBlock>,
+    pub(crate) found: Looked,
+    /// The listed results so far whose lines are not in `lines` yet. They are taken apart for the first block that is new.
+    pub(crate) ahead: Vec<&'w WireBlock>,
     /// The beginnings of the lines, by their first [`LEAST_BYTES`], and whether a line goes on behind its beginning.
     lines: HashMap<&'w [u8], BTreeMap<&'w [u8], bool>>,
 }
@@ -49,15 +49,6 @@ impl<'w> Look<'w> {
             ahead: Vec::new(),
             lines: HashMap::new(),
         }
-    }
-
-    /// Takes in `result`, a listed one. What stands behind it can repeat its lines.
-    pub(crate) fn add(&mut self, result: &'w WireBlock) {
-        self.ahead.push(result);
-    }
-
-    pub(crate) fn into_found(self) -> Looked {
-        self.found
     }
 
     /// Whether `block`, the one at `place`, repeats a line. Its words that a reader then cuts go to `words`. Of a block that
@@ -154,16 +145,18 @@ fn longest_at_start(lines: &BTreeMap<&[u8], bool>, mut text: &[u8]) -> Option<(u
     }
 }
 
-/// The texts of `block` that a reader can keep, and of a shell line its output alone: the person typed the rest.
-fn texts_of(block: &WireBlock) -> Vec<&str> {
-    fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
-        match value {
-            Value::String(text) => texts.push(text),
-            Value::Array(items) => items.iter().for_each(|item| strings(item, texts)),
-            Value::Object(fields) => fields.values().for_each(|value| strings(value, texts)),
-            _ => {}
-        }
+/// Adds each string of `value`, at any depth, to `texts`.
+pub(crate) fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
+    match value {
+        Value::String(text) => texts.push(text),
+        Value::Array(items) => items.iter().for_each(|item| strings(item, texts)),
+        Value::Object(fields) => fields.values().for_each(|value| strings(value, texts)),
+        _ => {}
     }
+}
+
+/// The texts of `block` that a reader can keep, and of a shell line its output alone: the person typed the rest.
+pub(crate) fn texts_of(block: &WireBlock) -> Vec<&str> {
     let mut texts = Vec::new();
     match block.kind() {
         BlockKind::Text { text } => match block.shell_output.clone() {

@@ -171,7 +171,10 @@ impl FlatBlock {
 
     /// The text of a text block, decoded; empty for each other kind.
     pub(crate) fn text(&self) -> &str {
-        text_of(&self.wire)
+        match self.wire.kind() {
+            BlockKind::Text { text } => text,
+            _ => "",
+        }
     }
 
     /// The reduction-accounting rendering, not the provider-wire bytes.
@@ -203,13 +206,9 @@ impl FlatBlock {
         }
     }
 
-    /// The block's canonical bytes, where a digest or a size that is kept can be of them, and nothing for one that is kept in part.
-    pub(crate) fn kept_bytes(&self) -> &str {
-        if self.is_kept_in_part() {
-            ""
-        } else {
-            &self.bytes
-        }
+    /// `text`, the block's canonical bytes or a part of them, where a digest or a size that is kept can be of it, and nothing for a block that is kept in part.
+    pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
+        if self.is_kept_in_part() { "" } else { text }
     }
 
     /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
@@ -239,7 +238,10 @@ impl FlatBlock {
         message: impl IntoIterator<Item = &'t FlatBlock>,
     ) -> Cow<'t, str> {
         if !self.transient || self.text().is_empty() {
-            return Cow::Borrowed(text_of(self.kept_wire()));
+            return Cow::Borrowed(match self.kept_wire().kind() {
+                BlockKind::Text { text } => text,
+                _ => "",
+            });
         }
         if let Some(line) = self.line_without_output() {
             return Cow::Owned(line);
@@ -257,13 +259,6 @@ impl FlatBlock {
     /// the forced cuts and the answer validator end no history segment on it.
     pub fn is_host_summary(&self) -> bool {
         self.wire.message.ck.meta.summary
-    }
-}
-
-fn text_of(block: &WireBlock) -> &str {
-    match block.kind() {
-        BlockKind::Text { text } => text,
-        _ => "",
     }
 }
 

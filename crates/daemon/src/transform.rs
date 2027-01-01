@@ -9398,7 +9398,7 @@ fn absent_shape_fingerprint(live: &[&FlatBlock]) -> String {
         hasher.update([0]);
         hasher.update(block.kind_tag.as_bytes());
         hasher.update([0]);
-        hasher.update(block.kept_bytes().as_bytes());
+        hasher.update(block.kept(&block.bytes).as_bytes());
         hasher.update([0xff]);
     }
     let digest = hasher.finalize();

@@ -667,7 +667,7 @@ fn build_chunk<'a>(
         .map(|block| ChunkSnapshotOwnedItem {
             id: block.id.clone(),
             kind: block.kind_tag.clone(),
-            byte_len: block.kept_bytes().len(),
+            byte_len: block.kept(&block.bytes).len(),
         })
         .collect();
     let built = HistorySummarizerBuiltChunk {
