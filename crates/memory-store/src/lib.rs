@@ -10467,8 +10467,14 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// Whether some session of `project` has withheld a tool's result.
-    pub fn has_withheld_calls(&self, project: &str) -> Result<bool, MemoryStoreError> {
+    /// Whether what the model says in `session_id` can be of a transient answer that no pass has shown, whatever the route
+    /// lists: a pass has withheld something in the session, or some session of `project`, by its digest, has withheld a
+    /// tool's result and no window of this one has reached the end of the array, as in a fork that came with the answer.
+    pub fn may_withhold(&self, session_id: &str, project: &str) -> Result<bool, MemoryStoreError> {
+        let meta = self.load_meta(session_id)?;
+        if meta.has_withheld || !meta.end_unseen {
+            return Ok(meta.has_withheld);
+        }
         Ok(self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT EXISTS(SELECT 1 FROM block_identities WHERE session_id = ?1)",
@@ -12325,20 +12331,29 @@ impl MemoryStore {
         owner_message_id: &str,
         state_hash: &str,
     ) -> Result<TodoStateSetOutcome, MemoryStoreError> {
-        self.set_todo_state_by_route(session_id, state_json, owner_message_id, state_hash, None)
+        self.set_todo_state_by_route(
+            session_id,
+            state_json,
+            owner_message_id,
+            state_hash,
+            "",
+            None,
+        )
     }
 
     /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
     /// CAS makes a retry harmless even when a transform commits between the read and update.
     /// Where the call makes the session's row, the lineage `made_by` is written with it, and a
-    /// root that the secret scan detects refuses the call. In a session that has withheld something the call stores nothing and
-    /// answers [`TodoStateSetOutcome::Noop`].
+    /// root that the secret scan detects refuses the call. Where the session may withhold what the model says
+    /// ([`Self::may_withhold`], with the digest of the route's `project`), the call stores nothing and answers
+    /// [`TodoStateSetOutcome::Noop`].
     pub fn set_todo_state_by_route(
         &self,
         session_id: &str,
         state_json: &str,
         owner_message_id: &str,
         state_hash: &str,
+        project: &str,
         made_by: Option<RouteLineage<'_>>,
     ) -> Result<TodoStateSetOutcome, MemoryStoreError> {
         if !todo_state_within_bounds(state_json) {
@@ -12350,7 +12365,7 @@ impl MemoryStore {
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
             // The list can be an argument of a transient answer. A later pass reads it in its window.
-            if loaded.meta.has_withheld {
+            if self.may_withhold(session_id, project)? {
                 return Ok(TodoStateSetOutcome::Noop);
             }
             // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
@@ -25469,7 +25484,8 @@ mod tests {
         let calls: [(&str, Call); 3] = [
             ("todo_state.set", |store, session, nth, route| {
                 let hash = format!("hash-{nth}");
-                let set = store.set_todo_state_by_route(session, "[]", "m1", &hash, Some(route));
+                let set =
+                    store.set_todo_state_by_route(session, "[]", "m1", &hash, "", Some(route));
                 set.map(drop).map_err(|error| error.to_string())
             }),
             ("session.flush", |store, session, _, route| {
@@ -25794,7 +25810,7 @@ mod tests {
             })
         };
         let todo = |session, person| {
-            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", by(person));
+            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", "", by(person));
             set.unwrap();
         };
         let flush = |session, person| {

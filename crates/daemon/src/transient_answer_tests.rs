@@ -4496,6 +4496,37 @@ async fn a_forks_answers_wait_for_the_pass_that_shows_them() {
     assert_eq!(queued(&dir), ["m2", "m4"]);
 }
 
+/// The to-do list that the model wrote in a fork, in its answer to a result which the fork's first window was cut ahead of, is
+/// stored from neither hand of the harness: that window has shown nothing withheld. Once a window has reached the end and shown
+/// nothing of the kind, as in a session that is no fork, the list is taken, and so it is in a project that has withheld nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_forks_task_list_waits_for_the_pass_that_shows_it() {
+    let list = json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }])
+        .to_string();
+    for (is_a_fork, is_cut) in [(true, true), (true, false), (false, true)] {
+        for call in [
+            json!({ "method": "todo_state.set", "session_id": SESSION, "state_json": list, "owner_message_id": "c9" }),
+            json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 0, "last_todo_state": list }),
+        ] {
+            let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+            if is_a_fork {
+                withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;
+            }
+            let mut cut = shown_as("opencode", &WAITING[..1]);
+            cut["suffix_follows"] = json!(is_cut);
+            pass(&handler, cut).await;
+            let answer = handler.dispatch_value(test_route(7), call.clone()).await;
+            assert_eq!(tool_body(answer)["ok"], true, "{call}");
+            let stored = store.load(SESSION).unwrap().meta.last_todo_state;
+            assert_eq!(
+                stored.is_none(),
+                is_a_fork && is_cut,
+                "{is_a_fork}, {is_cut}: {call}"
+            );
+        }
+    }
+}
+
 /// A listed question that the model asks in its answer to a listed result is a transient result by itself, so a fork withholds
 /// the answer to it as the first session does. A daemon that takes its result for a part of the first answer alone keeps what
 /// the model said of it.
@@ -4538,7 +4569,7 @@ async fn a_fork_keeps_a_report_that_its_first_session_kept() {
 async fn a_fork_asks_behind_a_call_that_made_its_state() {
     for call in [
         json!({ "method": "session.flush", "session_id": SESSION }),
-        json!({ "method": "todo_state.set", "session_id": SESSION, "state_json": "[]", "owner_message_id": "c9" }),
+        json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 0 }),
     ] {
         let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
         withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;

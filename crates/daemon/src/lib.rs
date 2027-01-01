@@ -8612,6 +8612,7 @@ impl HandlerCore {
             &normalized,
             owner_message_id,
             &state_hash,
+            binding.kernel_project.digest(),
             route_lineage(&binding.reader()),
         ) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
@@ -13341,10 +13342,12 @@ impl HandlerCore {
                 ))
             }
         };
-        // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
-        if !binding.config.transient_tools.is_empty() {
+        // As `todo_state.set` stores none there: what is stored stays.
+        let withholds = store.may_withhold(&binding.session, binding.kernel_project.digest());
+        if !binding.config.transient_tools.is_empty() || !matches!(withholds, Ok(false)) {
             todo_synthetic_anchor_present = false;
-            parsed.last_todo_state = match store.load_meta(&binding.session) {
+            parsed.last_todo_state = match withholds.and_then(|_| store.load_meta(&binding.session))
+            {
                 Ok(meta) => meta.last_todo_state,
                 Err(error) => {
                     return PreparedOutcome::Error {
