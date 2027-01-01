@@ -2912,7 +2912,7 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
 
 /// Under a list that cannot be read each word has the mark that no readable entry and nothing else withholds its block, and
 /// it is written over no digest that still is the block's unless a readable entry or another rule withholds the block too. Each case names what the mark is not to go by: the name of the
-/// result's tool alone, or the place of a block in a message to which one came since.
+/// result's tool alone, also where a script of Pi's called the tool that is named, or the place of a block in a message to which one came since.
 #[test]
 fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     let every = TransientTools::every;
@@ -2925,6 +2925,7 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     let copy = copy_turn("a command that ended");
     let mut own_copy = copy_turn("opencode");
     own_copy.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
+    let script = script_turn(json!({ "calls": [{ "name": VAULT }], "complete": true }));
     let plain = pi_turn();
     let [named, own] = [0, 1].map(|at| hex(&plain.digests()[at]));
     let beside_too = beside.clone();
@@ -2954,6 +2955,24 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             ("r1", 0),
             "transient",
             false,
+        ),
+        (
+            "the readable part names a tool that its script called",
+            &script,
+            beside.clone(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            false,
+        ),
+        (
+            "its script called a tool, and no part is readable",
+            &script,
+            every(),
+            BTreeMap::new(),
+            ("r1", 0),
+            "transient",
+            true,
         ),
         (
             "the readable part names another",
