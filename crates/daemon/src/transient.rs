@@ -319,7 +319,9 @@ impl TransientAnswers {
             // A block that came behind the stored ones goes by the last of them.
             let newest = stored.last().filter(|_| !stored.iter().any(is_held));
             let marked = |at: usize| stored.get(at).or(newest).is_some_and(|one| one.unread_list);
-            let lets_go = |index, block| marked(index) && !tools.marks(block);
+            // Of a message that has lost a part nobody can tell which result is gone, so nothing in it lets an answer go.
+            let is_all = stored.len() <= content.len();
+            let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
             // role.
             let is_line = content.iter().any(|block| block.shell_output.is_some());

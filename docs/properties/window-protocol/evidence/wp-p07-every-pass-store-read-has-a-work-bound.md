@@ -102,6 +102,12 @@ moved by line diff; each cited test name found there.
   (22); summarizer assembly 887 / 952 (1,241); append range validation 8 / 8
   (11); active user memories 0 / 0. All 58 (row, phase) cells hold their bound;
   largest coverage-snapshot ratio 1.232 (steady).
+- The inventory row `active user memories` ended with #2561: no pass that the two
+  tests below measure runs a statement whose text names the table `user_memories`,
+  and one that does fails whatever row takes it. On the folding path it fails
+  `crates/daemon/src/transform_read_bound.rs#every_pass_read_is_bounded_independent_of_history_size`,
+  on the additive path
+  `crates/daemon/src/transform_read_bound.rs#native_pass_reads_are_bounded_independent_of_stored_rows`.
 
 Gates per PR description, all ok (fc = `test:fixture-contract`):
 

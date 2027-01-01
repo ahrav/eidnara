@@ -396,7 +396,7 @@ impl DurableWriteFamily {
                 HINTS,
                 WORKSPACES,
                 MEMBERS,
-                All("user_memories", Words, &[SYNC]),
+                All("user_memories", Words, &[StoreRemoval("no call uses it")]),
             ],
             Self::FacadeMutationLedger => &[
                 NOTE_ANSWERS,
