@@ -476,8 +476,12 @@ Outside a container too the path is what counts. A project that is moved or rena
 name on a new machine, begins without its statements; they stay in the store, and
 [an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
-directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
-them back. Give the folder its old name again and they are there again, with no command.
+directory above it holds a `.git`, one that holds an empty `.git` of its own; and it needs that path archived first, by
+`workspace archive`; where you may not make it, as under another person's home, write the file on the old machine),
+and a link at the old path does not bring them back. Once `workspace import` says `done`, run `workspace restore` for
+the old path: while it is archived a folder at that path has memory off, and what is typed there is as a rule not
+read for memory later. Give the folder its old name again and they are there again, with no command unless that path
+is archived or `workspace delete-memory` ended the memory there.
 
 To take the memory to another machine:
 
@@ -1543,6 +1547,14 @@ let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
 
+A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
+since it hands every line on unchanged. So run the cases a second time with
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. No case
+asks whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
+`unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
+the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
+among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
+
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
@@ -2461,8 +2473,7 @@ text is, and it can go into a summary or a memory. That holds also for a call th
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
 such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
-output. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
@@ -2475,6 +2486,13 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
 which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
 script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
+
+What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
+a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
+`task` too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
+summarized the first session. The list keeps out what a result says and not how long it is, also of a record that a
+listed tool fetched from elsewhere.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

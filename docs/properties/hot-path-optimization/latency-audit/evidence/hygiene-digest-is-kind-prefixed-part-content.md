@@ -138,6 +138,7 @@ anchors above identify each branch.
   the user ran in Pi where the list takes `bash`, which counts as such a text does. Since #2667 it leaves out a
   user's text that holds a file given with the message where the list takes `read`, which counts so too, and the image or
   `data:` file part of one, which counts nothing.
+  Since #2361 it leaves out those of a summary that the harness made itself, while a tool is listed.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
