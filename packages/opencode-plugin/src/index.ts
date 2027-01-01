@@ -15,6 +15,7 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
 import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
@@ -688,6 +689,10 @@ const server: Plugin = async (ctx) => {
                 const agentConfig = { ...(config.agent ?? {}) } as NonNullable<typeof config.agent>;
                 const agentConfigRecord = agentConfig as Record<string, Record<string, unknown>>;
                 const internalAgentIds = registrations.map((registration) => registration.id);
+                // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
+                let takenAway: boolean | undefined;
+                liveSessionState.isReduceTakenAway = () =>
+                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

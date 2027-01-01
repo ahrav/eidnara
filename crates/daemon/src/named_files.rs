@@ -5,8 +5,10 @@
 //! later session is delivered the file's path, in the `NAMED_FILES` element
 //! of its `<project-memory>` block, when the file exists as the block is
 //! composed. A session whose route names a person writes its records for
-//! that person, whose sessions alone are delivered them; those that an
-//! earlier build wrote for it are the project's. A record holds the path,
+//! that person and is delivered that person's alone. A record with no
+//! person, which a session that names nobody writes and an earlier build
+//! wrote for every session, is delivered to the sessions that name nobody.
+//! A record holds the path,
 //! the session, the time of the pass that showed the use, and the name of the
 //! person where the route names one, and holds none
 //! of the file's content. A delivered line also gives the time the file last
@@ -1015,11 +1017,12 @@ fn day(at_ms: i64) -> String {
 
 /// The lines of the block's `NAMED_FILES` element for a pass of `session`,
 /// and whether the read's bounds cut the records short: the files other
-/// sessions recorded that are regular files of the project now, the file
+/// sessions recorded for the route's reader, a person or nobody
+/// ([`ProjectBinding::reader_id`]), that are regular files of the project now, the file
 /// more sessions used first, then the one used last, then the lesser path,
 /// at most [`MAX_DELIVERED`]. Each line holds the path, how many sessions
 /// used the file, the day of the last use, and when the file last changed
-/// ([`changes::last_changes`]). The read holds the newest
+/// ([`changes::last_changes`]). The read holds the newest of the reader's
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
 /// paths. It also returns the paths that pass those checks after the first
@@ -1041,12 +1044,13 @@ pub(crate) fn delivered(
         sessions: HashSet<String>,
         last_ms: i64,
     }
+    let readers_scope = project.reader_id();
     let read = kernel_routes::read::read_visible_within(
         store,
         project,
         Surface::ExplicitSearch,
         Some(tip),
-        RowSelection::DomainDecisions(DOMAIN_ID),
+        RowSelection::ScopedDomainDecisions(DOMAIN_ID, &readers_scope),
         read_caps(Capped::NamedFiles, project),
     )?;
     let mut files: HashMap<&str, File> = HashMap::new();

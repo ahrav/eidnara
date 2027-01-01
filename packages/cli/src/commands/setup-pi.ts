@@ -401,6 +401,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     let registration: PluginEntryResult | undefined;
     let settings: Parameters<typeof offerPi>[1] = {};
+    let proposed: ReturnType<typeof loadUserTierConfigText>;
     try {
         const proposal = proposeEidnaraConfig(configPath, {
             history_summarizerModel,
@@ -417,7 +418,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         });
         const oversize = oversizeOf(configPath, proposal);
         if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
-        const proposed = loadUserTierConfigText(configPath, proposal);
+        proposed = loadUserTierConfigText(configPath, proposal);
         settings = proposed.config;
         const withoutModel = proposedWithoutModelWarning(proposed);
         if (withoutModel !== undefined) prompts.log.warn(withoutModel);
@@ -497,6 +498,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             ? "Dry run complete — nothing was written."
             : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,
         { harness: "Pi", models: allModels },
+        proposed,
     );
     return 0;
 }

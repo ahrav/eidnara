@@ -130,6 +130,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     compactionOff?: boolean;
     /** Whether this instance registers no `eidnara_reduce`. */
     reduceOff: boolean;
+    /** Whether OpenCode's configuration takes the tool from every agent of this instance. */
+    isReduceTakenAway?: () => boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     /**
@@ -992,6 +994,7 @@ export function createRustModeTransform(
                 let reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
                     !deps.reduceOff,
+                    deps.isReduceTakenAway?.(),
                 );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const activeAgent = activeAgentFromMessages(messages);
