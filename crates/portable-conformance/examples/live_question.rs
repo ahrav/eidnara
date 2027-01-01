@@ -20,10 +20,11 @@
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
-//! key or revision than the ranking. What is gone at the second reading is left out, and the Find is sent again with
-//! the records that are left, at most three times, so that what stood behind the cut takes its place: a record that
-//! she may no longer read, or a memory that is gone, takes no place from a result that she may read. Where the last
-//! of these Finds still loses a record at its second reading, the host's word for the service is `partial`.
+//! key or revision than the ranking. What is gone at the second reading is left out. Where the list held 32 results,
+//! a result behind its cut lost its place to what is gone, so the Find is sent again with the records that are left,
+//! at most three times: a record that she may no longer read, or a memory that is gone, takes no place from a result
+//! that she may read. A list of fewer results had nothing behind its cut, so what is gone of it sends no Find. Where
+//! the last of these Finds still loses a record of a list of 32, the host's word for the service is `partial`.
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
@@ -270,11 +271,13 @@ impl<'a> Question<'a> {
             }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
             _ => return Err("the Find was not served; see the gateway's log"),
         };
+        // Under the limit nothing stood behind the Find's cut, so what is gone of such a list took no result's place.
+        let cut = results.len() >= LIMIT.1 as usize;
         let (mut shown, mut gone, mut lost) = (Vec::new(), HashSet::new(), false);
         for ranked in results {
             if of_memory(&ranked) {
                 let read = read(client, handle, ranked)?;
-                lost |= read.is_none();
+                lost |= cut && read.is_none();
                 shown.extend(read);
                 continue;
             }
@@ -300,7 +303,8 @@ impl<'a> Question<'a> {
         }
         // The list was cut with what is gone in it, so a result behind the cut lost its place to it. The next Find
         // carries the records that are left, and the gateway no longer finds a memory that is gone.
-        if (lost || !gone.is_empty()) && more > 0 {
+        let short = cut && !gone.is_empty();
+        if (lost || short) && more > 0 {
             let left = |mut records: Vec<Record>| {
                 records.retain(|record| !gone.contains(&record.key));
                 Records { records, all }
@@ -318,11 +322,7 @@ impl<'a> Question<'a> {
         let source = HOST_RECORDS_SOURCE.to_owned();
         let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
-                let outcome = if all && gone.is_empty() {
-                    "complete"
-                } else {
-                    "partial"
-                };
+                let outcome = if all && !short { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
             coverage => report(&SourceReport { source, coverage }),

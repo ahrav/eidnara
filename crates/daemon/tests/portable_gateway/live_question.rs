@@ -286,7 +286,7 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
     #[rustfmt::skip]
     let rows: [(&str, Change, Shown<'_>, usize); 5] = [
         ("changed", |held| held.change = Some(("records", |held| { held.put(BUOY, 3, "harbor quay buoy"); held.put(TIDE, 2, TURNED); })), (&changed, &crane, "complete"), 5),
-        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 7),
+        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 5),
         ("ended ahead of the fetch", |held| held.change = Some(("access", |held| held.readers.clear())), (&[], &[], "denied"), 2),
         ("ended behind the fetch", |held| held.change = Some(("records", |held| held.readers.clear())), (&[], &[], "denied"), 3),
         ("ended behind a second reading", |held| held.change = Some(("record", |held| held.readers.clear())), (&[], &[], "denied"), 4),
@@ -419,20 +419,18 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     sent["find"]["candidates"] = Held::new().readers["ada"].iter().map(candidate).collect();
     let unread = "the Read was not served; see the gateway's log";
     #[rustfmt::skip]
-    let (searched, cut, partial, content, again, labelled, bind) = (
+    let (searched, cut, partial, content, followed, labelled, bind) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
         json!([memory, {"source": "host_records", "outcome": "partial", "gap": "deadline", "freshness": "current"}]),
         json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
         json!({"outcome": "content", "revision": 4, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace", "label": "outdated"}}),
-        json!({"source": "memory", "key": "m", "revision": 4, "told": "content", "text": "harbor", "label": "outdated"}),
+        json!({"source": "memory", "key": "m", "revision": 4, "told": "changed", "text": "harbor", "label": "outdated"}),
         json!({"source": "memory", "key": "l", "revision": 1, "label": "inferred"}),
         json!({"bind": {"request_id": "c1", "versions": [2], "workspace": "ws-quay", "principal": "ada", "host_session": "live-question",
             "sources": ["memory", "host_records"], "operations": ["find", "read"]}}),
     );
     let one = found(&[ranked("memory", "k")], json!([memory]));
-    let mut second = alone.clone();
-    second["find"]["request_id"] = json!("c8");
     let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
@@ -448,7 +446,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         ("a Find with no answer", denies, true, [vec![], vec![alone.clone()]], Err("the Find was not served; see the gateway's log"), 1),
         ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
-        ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone(), found(&[json!({"source": "memory", "key": "m", "revision": 4})], json!([memory])), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4), second, read(9, "m", 4)]], Ok(found(&[again], with("denied"))), 1),
+        ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok(found(&[followed], with("denied"))), 1),
         ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");
