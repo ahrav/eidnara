@@ -511,9 +511,9 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
 
 /**
  * What OpenCode's `configuration` gives a whole request to each provider that the daemon calls, in milliseconds:
- * `provider.<id>.options.timeout` where that is a whole number above 0. OpenCode takes `false` for no limit and starts
- * with no configuration that has 0, so neither is a limit here, and no other option of a provider is read. `undefined`
- * where no provider has one.
+ * `provider.<id>.options.timeout` where that is a whole number from 1 to 2^53 - 1. Any other value is no limit here, as
+ * `false` is none for OpenCode, whose release 1.19.6 refuses a configuration with 0. No other option of a provider is
+ * read. `undefined` where no provider has a limit.
  */
 export function requestTimeouts(configuration: unknown): Record<string, number> | undefined {
     const limits = MODEL_EXECUTION_PROVIDERS.flatMap((provider) => {
