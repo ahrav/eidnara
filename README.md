@@ -1083,9 +1083,9 @@ It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a pr
 before they stage a build or stop a running daemon, and answer the reason `unsupported_platform` where one is missing;
 empty directories and lock files of the product can then stand under the data root. With an older glibc the program does
 not load at all. `start` copies the build into the data root and runs the program from that copy, so the file system of
-the data root has to allow execution. Where it does not, the pinned build answers `internal_error` with `report_bug`,
-and standard error says `daemon child failed before exec (Permission denied (os error 13))`: name a data root on
-another file system.
+the data root has to allow execution. Where it does not and the build's own does, the pinned build answers
+`internal_error` with `report_bug`, and standard error says
+`daemon child failed before exec (Permission denied (os error 13))`: name a data root on another file system.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
@@ -1178,11 +1178,11 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   the first block's for the pinned build, which makes that payload the root's current one. If `start` with
   `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
   directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
-  `startup_timeout` with the state `stopped`, no daemon came up and no process is left to inspect: one that was started
-  ended by itself, or the `start` ended it after about 10 seconds. Read
-  `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, such as a low limit on open files.
-  Where standard error says `launcher envelope read timed out`, no daemon was started, and the cause is standard input,
-  as above. A healthy start writes two lines into that log too,
+  `startup_timeout` with the state `stopped`, no daemon came up and no process is left to inspect: none was started
+  within the `start`'s minute, one that was started ended by itself, or the `start` ended it after about 10 seconds.
+  Read `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, such as a low limit on open
+  files. Where standard error says `launcher envelope read timed out`, with this reason or with `internal_error`, no
+  daemon was started, and the cause is standard input, as above. A healthy start writes two lines into that log too,
   `memory_reviewer activation gate closed: no activation record` and
   `search lifecycle admission closed: runtime-manifest.json is absent`: they name two parts that nobody has enabled,
   and no fault.
