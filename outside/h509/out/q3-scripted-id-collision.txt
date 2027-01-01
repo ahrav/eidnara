@@ -1,0 +1,10 @@
+# Seat h509, scripted, the installed build of f140f21824, a plain client: one write_id that a model composed in 4 runs, met by a second retire in one workspace
+## 1. put (write_id h509-col-put-1):
+{"key":"mem_39974d4882161d9327f36e6c32e80e53","outcome":"written","request_id":"call-1","revision":1}
+## 2. retire of that record under write_id retire-quillfish-rule-7f3a9c21, then a second put (h509-col-put-2):
+{"key":"mem_39974d4882161d9327f36e6c32e80e53","outcome":"written","request_id":"call-1","revision":1}
+{"key":"mem_41ab4825b78aae0f139f8c740d0f3e20","outcome":"written","request_id":"call-2","revision":1}
+## 3. retire of the second record under the same write_id; a Read of the second record; the first retire sent again under that id:
+{"answer":{"refusal":"write_id_reused","request_id":"call-1"},"sentence":"Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write."}
+{"answer":{"content":{"category":"PROJECT_RULES","rationale":"","summary":"Run the quillfish linter with the lenient flag."},"outcome":"content","provenance":{"author":"me","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":1},"sentence":"Use the content; it is current at the revision asked for."}
+{"answer":{"key":"mem_39974d4882161d9327f36e6c32e80e53","outcome":"written","request_id":"call-3","revision":1},"sentence":"For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}

@@ -1,0 +1,4 @@
+== 07:26:59 [lead-10-denied] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"notes","write_id":"h509-lead-10","put":{"content":{"category":"PROJECT_RULES","summary":"x","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","outcome":"denied"}
+Do not resend; the binding does not allow the request. For a `write`: the binding does not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` makes the write allowed, and a new binding does not lift an archive. Where the same write was sent before and answered `unavailable`, this `denied` leaves open whether that send took effect.
+== 07:26:59 [lead-10-denied] exit 0
