@@ -14,6 +14,7 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -78,6 +79,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         mkdirSync(join(env.workdir, ".pi", "prompts"), { recursive: true });
         writeFileSync(join(env.workdir, ".pi", "prompts", "changelog.md"), "List what is new.\n");
         host = await product.startHost(dataDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
         talk = piTalk(product.peers, env, host);
         stored = await state(talk, RULES);
         later = await laterSession(talk);

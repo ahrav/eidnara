@@ -7267,8 +7267,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
-        // queue.
+        // A refused drop frees no space. A later full pass with its target in the window takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.
@@ -57341,6 +57340,61 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §1§]"));
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    }
+
+    /// A refusal that held for a tag named alone, and not for one inside a range, fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (messages, _) = transform::tests::window_with_a_typed_answer(
+            SerializerProfile::OpencodeAiSdk,
+            "question",
+        );
+        let mut transform_request = request(messages);
+        transform_request["serializer_profile"] = json!("opencode-aisdk");
+        transform_request["tool_present"] = json!(true);
+        call_transform_request(&handler, transform_request.clone()).await;
+        let tagged = call_transform_request(&handler, transform_request.clone()).await;
+        let tagged_bytes = serde_json::to_string(&tagged["native_messages"]).unwrap();
+        for tagged in ["§1§ Squash", "§2§ User has answered", "§3§ old tool output"] {
+            assert!(tagged_bytes.contains(tagged), "{tagged}");
+        }
+
+        let queued = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "range-over-an-answer",
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(
+            queued,
+            json!({ "ok": true, "queued": 3, "accepted": [1, 2, 3] })
+        );
+
+        transform_request["render_config"] = json!("cfg1");
+        let drained = call_transform_request(&handler, transform_request).await;
+        let drained_bytes = serde_json::to_string(&drained["native_messages"]).unwrap();
+        assert!(
+            drained_bytes.contains("taipan-1012"),
+            "the typed message is served"
+        );
+        assert!(
+            drained_bytes.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !drained_bytes.contains("old tool output"),
+            "the other tool's result is dropped"
+        );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 
