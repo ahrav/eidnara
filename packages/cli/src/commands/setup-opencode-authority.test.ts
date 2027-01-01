@@ -182,11 +182,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         parseJsonc(readFileSync(path, "utf-8")) as Record<string, Record<string, unknown>>;
 
     it("a fresh setup by Enter alone names no model, and its last line says so", async () => {
+        const dry = new EnterPrompts();
+        expect(await runSetup(true, { io: dry })).toBe(0);
         const prompts = new EnterPrompts();
         expect(await runSetup(false, { io: prompts })).toBe(0);
         expect(readJson(eidnaraConfig).history_summarizer).toBeUndefined();
+        expect(dry.messages.at(-1)).toBe(prompts.messages.at(-1) as string);
         expect(prompts.messages.at(-1)).toBe(
-            'outro:No summarizer model is named: Eidnara makes no summaries and no memories. What is said until then waits in Eidnara\'s store. To keep none of it, set memory.auto_capture to false. To name one, run this again and choose "Choose a summarizer model".',
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara\'s store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To name one, run this again and choose "Choose a summarizer model".',
         );
     });
 
@@ -630,7 +633,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         // The last line of all says what is missing, and the one that ends each run stands ahead of it.
         const missing = (prompts: ScriptedPrompts) => prompts.messages.slice(-2);
         const none =
-            "Eidnara makes no summaries and no memories. What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false.";
+            "Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits.";
         const way = 'run this again and choose "Choose a summarizer model".';
         const written = "message:Written; restart OpenCode to apply the changes.";
         expect(missing(remove)).toEqual([
@@ -1005,6 +1008,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         for (const [existing, selections, warned] of [
             [{}, ["remove"], true],
             [{}, ["keep"], true],
+            [{ context_researcher: { enabled: false } }, ["remove"], true],
             [{ history_summarizer: { model: MODEL } }, ["remove"], true],
             [{ history_summarizer: { model: MODEL } }, ["keep"], false],
             [{}, ["model", MODEL], false],

@@ -29471,12 +29471,15 @@ mod tests {
         let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
 
         bind(Vec::new());
-        let first = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"House rules:\n- squash before merging"},{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
-            "accepted"
-        );
-        assert_waits(&claim(&handler).await, 2);
+        let first = capture("u1", "House rules:\n- squash before merging");
+        let beside = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
+        for (message, waiting) in [(first, 1), (beside, 2)] {
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &message).await)["state"],
+                "accepted"
+            );
+            assert_waits(&claim(&handler).await, waiting);
+        }
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");

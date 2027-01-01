@@ -11,7 +11,7 @@
     "capabilities": {
         "tool_access": {
             "state": "yes",
-            "reason": "`eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone"
+            "reason": "`eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone"
         },
         "memory_writes": {
             "state": "yes",
@@ -19,7 +19,7 @@
         },
         "automatic_capture": {
             "state": "yes",
-            "reason": "what you and the agent say waits in Eidnara's store from the first message, and is read into memory once a summarizer model is named at `eidnara setup`",
+            "reason": "what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`",
             "default": "memory.auto_capture"
         },
         "history_editing": {

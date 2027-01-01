@@ -285,7 +285,7 @@ describe("what setup says where no model is asked", () => {
             [{}, ""],
         ] as const) {
             expect(lastLine(off(more))).toBe(
-                `history_summarizer.disable is true: Eidnara makes no summaries and no memories. What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false. To have them, ${alone}run this again and choose "${CHOOSE_MODEL_ANSWER}".`,
+                `history_summarizer.disable is true: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To have them, ${alone}run this again and choose "${CHOOSE_MODEL_ANSWER}".`,
             );
         }
     });
@@ -299,11 +299,11 @@ describe("what setup says where no model is asked", () => {
         for (const [file, line] of [
             [
                 {},
-                'No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
+                'No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. To name one, run this again and choose "Choose a summarizer model".',
             ],
             [
                 off({ model }),
-                'history_summarizer.disable is true: Eidnara makes no summaries and no memories. To have them, take that key out of the file, or run this again and choose "Choose a summarizer model".',
+                'history_summarizer.disable is true: Eidnara makes no summaries, and memory capture makes no memories. To have them, take that key out of the file, or run this again and choose "Choose a summarizer model".',
             ],
         ] as const)
             expect(lastLine({ ...file, memory: { [key]: false } })).toBe(line);

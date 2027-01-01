@@ -177,9 +177,11 @@ export function endSetup(
     const isOn = document.enabled === undefined || document.enabled === true;
     const waits =
         isOn && loaded.principal !== undefined && memoryAutoCaptureEnabled(loaded.config)
-            ? " What is said until then waits in Eidnara's store. To keep none of it, set memory.auto_capture to false."
+            ? " What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits."
             : "";
-    prompts.outro(`${why}: Eidnara makes no summaries and no memories.${waits} ${way}`);
+    prompts.outro(
+        `${why}: Eidnara makes no summaries, and memory capture makes no memories.${waits} ${way}`,
+    );
 }
 
 /** What setup warns of where the file that it is about to write leaves new messages without a model that reads them. */

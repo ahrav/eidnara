@@ -643,9 +643,9 @@ a harness file of another release than the pinned one, and with labels, threshol
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 A run with Eidnara, its memory on or off, needs `opencode` 1.19.6, the pinned `node` and `npm` on PATH, also where the one
-harness is Pi.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name:
-`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`. Ahead of
+harness is Pi. Every run, a trial too, needs the release `direct_host_fixture`:
+`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`. Ahead of a run of
+record, build it at the commit that the manifest will name. Ahead of
 `bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
 `cargo build -p daemon --bin eidnara-host --locked --release`.
 A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
