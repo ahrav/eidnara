@@ -45103,6 +45103,11 @@ mod tests {
         json!({ "method": "transform.boundary", "session_id": "ses" })
     }
 
+    /// The discovery's next page of `ses`: the anchors below the newest of the two segments of [`session_made_by`].
+    fn later_page_of_ses() -> Value {
+        json!({ "method": "transform.boundary", "session_id": "ses", "before_sequence": 2 })
+    }
+
     /// [`stored_window`] with one message more, so that a pass of it has something to commit.
     fn longer_window() -> Value {
         let mut longer = stored_window();
@@ -45115,12 +45120,17 @@ mod tests {
     /// first, each by its message.
     const ANCHORS: &str = r#"{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}"#;
 
+    /// The page that stands behind the first of [`ANCHORS`], by the same section: the anchors below its sequence.
+    const LATER_ANCHORS: &str = r#"{"anchors":[{"mid":"m2","sequence":1}]}"#;
+
     /// A person's mark keeps the session from another person at every root, and from nobody else: the discovery of the
-    /// session's summaries, and a pass at a second root whose window shows its messages. By the session's marks: alice's
+    /// session's summaries, at its first page and at the one behind it, and a pass at a second root whose window shows its
+    /// messages. By the session's marks: alice's
     /// alone, which refuse bob at both roots; both persons', which serve both at both, also where one root holds one mark
     /// alone; and none, which serves each until one passes, also at the other root. Every other route discovers ahead of its
     /// first pass, and that pass gives the second root the row and the mark of its person, where it has something to
-    /// commit: one of nobody on a session that nobody made has not. It rejects a discovery that asks nothing, one that the
+    /// commit: one of nobody on a session that nobody made has not. It rejects a discovery that asks nothing, one that asks
+    /// at its first page alone, one that the
     /// root refuses, one that refuses each named route, a rule that reads the marks of the route's root alone in the store,
     /// also once that root has lineage or a mark of its own, and one that keeps out a person who moved the checkout.
     #[tokio::test(flavor = "current_thread")]
@@ -45150,17 +45160,25 @@ mod tests {
                     store_mark(&store, &first, BOBS_TERM);
                 }
                 let hers_alone = made_by == HERS && !both;
+                let pages = [
+                    (boundary_of_ses(), ANCHORS),
+                    (later_page_of_ses(), LATER_ANCHORS),
+                ];
                 for channel in [HIS_ELSEWHERE, HIS] {
-                    if hers_alone {
-                        assert_refused_to(&handler, &store, channel, boundary_of_ses()).await;
-                    } else {
-                        let answer = answer_on(&handler, channel, boundary_of_ses()).await;
-                        assert_eq!(answer, ANCHORS, "{channel}");
+                    for (request, page) in pages.clone() {
+                        if hers_alone {
+                            assert_refused_to(&handler, &store, channel, request).await;
+                        } else {
+                            let answer = answer_on(&handler, channel, request).await;
+                            assert_eq!(answer, page, "{channel}");
+                        }
                     }
                 }
                 for channel in [HERS, NOBODYS, HERS_ELSEWHERE, NOBODYS_ELSEWHERE] {
-                    let answer = answer_on(&handler, channel, boundary_of_ses()).await;
-                    assert_eq!(answer, ANCHORS, "{channel}");
+                    for (request, page) in pages.clone() {
+                        let answer = answer_on(&handler, channel, request).await;
+                        assert_eq!(answer, page, "{channel}");
+                    }
                 }
                 let mut rows = rows_of(&store, "ses").2;
                 if hers_alone && joins == HIS_ELSEWHERE {
@@ -45325,17 +45343,38 @@ mod tests {
         }
     }
 
-    /// A stored value that only compares equal to bob's mark as a path is no mark of his: each of two calls in one process is
+    /// A stored value that only compares equal to bob's mark as a path is no mark of his, and neither is one whose term ends
+    /// as his does: each of two calls in one process is
     /// refused, the first by what the store gives and the second beside what the process holds since. It rejects a look for
-    /// his mark that compares paths, by which the second is served.
+    /// his mark that compares paths, by which the second is served, and one that takes a term for his by its end.
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_is_a_persons_by_its_bytes() {
-        let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
-        store_mark(&store, &root, &format!("{BOBS_TERM}/"));
-        let handler = restarted_with_persons(&store, &root);
-        for asked in 1..=2 {
-            let answer = answer_on(&handler, HIS, status_with_segments()).await;
-            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "call {asked}");
+        for term in [format!("{BOBS_TERM}/"), format!("another:{BOBS_TERM}")] {
+            let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+            store_mark(&store, &root, &term);
+            let handler = restarted_with_persons(&store, &root);
+            for asked in 1..=2 {
+                let answer = answer_on(&handler, HIS, status_with_segments()).await;
+                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{term}, call {asked}");
+            }
+        }
+    }
+
+    /// The discovery goes by the marks that this process holds as well: where the store gives none of the session, her mark
+    /// in the process refuses bob, and her route and one that names nobody are answered the empty page. It rejects a
+    /// discovery that asks the store alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_discovery_is_refused_by_a_mark_that_the_process_alone_holds() {
+        let (handler, store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_persons(&handler, &root, &default_test_config());
+        let held = root_values(&root, &[ALICES_TERM]).into_iter();
+        let held = [("ses".to_string(), held.map(PathBuf::from).collect())];
+        *handler.transform_session_roots.lock().unwrap() = held.into();
+        assert_refused_to(&handler, &store, HIS, boundary_of_ses()).await;
+        for channel in [HERS, NOBODYS] {
+            let answer = answer_on(&handler, channel, boundary_of_ses()).await;
+            assert_eq!(answer, r#"{"anchors":[]}"#, "{channel}");
         }
     }
 
