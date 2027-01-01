@@ -1862,11 +1862,11 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
     daemon.shutdown();
 }
 
-/// The records that capture keeps of four memories name one another and a memory that the file lacks, in each form of its
+/// The records that capture keeps of three memories name one another and a memory that the file lacks, in each form of its
 /// writers. Behind an import under another id each name is the new key, by which the memory that contests the first is read,
-/// and nothing else is changed: no session, message or evidence that is named as a memory is, and no record of a memory
-/// that capture did not write. A second run changes no row. A later sentence that replaces the first retires the note that
-/// it restates.
+/// and nothing else is changed: no session, message or evidence that is named as a memory is, no number that no value tree
+/// holds, no reason of an agent that revised a captured memory, and no record of a memory that capture did not write. A
+/// second run changes no row. A later sentence that replaces the first retires the note that it restates.
 ///
 /// Rejects an import that leaves these names as they are: the statement then reads as one that nobody contests, and its
 /// note outlives it.
@@ -1874,18 +1874,19 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     let roots = roots();
     let daemon = opened(FixtureProcess::start_folding_at(roots.to.clone())).await;
-    let ids = ["said", "report", "ended", "cites", "note"];
+    let ids = ["said", "report", "ended", "revised", "note"];
     let records = |key: &dyn Fn(&str) -> String| {
         let (source, session) = ("memory_capture", "note");
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
         let records = [
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report"))}),
-            json!({"source": source, "session": session, "contests": [key("said"), key("absent")]}),
+            json!({"source": source, "session": session, "contests": [key("said"), key("absent")], "citation_evidence": ["note"]}),
             json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
-            json!({"source": source, "session": session, "citation_evidence": ["note"], "replaces_observation": {"recorded_seq": 3}}),
+            json!({"session": session, "replaces_observation": {"recorded_seq": 3}, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
         ];
-        records.map(|record| record.to_string())
+        let wide = "{\"big\":1e400,\"changed_by\"";
+        records.map(|record| record.to_string().replacen("{\"changed_by\"", wide, 1))
     };
     let rows = ids.into_iter().zip(records(&str::to_owned));
     let lines = rows.map(|(id, record)| {

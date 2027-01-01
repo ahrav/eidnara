@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
 use crate::export::{MOST_BYTES, page_of};
-use crate::find::Met;
+use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
@@ -239,6 +239,7 @@ fn anew(row: &mut Revision, here: &str) {
     row.decision_id = id("dec", &row.decision_id);
     row.replaces = row.replaces.take().map(key);
     if row.lineage == "memory_capture"
+        && said(&row.rationale).is_some()
         && let Ok(mut record) = serde_json::from_str::<Record>(&row.rationale)
     {
         for member in ["restates", "typed_before"] {
