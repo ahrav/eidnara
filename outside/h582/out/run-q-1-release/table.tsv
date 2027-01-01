@@ -1,0 +1,705 @@
+bq	bound: version 2, workspace ws-q	{"version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-q","principal":"p-1"}}	{"event":"answered","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"<data root>"}
+q001	key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q002	key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q003	key|=|48213	{"outcome":"written","key":"doc/q003","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q004	key|=|true	{"outcome":"written","key":"doc/q004","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q005	key|=|none	{"outcome":"written","key":"doc/q005","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q006	key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q007	key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q008	key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q009	key|: |PORT-1234	{"outcome":"written","key":"doc/q009","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q010	key|: |title	{"outcome":"written","key":"doc/q010","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q011	key|: |48213	{"outcome":"written","key":"doc/q011","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q012	key|: |true	{"outcome":"written","key":"doc/q012","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q013	key|: |none	{"outcome":"written","key":"doc/q013","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q014	key|: |alice	{"outcome":"written","key":"doc/q014","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q015	key|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q015","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q016	key|: |prod/db/reports	{"outcome":"written","key":"doc/q016","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q017	key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q018	key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q019	key| = |48213	{"outcome":"written","key":"doc/q019","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q020	key| = |true	{"outcome":"written","key":"doc/q020","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q021	key| = |none	{"outcome":"written","key":"doc/q021","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q022	key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q023	key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q024	key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q025	key| |PORT-1234	{"outcome":"written","key":"doc/q025","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q026	key| |title	{"outcome":"written","key":"doc/q026","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q027	key| |48213	{"outcome":"written","key":"doc/q027","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q028	key| |true	{"outcome":"written","key":"doc/q028","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q029	key| |none	{"outcome":"written","key":"doc/q029","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q030	key| |alice	{"outcome":"written","key":"doc/q030","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q031	key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q031","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q032	key| |prod/db/reports	{"outcome":"written","key":"doc/q032","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q033	api_key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q034	api_key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q035	api_key|=|48213	{"outcome":"written","key":"doc/q035","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q036	api_key|=|true	{"outcome":"written","key":"doc/q036","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q037	api_key|=|none	{"outcome":"written","key":"doc/q037","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q038	api_key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q039	api_key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q040	api_key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q041	api_key|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q042	api_key|: |title	{"outcome":"written","key":"doc/q042","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q043	api_key|: |48213	{"outcome":"written","key":"doc/q043","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q044	api_key|: |true	{"outcome":"written","key":"doc/q044","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q045	api_key|: |none	{"outcome":"written","key":"doc/q045","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q046	api_key|: |alice	{"outcome":"written","key":"doc/q046","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q047	api_key|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q048	api_key|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q049	api_key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q050	api_key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q051	api_key| = |48213	{"outcome":"written","key":"doc/q051","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q052	api_key| = |true	{"outcome":"written","key":"doc/q052","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q053	api_key| = |none	{"outcome":"written","key":"doc/q053","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q054	api_key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q055	api_key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q056	api_key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q057	api_key| |PORT-1234	{"outcome":"written","key":"doc/q057","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q058	api_key| |title	{"outcome":"written","key":"doc/q058","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q059	api_key| |48213	{"outcome":"written","key":"doc/q059","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q060	api_key| |true	{"outcome":"written","key":"doc/q060","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q061	api_key| |none	{"outcome":"written","key":"doc/q061","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q062	api_key| |alice	{"outcome":"written","key":"doc/q062","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q063	api_key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q063","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q064	api_key| |prod/db/reports	{"outcome":"written","key":"doc/q064","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q065	issue_key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q066	issue_key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q067	issue_key|=|48213	{"outcome":"written","key":"doc/q067","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q068	issue_key|=|true	{"outcome":"written","key":"doc/q068","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q069	issue_key|=|none	{"outcome":"written","key":"doc/q069","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q070	issue_key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q071	issue_key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q072	issue_key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q073	issue_key|: |PORT-1234	{"outcome":"written","key":"doc/q073","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q074	issue_key|: |title	{"outcome":"written","key":"doc/q074","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q075	issue_key|: |48213	{"outcome":"written","key":"doc/q075","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q076	issue_key|: |true	{"outcome":"written","key":"doc/q076","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q077	issue_key|: |none	{"outcome":"written","key":"doc/q077","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q078	issue_key|: |alice	{"outcome":"written","key":"doc/q078","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q079	issue_key|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q079","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q080	issue_key|: |prod/db/reports	{"outcome":"written","key":"doc/q080","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q081	issue_key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q082	issue_key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q083	issue_key| = |48213	{"outcome":"written","key":"doc/q083","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q084	issue_key| = |true	{"outcome":"written","key":"doc/q084","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q085	issue_key| = |none	{"outcome":"written","key":"doc/q085","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q086	issue_key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q087	issue_key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q088	issue_key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q089	issue_key| |PORT-1234	{"outcome":"written","key":"doc/q089","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q090	issue_key| |title	{"outcome":"written","key":"doc/q090","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q091	issue_key| |48213	{"outcome":"written","key":"doc/q091","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q092	issue_key| |true	{"outcome":"written","key":"doc/q092","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q093	issue_key| |none	{"outcome":"written","key":"doc/q093","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q094	issue_key| |alice	{"outcome":"written","key":"doc/q094","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q095	issue_key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q095","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q096	issue_key| |prod/db/reports	{"outcome":"written","key":"doc/q096","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q097	sort_key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q098	sort_key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q099	sort_key|=|48213	{"outcome":"written","key":"doc/q099","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q100	sort_key|=|true	{"outcome":"written","key":"doc/q100","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q101	sort_key|=|none	{"outcome":"written","key":"doc/q101","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q102	sort_key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q103	sort_key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q104	sort_key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q105	sort_key|: |PORT-1234	{"outcome":"written","key":"doc/q105","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q106	sort_key|: |title	{"outcome":"written","key":"doc/q106","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q107	sort_key|: |48213	{"outcome":"written","key":"doc/q107","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q108	sort_key|: |true	{"outcome":"written","key":"doc/q108","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q109	sort_key|: |none	{"outcome":"written","key":"doc/q109","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q110	sort_key|: |alice	{"outcome":"written","key":"doc/q110","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q111	sort_key|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q111","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q112	sort_key|: |prod/db/reports	{"outcome":"written","key":"doc/q112","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q113	sort_key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q114	sort_key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q115	sort_key| = |48213	{"outcome":"written","key":"doc/q115","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q116	sort_key| = |true	{"outcome":"written","key":"doc/q116","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q117	sort_key| = |none	{"outcome":"written","key":"doc/q117","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q118	sort_key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q119	sort_key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q120	sort_key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q121	sort_key| |PORT-1234	{"outcome":"written","key":"doc/q121","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q122	sort_key| |title	{"outcome":"written","key":"doc/q122","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q123	sort_key| |48213	{"outcome":"written","key":"doc/q123","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q124	sort_key| |true	{"outcome":"written","key":"doc/q124","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q125	sort_key| |none	{"outcome":"written","key":"doc/q125","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q126	sort_key| |alice	{"outcome":"written","key":"doc/q126","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q127	sort_key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q127","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q128	sort_key| |prod/db/reports	{"outcome":"written","key":"doc/q128","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q129	access_key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q130	access_key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q131	access_key|=|48213	{"outcome":"written","key":"doc/q131","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q132	access_key|=|true	{"outcome":"written","key":"doc/q132","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q133	access_key|=|none	{"outcome":"written","key":"doc/q133","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q134	access_key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q135	access_key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q136	access_key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q137	access_key|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q138	access_key|: |title	{"outcome":"written","key":"doc/q138","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q139	access_key|: |48213	{"outcome":"written","key":"doc/q139","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q140	access_key|: |true	{"outcome":"written","key":"doc/q140","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q141	access_key|: |none	{"outcome":"written","key":"doc/q141","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q142	access_key|: |alice	{"outcome":"written","key":"doc/q142","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q143	access_key|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q144	access_key|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q145	access_key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q146	access_key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q147	access_key| = |48213	{"outcome":"written","key":"doc/q147","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q148	access_key| = |true	{"outcome":"written","key":"doc/q148","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q149	access_key| = |none	{"outcome":"written","key":"doc/q149","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q150	access_key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q151	access_key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q152	access_key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q153	access_key| |PORT-1234	{"outcome":"written","key":"doc/q153","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q154	access_key| |title	{"outcome":"written","key":"doc/q154","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q155	access_key| |48213	{"outcome":"written","key":"doc/q155","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q156	access_key| |true	{"outcome":"written","key":"doc/q156","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q157	access_key| |none	{"outcome":"written","key":"doc/q157","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q158	access_key| |alice	{"outcome":"written","key":"doc/q158","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q159	access_key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q159","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q160	access_key| |prod/db/reports	{"outcome":"written","key":"doc/q160","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q161	private_key|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q162	private_key|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q163	private_key|=|48213	{"outcome":"written","key":"doc/q163","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q164	private_key|=|true	{"outcome":"written","key":"doc/q164","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q165	private_key|=|none	{"outcome":"written","key":"doc/q165","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q166	private_key|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q167	private_key|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q168	private_key|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q169	private_key|: |PORT-1234	{"outcome":"written","key":"doc/q169","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q170	private_key|: |title	{"outcome":"written","key":"doc/q170","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q171	private_key|: |48213	{"outcome":"written","key":"doc/q171","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q172	private_key|: |true	{"outcome":"written","key":"doc/q172","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q173	private_key|: |none	{"outcome":"written","key":"doc/q173","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q174	private_key|: |alice	{"outcome":"written","key":"doc/q174","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q175	private_key|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q175","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q176	private_key|: |prod/db/reports	{"outcome":"written","key":"doc/q176","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q177	private_key| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q178	private_key| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q179	private_key| = |48213	{"outcome":"written","key":"doc/q179","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q180	private_key| = |true	{"outcome":"written","key":"doc/q180","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q181	private_key| = |none	{"outcome":"written","key":"doc/q181","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q182	private_key| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q183	private_key| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q184	private_key| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q185	private_key| |PORT-1234	{"outcome":"written","key":"doc/q185","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q186	private_key| |title	{"outcome":"written","key":"doc/q186","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q187	private_key| |48213	{"outcome":"written","key":"doc/q187","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q188	private_key| |true	{"outcome":"written","key":"doc/q188","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q189	private_key| |none	{"outcome":"written","key":"doc/q189","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q190	private_key| |alice	{"outcome":"written","key":"doc/q190","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q191	private_key| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q191","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q192	private_key| |prod/db/reports	{"outcome":"written","key":"doc/q192","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q193	token|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q194	token|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q195	token|=|48213	{"outcome":"written","key":"doc/q195","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q196	token|=|true	{"outcome":"written","key":"doc/q196","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q197	token|=|none	{"outcome":"written","key":"doc/q197","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q198	token|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q199	token|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q200	token|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q201	token|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q202	token|: |title	{"outcome":"written","key":"doc/q202","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q203	token|: |48213	{"outcome":"written","key":"doc/q203","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q204	token|: |true	{"outcome":"written","key":"doc/q204","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q205	token|: |none	{"outcome":"written","key":"doc/q205","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q206	token|: |alice	{"outcome":"written","key":"doc/q206","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q207	token|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q208	token|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q209	token| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q210	token| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q211	token| = |48213	{"outcome":"written","key":"doc/q211","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q212	token| = |true	{"outcome":"written","key":"doc/q212","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q213	token| = |none	{"outcome":"written","key":"doc/q213","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q214	token| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q215	token| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q216	token| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q217	token| |PORT-1234	{"outcome":"written","key":"doc/q217","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q218	token| |title	{"outcome":"written","key":"doc/q218","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q219	token| |48213	{"outcome":"written","key":"doc/q219","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q220	token| |true	{"outcome":"written","key":"doc/q220","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q221	token| |none	{"outcome":"written","key":"doc/q221","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q222	token| |alice	{"outcome":"written","key":"doc/q222","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q223	token| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q223","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q224	token| |prod/db/reports	{"outcome":"written","key":"doc/q224","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q225	token_type|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q226	token_type|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q227	token_type|=|48213	{"outcome":"written","key":"doc/q227","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q228	token_type|=|true	{"outcome":"written","key":"doc/q228","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q229	token_type|=|none	{"outcome":"written","key":"doc/q229","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q230	token_type|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q231	token_type|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q232	token_type|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q233	token_type|: |PORT-1234	{"outcome":"written","key":"doc/q233","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q234	token_type|: |title	{"outcome":"written","key":"doc/q234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q235	token_type|: |48213	{"outcome":"written","key":"doc/q235","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q236	token_type|: |true	{"outcome":"written","key":"doc/q236","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q237	token_type|: |none	{"outcome":"written","key":"doc/q237","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q238	token_type|: |alice	{"outcome":"written","key":"doc/q238","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q239	token_type|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q239","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q240	token_type|: |prod/db/reports	{"outcome":"written","key":"doc/q240","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q241	token_type| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q242	token_type| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q243	token_type| = |48213	{"outcome":"written","key":"doc/q243","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q244	token_type| = |true	{"outcome":"written","key":"doc/q244","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q245	token_type| = |none	{"outcome":"written","key":"doc/q245","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q246	token_type| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q247	token_type| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q248	token_type| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q249	token_type| |PORT-1234	{"outcome":"written","key":"doc/q249","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q250	token_type| |title	{"outcome":"written","key":"doc/q250","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q251	token_type| |48213	{"outcome":"written","key":"doc/q251","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q252	token_type| |true	{"outcome":"written","key":"doc/q252","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q253	token_type| |none	{"outcome":"written","key":"doc/q253","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q254	token_type| |alice	{"outcome":"written","key":"doc/q254","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q255	token_type| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q255","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q256	token_type| |prod/db/reports	{"outcome":"written","key":"doc/q256","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q257	auth|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q258	auth|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q259	auth|=|48213	{"outcome":"written","key":"doc/q259","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q260	auth|=|true	{"outcome":"written","key":"doc/q260","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q261	auth|=|none	{"outcome":"written","key":"doc/q261","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q262	auth|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q263	auth|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q264	auth|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q265	auth|: |PORT-1234	{"outcome":"written","key":"doc/q265","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q266	auth|: |title	{"outcome":"written","key":"doc/q266","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q267	auth|: |48213	{"outcome":"written","key":"doc/q267","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q268	auth|: |true	{"outcome":"written","key":"doc/q268","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q269	auth|: |none	{"outcome":"written","key":"doc/q269","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q270	auth|: |alice	{"outcome":"written","key":"doc/q270","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q271	auth|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q271","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q272	auth|: |prod/db/reports	{"outcome":"written","key":"doc/q272","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q273	auth| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q274	auth| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q275	auth| = |48213	{"outcome":"written","key":"doc/q275","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q276	auth| = |true	{"outcome":"written","key":"doc/q276","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q277	auth| = |none	{"outcome":"written","key":"doc/q277","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q278	auth| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q279	auth| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q280	auth| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q281	auth| |PORT-1234	{"outcome":"written","key":"doc/q281","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q282	auth| |title	{"outcome":"written","key":"doc/q282","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q283	auth| |48213	{"outcome":"written","key":"doc/q283","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q284	auth| |true	{"outcome":"written","key":"doc/q284","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q285	auth| |none	{"outcome":"written","key":"doc/q285","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q286	auth| |alice	{"outcome":"written","key":"doc/q286","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q287	auth| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q287","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q288	auth| |prod/db/reports	{"outcome":"written","key":"doc/q288","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q289	authorization|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q290	authorization|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q291	authorization|=|48213	{"outcome":"written","key":"doc/q291","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q292	authorization|=|true	{"outcome":"written","key":"doc/q292","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q293	authorization|=|none	{"outcome":"written","key":"doc/q293","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q294	authorization|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q295	authorization|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q296	authorization|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q297	authorization|: |PORT-1234	{"outcome":"written","key":"doc/q297","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q298	authorization|: |title	{"outcome":"written","key":"doc/q298","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q299	authorization|: |48213	{"outcome":"written","key":"doc/q299","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q300	authorization|: |true	{"outcome":"written","key":"doc/q300","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q301	authorization|: |none	{"outcome":"written","key":"doc/q301","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q302	authorization|: |alice	{"outcome":"written","key":"doc/q302","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q303	authorization|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q303","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q304	authorization|: |prod/db/reports	{"outcome":"written","key":"doc/q304","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q305	authorization| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q306	authorization| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q307	authorization| = |48213	{"outcome":"written","key":"doc/q307","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q308	authorization| = |true	{"outcome":"written","key":"doc/q308","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q309	authorization| = |none	{"outcome":"written","key":"doc/q309","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q310	authorization| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q311	authorization| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q312	authorization| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q313	authorization| |PORT-1234	{"outcome":"written","key":"doc/q313","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q314	authorization| |title	{"outcome":"written","key":"doc/q314","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q315	authorization| |48213	{"outcome":"written","key":"doc/q315","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q316	authorization| |true	{"outcome":"written","key":"doc/q316","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q317	authorization| |none	{"outcome":"written","key":"doc/q317","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q318	authorization| |alice	{"outcome":"written","key":"doc/q318","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q319	authorization| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q319","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q320	authorization| |prod/db/reports	{"outcome":"written","key":"doc/q320","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q321	password|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q322	password|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q323	password|=|48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q324	password|=|true	{"outcome":"written","key":"doc/q324","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q325	password|=|none	{"outcome":"written","key":"doc/q325","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q326	password|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q327	password|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q328	password|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q329	password|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q330	password|: |title	{"outcome":"written","key":"doc/q330","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q331	password|: |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q332	password|: |true	{"outcome":"written","key":"doc/q332","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q333	password|: |none	{"outcome":"written","key":"doc/q333","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q334	password|: |alice	{"outcome":"written","key":"doc/q334","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q335	password|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q336	password|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q337	password| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q338	password| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q339	password| = |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q340	password| = |true	{"outcome":"written","key":"doc/q340","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q341	password| = |none	{"outcome":"written","key":"doc/q341","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q342	password| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q343	password| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q344	password| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q345	password| |PORT-1234	{"outcome":"written","key":"doc/q345","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q346	password| |title	{"outcome":"written","key":"doc/q346","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q347	password| |48213	{"outcome":"written","key":"doc/q347","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q348	password| |true	{"outcome":"written","key":"doc/q348","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q349	password| |none	{"outcome":"written","key":"doc/q349","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q350	password| |alice	{"outcome":"written","key":"doc/q350","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q351	password| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q351","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q352	password| |prod/db/reports	{"outcome":"written","key":"doc/q352","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q353	passphrase|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q354	passphrase|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q355	passphrase|=|48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q356	passphrase|=|true	{"outcome":"written","key":"doc/q356","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q357	passphrase|=|none	{"outcome":"written","key":"doc/q357","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q358	passphrase|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q359	passphrase|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q360	passphrase|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q361	passphrase|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q362	passphrase|: |title	{"outcome":"written","key":"doc/q362","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q363	passphrase|: |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q364	passphrase|: |true	{"outcome":"written","key":"doc/q364","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q365	passphrase|: |none	{"outcome":"written","key":"doc/q365","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q366	passphrase|: |alice	{"outcome":"written","key":"doc/q366","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q367	passphrase|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q368	passphrase|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q369	passphrase| = |PORT-1234	{"outcome":"written","key":"doc/q369","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q370	passphrase| = |title	{"outcome":"written","key":"doc/q370","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q371	passphrase| = |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q372	passphrase| = |true	{"outcome":"written","key":"doc/q372","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q373	passphrase| = |none	{"outcome":"written","key":"doc/q373","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q374	passphrase| = |alice	{"outcome":"written","key":"doc/q374","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q375	passphrase| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q375","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q376	passphrase| = |prod/db/reports	{"outcome":"written","key":"doc/q376","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q377	passphrase| |PORT-1234	{"outcome":"written","key":"doc/q377","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q378	passphrase| |title	{"outcome":"written","key":"doc/q378","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q379	passphrase| |48213	{"outcome":"written","key":"doc/q379","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q380	passphrase| |true	{"outcome":"written","key":"doc/q380","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q381	passphrase| |none	{"outcome":"written","key":"doc/q381","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q382	passphrase| |alice	{"outcome":"written","key":"doc/q382","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q383	passphrase| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q383","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q384	passphrase| |prod/db/reports	{"outcome":"written","key":"doc/q384","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q385	pwd|=|PORT-1234	{"outcome":"written","key":"doc/q385","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q386	pwd|=|title	{"outcome":"written","key":"doc/q386","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q387	pwd|=|48213	{"outcome":"written","key":"doc/q387","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q388	pwd|=|true	{"outcome":"written","key":"doc/q388","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q389	pwd|=|none	{"outcome":"written","key":"doc/q389","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q390	pwd|=|alice	{"outcome":"written","key":"doc/q390","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q391	pwd|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q391","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q392	pwd|=|prod/db/reports	{"outcome":"written","key":"doc/q392","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q393	pwd|: |PORT-1234	{"outcome":"written","key":"doc/q393","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q394	pwd|: |title	{"outcome":"written","key":"doc/q394","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q395	pwd|: |48213	{"outcome":"written","key":"doc/q395","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q396	pwd|: |true	{"outcome":"written","key":"doc/q396","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q397	pwd|: |none	{"outcome":"written","key":"doc/q397","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q398	pwd|: |alice	{"outcome":"written","key":"doc/q398","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q399	pwd|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q399","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q400	pwd|: |prod/db/reports	{"outcome":"written","key":"doc/q400","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q401	pwd| = |PORT-1234	{"outcome":"written","key":"doc/q401","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q402	pwd| = |title	{"outcome":"written","key":"doc/q402","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q403	pwd| = |48213	{"outcome":"written","key":"doc/q403","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q404	pwd| = |true	{"outcome":"written","key":"doc/q404","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q405	pwd| = |none	{"outcome":"written","key":"doc/q405","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q406	pwd| = |alice	{"outcome":"written","key":"doc/q406","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q407	pwd| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q407","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q408	pwd| = |prod/db/reports	{"outcome":"written","key":"doc/q408","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q409	pwd| |PORT-1234	{"outcome":"written","key":"doc/q409","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q410	pwd| |title	{"outcome":"written","key":"doc/q410","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q411	pwd| |48213	{"outcome":"written","key":"doc/q411","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q412	pwd| |true	{"outcome":"written","key":"doc/q412","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q413	pwd| |none	{"outcome":"written","key":"doc/q413","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q414	pwd| |alice	{"outcome":"written","key":"doc/q414","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q415	pwd| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q415","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q416	pwd| |prod/db/reports	{"outcome":"written","key":"doc/q416","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q417	secret|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q418	secret|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q419	secret|=|48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q420	secret|=|true	{"outcome":"written","key":"doc/q420","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q421	secret|=|none	{"outcome":"written","key":"doc/q421","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q422	secret|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q423	secret|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q424	secret|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q425	secret|: |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q426	secret|: |title	{"outcome":"written","key":"doc/q426","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q427	secret|: |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q428	secret|: |true	{"outcome":"written","key":"doc/q428","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q429	secret|: |none	{"outcome":"written","key":"doc/q429","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q430	secret|: |alice	{"outcome":"written","key":"doc/q430","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q431	secret|: |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q432	secret|: |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q433	secret| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q434	secret| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q435	secret| = |48213	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q436	secret| = |true	{"outcome":"written","key":"doc/q436","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q437	secret| = |none	{"outcome":"written","key":"doc/q437","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q438	secret| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q439	secret| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q440	secret| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q441	secret| |PORT-1234	{"outcome":"written","key":"doc/q441","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q442	secret| |title	{"outcome":"written","key":"doc/q442","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q443	secret| |48213	{"outcome":"written","key":"doc/q443","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q444	secret| |true	{"outcome":"written","key":"doc/q444","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q445	secret| |none	{"outcome":"written","key":"doc/q445","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q446	secret| |alice	{"outcome":"written","key":"doc/q446","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q447	secret| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q447","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q448	secret| |prod/db/reports	{"outcome":"written","key":"doc/q448","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q449	secret_name|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q450	secret_name|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q451	secret_name|=|48213	{"outcome":"written","key":"doc/q451","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q452	secret_name|=|true	{"outcome":"written","key":"doc/q452","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q453	secret_name|=|none	{"outcome":"written","key":"doc/q453","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q454	secret_name|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q455	secret_name|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q456	secret_name|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q457	secret_name|: |PORT-1234	{"outcome":"written","key":"doc/q457","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q458	secret_name|: |title	{"outcome":"written","key":"doc/q458","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q459	secret_name|: |48213	{"outcome":"written","key":"doc/q459","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q460	secret_name|: |true	{"outcome":"written","key":"doc/q460","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q461	secret_name|: |none	{"outcome":"written","key":"doc/q461","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q462	secret_name|: |alice	{"outcome":"written","key":"doc/q462","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q463	secret_name|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q463","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q464	secret_name|: |prod/db/reports	{"outcome":"written","key":"doc/q464","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q465	secret_name| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q466	secret_name| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q467	secret_name| = |48213	{"outcome":"written","key":"doc/q467","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q468	secret_name| = |true	{"outcome":"written","key":"doc/q468","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q469	secret_name| = |none	{"outcome":"written","key":"doc/q469","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q470	secret_name| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q471	secret_name| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q472	secret_name| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q473	secret_name| |PORT-1234	{"outcome":"written","key":"doc/q473","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q474	secret_name| |title	{"outcome":"written","key":"doc/q474","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q475	secret_name| |48213	{"outcome":"written","key":"doc/q475","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q476	secret_name| |true	{"outcome":"written","key":"doc/q476","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q477	secret_name| |none	{"outcome":"written","key":"doc/q477","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q478	secret_name| |alice	{"outcome":"written","key":"doc/q478","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q479	secret_name| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q479","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q480	secret_name| |prod/db/reports	{"outcome":"written","key":"doc/q480","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q481	credential|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q482	credential|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q483	credential|=|48213	{"outcome":"written","key":"doc/q483","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q484	credential|=|true	{"outcome":"written","key":"doc/q484","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q485	credential|=|none	{"outcome":"written","key":"doc/q485","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q486	credential|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q487	credential|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q488	credential|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q489	credential|: |PORT-1234	{"outcome":"written","key":"doc/q489","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q490	credential|: |title	{"outcome":"written","key":"doc/q490","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q491	credential|: |48213	{"outcome":"written","key":"doc/q491","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q492	credential|: |true	{"outcome":"written","key":"doc/q492","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q493	credential|: |none	{"outcome":"written","key":"doc/q493","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q494	credential|: |alice	{"outcome":"written","key":"doc/q494","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q495	credential|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q495","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q496	credential|: |prod/db/reports	{"outcome":"written","key":"doc/q496","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q497	credential| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q498	credential| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q499	credential| = |48213	{"outcome":"written","key":"doc/q499","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q500	credential| = |true	{"outcome":"written","key":"doc/q500","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q501	credential| = |none	{"outcome":"written","key":"doc/q501","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q502	credential| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q503	credential| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q504	credential| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q505	credential| |PORT-1234	{"outcome":"written","key":"doc/q505","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q506	credential| |title	{"outcome":"written","key":"doc/q506","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q507	credential| |48213	{"outcome":"written","key":"doc/q507","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q508	credential| |true	{"outcome":"written","key":"doc/q508","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q509	credential| |none	{"outcome":"written","key":"doc/q509","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q510	credential| |alice	{"outcome":"written","key":"doc/q510","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q511	credential| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q511","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q512	credential| |prod/db/reports	{"outcome":"written","key":"doc/q512","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q513	session|=|PORT-1234	{"outcome":"written","key":"doc/q513","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q514	session|=|title	{"outcome":"written","key":"doc/q514","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q515	session|=|48213	{"outcome":"written","key":"doc/q515","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q516	session|=|true	{"outcome":"written","key":"doc/q516","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q517	session|=|none	{"outcome":"written","key":"doc/q517","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q518	session|=|alice	{"outcome":"written","key":"doc/q518","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q519	session|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q519","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q520	session|=|prod/db/reports	{"outcome":"written","key":"doc/q520","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q521	session|: |PORT-1234	{"outcome":"written","key":"doc/q521","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q522	session|: |title	{"outcome":"written","key":"doc/q522","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q523	session|: |48213	{"outcome":"written","key":"doc/q523","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q524	session|: |true	{"outcome":"written","key":"doc/q524","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q525	session|: |none	{"outcome":"written","key":"doc/q525","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q526	session|: |alice	{"outcome":"written","key":"doc/q526","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q527	session|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q527","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q528	session|: |prod/db/reports	{"outcome":"written","key":"doc/q528","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q529	session| = |PORT-1234	{"outcome":"written","key":"doc/q529","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q530	session| = |title	{"outcome":"written","key":"doc/q530","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q531	session| = |48213	{"outcome":"written","key":"doc/q531","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q532	session| = |true	{"outcome":"written","key":"doc/q532","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q533	session| = |none	{"outcome":"written","key":"doc/q533","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q534	session| = |alice	{"outcome":"written","key":"doc/q534","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q535	session| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q535","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q536	session| = |prod/db/reports	{"outcome":"written","key":"doc/q536","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q537	session| |PORT-1234	{"outcome":"written","key":"doc/q537","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q538	session| |title	{"outcome":"written","key":"doc/q538","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q539	session| |48213	{"outcome":"written","key":"doc/q539","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q540	session| |true	{"outcome":"written","key":"doc/q540","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q541	session| |none	{"outcome":"written","key":"doc/q541","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q542	session| |alice	{"outcome":"written","key":"doc/q542","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q543	session| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q543","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q544	session| |prod/db/reports	{"outcome":"written","key":"doc/q544","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q545	signature|=|PORT-1234	{"outcome":"written","key":"doc/q545","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q546	signature|=|title	{"outcome":"written","key":"doc/q546","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q547	signature|=|48213	{"outcome":"written","key":"doc/q547","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q548	signature|=|true	{"outcome":"written","key":"doc/q548","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q549	signature|=|none	{"outcome":"written","key":"doc/q549","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q550	signature|=|alice	{"outcome":"written","key":"doc/q550","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q551	signature|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q551","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q552	signature|=|prod/db/reports	{"outcome":"written","key":"doc/q552","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q553	signature|: |PORT-1234	{"outcome":"written","key":"doc/q553","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q554	signature|: |title	{"outcome":"written","key":"doc/q554","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q555	signature|: |48213	{"outcome":"written","key":"doc/q555","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q556	signature|: |true	{"outcome":"written","key":"doc/q556","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q557	signature|: |none	{"outcome":"written","key":"doc/q557","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q558	signature|: |alice	{"outcome":"written","key":"doc/q558","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q559	signature|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q559","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q560	signature|: |prod/db/reports	{"outcome":"written","key":"doc/q560","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q561	signature| = |PORT-1234	{"outcome":"written","key":"doc/q561","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q562	signature| = |title	{"outcome":"written","key":"doc/q562","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q563	signature| = |48213	{"outcome":"written","key":"doc/q563","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q564	signature| = |true	{"outcome":"written","key":"doc/q564","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q565	signature| = |none	{"outcome":"written","key":"doc/q565","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q566	signature| = |alice	{"outcome":"written","key":"doc/q566","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q567	signature| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q567","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q568	signature| = |prod/db/reports	{"outcome":"written","key":"doc/q568","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q569	signature| |PORT-1234	{"outcome":"written","key":"doc/q569","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q570	signature| |title	{"outcome":"written","key":"doc/q570","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q571	signature| |48213	{"outcome":"written","key":"doc/q571","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q572	signature| |true	{"outcome":"written","key":"doc/q572","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q573	signature| |none	{"outcome":"written","key":"doc/q573","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q574	signature| |alice	{"outcome":"written","key":"doc/q574","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q575	signature| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q575","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q576	signature| |prod/db/reports	{"outcome":"written","key":"doc/q576","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q577	cert|=|PORT-1234	{"outcome":"written","key":"doc/q577","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q578	cert|=|title	{"outcome":"written","key":"doc/q578","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q579	cert|=|48213	{"outcome":"written","key":"doc/q579","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q580	cert|=|true	{"outcome":"written","key":"doc/q580","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q581	cert|=|none	{"outcome":"written","key":"doc/q581","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q582	cert|=|alice	{"outcome":"written","key":"doc/q582","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q583	cert|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q583","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q584	cert|=|prod/db/reports	{"outcome":"written","key":"doc/q584","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q585	cert|: |PORT-1234	{"outcome":"written","key":"doc/q585","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q586	cert|: |title	{"outcome":"written","key":"doc/q586","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q587	cert|: |48213	{"outcome":"written","key":"doc/q587","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q588	cert|: |true	{"outcome":"written","key":"doc/q588","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q589	cert|: |none	{"outcome":"written","key":"doc/q589","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q590	cert|: |alice	{"outcome":"written","key":"doc/q590","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q591	cert|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q591","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q592	cert|: |prod/db/reports	{"outcome":"written","key":"doc/q592","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q593	cert| = |PORT-1234	{"outcome":"written","key":"doc/q593","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q594	cert| = |title	{"outcome":"written","key":"doc/q594","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q595	cert| = |48213	{"outcome":"written","key":"doc/q595","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q596	cert| = |true	{"outcome":"written","key":"doc/q596","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q597	cert| = |none	{"outcome":"written","key":"doc/q597","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q598	cert| = |alice	{"outcome":"written","key":"doc/q598","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q599	cert| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q599","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q600	cert| = |prod/db/reports	{"outcome":"written","key":"doc/q600","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q601	cert| |PORT-1234	{"outcome":"written","key":"doc/q601","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q602	cert| |title	{"outcome":"written","key":"doc/q602","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q603	cert| |48213	{"outcome":"written","key":"doc/q603","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q604	cert| |true	{"outcome":"written","key":"doc/q604","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q605	cert| |none	{"outcome":"written","key":"doc/q605","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q606	cert| |alice	{"outcome":"written","key":"doc/q606","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q607	cert| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q607","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q608	cert| |prod/db/reports	{"outcome":"written","key":"doc/q608","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q609	bearer|=|PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q610	bearer|=|title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q611	bearer|=|48213	{"outcome":"written","key":"doc/q611","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q612	bearer|=|true	{"outcome":"written","key":"doc/q612","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q613	bearer|=|none	{"outcome":"written","key":"doc/q613","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q614	bearer|=|alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q615	bearer|=|a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q616	bearer|=|prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q617	bearer|: |PORT-1234	{"outcome":"written","key":"doc/q617","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q618	bearer|: |title	{"outcome":"written","key":"doc/q618","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q619	bearer|: |48213	{"outcome":"written","key":"doc/q619","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q620	bearer|: |true	{"outcome":"written","key":"doc/q620","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q621	bearer|: |none	{"outcome":"written","key":"doc/q621","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q622	bearer|: |alice	{"outcome":"written","key":"doc/q622","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q623	bearer|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q623","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q624	bearer|: |prod/db/reports	{"outcome":"written","key":"doc/q624","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q625	bearer| = |PORT-1234	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q626	bearer| = |title	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q627	bearer| = |48213	{"outcome":"written","key":"doc/q627","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q628	bearer| = |true	{"outcome":"written","key":"doc/q628","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q629	bearer| = |none	{"outcome":"written","key":"doc/q629","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q630	bearer| = |alice	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q631	bearer| = |a1b2c3d4e5f6	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q632	bearer| = |prod/db/reports	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+q633	bearer| |PORT-1234	{"outcome":"written","key":"doc/q633","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q634	bearer| |title	{"outcome":"written","key":"doc/q634","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q635	bearer| |48213	{"outcome":"written","key":"doc/q635","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q636	bearer| |true	{"outcome":"written","key":"doc/q636","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q637	bearer| |none	{"outcome":"written","key":"doc/q637","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q638	bearer| |alice	{"outcome":"written","key":"doc/q638","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q639	bearer| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q639","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q640	bearer| |prod/db/reports	{"outcome":"written","key":"doc/q640","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q641	owner|=|PORT-1234	{"outcome":"written","key":"doc/q641","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q642	owner|=|title	{"outcome":"written","key":"doc/q642","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q643	owner|=|48213	{"outcome":"written","key":"doc/q643","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q644	owner|=|true	{"outcome":"written","key":"doc/q644","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q645	owner|=|none	{"outcome":"written","key":"doc/q645","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q646	owner|=|alice	{"outcome":"written","key":"doc/q646","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q647	owner|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q647","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q648	owner|=|prod/db/reports	{"outcome":"written","key":"doc/q648","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q649	owner|: |PORT-1234	{"outcome":"written","key":"doc/q649","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q650	owner|: |title	{"outcome":"written","key":"doc/q650","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q651	owner|: |48213	{"outcome":"written","key":"doc/q651","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q652	owner|: |true	{"outcome":"written","key":"doc/q652","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q653	owner|: |none	{"outcome":"written","key":"doc/q653","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q654	owner|: |alice	{"outcome":"written","key":"doc/q654","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q655	owner|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q655","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q656	owner|: |prod/db/reports	{"outcome":"written","key":"doc/q656","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q657	owner| = |PORT-1234	{"outcome":"written","key":"doc/q657","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q658	owner| = |title	{"outcome":"written","key":"doc/q658","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q659	owner| = |48213	{"outcome":"written","key":"doc/q659","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q660	owner| = |true	{"outcome":"written","key":"doc/q660","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q661	owner| = |none	{"outcome":"written","key":"doc/q661","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q662	owner| = |alice	{"outcome":"written","key":"doc/q662","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q663	owner| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q663","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q664	owner| = |prod/db/reports	{"outcome":"written","key":"doc/q664","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q665	owner| |PORT-1234	{"outcome":"written","key":"doc/q665","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q666	owner| |title	{"outcome":"written","key":"doc/q666","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q667	owner| |48213	{"outcome":"written","key":"doc/q667","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q668	owner| |true	{"outcome":"written","key":"doc/q668","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q669	owner| |none	{"outcome":"written","key":"doc/q669","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q670	owner| |alice	{"outcome":"written","key":"doc/q670","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q671	owner| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q671","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q672	owner| |prod/db/reports	{"outcome":"written","key":"doc/q672","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q673	status|=|PORT-1234	{"outcome":"written","key":"doc/q673","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q674	status|=|title	{"outcome":"written","key":"doc/q674","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q675	status|=|48213	{"outcome":"written","key":"doc/q675","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q676	status|=|true	{"outcome":"written","key":"doc/q676","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q677	status|=|none	{"outcome":"written","key":"doc/q677","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q678	status|=|alice	{"outcome":"written","key":"doc/q678","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q679	status|=|a1b2c3d4e5f6	{"outcome":"written","key":"doc/q679","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q680	status|=|prod/db/reports	{"outcome":"written","key":"doc/q680","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q681	status|: |PORT-1234	{"outcome":"written","key":"doc/q681","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q682	status|: |title	{"outcome":"written","key":"doc/q682","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q683	status|: |48213	{"outcome":"written","key":"doc/q683","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q684	status|: |true	{"outcome":"written","key":"doc/q684","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q685	status|: |none	{"outcome":"written","key":"doc/q685","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q686	status|: |alice	{"outcome":"written","key":"doc/q686","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q687	status|: |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q687","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q688	status|: |prod/db/reports	{"outcome":"written","key":"doc/q688","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q689	status| = |PORT-1234	{"outcome":"written","key":"doc/q689","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q690	status| = |title	{"outcome":"written","key":"doc/q690","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q691	status| = |48213	{"outcome":"written","key":"doc/q691","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q692	status| = |true	{"outcome":"written","key":"doc/q692","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q693	status| = |none	{"outcome":"written","key":"doc/q693","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q694	status| = |alice	{"outcome":"written","key":"doc/q694","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q695	status| = |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q695","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q696	status| = |prod/db/reports	{"outcome":"written","key":"doc/q696","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q697	status| |PORT-1234	{"outcome":"written","key":"doc/q697","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q698	status| |title	{"outcome":"written","key":"doc/q698","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q699	status| |48213	{"outcome":"written","key":"doc/q699","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q700	status| |true	{"outcome":"written","key":"doc/q700","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q701	status| |none	{"outcome":"written","key":"doc/q701","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q702	status| |alice	{"outcome":"written","key":"doc/q702","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q703	status| |a1b2c3d4e5f6	{"outcome":"written","key":"doc/q703","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+q704	status| |prod/db/reports	{"outcome":"written","key":"doc/q704","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}

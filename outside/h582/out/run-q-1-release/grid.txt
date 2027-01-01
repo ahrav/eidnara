@@ -1,0 +1,89 @@
+values, left to right: PORT-1234 title 48213 true none alice a1b2c3d4e5f6 prod/db/reports
+key            [=]	DDwwwDDD
+key            [: ]	wwwwwwww
+key            [ = ]	DDwwwDDD
+key            [ ]	wwwwwwww
+api_key        [=]	DDwwwDDD
+api_key        [: ]	DwwwwwDD
+api_key        [ = ]	DDwwwDDD
+api_key        [ ]	wwwwwwww
+issue_key      [=]	DDwwwDDD
+issue_key      [: ]	wwwwwwww
+issue_key      [ = ]	DDwwwDDD
+issue_key      [ ]	wwwwwwww
+sort_key       [=]	DDwwwDDD
+sort_key       [: ]	wwwwwwww
+sort_key       [ = ]	DDwwwDDD
+sort_key       [ ]	wwwwwwww
+access_key     [=]	DDwwwDDD
+access_key     [: ]	DwwwwwDD
+access_key     [ = ]	DDwwwDDD
+access_key     [ ]	wwwwwwww
+private_key    [=]	DDwwwDDD
+private_key    [: ]	wwwwwwww
+private_key    [ = ]	DDwwwDDD
+private_key    [ ]	wwwwwwww
+token          [=]	DDwwwDDD
+token          [: ]	DwwwwwDD
+token          [ = ]	DDwwwDDD
+token          [ ]	wwwwwwww
+token_type     [=]	DDwwwDDD
+token_type     [: ]	wwwwwwww
+token_type     [ = ]	DDwwwDDD
+token_type     [ ]	wwwwwwww
+auth           [=]	DDwwwDDD
+auth           [: ]	wwwwwwww
+auth           [ = ]	DDwwwDDD
+auth           [ ]	wwwwwwww
+authorization  [=]	DDwwwDDD
+authorization  [: ]	wwwwwwww
+authorization  [ = ]	DDwwwDDD
+authorization  [ ]	wwwwwwww
+password       [=]	DDDwwDDD
+password       [: ]	DwDwwwDD
+password       [ = ]	DDDwwDDD
+password       [ ]	wwwwwwww
+passphrase     [=]	DDDwwDDD
+passphrase     [: ]	DwDwwwDD
+passphrase     [ = ]	wwDwwwww
+passphrase     [ ]	wwwwwwww
+pwd            [=]	wwwwwwww
+pwd            [: ]	wwwwwwww
+pwd            [ = ]	wwwwwwww
+pwd            [ ]	wwwwwwww
+secret         [=]	DDDwwDDD
+secret         [: ]	DwDwwwDD
+secret         [ = ]	DDDwwDDD
+secret         [ ]	wwwwwwww
+secret_name    [=]	DDwwwDDD
+secret_name    [: ]	wwwwwwww
+secret_name    [ = ]	DDwwwDDD
+secret_name    [ ]	wwwwwwww
+credential     [=]	DDwwwDDD
+credential     [: ]	wwwwwwww
+credential     [ = ]	DDwwwDDD
+credential     [ ]	wwwwwwww
+session        [=]	wwwwwwww
+session        [: ]	wwwwwwww
+session        [ = ]	wwwwwwww
+session        [ ]	wwwwwwww
+signature      [=]	wwwwwwww
+signature      [: ]	wwwwwwww
+signature      [ = ]	wwwwwwww
+signature      [ ]	wwwwwwww
+cert           [=]	wwwwwwww
+cert           [: ]	wwwwwwww
+cert           [ = ]	wwwwwwww
+cert           [ ]	wwwwwwww
+bearer         [=]	DDwwwDDD
+bearer         [: ]	wwwwwwww
+bearer         [ = ]	DDwwwDDD
+bearer         [ ]	wwwwwwww
+owner          [=]	wwwwwwww
+owner          [: ]	wwwwwwww
+owner          [ = ]	wwwwwwww
+owner          [ ]	wwwwwwww
+status         [=]	wwwwwwww
+status         [: ]	wwwwwwww
+status         [ = ]	wwwwwwww
+status         [ ]	wwwwwwww
