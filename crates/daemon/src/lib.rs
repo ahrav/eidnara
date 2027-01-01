@@ -46008,6 +46008,104 @@ mod tests {
         assert_answered(HIS, another_model, "his fourth text", "his fourth text").await;
     }
 
+    /// The answer on `channel` to a `manifest.get` of `id` under one model and one configuration, with `members` beside
+    /// them.
+    async fn manifest_with(handler: &Handler, channel: u16, id: &str, members: Value) -> String {
+        let mut request = json!({
+            "method": "manifest.get",
+            "session_id": id,
+            "model_key": "one model",
+            "config_identity": "one configuration",
+        });
+        let members = members.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(members);
+        answer_on(handler, channel, request).await
+    }
+
+    /// The member that sends `text` as the note tool's description.
+    fn note(text: &str) -> Value {
+        json!({ "tool_descriptions": { "eidnara_note": text } })
+    }
+
+    /// What one reader of an id selected is answered to that reader alone. It rejects a freeze that lends a reader with no
+    /// entry another's where its request sends no text, and one that takes the reader from a member of the request. The
+    /// control: her second route, which spells the root otherwise and sends no text either, is answered hers. It rejects
+    /// a key of the root as a route spells it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_selection_is_answered_to_no_reader_but_its_own() {
+        let config = default_test_config();
+        let (handler, _store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        let hers = manifest_with(&handler, HERS, "ses", note("her text")).await;
+        assert!(hers.contains("her text"), "{hers}");
+        let unsent = manifest_with(&handler, HIS, "ses", json!({})).await;
+        let mut named = note("carol's text");
+        named["principal"] = json!("alice");
+        let named = manifest_with(&handler, CAROLS, "ses", named).await;
+        for (answer, own) in [(unsent, "\"ok\":true"), (named, "carol's text")] {
+            assert!(
+                answer.contains(own) && !answer.contains("her text"),
+                "{answer}"
+            );
+        }
+        let spelled = root.join(".");
+        let mut her_second =
+            binding_with_harness(spelled.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        her_second.principal = Some("alice".to_owned());
+        handler.bind_route(test_route(HER_SECOND), her_second);
+        let hers_again = manifest_with(&handler, HER_SECOND, "ses", json!({})).await;
+        assert_eq!(hers_again, hers);
+    }
+
+    /// Behind a `session.delete` of an id, and behind the rebinding of its last route to another id, what each of its
+    /// readers selected is gone, at another root as well, and what another id's readers selected stands. It rejects a
+    /// delete or a replaced route that leaves the entries or frees another id's, a delete that frees those of its route's
+    /// project alone, and a replaced route that frees an id which another route still carries.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_delete_and_a_replaced_last_route_free_what_an_id_selected_for_each_reader() {
+        let config = default_test_config();
+        let (handler, _store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        bind_elsewhere(&handler, dir.path(), &config);
+        let assert_answered = async |channel: u16, sent: &str, answered: &str| {
+            let id = if [HER_FORK, HIS_FORK].contains(&channel) {
+                "fork"
+            } else {
+                "ses"
+            };
+            let answer = manifest_with(&handler, channel, id, note(sent)).await;
+            assert!(answer.contains(answered), "{channel}: {sent}: {answer}");
+        };
+        let of_ses = [HERS, HIS, NOBODYS_ELSEWHERE];
+        for channel in of_ses.into_iter().chain([HER_FORK, HIS_FORK]) {
+            assert_answered(channel, "the first text", "the first text").await;
+        }
+
+        let deleted = answer_on(&handler, HERS, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        for channel in of_ses {
+            assert_answered(channel, "the second text", "the second text").await;
+        }
+        assert_answered(HER_FORK, "the second text", "the first text").await;
+
+        let rebind_to_ses = |channel: u16| {
+            let of_ses = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            handler.bind_route(test_route(channel), of_ses);
+        };
+        rebind_to_ses(HER_FORK);
+        assert_answered(HIS_FORK, "the second text", "the first text").await;
+        rebind_to_ses(HIS_FORK);
+        bind_persons(&handler, &root, &config);
+        for channel in [HER_FORK, HIS_FORK] {
+            assert_answered(channel, "the second text", "the second text").await;
+        }
+        for channel in of_ses {
+            assert_answered(channel, "the third text", "the second text").await;
+        }
+    }
+
     /// A pass on a person's own live route costs the guard no read of the store behind her first accepted one. The control:
     /// ahead of it, and for a person whom a stored mark refuses, the store is asked.
     #[tokio::test(flavor = "current_thread")]
