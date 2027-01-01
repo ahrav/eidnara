@@ -2195,8 +2195,9 @@ stale or erase it there, and archive the workspace and export it again to a new 
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way back
 to its workspace: the keys are still taken there, so an import under that workspace stops and stores nothing of what was
-erased. A file that was written in another workspace, after an import there, has keys of its own: read into this one, it
-brings the erased text back. The same holds for a workspace that an import of the file wrote to. Under any other workspace, and under another
+erased. The same holds for a workspace that an import of the file wrote to. A file that was written in another
+workspace, after an import there, has keys of its own: read into this one, it brings the erased text back. Under any
+other workspace, and under another
 data root, the import stores what the file holds, a text among it that was erased in the old place.
 
 The file holds no reference that a host handed in, and no command's line counts them: the host hands in what it still
