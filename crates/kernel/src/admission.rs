@@ -249,7 +249,9 @@ pub struct MatchingDecisions {
     /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
     /// oldest; the walk tested every decision it would test of each newer commit it reached.
     pub cut: Option<i64>,
-    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
+    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope; with
+    /// `set_merged_matching_walk` on, also where it read several admitted scopes' decisions so, as one list, or
+    /// found a list of scopes with none admitted and read no decision.
     pub by_scope: bool,
 }
 
@@ -3782,6 +3784,8 @@ impl KernelStore {
     /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
     /// left out, with no cut. Otherwise the walk reads the commit index and passes over
     /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
+    /// With `set_merged_matching_walk` on, a prototype, up to eight admitted scopes are read through
+    /// the scope index as one list (`walk_scopes`), and a list with no admitted scope reads no decision.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
