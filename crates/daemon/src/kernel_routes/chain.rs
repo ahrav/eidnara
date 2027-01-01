@@ -226,7 +226,7 @@ pub(crate) fn caution(
 /// live, one for a head with no row or no label, and two for a labeled head.
 /// The explicit-search read runs a second statement over any approvals named
 /// by the head's latest own and lineage admissions.
-fn head_caution(
+pub(crate) fn head_caution(
     envelope: &Envelope<'_>,
     head_id: &str,
     head: &SupersessionRow,
@@ -756,8 +756,7 @@ impl HandlerCore {
     }
 }
 
-/// The lookup's answer for `ids` in `project`, read under `budget` inside one preview, with what `memo` holds of
-/// that preview's history.
+/// The lookup's answer for `ids` in `project`: [`chains_then`] with nothing read behind the entries.
 fn lookup(
     store: &kernel::KernelStore,
     project: &super::ProjectBinding,
@@ -766,20 +765,33 @@ fn lookup(
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
+    let route = (store, project, lists);
+    match chains_then(route, ids, memo, budget, |_, chains| Ok(chains)) {
+        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
+        Err(error) => state_only(KernelOutcome::from(error)),
+    }
+}
+
+/// What `then` makes of the entries of `ids` in the project, and the commit that both were read at: they are read under
+/// `budget` inside one preview, with what `memo` holds of that preview's history.
+pub(crate) fn chains_then<T>(
+    (store, project, lists): (&kernel::KernelStore, &super::ProjectBinding, &ScopeListSlot),
+    ids: &[String],
+    memo: &super::chain_memo::ChainMemo,
+    budget: &kernel::applicability::EvalBudget,
+    then: impl FnOnce(&Preview<'_>, Vec<ChainEntry>) -> Result<T, KernelError>,
+) -> Result<(i64, T), KernelError> {
     let mut filter = ScopeFilter::new(project);
     let bounds = Bounds {
         max_hops: MAX_CHAIN_HOPS,
         rows: MAX_CHAIN_ROWS,
         reply_bytes: MAX_CHAIN_REPLY_BYTES,
     };
-    let result = store.preview_within_budget(budget, |preview| {
+    store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
-        chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo))
-    });
-    match result {
-        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
-        Err(error) => state_only(KernelOutcome::from(error)),
-    }
+        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo))?;
+        then(preview, chains)
+    })
 }
 
 #[cfg(test)]

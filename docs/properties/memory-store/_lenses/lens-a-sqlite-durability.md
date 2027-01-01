@@ -277,7 +277,7 @@ manual `wal_checkpoint`, no `journal_size_limit`. The database runs on SQLite's
 default 1000-page autocheckpoint. Nothing in the codebase forces a checkpoint at
 shutdown or on a schedule. At HEAD
 `crates/memory-store/src/lib.rs#truncate_log` now forces one: behind
-the deletion of a session or of a project's memory, and in the daemon's pass or ahead
+the deletion of a session, of a project's memory or of one record, and in the daemon's pass or ahead
 of a drop's answer behind a write that cleared the text of a queued message or an open over a log that was
 not empty. The three `unchecked_transaction` read snapshots
 (5532, 5664, 8862) pin the WAL for their duration, and

@@ -14,14 +14,16 @@
 //! memory written through the daemon's commit.
 //! It holds no request to a deadline: a Find or a Read is worked to its end, whatever its `deadline_ms`, so no case and
 //! no generated sequence rests on an answer of it that a deadline cuts. Nor does it hold a lease to its `lease_ms`: one
-//! ends by a `result` or at a restart.
+//! ends by a `result`, by a `lapse` that names it, which ends no other, or at a restart.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time.
+//! keeps what each `write` of `memory` that took effect sent, and answers it, sent again, as the first time. The mode of
+//! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
+//! principal that handed them in.
 //! `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
@@ -33,18 +35,19 @@ use portable_contract::{
     CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
     CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent, NAME_BYTES, OfferForm,
-    Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm,
-    Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms, rank,
+    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
+    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
+    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
+    decode_request, expired, has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
 use crate::case::{
     CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, Quotation, REACH_WORD, Speaker, lacking_inference,
-    lacks_inference, of_contract,
+    lacks_inference, named_by_version_2, takes_form,
 };
 use crate::provider::{
     Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
@@ -86,7 +89,8 @@ const REVISION_STEP: u64 = 7;
 #[derive(Debug)]
 pub struct ScriptedProvider {
     versions: &'static [u32],
-    /// What a binding of version 1 lists, with the retention class that one of version 2 names beside it.
+    /// What the build lists, ahead of the cut that [`listed`](Self::listed) makes for the binding's version, with the
+    /// retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
     store: Store,
 }
@@ -129,6 +133,15 @@ struct Binding {
     lost: bool,
 }
 
+/// A reference that a host handed in to a record of its own. The store holds nothing else of that record.
+#[derive(Debug, PartialEq, Eq)]
+struct Reference {
+    /// The `order` of the last `refer` that took effect.
+    order: u64,
+    /// The key, the revision and the fields, until a `retire` or a delete of the workspace.
+    standing: Option<Candidate>,
+}
+
 #[derive(Debug, Default)]
 struct Store {
     scan_bound: usize,
@@ -138,8 +151,12 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
-    /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
+    /// What each `write` of `memory` that took effect sent and was answered, by the memory, the principal and the
+    /// `write_id`.
     receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
+    /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
+    /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.
+    references: HashMap<(Owner, String, String), Reference>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
@@ -148,7 +165,8 @@ struct Store {
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
     /// outlive the gateway that took them and a restart.
     parts: HashMap<[String; 3], Vec<Part>>,
-    /// How many of those parts, from the first, stood in a piece whose `result` was taken. The others wait.
+    /// How many of those parts, from the first, wait no more: those of a piece that came back with an output, usable or not,
+    /// or `refused`. Behind `cancelled` and `failed` the parts wait again.
     worked: HashMap<[String; 3], usize>,
     /// The lease that stands of a workspace's, which has one at a time.
     leases: HashMap<String, Lease>,
@@ -186,7 +204,7 @@ impl ScriptedProvider {
     }
 
     /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
-    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it in a [`run`](crate::run), and it
     /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
@@ -194,8 +212,8 @@ impl ScriptedProvider {
     }
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
-    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
-    /// other source name of its Bind is an alias the host chose, and names the first `durable` and the second
+    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since the name
+    /// of every other source of `new` is an alias there, and names the first `durable` and the second
     /// `transient`. One of version 1 names no retention class.
     #[must_use]
     pub fn both_versions() -> Self {
@@ -216,7 +234,9 @@ impl ScriptedProvider {
     /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. A `write` that
     /// took effect leaves a receipt under the memory it wrote to, the binding's principal and its `write_id`, which stands for
     /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
-    /// any gateway and behind a restart, and others are refused with `write_id_reused`.
+    /// any gateway and behind a restart, and others are refused with `write_id_reused`. A binding of version 2 lists
+    /// [`HOST_REFERENCES_SOURCE`] as well, with Find, `write` and the class `reference`: there the `order` of a `refer` tells
+    /// one sent again, a `write` leaves no receipt, and what stands and each last order stand behind a restart.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -229,6 +249,28 @@ impl ScriptedProvider {
                 .operations
                 .retain(|listed| *listed != Operation::Write);
             memory.operations.push(Operation::Write);
+        }
+        (listed.capabilities).retain(|of| of.source != HOST_REFERENCES_SOURCE);
+        listed.capabilities.push(Capability {
+            source: HOST_REFERENCES_SOURCE.into(),
+            operations: vec![Operation::Find, Operation::Write],
+            candidates: false,
+            retention: Some(Retention::Reference),
+        });
+        listed
+    }
+
+    /// The same provider with version 2 and with `capture`, over a fresh store. It lists `capture` of `memory` for every
+    /// binding and serves it as
+    /// [`optional_operations`](Self::optional_operations) does. Behind [`memory_only`](Self::memory_only) it lists what a
+    /// build of this source lists of `memory` less `write`, which [`with_write`](Self::with_write) adds.
+    #[must_use]
+    pub fn with_capture(self) -> Self {
+        let mut listed = Self::listing(self.capabilities).with_version_2();
+        for memory in &mut listed.capabilities {
+            if memory.source == MEMORY_SOURCE {
+                memory.operations.push(Operation::Capture);
+            }
         }
         listed
     }
@@ -257,10 +299,12 @@ impl ScriptedProvider {
     }
 
     /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
-    /// [`both_versions`](Self::both_versions) says.
+    /// [`both_versions`](Self::both_versions) says, and for version 1 none that version 2 alone defines.
     fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
-        (self.capabilities.iter())
-            .filter(move |of| version == CONTRACT_VERSION || of_contract(&of.source))
+        (self.capabilities.iter()).filter(move |of| match version {
+            CONTRACT_VERSION => of.source != HOST_REFERENCES_SOURCE,
+            _ => named_by_version_2(&of.source),
+        })
     }
 
     fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
@@ -307,6 +351,28 @@ impl ScriptedProvider {
         self.binding(gateway, &request.handle).filter(allowed)
     }
 
+    /// What an `offer` is answered where the binding may not hand each of its parts in, by the class that Bind's answer names
+    /// for the part's source: `denied` where one has none, being an alias, a source that Bind did not list or one that the
+    /// provider does not, and else `unsupported_use` where one is not `durable`.
+    fn unkept(&self, binding: &Binding, form: &CaptureForm) -> Option<CaptureBody> {
+        let CaptureForm::Offer(OfferForm { parts }) = form else {
+            return None;
+        };
+        let named = parts.iter().filter_map(|part| part.source.as_ref());
+        let classes = named.map(|source| {
+            let mut listed = self.listed(binding.version);
+            let own = listed.find(|of| of.source == *source && binding.names(source));
+            own.map(Capability::retention_class)
+        });
+        let classes: Vec<_> = classes.collect();
+        if classes.contains(&None) {
+            return Some(CaptureBody::Answered(CaptureOutcome::Denied));
+        }
+        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable));
+        let refusal = Refusal::UnsupportedUse;
+        (!is_kept).then_some(CaptureBody::Refused { refusal })
+    }
+
     /// Leases the parts that wait under the three names as one piece, or as many of them, from the first, as a `prompt`
     /// holds: one part always fits.
     fn lease(&mut self, of: [String; 3]) -> Result<CaptureOutcome, ProviderError> {
@@ -314,7 +380,7 @@ impl ScriptedProvider {
         let worked = store.worked.get(&of).copied().unwrap_or(0);
         let parts = store.parts.get(&of).map_or(&[][..], Vec::as_slice);
         let (mut prompt, mut end) = (String::new(), worked);
-        for Part { id, by, text } in &parts[worked..] {
+        for Part { id, by, text, .. } in &parts[worked..] {
             let head = json!({"id": id, "by": by, "bytes": text.len()});
             let part = format!("{head}\n{text}\n");
             if prompt.len() + part.len() > MAX_WORK_PROMPT_BYTES {
@@ -338,7 +404,8 @@ impl ScriptedProvider {
         Ok(CaptureOutcome::Work(work))
     }
 
-    /// Ends the lease that the `result` names, where it stands for the three names, and stores what its output yields.
+    /// Ends the lease that the `result` names, where it stands for the three names, and stores what its output yields. An
+    /// outcome stores nothing: behind `refused` the piece is given up, and behind the two others its parts wait again.
     fn take(
         &mut self,
         of: &[String; 3],
@@ -352,9 +419,15 @@ impl ScriptedProvider {
             return Ok(CaptureOutcome::Expired);
         };
         self.store.leases.remove(workspace);
+        let answer: Vec<Quotation> = match &result.result {
+            WorkResult::Output(output) => serde_json::from_str(output).unwrap_or_default(),
+            WorkResult::Outcome(WorkOutcome::Refused) => Vec::new(),
+            WorkResult::Outcome(WorkOutcome::Cancelled | WorkOutcome::Failed) => {
+                return Ok(CaptureOutcome::Taken);
+            }
+        };
         let start = self.store.worked.insert(of.clone(), end).unwrap_or(0);
         let piece = &self.store.parts[of][start..end];
-        let answer: Vec<Quotation> = serde_json::from_str(&result.output).unwrap_or_default();
         let summaries = answer.iter().filter_map(|entry| summary(piece, entry));
         for summary in summaries.collect::<Vec<_>>() {
             let content = MemoryContent {
@@ -368,12 +441,17 @@ impl ScriptedProvider {
         Ok(CaptureOutcome::Taken)
     }
 
-    /// Whether the binding serves a `write` of the source. The provider lists it for `memory` alone, so no alias passes,
-    /// unlike in [`serves`](Self::serves).
-    fn serves_write(&self, binding: &Binding, source: &str) -> bool {
+    /// Whether the binding serves the `write`. The provider lists it for `memory` and the references alone, so no alias
+    /// passes, unlike in [`serves`](Self::serves), and each of the two takes forms of its own.
+    fn serves_write(
+        &self,
+        binding: &Binding,
+        WriteRequest { source, form, .. }: &WriteRequest,
+    ) -> bool {
         binding.takes(Operation::Write.word())
             && binding.names(source)
             && self.lists(binding.version, source, Operation::Write)
+            && takes_form(source, form)
     }
 
     /// The visible row that holds the key, on which a Read of the key and a `write` of it rest alike.
@@ -422,6 +500,7 @@ impl ScriptedProvider {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
+            WriteForm::Refer(_) => Err(ProviderError("`memory` takes no `refer`".into())),
         }
     }
 
@@ -497,7 +576,8 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
-                && (request.sources.iter()).all(|entry| binding.names(&entry.source))
+                && (request.sources.iter())
+                    .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
             let outcome = ReachOutcome::Denied;
@@ -569,16 +649,27 @@ impl ScriptedProvider {
             })
             .collect();
         visible.sort_by_key(|row| Reverse(row.written));
-        let coverage = if visible.len() > self.store.scan_bound {
-            visible.truncate(self.store.scan_bound);
-            Coverage::Partial {
-                gap: Gap::ScanBound,
-                freshness,
-            }
-        } else {
-            Coverage::Complete { freshness }
-        };
-        (coverage, visible)
+        (self.store.bounded(&mut visible, freshness), visible)
+    }
+
+    /// The coverage of [`HOST_REFERENCES_SOURCE`], and the references of the binding's principal read up to the scan bound,
+    /// each as a candidate of its key, its revision and its fields. The provider is not told what the host's records are, so
+    /// what it searched is `stale`.
+    fn references(&self, binding: &Binding, query: &str) -> (Coverage, Vec<&Candidate>) {
+        if query_terms(query).is_empty() {
+            let freshness = Freshness::Current;
+            return (Coverage::Complete { freshness }, Vec::new());
+        }
+        if self.is_lost_to(binding) {
+            return (Coverage::Unavailable, Vec::new());
+        }
+        let mut standing: Vec<&Candidate> = (self.store.references.iter())
+            .filter(|(of, _)| of.0 == binding.owner && of.1 == binding.request.principal)
+            .filter_map(|(_, held)| held.standing.as_ref())
+            .collect();
+        standing.sort_by(|one, other| one.key.cmp(&other.key));
+        let coverage = self.store.bounded(&mut standing, Freshness::Stale);
+        (coverage, standing)
     }
 
     fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
@@ -715,6 +806,61 @@ impl Store {
             ..Self::default()
         }
     }
+
+    /// Cuts the visible records of a source at the scan bound, and what the source then reports.
+    fn bounded<T>(&self, visible: &mut Vec<T>, freshness: Freshness) -> Coverage {
+        if visible.len() > self.scan_bound {
+            visible.truncate(self.scan_bound);
+            let gap = Gap::ScanBound;
+            Coverage::Partial { gap, freshness }
+        } else {
+            Coverage::Complete { freshness }
+        }
+    }
+
+    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
+    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
+    fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
+        let (WriteForm::Refer(ReferForm { key, revision, .. })
+        | WriteForm::Retire(RetireForm { key, revision })) = form
+        else {
+            return WriteOutcome::Denied;
+        };
+        let (key, revision) = (key.clone(), *revision);
+        let of = (owner, principal, key.clone());
+        let held = self.references.get(&of);
+        let stands = held.and_then(|held| held.standing.as_ref());
+        let next = match (form, held) {
+            (WriteForm::Refer(ReferForm { order, fields, .. }), _) => {
+                let next = Reference {
+                    order: *order,
+                    standing: Some(Candidate {
+                        source: HOST_REFERENCES_SOURCE.into(),
+                        key: key.clone(),
+                        revision,
+                        fields: fields.clone(),
+                    }),
+                };
+                held.is_none_or(|held| next.order > held.order || next == *held)
+                    .then_some(next)
+            }
+            (WriteForm::Retire(_), Some(&Reference { order, .. }))
+                if stands.is_none_or(|stands| stands.revision == revision) =>
+            {
+                let standing = None;
+                Some(Reference { order, standing })
+            }
+            _ => None,
+        };
+        let Some(next) = next else {
+            return stands.map_or(WriteOutcome::Missing, |stands| WriteOutcome::Changed {
+                key,
+                revision: stands.revision,
+            });
+        };
+        self.references.insert(of, next);
+        WriteOutcome::Written { key, revision }
+    }
 }
 
 /// The summary of a quotation that stands in a part of the piece, and `None` for one that stands in none, holds no
@@ -817,13 +963,22 @@ impl Provider for ScriptedProvider {
                 Ok(None)
             }
             Statement::Delete { workspace } => {
-                let Store { owners, rows, .. } = &mut self.store;
+                let Store {
+                    owners,
+                    rows,
+                    references,
+                    ..
+                } = &mut self.store;
                 let owner = (owners.get(workspace))
                     .filter(|owner| matches!(owner, Owner::Workspace(_)))
                     .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
                 (rows.iter_mut())
                     .filter(|row| row.owner == *owner)
                     .for_each(|row| row.live = false);
+                // The order of each stands, as behind a `retire`.
+                (references.iter_mut())
+                    .filter(|(of, _)| of.0 == *owner)
+                    .for_each(|(_, held)| held.standing = None);
                 Ok(None)
             }
             Statement::Caution {
@@ -861,6 +1016,15 @@ impl Provider for ScriptedProvider {
                     "{source:?} is no source this provider serves from derived state"
                 )));
             }
+        }
+        Ok(())
+    }
+
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        let standing = self.store.leases.len();
+        (self.store.leases).retain(|_, lease| lease.work_id != work_id);
+        if self.store.leases.len() == standing {
+            return Err(ProviderError("no lease of that name stands".into()));
         }
         Ok(())
     }
@@ -994,14 +1158,19 @@ impl Provider for ScriptedProvider {
             let body = WriteBody::Refused { refusal };
             return Ok(WriteAnswer { request_id, body });
         }
-        // As for a Read, `denied` is decided from the binding alone, before any row is looked at.
+        // As for a Read, `denied` is decided ahead of every row: from the binding and the form alone.
         let binding = self
             .binding(gateway, &request.handle)
-            .filter(|binding| self.serves_write(binding, &request.source));
+            .filter(|binding| self.serves_write(binding, request));
         let request_id = Some(request.request_id.clone());
         let outcome = match binding {
             None => WriteOutcome::Denied,
             Some(binding) if self.is_lost_to(binding) => WriteOutcome::Unavailable,
+            Some(binding) if request.source == HOST_REFERENCES_SOURCE => {
+                let owner = binding.owner.clone();
+                let principal = binding.request.principal.clone();
+                self.store.refer(owner, principal, &request.form)
+            }
             Some(binding) => {
                 let owner = binding.owner.clone();
                 let author = binding.request.principal.clone();
@@ -1018,7 +1187,7 @@ impl Provider for ScriptedProvider {
                     return Ok(WriteAnswer { request_id, body });
                 }
                 let pair = match &request.form {
-                    WriteForm::Put(_) => None,
+                    WriteForm::Put(_) | WriteForm::Refer(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
                     WriteForm::Retire(form) => Some((&form.key, form.revision)),
                 };
@@ -1068,6 +1237,10 @@ impl Provider for ScriptedProvider {
         };
         let outcome = match self.capturing(gateway, &request) {
             None => CaptureOutcome::Denied,
+            Some(binding) if let Some(body) = self.unkept(binding, &request.form) => {
+                let request_id = Some(request.request_id);
+                return Ok(CaptureAnswer { request_id, body });
+            }
             Some(binding) if self.is_lost_to(binding) => CaptureOutcome::Unavailable,
             Some(binding) => {
                 let bind = &binding.request;
@@ -1076,7 +1249,9 @@ impl Provider for ScriptedProvider {
                 match request.form {
                     CaptureForm::Offer(OfferForm { parts }) => {
                         let held = self.store.parts.entry(of).or_default();
-                        for part in parts {
+                        for mut part in parts {
+                            // A kept part is content of `memory`, whether or not it says so, and is told again without it.
+                            part.source = None;
                             if !held.contains(&part) {
                                 held.push(part);
                             }
@@ -1135,6 +1310,11 @@ impl Provider for ScriptedProvider {
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
                 }
+                Some(binding) if source == HOST_REFERENCES_SOURCE => {
+                    let (coverage, references) = self.references(binding, &request.query);
+                    candidates.extend(references.into_iter().map(|entry| (place, entry)));
+                    coverage
+                }
                 Some(binding) => {
                     let (coverage, rows) = self.scan(binding, source, &request.query);
                     scanned.extend(rows.into_iter().map(|row| (place, row)));
@@ -1149,6 +1329,16 @@ impl Provider for ScriptedProvider {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
+        }
+        // Behind the rule of a lost store, which would take this report for a loss and report each source `unavailable`.
+        // Under version 2 a Find with no `candidates` member offers none to search; an empty list says there is none.
+        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        if of_version_2 && request.candidates.is_none() {
+            for report in &mut sources {
+                if self.takes(&report.source) && report.coverage != Coverage::Denied {
                     report.coverage = Coverage::Unavailable;
                 }
             }
@@ -1292,6 +1482,22 @@ mod tests {
         }
     }
 
+    /// A handle that was denied a `capture` ahead of the builder is denied it behind the builder too, and a new Bind is not.
+    #[test]
+    fn a_binding_made_ahead_of_capture_does_not_outlive_the_builder() {
+        let names = ["w", "p", "s"];
+        let kite = [["a-kite", "user", "delta"]];
+        let mut provider = ScriptedProvider::both_versions();
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let denied = CaptureBody::Answered(CaptureOutcome::Denied);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        let mut provider = provider.with_capture();
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let accepted = CaptureBody::Answered(CaptureOutcome::Accepted);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), accepted);
+    }
+
     /// The answer to an `offer` of parts, each an id, an author and a text, under a request id of its own.
     fn offered(
         provider: &mut ScriptedProvider,
@@ -1363,7 +1569,7 @@ mod tests {
     fn held(provider: &ScriptedProvider) -> HashSet<String> {
         let mut held = HashSet::new();
         for ([workspace, principal, session], parts) in &provider.store.parts {
-            for Part { id, by, text } in parts {
+            for Part { id, by, text, .. } in parts {
                 let by = match by {
                     Author::User => "user",
                     Author::Assistant => "assistant",
@@ -1380,6 +1586,98 @@ mod tests {
     const DENIED: CaptureBody = CaptureBody::Answered(CaptureOutcome::Denied);
     const TAKEN: CaptureBody = CaptureBody::Answered(CaptureOutcome::Taken);
     const EXPIRED: CaptureBody = CaptureBody::Answered(CaptureOutcome::Expired);
+
+    /// A hand-in of `k` at the order.
+    fn refer(order: u64) -> WriteForm {
+        WriteForm::Refer(ReferForm {
+            key: "k".into(),
+            revision: 7,
+            order,
+            fields: vec!["kite".into()],
+        })
+    }
+
+    /// A `write` on `g` of this source and form.
+    fn written(
+        provider: &mut ScriptedProvider,
+        handle: &str,
+        source: &str,
+        form: WriteForm,
+    ) -> WriteBody {
+        let request = WriteRequest {
+            request_id: "w".into(),
+            handle: handle.into(),
+            source: source.into(),
+            write_id: "a-lamp".into(),
+            deadline_ms: 1000,
+            form,
+        };
+        let extra = Map::new();
+        provider.write("g", &Sent { request, extra }).unwrap().body
+    }
+
+    /// Behind a `retire` the store holds the order under the workspace, the principal and the key, and nothing of the
+    /// revision or the fields, no receipt among it. The `put` behind them is the control of the receipts.
+    #[test]
+    fn a_retired_reference_leaves_its_order_and_no_receipt() {
+        let mut provider = ScriptedProvider::both_versions().with_write();
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
+        let binding = provider.store.gateways.get_mut("g").unwrap();
+        (binding.as_mut().unwrap().request.sources).push(HOST_REFERENCES_SOURCE.into());
+        let (key, revision) = ("k".to_owned(), 7);
+        let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
+        let (key, revision) = ("k".to_owned(), 7);
+        let retire = WriteForm::Retire(RetireForm { key, revision });
+        for form in [refer(4), retire] {
+            let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
+            assert_eq!(body, acknowledged);
+            assert!(provider.store.receipts.is_empty() && provider.store.rows.is_empty());
+        }
+        let (order, standing) = (4, None);
+        let of = (Owner::Workspace("w".into()), "p".into(), "k".into());
+        let held = HashMap::from([(of, Reference { order, standing })]);
+        assert_eq!(provider.store.references, held);
+        written(&mut provider, &handle, MEMORY_SOURCE, put());
+        assert_eq!(provider.store.receipts.len(), 1);
+    }
+
+    fn put() -> WriteForm {
+        let content = MemoryContent {
+            category: "DECISION".into(),
+            summary: "kite".into(),
+            rationale: String::new(),
+        };
+        WriteForm::Put(PutForm { content })
+    }
+
+    /// A build may list `write` of `host_references` alone: a `refer` is `written`, and a `put` of `memory` is denied. Rejects
+    /// a provider that asks for `write` of `memory` ahead of both.
+    #[test]
+    fn a_provider_that_lists_no_write_of_memory_takes_a_refer() {
+        let mut provider = ScriptedProvider::both_versions().with_write();
+        (provider.capabilities[0].operations).retain(|listed| *listed != Operation::Write);
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
+        let binding = provider
+            .store
+            .gateways
+            .get_mut("g")
+            .unwrap()
+            .as_mut()
+            .unwrap();
+        (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
+        let (key, revision) = ("k".to_owned(), 7);
+        for (source, form, outcome) in [
+            (
+                HOST_REFERENCES_SOURCE,
+                refer(1),
+                WriteOutcome::Written { key, revision },
+            ),
+            (MEMORY_SOURCE, put(), WriteOutcome::Denied),
+        ] {
+            let body = written(&mut provider, &handle, source, form);
+            assert_eq!(body, WriteBody::Answered(outcome), "{source}");
+        }
+    }
 
     /// A part that is worked makes no second piece, and each part that differs from it makes one further piece, which
     /// holds that part alone. Rejects a queue that tells a part by less than its id, its author, its text and its three
@@ -1466,7 +1764,7 @@ mod tests {
     /// another `work_id`. A part that is handed in while it stands makes a piece of its own. No answer but `taken` stores a
     /// statement or ends a lease.
     #[test]
-    fn a_lease_ends_by_its_own_result_or_at_a_restart_alone() {
+    fn a_lease_ends_by_its_own_result_or_at_a_restart() {
         let mut provider = ScriptedProvider::optional_operations();
         let words = "capture infer";
         let own = bound(&mut provider, "g", ["w", "p", "s"], words);
@@ -1536,6 +1834,132 @@ mod tests {
         assert_eq!(answer, TAKEN);
         let stated = ["User stated: kite", "User stated: lamp"];
         assert_eq!(summaries(&provider), stated);
+    }
+
+    /// An outcome ends its lease and stores nothing. Behind `refused` the piece is given up, also where its part is handed in
+    /// again; behind `cancelled` and `failed` it is leased again with no further `offer`, whole and under another `work_id`,
+    /// and the output that comes back then is stored once. A second outcome under either lease is `expired`, and so is one of another session.
+    #[test]
+    fn an_outcome_ends_its_lease_and_stores_nothing() {
+        let output = r#"[{"id":"k","quote":"kite","speaker":"user"}]"#;
+        let kite = [["k", "user", "kite"]];
+        for (outcome, waits_again) in [("refused", false), ("cancelled", true), ("failed", true)] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let words = "capture infer";
+            let own = bound(&mut provider, "g", ["w", "p", "s"], words);
+            let session = bound(&mut provider, "h", ["w", "p", "t"], words);
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let first = asked(&mut provider, "g", &own).expect("a piece");
+            let form = json!({"work_id": first.work_id, "outcome": outcome});
+            for (gateway, handle, answer) in [
+                ("h", &session, EXPIRED),
+                ("g", &own, TAKEN),
+                ("g", &own, EXPIRED),
+            ] {
+                let answered = sends(&mut provider, gateway, handle, "result", form.clone());
+                assert_eq!(answered, answer, "{outcome}, {gateway}");
+            }
+            assert_eq!(summaries(&provider), [""; 0], "{outcome}");
+            let second = asked(&mut provider, "g", &own);
+            assert_eq!(second.is_some(), waits_again, "{outcome}");
+            let Some(second) = second else {
+                assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+                assert_eq!(asked(&mut provider, "g", &own), None);
+                continue;
+            };
+            assert_eq!(second.prompt, first.prompt);
+            assert_ne!(second.work_id, first.work_id);
+            for (work_id, answer) in [(&first.work_id, EXPIRED), (&second.work_id, TAKEN)] {
+                let answered = returns(&mut provider, "g", &own, work_id, output);
+                assert_eq!(answered, answer, "{outcome}");
+            }
+            assert_eq!(summaries(&provider), ["User stated: kite"], "{outcome}");
+        }
+    }
+
+    /// A `lapse` ends the lease that it names and no other one, and errs where none of that name stands. The piece is leased
+    /// again with no wait, under another `work_id`, and the ended lease takes no result.
+    #[test]
+    fn a_lapse_ends_the_lease_that_it_names_alone() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let words = "capture infer";
+        let own = bound(&mut provider, "g", ["w", "p", "s"], words);
+        let other = bound(&mut provider, "h", ["v", "p", "s"], words);
+        for (gateway, handle) in [("g", &own), ("h", &other)] {
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, gateway, handle, &kite), ACCEPTED);
+        }
+        assert!(provider.lapse("w").is_err());
+        let first = asked(&mut provider, "g", &own).expect("a piece");
+        let theirs = asked(&mut provider, "h", &other).expect("another workspace's");
+        assert_eq!(asked(&mut provider, "g", &own), None);
+        provider.lapse(&first.work_id).expect("it stands");
+        assert!(provider.lapse(&first.work_id).is_err());
+        let late = returns(&mut provider, "g", &own, &first.work_id, "[]");
+        assert_eq!(late, EXPIRED);
+        let second = asked(&mut provider, "g", &own).expect("the piece again");
+        assert_eq!(second.prompt, first.prompt);
+        assert_ne!(second.work_id, first.work_id);
+        let answer = returns(&mut provider, "h", &other, &theirs.work_id, "[]");
+        assert_eq!(answer, TAKEN);
+    }
+
+    /// The class that Bind's answer names for the source of a part decides its `offer`, a `reference` source as a `transient`
+    /// one, and no part of one that is not `accepted` is held. A part that names `memory` is the part that names none.
+    #[test]
+    fn an_offer_is_decided_by_the_class_of_the_source_of_each_part() {
+        let refusal = Refusal::UnsupportedUse;
+        let refused = CaptureBody::Refused { refusal };
+        let part =
+            |id: &str, source: &str| json!({"id": id, "by": "user", "text": "t", "source": source});
+        for (class, answer) in [
+            (Retention::Durable, &ACCEPTED),
+            (Retention::Reference, &refused),
+            (Retention::Transient, &refused),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let mut listed = provider.capabilities.iter_mut();
+            let hosted = listed.find(|of| of.source == HOST_RECORDS_SOURCE);
+            hosted.expect("the host's records").retention = Some(class);
+            let handle = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let binding = provider.store.gateways.get_mut("g").unwrap();
+            binding.as_mut().unwrap().request.sources = ["memory", "host_records", "north"]
+                .map(str::to_owned)
+                .into();
+            let known = [["k", "user", "t"]];
+            assert_eq!(offered(&mut provider, "g", &handle, &known), ACCEPTED);
+            for (parts, answer, takes) in [
+                (vec![part("k", "memory")], &ACCEPTED, false),
+                (vec![part("a", "host_records")], answer, true),
+                (
+                    vec![part("b", "memory"), part("c", "host_records")],
+                    answer,
+                    true,
+                ),
+                (
+                    vec![part("d", "host_records"), part("e", "north")],
+                    &DENIED,
+                    true,
+                ),
+                (
+                    vec![part("e", "north"), part("d", "host_records")],
+                    &DENIED,
+                    true,
+                ),
+                (vec![part("f", "derived")], &DENIED, true),
+            ] {
+                let ahead = held(&provider);
+                let form = json!({ "parts": parts });
+                let answered = sends(&mut provider, "g", &handle, "offer", form);
+                assert_eq!(answered, *answer, "{class:?}, {parts:?}");
+                let is_held = held(&provider) != ahead;
+                assert_eq!(
+                    is_held,
+                    takes && *answer == ACCEPTED,
+                    "{class:?}, {parts:?}"
+                );
+            }
+        }
     }
 
     /// Each row is what the output says of a piece of six parts and the summaries it leaves. Rejects a provider that makes

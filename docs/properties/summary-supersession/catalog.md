@@ -309,7 +309,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - every agent request carries one guidance asset, and every correction renders through the one formatter
 Status: active
-Exercised: yes - `every_guidance_names_the_correction_markers_the_renderer_emits` checks all four assets against shapes the formatter produces; the plugin A1 golden test checks the re-exported asset bytes
+Exercised: yes - `every_guidance_names_the_correction_markers_the_renderer_emits` checks all eight assets, four of them for a route whose memory is off, against shapes the formatter produces; the plugin A1 golden test checks the re-exported asset bytes
 Guarantee: m0 splices, m0 footers, and m1 entries come from `correction_marker` with two forms; every guidance asset names the spliced, retraction, and footer shapes with the precedence sentence and lists the three shapes on its never-reproduce line; no asset holds text the secret scanner flags.
 Check: `always` - each asset's paragraph contains the formatter's shapes with the placeholder `name`, its never-reproduce line contains the three shapes, and scanning the asset finds no detection
 Fault/timing angle: none

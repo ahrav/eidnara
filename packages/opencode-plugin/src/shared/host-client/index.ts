@@ -76,5 +76,6 @@ export {
     type PublicationDiagnostics,
     type RequestOptions,
     type RouteTarget,
+    type StoredProject,
     sameDaemonId,
 } from "./types";

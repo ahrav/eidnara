@@ -13,6 +13,19 @@
 > `transform-recorded-goldens.json`; `serve_native` remains until #993. Line
 > anchors into files #989 changed are as of their earlier recorded head.
 
+> Dated note, 2026-12-31, #2562: `authority.status`, `authority.seed`, and the
+> eleven `authority.drain` names left the dispatch with their three handlers, and
+> each is answered `unrecognized_request_shape`. `authority.prepare` stays, and
+> refuses a project that is not its route's with `authority_project_mismatch` behind
+> the read of the route's own binding, which can fail as
+> `authority_project_resolution_failed`, and ahead of its phase's own reads and
+> writes. A channel with no binding gets the same refusal with no read of the store,
+> so `bind_authority_route`'s silent skip no longer answers an administrative call. The
+> Memory Store keeps the four functions behind `authority.seed` and the drain
+> names, and no production path calls them. Gap G3 and bias 1 of
+> `portfolio-evaluation.md` and the lens files name the removed handlers as their
+> commits held them.
+
 Scope: five ranges of `crates/daemon/src/lib.rs`, about 7,857 production lines:
 `:139-3105`, `:3398-4542`, `:5591-6429`, `:7134-8005`, and `:8007-10040`, as
 fixed by
@@ -137,8 +150,6 @@ recognisable, or says what stands in for one.
 | `handle_session_recomp_value` (`:5995-6124`) | Session cache and boundary reset (`:6077`), plus a recomp command row (`:6060`, `:6114`) | **2 on the reset path** (`:6077` then `:6114`); 1 on `nothing_to_do` (`:6060`) | `command_id`, capped 1..=128 bytes (`:6008`); replay read at `:6015` | `{ok, disposition}` (`:6017-6020`, `:6066-6069`, `:6115-6118`) |
 | `handle_session_delete_value` (`:6126-6161`) | Deletes the session's durable rows, via `delete_session` (`:6140`) | 1 | **None** | `{ok, deleted_rows}` (`:6154`) |
 | `handle_authority_prepare_value` (`:7169-7265`) | Authority row transition (`:7187-7239`), then the route-to-identity mapping via `bind_authority_route` (`:7250`, durable at `:4420`) | **2 when the transition lands in `MODULE`** | `(context_store_uuid, project, domain)` (`:7177`) plus an expected `generation` on `complete`/`ack`/`abort` (`:7189`, `:7217`, `:7229`). `begin` takes no generation | `{ok, authority}` (`:7258`) |
-| `handle_authority_seed_value` (`:7267-7318`) | Authority seed rows | 1 | `(context_store_uuid, project, domain)` plus per-row `source_row_id` (`:7281-7291`) | `{ok, ...}` |
-| `handle_authority_drain_value` (`:7320-7427`) | Authority drain state machine (`:7345`, `:7366`, `:7400`) | 1 per call | `(context_store_uuid, project, domain)` plus `generation` on every action except `begin` (`:7355`, `:7388`), plus `coordinator_token` (`:7358`, `:7392`) | `{ok, authority}` (`:7413`) |
 | `handle_guidance_value` (`:7607-7723`) | `meta.guidance_date`, via `guidance_date_for_session` (`:7674`) committing at `:7751` | 0 or 1. **Can be 0 while returning success** | None | `{ok, bytes, hash, content_hash, preset, ...}` (`:7704-7722`); no field reports whether the date was persisted |
 | `handle_transform_unpaged_value` (`:8007-8615`) | Project mural artifact (`:8210`), history_summarizer side channels (`:8252`), pass traces (`:8262`, `:8332`, `:8560`), then the fenced cache-state commit inside `apply_once` | **3 or more, in separate transactions** | None at the handler. The cache-state commit is fenced by `row_version`/`revert_epoch` inside `apply_once` | `TransformResponse` with `committed` (`:8522`) |
 | `handle_state_sync_value` (`:8642-9125`) → `apply_state_sync_wire` (`:9127-9333`) | Full shadow state, via `apply_authority_state_sync` (`:9241-9285`), plus an in-memory capability flag (`:9288-9291`) | 1 durable, plus 1 in-memory effect | `shadow_generation` + `expected_shadow_seq` fence (`:9244-9245`); paged path adds `seed_id` + digest (`:8735-8748`) | `{ok, shadow_generation, shadow_seq, row_version, ...skipped/seeded counts}` (`:9292-9306`) |
@@ -146,11 +157,10 @@ recognisable, or says what stands in for one.
 | `handle_memory_classifier_run_task` → `MemoryClassifierRuntime::run_memory_classifier_task` (symbol anchors, verified at this branch's HEAD; the function was rewritten after the lens read) | MemoryClassifier receipt and attempt rows in the MemoryClassifier ledger (`begin_memory_classifier_receipt` before any producer, `begin_memory_classifier_attempt` before each start, `complete_memory_classifier_receipt` on every settled arm), plus one `memory_classification` observation per memory through `MemoryClassifierRuntime::record_classifications` | 1 receipt write before the model call, 1 attempt write per model, 1 kernel commit after an accepted result, then 1 receipt completion; the kernel commit precedes the completion | `command_id`, 1..=256 bytes (`handle_memory_classifier_run_task`), under the session's ledger session and the route's authority project, plus an `authority_generation` fence and a `leased_project` check (`run_memory_classifier_task`); the receipt binding digests `object_ids`, model chain, timeout, and template, schema, and prompt versions; the kernel commit key adds the route and authority-project digests (`classify_kernel_operation_key`) | Replayed receipt response (`replay_dream_task_response`, `read_dream_task_response`), `memory_classifier_request_conflict`, `memory_classifier_outcome_unknown`, or the request failure the receipt recorded |
 
 Read-only handlers in scope, listed for completeness and carrying no records:
-`handle_authority_status_value` (`:7134-7167`),
 `handle_prompt_surface_manifest_value` (`:7558-7605`),
 `handle_status_value` (`:7888-7976`), `handle_session_status_value`
 (`:6163-6429`). Listing them is a scope statement, not an argument that their
-consistency needs no property; `portfolio-evaluation.md` queues that as gap G3.
+consistency needs no property.
 
 ## Coordinator table
 
@@ -374,7 +384,7 @@ lines.
 | [h4c-todo-state-set-cannot-distinguish-a-repeat-from-a-first-write](#h4c-todo-state-set-cannot-distinguish-a-repeat-from-a-first-write) | safety | high |
 | [h4c-state-import-commit-clears-staging-on-every-outcome](#h4c-state-import-commit-clears-staging-on-every-outcome) | safety | high |
 | [h4c-state-sync-durable-write-and-capability-flag-are-not-replayed-together](#h4c-state-sync-durable-write-and-capability-flag-are-not-replayed-together) | safety | medium |
-| [h4c-authority-drain-finish-compares-two-caller-supplied-checksums](#h4c-authority-drain-finish-compares-two-caller-supplied-checksums) | safety | medium |
+| [h4c-authority-drain-finish-compares-two-caller-supplied-checksums](#h4c-authority-drain-finish-compares-two-caller-supplied-checksums) | safety (invalidated by #2562) | medium |
 | [stagelc-transform-page-session-map-has-no-removal-path](#stagelc-transform-page-session-map-has-no-removal-path) | safety | high |
 | [stagelc-transform-page-pending-cap-is-bypassed-by-a-known-session](#stagelc-transform-page-pending-cap-is-bypassed-by-a-known-session) | safety | high |
 | [stagelc-seed-pending-count-is-never-incremented](#stagelc-seed-pending-count-is-never-incremented) | safety | high |
@@ -433,14 +443,14 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet - no test in `lib.rs`'s inline module faults `bind_authority_route` after a successful authority transition. Searched the test module's function names for `authority` and `bind`; the matches cover status, drain, and generation mismatch, not this pairing.
+Exercised: not yet - no test in `lib.rs`'s inline module faults `bind_authority_route` after a successful authority transition. `crates/daemon/src/lib.rs#authority_prepare_acts_on_the_project_of_its_own_route` drives the four phases, faults the route read and the read of the seeded rows, and never the bind.
 Guarantee: An `authority.prepare` request that reports failure has committed no authority state transition.
 Check: `always` - for every `authority.prepare` response that is `PreparedOutcome::Error`, the authority row's `(state, generation)` equals its value immediately before the request. `always` because the error contract applies to every request, and a caller reading an error must be able to assume nothing moved.
 Fault/timing angle: The window is `:7246` (transition already committed, `row.state == "MODULE"`) to `:7250` (`bind_authority_route`). A failure inside `store.bind_authority_route` (`:4420-4424`) returns `Err`, which `:7249-7256` converts to `authority_route_binding_failed`, after the transition is durable.
-Required faults and enabling state: An authority transition whose result row has `state == "MODULE"`, so the `if` at `:7248` is entered. Then a store fault on `bind_authority_route` only. Note the guard at `:4417-4419`: if `facade_binding(channel)` fails the function returns `Ok(())` without writing, so the fault must be on the store call, not the binding lookup. **Constructible today, revised this disposition (F3):** a `BEFORE INSERT` trigger with `RAISE(ABORT, ...)` on `authority_route_bindings` (`memory-store:5124-5132`), installed through `execute_tag_sql_for_test`, fails exactly that call and nothing else in the request, since the transition arms write other tables. Two facts were checked before accepting the route: `RAISE(ABORT)` does fire under `ON CONFLICT ... DO UPDATE`, which is this statement's form, and `with_note_conn_fenced` (`memory-store:5323-5343`) delegates to the same `inner.with_conn_fenced` rather than a separate database, so a trigger installed through the tag-SQL seam applies.
+Required faults and enabling state: An authority transition whose result row has `state == "MODULE"`, so the `if` at `:7248` is entered. Then a store fault on `bind_authority_route` only. A request on a channel with no binding is refused ahead of the transition since #2562, so the fault must be on the store call, not the binding lookup. **Constructible today, revised this disposition (F3):** a `BEFORE INSERT` trigger with `RAISE(ABORT, ...)` on `authority_route_bindings` (`memory-store:5124-5132`), installed through `execute_tag_sql_for_test`, fails exactly that call and nothing else in the request, since the transition arms write other tables. Two facts were checked before accepting the route: `RAISE(ABORT)` does fire under `ON CONFLICT ... DO UPDATE`, which is this statement's form, and `with_note_conn_fenced` (`memory-store:5323-5343`) delegates to the same `inner.with_conn_fenced` rather than a separate database, so a trigger installed through the tag-SQL seam applies.
 Confidence: high - [evidence](evidence/h4c-authority-prepare-route-bind-is-a-second-transaction.md). Verified `bind_authority_route` is a durable store call, not an in-memory one, by reading `:4410-4425`. Verified the four transition arms at `:7187-7239` each commit independently before the bind.
-Existing check: none.
-Impact: The authority for a project is durably `MODULE` while the caller believes the prepare failed. The generation has advanced, so a retry of `ack` with the caller's remembered generation fails at `:7217-7226` with a generation mismatch, and the caller has no route mapping. Recovery needs an out-of-band read of `authority.status`.
+Existing check: `crates/daemon/src/lib.rs#authority_prepare_acts_on_the_project_of_its_own_route`, unaudited. Partial: it compares every row of the store around the answers `authority_project_mismatch`, `authority_project_resolution_failed` and `authority_checksum_failed`, and asserts the binding that a served `ack` wrote. It never reaches `authority_route_binding_failed`.
+Impact: The authority for a project is durably `MODULE` while the caller believes the prepare failed. The generation has advanced, so a retry of `ack` with the caller's remembered generation fails at `:7217-7226` with a generation mismatch, and the caller has no route mapping. No status method answers the row since #2562; a repeated `begin` is refused with a message that names the state it found.
 Open questions:
 
 - Should the route mapping be written inside the same transaction as the
@@ -1026,9 +1036,9 @@ a ledger, and on what that protection does not cover. The state-import commit
 clears its staging before it inspects the outcome, so a retryable failure costs the
 whole batch set. The state-sync durable write is fenced and its in-memory sibling
 effect is not, so the fence that makes a retry safe is also what stops the retry
-from completing the operation. And the authority drain's `finish` hands the store
-both sides of an integrity comparison the store then performs, which a sibling arm
-100 lines away does not do.
+from completing the operation. And the authority drain's `finish`, which #2562
+removed, handed the store both sides of an integrity comparison the store then
+performed, which a sibling arm 100 lines away does not do.
 
 ### h4c-state-import-commit-clears-staging-on-every-outcome
 
@@ -1077,8 +1087,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production
-Status: active
-Exercised: not yet - no inline test sends `authority.drain.finish` with `verified: true` and both checksum fields absent.
+Status: invalidated - #2562 removed `authority.drain.finish` and the ten other drain names with their handler, so no request reaches `authority_finish_drain`. The remaining fields describe the handler as it stood.
+Exercised: not yet - no inline test sent `authority.drain.finish` with `verified: true` and both checksum fields absent.
 Guarantee: The authority drain flip cannot be completed without an independently computed checksum agreement.
 Check: `always-or-unreached` - whenever `authority_finish_drain` accepts a flip, the compared checksums were computed by the store or the module, not supplied verbatim by the requester. `always-or-unreached` because a malformed or hostile finish request is an optional path that must be safe when taken.
 Fault/timing angle: None; this is an input-trust question, not a race. At `:7371-7382` the handler forwards `checksum_expected`, `checksum_actual`, and `verified` from the request body, defaulting the checksums to `""` and `verified` to `false`. The store's guard at `crates/memory-store/src/lib.rs:11911` is `if !all_steps || !verified || checksum_expected != checksum_actual`.
@@ -1088,12 +1098,8 @@ Existing check: none found.
 Impact: A finish request that asserts its own verification flips the authority without a real integrity comparison. `all_steps` still has to hold, so this is not a bare bypass.
 Open questions:
 
-- Who may send `authority.drain.finish`? The trust class decides whether this is
-  a hole or a rough edge. (needs human input)
-- `authority.drain.begin` has the weaker version of the same shape: `lease`
-  defaults to `""` and `lease_expires_at` to `0` at `:7336-7340`, with no second
-  predicate failing closed. Whether an empty lease token is accepted by
-  `authority_begin_drain` is unresolved and needs `memory-store`.
+- None since #2562: nobody may send `authority.drain.finish` or
+  `authority.drain.begin`, the two names the questions were about.
 
 ## Group D: coordinator bounds, removal, and accounting
 
@@ -1891,7 +1897,7 @@ check fields state.
   rather than by per-handler convention.
 - **A fence that protects the durable half and not the whole operation.**
   [h4c-state-sync-durable-write-and-capability-flag-are-not-replayed-together](#h4c-state-sync-durable-write-and-capability-flag-are-not-replayed-together),
-  [h4c-authority-drain-finish-compares-two-caller-supplied-checksums](#h4c-authority-drain-finish-compares-two-caller-supplied-checksums),
+  [h4c-authority-drain-finish-compares-two-caller-supplied-checksums](#h4c-authority-drain-finish-compares-two-caller-supplied-checksums) (invalidated by #2562),
   [stagelc-restart-drops-the-only-page-level-replay-guard](#stagelc-restart-drops-the-only-page-level-replay-guard).
   Three records where the protection exists and is scoped narrower than the
   operation it appears to protect. `expected_shadow_seq` makes a retry safe and
