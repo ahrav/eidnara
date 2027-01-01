@@ -703,3 +703,47 @@ async fn the_host_starts_source_capture_after_the_response_settles() {
     assert_eq!(live.rows.len(), 1);
     host.stop().await;
 }
+
+/// The harness is killed while the daemon makes a summary of its session: its connection ends with no word of a close.
+/// The host tells the daemon that the route is gone, the run has its two minutes, and is cancelled then at the runner.
+#[tokio::test(flavor = "current_thread")]
+async fn a_killed_harness_leaves_the_run_of_its_summary_two_minutes() {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let built = handler_with_store(Arc::clone(&producer), default_test_config());
+    let host = DaemonHost::start_over(built, Box::new(|| {}), false, "daemon-test").await;
+    let body = serde_json::to_vec(&request(big_messages())).unwrap();
+    let sent = host
+        .client
+        .request(host.route, body, RequestOptions::default());
+    watchdog(sent).await.unwrap();
+    watchdog(wait_for_count(&producer.await_outputs, 1)).await;
+
+    let DaemonHost {
+        core, client, gone, ..
+    } = host;
+    drop(client);
+    watchdog(gone).await.unwrap();
+    let retired = || {
+        let live = core.live_history_summarizer_sessions.lock().unwrap();
+        live.get("ses").is_none_or(|run| run.retired.is_cancelled())
+    };
+    tokio::time::pause();
+    pass(Duration::from_secs(119)).await;
+    let early = retired();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::resume();
+    watchdog(async {
+        while core
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .contains_key("ses")
+        {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+    })
+    .await;
+    assert!(!early, "the run has its two minutes");
+    assert_eq!(producer.cancels.lock().unwrap().len(), 1);
+}
