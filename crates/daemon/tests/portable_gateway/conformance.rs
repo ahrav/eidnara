@@ -969,11 +969,9 @@ fn a_restart_of_the_store_starts_another_daemon() {
     assert_ne!(library.daemon_pid(), ended);
 }
 
-/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
-/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
-#[test]
-#[should_panic(expected = "the daemon ended by itself")]
-fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+/// States `state` at a daemon that ended by itself, by another signal than the provider's, and is seen ended ahead of the
+/// statement.
+fn states_at_a_daemon_that_ended(state: &StoreState) {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
     let pid = library.daemon_pid();
@@ -988,7 +986,23 @@ fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
         assert!(Instant::now() < deadline, "the daemon runs on");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let _ = library.set_store(&StoreState::Unavailable);
+    let _ = library.set_store(state);
+}
+
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Unavailable);
+}
+
+/// Ahead of a pause it fails the statement at once: the wait for the stop reads that the daemon has ended. Rejects a
+/// provider that waits on for a stop that never comes.
+#[test]
+#[should_panic(expected = "the process stands stopped")]
+fn a_daemon_that_ended_ahead_of_a_stated_pause_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Paused);
 }
 
 /// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that

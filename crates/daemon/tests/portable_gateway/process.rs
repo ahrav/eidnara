@@ -1530,18 +1530,15 @@ impl Halted {
         Self(process)
     }
 
-    /// Halts the process and returns once the kernel reports it stopped, as the lifecycle tests wait for one.
-    pub(super) fn stopped(process: u32) -> Self {
-        let halted = Self::new(process);
-        let stat = format!("/proc/{process}/stat");
-        // The state is the first field behind the command's closing parenthesis.
-        while !std::fs::read_to_string(&stat)
-            .expect("the process's stat")
-            .rsplit_once(") ")
-            .is_some_and(|(_, rest)| rest.starts_with('T'))
-        {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+    /// Halts a child of this process and returns once the kernel reports it stopped, and fails where it has ended instead.
+    /// The child's status is left for its owner to take.
+    pub(super) fn stopped(child: u32) -> Self {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+        let halted = Self::new(child);
+        let told = WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+        let changed = waitid(WaitId::Pid(halted.0), told);
+        let stopped = matches!(&changed, Ok(Some(status)) if status.stopped());
+        assert!(stopped, "the process stands stopped: {changed:?}");
         halted
     }
 }
