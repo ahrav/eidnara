@@ -19,12 +19,14 @@ import {
     asksOfDecision,
     CELLS,
     type Cell,
+    enterOwn,
     extraction,
     hostTask,
     type Memory,
     makePlace,
     nameOf,
     readAll,
+    requireNothingAbove,
     runCells,
     type World,
 } from "./typed-walk";
@@ -625,11 +627,32 @@ describe("the typed walk", () => {
 });
 
 describe("the typed walk's refusals", () => {
+    /** The cases below want a path of 41 bytes at most. */
+    const short = realpathSync(tmpdir()).length > 30 ? "/tmp" : realpathSync(tmpdir());
+
+    it("take the caller's repository out of the environment, and look above a relative path", () => {
+        const { TMPDIR } = process.env;
+        const base = realpathSync(mkdtempSync(join(short, "a-")));
+        try {
+            process.env.GIT_DIR = base;
+            enterOwn(base);
+            expect([process.env.GIT_DIR, process.env.TMPDIR]).toEqual([undefined, base]);
+            const room = join(base, "room");
+            mkdirSync(room);
+            const named = relative(process.cwd(), room);
+            requireNothingAbove(named);
+            writeFileSync(join(base, "AGENTS.md"), "");
+            expect(() => requireNothingAbove(named)).toThrow(`below ${join(base, "AGENTS.md")}`);
+        } finally {
+            if (TMPDIR === undefined) delete process.env.TMPDIR;
+            else process.env.TMPDIR = TMPDIR;
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
     /** Runs the script with programs on its path that only leave a mark, in a temporary directory of `length` bytes. */
     function start(length?: number, above?: string, mode = 0o700) {
-        // The cases below want a path of 41 bytes.
-        const base = realpathSync(tmpdir());
-        const dir = mkdtempSync(join(base.length > 30 ? "/tmp" : base, "w-"));
+        const dir = mkdtempSync(join(short, "w-"));
         try {
             const mark = join(dir, "started");
             for (const name of ["cargo", "git", "node", "npm", "opencode"]) {

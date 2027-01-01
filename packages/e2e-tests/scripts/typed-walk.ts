@@ -42,7 +42,11 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
-import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
+import {
+    detectHarnessRuntimeSources,
+    ensurePiInstall,
+    requireStartedOpencode,
+} from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { startBedrockProduct } from "../src/bedrock-peer/product";
@@ -743,9 +747,15 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
     }
 }
 
-/** Throws where the cells could not stand below `own`, before anything is started. */
-function refuseUnfit(own: string): void {
-    // The data root of each cell has a name of this one's length.
+/**
+ * Makes `own` the temporary directory of this process and takes the caller's repository out of its environment. Throws where
+ * no session could stand below `own`, before anything is started.
+ */
+export function enterOwn(own: string): void {
+    process.env.TMPDIR = own;
+    // A repository that the caller's Git goes by is not the sessions'.
+    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+    // The data root of each session has a name of this one's length.
     requireShortRoot(createIsolatedEnv().dataDir);
     requireTrustedAncestors(own);
     // Four cells want no repository above them, and the harnesses would go by a person's own files there.
@@ -755,8 +765,8 @@ function refuseUnfit(own: string): void {
 /** Throws where a directory at or above `own` holds a repository or what Pi or OpenCode would read there. */
 export function requireNothingAbove(own: string): void {
     const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
-    const above = [own];
-    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
+    const above = [realpathSync(own)];
+    for (let dir = above[0] as string; dir !== dirname(dir); ) above.unshift((dir = dirname(dir)));
     for (const dir of above)
         for (const name of [...names, ...INSTRUCTION_FILES])
             if (existsSync(join(dir, name)))
@@ -768,24 +778,19 @@ export function requireNothingAbove(own: string): void {
 async function main(): Promise<number> {
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "tw-"))));
-    process.env.TMPDIR = own;
-    // A repository that the caller's Git goes by is not the cells'.
-    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
     const stop = new AbortController();
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
     try {
-        refuseUnfit(own);
+        enterOwn(own);
         for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
             const found = detect();
             if (!found.ok) throw new Error(found.skipReason);
         }
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(sources.reason);
-        const started = realpathSync(Bun.which("opencode") ?? "");
-        if (started !== join(sources.sources.opencodeRoot, "opencode.exe"))
-            throw new Error(`${started} is not the pinned OpenCode beside it`);
+        requireStartedOpencode();
         for (const built of [HOST_BIN, TASK_BIN])
             if (!isExecutableFile(built)) throw new Error(`${built} is not built`);
         // Ahead of `isolate`, which keeps npm from the registry.

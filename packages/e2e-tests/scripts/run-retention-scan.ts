@@ -7,8 +7,8 @@
  * Where a payload is built, it runs the four once more with search admission installed.
  *
  * Run it with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most and does not lie below `/tmp`,
- * whose files a host may keep in memory, and neither it nor a directory above it holds a repository or what Pi or
- * OpenCode would read. From the repository's root:
+ * whose files a host may keep in memory. Neither it nor a directory above it holds a repository or what Pi or OpenCode
+ * would read, or can be written by the group or others unless it is sticky. From the repository's root:
  *
  *     bun packages/e2e-tests/scripts/run-retention-scan.ts
  *
@@ -29,27 +29,32 @@
  * `src/retention-report.ts`), and 1 otherwise.
  */
 
-import { mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
-import { createIsolatedEnv } from "../src/opencode-runner/spawn";
+import { requireTrustedAncestors } from "../src/atomic-publish";
+import {
+    detectHarnessRuntimeSources,
+    ensurePiInstall,
+    requireStartedOpencode,
+} from "../src/bedrock-peer/harness-runtime";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { HARNESSES, linesOf, PREAMBLE, type Shown, verdictOf } from "../src/retention-report";
 import { runSession } from "../src/retention-sessions";
-import { requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV } from "../src/rust-runner/payload-host";
 import { isolate } from "./pair-memory";
-import { requireNothingAbove } from "./typed-walk";
+import { enterOwn } from "./typed-walk";
 
 /** Makes the run's own directory in `TMPDIR`, and throws where that is none for a run. */
 function makeOwn(): string {
     const { TMPDIR } = process.env;
     if (!TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
     const parent = realpathSync(TMPDIR);
-    if (`${parent}/`.startsWith("/tmp/"))
+    const shared = existsSync("/tmp") ? realpathSync("/tmp") : "/tmp";
+    if (`${parent}/`.startsWith(`${shared}/`))
         throw new Error(`TMPDIR is ${parent}: name a directory that does not lie below /tmp`);
+    requireTrustedAncestors(parent);
     return noteFixtureRoot(mkdtempSync(join(parent, "rs-")));
 }
 
@@ -65,21 +70,19 @@ function payloadManifest(): string | undefined {
 
 async function main(): Promise<number> {
     const own = makeOwn();
-    process.env.TMPDIR = own;
     // The daemon outlives this process, so a signal ends the run at the session's next turn, and the session closes.
     const stop = new AbortController();
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
     try {
-        // The data root of each session has a name of this one's length.
-        requireShortRoot(createIsolatedEnv().dataDir);
-        requireNothingAbove(own);
+        enterOwn(own);
         for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
             const found = detect();
             if (!found.ok) throw new Error(found.skipReason);
         }
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(sources.reason);
+        requireStartedOpencode();
         // Ahead of `isolate`, which keeps npm from the registry.
         ensurePiInstall();
         const manifest = payloadManifest();
