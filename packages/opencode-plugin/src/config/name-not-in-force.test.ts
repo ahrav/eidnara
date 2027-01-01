@@ -47,7 +47,16 @@ test.each([
 
 test("a_name_not_in_force_is_not_said_of_a_name_that_stands", () => {
     process.env.EIDNARA_TEST_NAME = "$x";
-    const names = ["a$b", "50%", "a<b>", "{mirel}", "{environment}", "<alice@example.com>", "José"];
+    const names = [
+        "a$b",
+        "50%",
+        "50% ops 50% dev",
+        "a<b>",
+        "{mirel}",
+        "{environment}",
+        "<alice@example.com>",
+        "José",
+    ];
     const loads = [...names, "{env:EIDNARA_TEST_NAME}"].map(loadNamed);
     delete process.env.EIDNARA_TEST_NAME;
     expect(loads.map(({ name }) => name)).toEqual([...names, "$x"]);
