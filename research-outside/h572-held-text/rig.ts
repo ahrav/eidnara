@@ -53,7 +53,11 @@ export function startDaemon(name: string): string {
     if (Buffer.byteLength(root) > 84) throw new Error(`the data root's path is over 84 bytes: ${root}`);
     for (const dir of [join(SCRATCH, "home"), join(SCRATCH, "config")]) mkdirSync(dir, { recursive: true });
     mkdirSync(root, { mode: 0o700 });
-    const started = host(root, ["start", "--payload-dir", payloadDir()]);
+    // With `H572_PAYLOAD_DIR` and `H572_PAYLOAD_DIGEST` the rig starts the production payload they name, which a plain
+    // release build takes; else a development payload, which a build with debug assertions takes.
+    const [dir, digest] = [process.env.H572_PAYLOAD_DIR, process.env.H572_PAYLOAD_DIGEST];
+    const payload = dir && digest ? [dir, "--payload-manifest-digest", digest] : [payloadDir()];
+    const started = host(root, ["start", "--payload-dir", ...payload]);
     if (started.status !== 0) throw new Error(`start failed: ${started.out} ${started.err}`);
     return root;
 }

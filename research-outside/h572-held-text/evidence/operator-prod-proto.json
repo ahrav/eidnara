@@ -1,0 +1,223 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto-plain",
+  "sha256": "640067f3aef51c43375b8d2f002a5fb78575862c9f8cf437d2144a787d3c2cc3"
+ },
+ "at": "2027-01-01T18:18:10.475Z",
+ "acts": [
+  {
+   "act": "nothing",
+   "done": null,
+   "heldAhead": 6,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.37192099999992934,
+    "bytes": 111,
+    "moved": null
+   },
+   "witnessReads": {
+    "content": 6
+   },
+   "moved": 0,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 0
+  },
+  {
+   "act": "erase-record",
+   "done": {
+    "command": "eidnara-host workspace erase-record --key mem_d1484713511b63fab3579ef761141e0a --workspace ws-operator --operator seat-h572",
+    "status": 1,
+    "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+    "err": "eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites a",
+    "ms": 4791.527065
+   },
+   "heldAhead": 6,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 2.725741999998718,
+    "bytes": 963,
+    "moved": [
+     {
+      "source": "memory",
+      "key": "mem_d1484713511b63fab3579ef761141e0a",
+      "revision": 1,
+      "outcome": "missing"
+     }
+    ]
+   },
+   "witnessReads": {
+    "missing": 1,
+    "content": 5
+   },
+   "moved": 1,
+   "named": 1,
+   "namedRight": 1,
+   "missed": 0
+  },
+  {
+   "act": "archive",
+   "done": {
+    "command": "eidnara-host workspace archive --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"state\":\"archived\",\"at\":\"2027-01-01T18:18:15Z\"}",
+    "err": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h572.mkyqlc/op-944560",
+    "ms": 14.39393200000086
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.7577209999999468,
+    "bytes": 612,
+    "moved": [
+     {
+      "source": "memory",
+      "key": "mem_9e040828121b21a810ec537221348f37",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_d848188d78d5915833346c6be8c2b83f",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_f125bd2fae3d3ec6e76105b675ab86d8",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_1afdb2d100e85fa8b9beb0db98ac3aa5",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_1ad7367207f8437437b9650e23539acd",
+      "revision": 1,
+      "outcome": "missing"
+     }
+    ]
+   },
+   "witnessReads": {
+    "missing": 5
+   },
+   "moved": 5,
+   "named": 5,
+   "namedRight": 5,
+   "missed": 0
+  },
+  {
+   "act": "restore-then-read-again",
+   "done": {
+    "command": "eidnara-host workspace restore --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"state\":\"open\"}",
+    "err": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h572.mkyqlc/op-944560",
+    "ms": 15.172331000001577
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.24056000000018685,
+    "bytes": 112,
+    "moved": null
+   },
+   "witnessReads": {
+    "content": 5
+   },
+   "moved": 0,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 0
+  },
+  {
+   "act": "delete-memory",
+   "done": {
+    "command": "eidnara-host workspace delete-memory --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"joined\":[],\"state\":\"done\"}",
+    "err": "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data",
+    "ms": 4997.7229670000015
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 1.2017309999991994,
+    "bytes": 612,
+    "moved": [
+     {
+      "source": "memory",
+      "key": "mem_9e040828121b21a810ec537221348f37",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_d848188d78d5915833346c6be8c2b83f",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_f125bd2fae3d3ec6e76105b675ab86d8",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_1afdb2d100e85fa8b9beb0db98ac3aa5",
+      "revision": 1,
+      "outcome": "missing"
+     },
+     {
+      "source": "memory",
+      "key": "mem_1ad7367207f8437437b9650e23539acd",
+      "revision": 1,
+      "outcome": "missing"
+     }
+    ]
+   },
+   "witnessReads": {
+    "missing": 5
+   },
+   "moved": 5,
+   "named": 5,
+   "namedRight": 5,
+   "missed": 0
+  }
+ ]
+}

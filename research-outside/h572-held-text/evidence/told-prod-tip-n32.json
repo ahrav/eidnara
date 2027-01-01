@@ -1,0 +1,518 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip-plain",
+  "sha256": "e5992e8d8dc8c637db7c8099806d4b53c27368eb4e2f3f63857abae7388bf988"
+ },
+ "n": 32,
+ "later": 40,
+ "at": "2027-01-01T18:17:53.415Z",
+ "moves": [
+  {
+   "key": "mem_f3466f98ec4b782b46b602af88c53116",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w74",
+    "outcome": "written",
+    "key": "mem_f3466f98ec4b782b46b602af88c53116",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_aaf5684e394834674a1cbbda58d5c049",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w75",
+    "outcome": "written",
+    "key": "mem_aaf5684e394834674a1cbbda58d5c049",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_ad3c8af8fbffcf960202a00ce7b57078",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w76",
+    "outcome": "written",
+    "key": "mem_ad3c8af8fbffcf960202a00ce7b57078",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_e8479a74fe7438f26f1358d3fbb5076b",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w77",
+    "outcome": "written",
+    "key": "mem_e8479a74fe7438f26f1358d3fbb5076b",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_7f5fcb3e21f9a1721d2a083b33ce0518",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w78",
+    "outcome": "written",
+    "key": "mem_7f5fcb3e21f9a1721d2a083b33ce0518",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_aa15c827e7c80bbf9fc1731bf6f09c58",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w79",
+    "outcome": "written",
+    "key": "mem_aa15c827e7c80bbf9fc1731bf6f09c58",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_0f0be442c4cafb3335b8e4cfda4460d6",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w80",
+    "outcome": "written",
+    "key": "mem_0f0be442c4cafb3335b8e4cfda4460d6",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_cbbbdfeef5d20ba8f08133f304a75590",
+   "kind": "correct",
+   "answer": {
+    "request_id": "g3-w81",
+    "outcome": "written",
+    "key": "mem_cbbbdfeef5d20ba8f08133f304a75590",
+    "revision": 2
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": 20
+  },
+  {
+   "key": "mem_5dd91cd24a7f05bb4bf813dffc34bf6a",
+   "kind": "retire",
+   "answer": {
+    "request_id": "g3-w82",
+    "outcome": "written",
+    "key": "mem_5dd91cd24a7f05bb4bf813dffc34bf6a",
+    "revision": 1
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": null
+  },
+  {
+   "key": "mem_5e719856d564116c025c193cb5472156",
+   "kind": "retire",
+   "answer": {
+    "request_id": "g3-w83",
+    "outcome": "written",
+    "key": "mem_5e719856d564116c025c193cb5472156",
+    "revision": 1
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": null
+  },
+  {
+   "key": "mem_d4e7f0ebb7f226ac5e3e201ed597a442",
+   "kind": "retire",
+   "answer": {
+    "request_id": "g3-w84",
+    "outcome": "written",
+    "key": "mem_d4e7f0ebb7f226ac5e3e201ed597a442",
+    "revision": 1
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": null
+  },
+  {
+   "key": "mem_48297830885f49a0545bf4a0cfdd7aea",
+   "kind": "retire",
+   "answer": {
+    "request_id": "g3-w85",
+    "outcome": "written",
+    "key": "mem_48297830885f49a0545bf4a0cfdd7aea",
+    "revision": 1
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": null
+  },
+  {
+   "key": "mem_0b1ba96733f3d7b137da5e3caed8dc51",
+   "kind": "erase",
+   "answer": {
+    "status": 0,
+    "out": "{\"joined\":[],\"state\":\"done\"}",
+    "err": "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h572.mkyqlc/told-944069"
+   },
+   "toldAtAnswer": null,
+   "toldAfterMs": null,
+   "impliedByFindAtAnswer": null
+  }
+ ],
+ "summary": {
+  "moved": 13,
+  "toldByAnAnswer": 0,
+  "toldOfAnUnmovedPair": 0,
+  "impliedByAFind": 8,
+  "neverToldIn": 40,
+  "namedUnwatched": 0,
+  "movedAndNamedUnwatchedAhead": 0,
+  "movedAndNeitherToldNorNamedUnwatched": 13,
+  "readAgain": {
+   "changed": 8,
+   "missing": 5,
+   "content": 19
+  },
+  "readsThatDisagreeWithTheChange": 0
+ },
+ "disagreements": [],
+ "steps": [
+  {
+   "step": 1,
+   "what": "find lighthouse1",
+   "outcome": "complete",
+   "ms": 1.2052309999999125,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 2,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.886410000000069,
+   "bytes": 281,
+   "moved": 0
+  },
+  {
+   "step": 3,
+   "what": "find lighthouse3",
+   "outcome": "complete",
+   "ms": 0.4387910000004922,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 4,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.5483000000003813,
+   "bytes": 281,
+   "moved": 0
+  },
+  {
+   "step": 5,
+   "what": "find lighthouse5",
+   "outcome": "complete",
+   "ms": 0.27833000000009633,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 6,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.5114709999998013,
+   "bytes": 281,
+   "moved": 0
+  },
+  {
+   "step": 7,
+   "what": "find lighthouse7",
+   "outcome": "complete",
+   "ms": 0.26393999999982043,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 8,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.4729799999995521,
+   "bytes": 281,
+   "moved": 0
+  },
+  {
+   "step": 9,
+   "what": "find lighthouse9",
+   "outcome": "complete",
+   "ms": 0.23110999999971682,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 10,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.4126409999998941,
+   "bytes": 281,
+   "moved": 0
+  },
+  {
+   "step": 11,
+   "what": "find lighthouse11",
+   "outcome": "complete",
+   "ms": 0.23474999999962165,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 12,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.3926899999996749,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 13,
+   "what": "find lighthouse13",
+   "outcome": "complete",
+   "ms": 0.2359199999991688,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 14,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.37813099999948463,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 15,
+   "what": "find lighthouse15",
+   "outcome": "complete",
+   "ms": 0.2213899999997011,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 16,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.37766999999985273,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 17,
+   "what": "find lighthouse17",
+   "outcome": "complete",
+   "ms": 0.2802900000006048,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 18,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.45022100000005594,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 19,
+   "what": "find lighthouse19",
+   "outcome": "complete",
+   "ms": 0.249960000000101,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 20,
+   "what": "find quayside",
+   "outcome": "complete",
+   "ms": 1.1727309999996578,
+   "bytes": 1303,
+   "moved": 0
+  },
+  {
+   "step": 21,
+   "what": "find lighthouse21",
+   "outcome": "complete",
+   "ms": 0.22769999999945867,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 22,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.4222010000003138,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 23,
+   "what": "find lighthouse23",
+   "outcome": "complete",
+   "ms": 0.23478999999952066,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 24,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.37617000000045664,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 25,
+   "what": "find lighthouse25",
+   "outcome": "complete",
+   "ms": 0.25165999999990163,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 26,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.38595100000020466,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 27,
+   "what": "find lighthouse27",
+   "outcome": "complete",
+   "ms": 0.22017999999934545,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 28,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.394310000000587,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 29,
+   "what": "find lighthouse29",
+   "outcome": "complete",
+   "ms": 0.21803999999974621,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 30,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.40797099999963393,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 31,
+   "what": "find lighthouse31",
+   "outcome": "complete",
+   "ms": 0.20846999999957916,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 32,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.3684800000000905,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 33,
+   "what": "find lighthouse33",
+   "outcome": "complete",
+   "ms": 0.2350109999997585,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 34,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.38861999999971886,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 35,
+   "what": "find lighthouse35",
+   "outcome": "complete",
+   "ms": 0.22383999999965454,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 36,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.4004609999992681,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 37,
+   "what": "find lighthouse37",
+   "outcome": "complete",
+   "ms": 0.23966999999993277,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 38,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.41947999999956664,
+   "bytes": 283,
+   "moved": 0
+  },
+  {
+   "step": 39,
+   "what": "find lighthouse39",
+   "outcome": "complete",
+   "ms": 0.23681999999917025,
+   "bytes": 112,
+   "moved": 0
+  },
+  {
+   "step": 40,
+   "what": "read fresh",
+   "outcome": "content",
+   "ms": 0.37120099999992817,
+   "bytes": 283,
+   "moved": 0
+  }
+ ]
+}

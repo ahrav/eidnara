@@ -1,0 +1,36 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip-plain",
+  "sha256": "e5992e8d8dc8c637db7c8099806d4b53c27368eb4e2f3f63857abae7388bf988"
+ },
+ "at": "2027-01-01T18:18:46.483Z",
+ "m": 256,
+ "seconds": 6,
+ "summary": {
+  "probes": 18087,
+  "kinds": {
+   "read-held": 5872,
+   "read-never-written": 6164,
+   "find-no-match": 6051
+  },
+  "changes": 489,
+  "keysChanged": 222,
+  "toldAndMoved": 222,
+  "movedNeverTold": 0,
+  "toldNotMoved": 0,
+  "unmoved": 34,
+  "toldBy": {
+   "moved": 0,
+   "itsOwnRead": 222
+  },
+  "toldTwice": 0,
+  "namedNotHeld": 0,
+  "staleContent": 0,
+  "msFromWrittenToTold": {
+   "least": -34.957978999998886,
+   "median": 99.47812999999951,
+   "p90": 326.93763300000046,
+   "greatest": 673.5307680000005
+  }
+ }
+}
