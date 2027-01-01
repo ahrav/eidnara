@@ -1334,19 +1334,26 @@ fn apply(
                 if plan.states_a_persons_own(spec) {
                     // The statement is stored as capture stores a sentence that the user typed and that it approved:
                     // a capture row that opens with the user's label, and behind it a statement record admitted as
-                    // the user's explicit word. No model reads it on the way.
-                    let sentence = crate::memory_capture::ReviewedSentence {
+                    // the user's explicit word, both kept for the route's principal where it names one. No model
+                    // reads it on the way.
+                    let project = &plan.project;
+                    let is_own = project.principal().is_some();
+                    let scope = decision_scope(
+                        envelope,
+                        project,
+                        is_own,
+                        &mut scopes_ready,
+                        &mut domains_ready,
+                        refused,
+                    )?;
+                    let stated = crate::memory_capture::StatedSentence {
                         session: &plan.reporter.session_id,
-                        message: &spec.object_id,
-                        text: &spec.payload.summary,
+                        hand_in: &spec.object_id,
                         sentence: &spec.payload.summary,
                         category: &spec.decision_kind,
-                        current_work: false,
-                        speaker: Some(crate::memory_capture::Speaker::User),
                     };
-                    let project = &plan.project;
-                    let stored = crate::memory_capture::record_reviewed_sentence(
-                        envelope, project, &sentence, true,
+                    let stored = crate::memory_capture::record_stated_sentence(
+                        envelope, project, &stated, scope,
                     )?;
                     result.touched.push(stored);
                     continue;

@@ -7548,6 +7548,113 @@ pub(crate) fn record_reviewed_sentence(
     Ok(id)
 }
 
+/// A statement that a person handed in through a prompt of a gateway's tool mode, which no model read on its way.
+pub(crate) struct StatedSentence<'a> {
+    /// The session of the route that handed it in.
+    pub(crate) session: &'a str,
+    /// The gateway's name for the hand-in: it stands where a captured statement names its message.
+    pub(crate) hand_in: &'a str,
+    pub(crate) sentence: &'a str,
+    pub(crate) category: &'a str,
+}
+
+/// Records `stated` as capture records a sentence that the user typed and that it approved: a capture row that opens
+/// with the user's label, and behind it a statement record admitted as the user's explicit word, which the Kernel
+/// takes as the approval. Both stand under `scope_id` with `attribution`, which [`kernel_routes::commit::decision_scope`]
+/// gives: the principal's own where the route names one, as [`write_row`] keeps a captured statement, and the
+/// project's otherwise. The row says that a prompt recorded it. The id digests the project and the hand-in, whose name
+/// holds the principal and the words, so the same hand-in names the same row; a row that stands there already is a
+/// conflict, since the commit's receipt answers a hand-in sent again ahead of this.
+pub(crate) fn record_stated_sentence(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    stated: &StatedSentence<'_>,
+    (scope_id, attribution): (String, kernel::DecisionAttribution),
+) -> Result<String, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
+    if stated.sentence.trim().is_empty() {
+        return Err(kernel::KernelError::InvalidInput);
+    }
+    let parts = format!(
+        "user-prompt\u{1f}{}\u{1f}{}\u{1f}{}",
+        project.digest(),
+        stated.hand_in,
+        stated.sentence
+    );
+    let digest = format!("{:x}", Sha256::digest(parts.as_bytes()));
+    let hex = &digest[..32];
+    let id = format!("mem_{hex}");
+    if envelope.object_state(&id)?.is_some() {
+        return Err(kernel::KernelError::Conflict);
+    }
+    let mut domains = HashSet::new();
+    kernel_routes::commit::ensure_domain(envelope, "memory", &mut domains)?;
+    kernel_routes::commit::ensure_domain(envelope, STATEMENT_DOMAIN_ID, &mut domains)?;
+    let rationale = json!({
+        "source": CAPTURE_SOURCE_ID,
+        "session": stated.session,
+        "message": stated.hand_in,
+        "quote": stated.sentence,
+        "lifetime": Lifetime::Lasting,
+        "recorded_by": "user_prompt",
+        "speaker": Speaker::User,
+    });
+    let summary = reviewed_text(Some(Speaker::User), stated.sentence);
+    let row = |decision_id,
+               object_id: &str,
+               domain_id: &str,
+               kind: &str,
+               rationale,
+               source: (&str, String)| {
+        kernel::DecisionSpec {
+            decision_id,
+            object_id: object_id.to_owned(),
+            domain_id: domain_id.into(),
+            proposition_id: None,
+            scope_id: Some(scope_id.clone()),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: kind.to_owned(),
+            payload: kernel::DecisionPayload {
+                summary: summary.clone(),
+                rationale,
+            },
+            source_kind: source.0.into(),
+            source_id: source.1,
+            source_revision: 1,
+            sensitivity: kernel::Sensitivity::Normal,
+        }
+    };
+    let memory = row(
+        format!("dec_{hex}"),
+        &id,
+        "memory",
+        stated.category,
+        capture_record(rationale),
+        (CAPTURE_SOURCE_KIND, CAPTURE_SOURCE_ID.into()),
+    );
+    envelope.insert_attributed_decision(memory, attribution.clone())?;
+    let statement = format!("stm_{hex}");
+    let cited = json!({
+        "source": CAPTURE_SOURCE_ID,
+        "session": stated.session,
+        "message": stated.hand_in,
+        "memory": id,
+    });
+    let record = row(
+        format!("dst_{hex}"),
+        &statement,
+        STATEMENT_DOMAIN_ID,
+        ACCEPTED_DECISION_KIND,
+        cited.to_string(),
+        ("user", format!("{STATEMENT_SOURCE_ID}:{hex}")),
+    );
+    envelope.insert_attributed_decision(record, attribution)?;
+    kernel_routes::commit::accept_statement(envelope, &statement)?;
+    kernel_routes::commit::admit_capture(envelope, &id, Some(&statement))?;
+    Ok(id)
+}
+
 /// One memory's contests, held until the plan's other writes are done.
 struct PendingContest<'a> {
     targets: &'a [String],
