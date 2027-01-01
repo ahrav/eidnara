@@ -2153,7 +2153,7 @@ pub(crate) enum ContentEnd {
     Doubt,
 }
 
-/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. Behind 401, 402, 403, 404 and 429 a provider speaks of the key, the account or the route, which an organization's policy can block, so `policy`, `violation` and `blocked` are no signs there; a router answers with 403 for a text that it refused too, and the other words are signs behind each. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
+/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. Behind 401, 402, 403, 404 and 429 a provider speaks of the key, the account or the route, which an organization's policy can block, so `policy`, `violation` and `blocked` are no signs there by themselves. A content policy is one behind each; a router answers with 403 for a text that it refused too, and the other words are signs behind each. The status that the harness states decides, and a number further on in the text only where there is none. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
 pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Option<ContentEnd> {
     // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them. The first three are no signs behind a status of `OF_THE_ACCOUNT`.
     const WORDS: [&str; 15] = [
@@ -2167,14 +2167,25 @@ pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Opt
     }
     let lower = text.to_ascii_lowercase();
     let names = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let stated = status.or_else(|| opening_status(text));
     let of_the_account = names(&["rate limit", "rate_limit"])
-        || OF_THE_ACCOUNT
-            .iter()
-            .any(|code| status == Some(*code) || contains_status_code(&lower, &code.to_string()));
-    (names(&WORDS[if of_the_account { 3 } else { 0 }..])
+        || OF_THE_ACCOUNT.iter().any(|code| match stated {
+            Some(stated) => stated == *code,
+            None => contains_status_code(&lower, &code.to_string()),
+        });
+    ((names(&WORDS[if of_the_account { 3 } else { 0 }..])
+        || names(&["content policy", "content_policy", "content-policy"]))
         && !names(&DENIED)
         && classify_failure_text(text) != ErrorClass::ContextOverflow)
         .then_some(ContentEnd::Doubt)
+}
+
+/// The status that stands among the first words of an error's text.
+pub(crate) fn opening_status(text: &str) -> Option<u64> {
+    text.split(|sign: char| !sign.is_ascii_alphanumeric())
+        .take(6)
+        .filter_map(|word| word.parse().ok())
+        .find(|status| (400..=599).contains(status))
 }
 
 /// How a run of `harness` ends that exits with `stderr` and no transcript, for a caller's test of what it makes of it.
@@ -7343,6 +7354,33 @@ mod tests {
             (None, "402: made up: blocked by a policy", None),
             (Some(404), "made up: a violation of the data policy", None),
             (Some(403), "made up: your input was flagged", doubt),
+            (
+                Some(403),
+                "made up: your request was rejected: content policy violation",
+                doubt,
+            ),
+            (Some(429), "made up: content_policy_violation", doubt),
+            (None, "402: made up: content-policy", doubt),
+            (
+                Some(400),
+                "made up: messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                "400: made up: messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                "Made-up API error (400): messages.403: blocked by our usage policy",
+                doubt,
+            ),
+            (
+                None,
+                r#"{"error": {"code": 403, "message": "made up: blocked by a policy"}}"#,
+                None,
+            ),
             (
                 Some(400),
                 "made up 14290: it violates our usage policy",

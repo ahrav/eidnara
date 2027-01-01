@@ -357,6 +357,18 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
             read(false, 403, "Made up: your input was flagged"),
         ),
         (
+            Kind::Doubt,
+            read(
+                false,
+                403,
+                "Made up: your request was rejected: content policy violation",
+            ),
+        ),
+        (
+            Kind::Doubt,
+            read(false, 429, "Made up: content_policy_violation"),
+        ),
+        (
             Kind::Closing,
             read(
                 false,

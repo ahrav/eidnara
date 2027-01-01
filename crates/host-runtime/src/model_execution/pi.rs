@@ -1029,11 +1029,7 @@ fn names_provider_stop(provider_text: &str) -> bool {
 /// Whether Pi's error text has a form that Pi 1.10.0 gives to a provider's answer alone: its status among the first words, its JSON, `Error Code <code>` of an event of OpenAI's stream, a modeled exception of Bedrock's (`Validation error` is Pi's name for one), or a response that OpenAI ended as `failed`. Any other text can be of a fault of Pi's own, so it counts as one. OpenAI's subscription provider is the one that Pi strips of its status.
 fn is_providers_answer(text: &str, raw_stop_reason: Option<&str>) -> bool {
     let opening = text.split(':').next().unwrap_or_default();
-    let mut words = text.split(|sign: char| !sign.is_ascii_alphanumeric());
-    words
-        .by_ref()
-        .take(6)
-        .any(|word| matches!(word.parse(), Ok(400..=599)))
+    subprocess::opening_status(text).is_some()
         || raw_stop_reason == Some("failed")
         || text.starts_with('{')
         || opening.starts_with("Error Code ")
@@ -1788,10 +1784,11 @@ mod tests {
                 "{raw}"
             );
         }
-        // These can be about the content, and no word of theirs is known for the filter's stop. A 401 or a 403 beside them changes nothing.
+        // These can be about the content, and no word of theirs is known for the filter's stop. Behind a 401 or a 403 a policy alone is a fault of the key or the account, and a word of the content itself is a doubt as behind each other status.
         for doubted in [
             "400: Made up: against the policy. Please try again with another prompt.",
             "403: Made up: your input was flagged",
+            "403: Made up: your request was rejected: content policy violation",
             r#"400 {"type":"error","error":{"message":"Made up: blocked"}}"#,
             "OpenAI API error (400): Made up: blocked",
             r#"{"error":{"message":"Made up: blocked"}}"#,
