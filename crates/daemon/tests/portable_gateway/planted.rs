@@ -128,13 +128,13 @@ fn members() -> Vec<Member> {
         (
             "bind",
             "capabilities/*",
-            json!({"source": "memory", "operations": ["find", "read"], "candidates": true}),
+            json!({"source": "memory", "operations": ["find", "read", "capture"], "candidates": true}),
             ANSWERS,
         ),
         (
             "bind",
             "capabilities/*",
-            json!({"source": "memory", "operations": ["find", "read"], "retention": "durable"}),
+            json!({"source": "memory", "operations": ["find", "read", "capture"], "retention": "durable"}),
             ANSWERS,
         ),
         ("bind", "scope/workspace", another(), ANSWERS),
@@ -189,7 +189,7 @@ fn altered<T: Serialize + DeserializeOwned>(answer: &T, place: &str, to: &Value)
 }
 
 fn memory_only() -> ScriptedProvider {
-    ScriptedProvider::memory_only().with_version_2()
+    ScriptedProvider::memory_only().with_capture()
 }
 
 /// The scripted provider with one planted defect, and what the wrapper keeps to plant it.

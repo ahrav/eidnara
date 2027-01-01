@@ -548,20 +548,6 @@ pub fn render_delivered_memory_block_with(
     )
 }
 
-/// The caller token-trims user memories; an empty set renders as an empty string.
-pub fn render_user_profile_block(profile_lines: &[String], wrapper: &str) -> String {
-    if profile_lines.is_empty() {
-        return String::new();
-    }
-    let mut lines = Vec::with_capacity(profile_lines.len() + 2);
-    lines.push(format!("<{wrapper}>"));
-    for content in profile_lines {
-        lines.push(format!("- {}", escape_xml_content(content)));
-    }
-    lines.push(format!("</{wrapper}>"));
-    lines.join("\n")
-}
-
 /// The caller supplies system-role content deduplicated in first-ordinal order.
 /// The renderer preserves system-role content byte-for-byte.
 /// The renderer does not escape system-role content, preserving original prompt bytes in each entry.
@@ -584,8 +570,6 @@ pub fn render_covered_system_messages_block(messages: &[String]) -> String {
 pub struct M0Inputs<'a> {
     /// Callers pass an empty string when no `<project-docs>` block exists.
     pub project_docs: &'a str,
-    /// The caller token-trims user-profile memory.
-    pub user_profile: &'a [String],
     /// The caller deduplicates system-role fragments by ordinal before passing them to `render_m0`.
     /// The caller orders system-role fragments by first appearance before passing them to `render_m0`.
     pub covered_system_messages: &'a [String],
@@ -620,10 +604,6 @@ pub(crate) fn render_m0_counted(
     let mut sections: Vec<String> = Vec::new();
     if !inputs.project_docs.is_empty() {
         sections.push(inputs.project_docs.to_string());
-    }
-    let user_profile = render_user_profile_block(inputs.user_profile, "user-profile");
-    if !user_profile.is_empty() {
-        sections.push(user_profile);
     }
     let covered_systems = render_covered_system_messages_block(inputs.covered_system_messages);
     if !covered_systems.is_empty() {
@@ -666,7 +646,7 @@ pub fn assemble_m1(
     memory_updates: &str,
     new_history_segments: &str,
     new_memories: &str,
-    new_user_profile: &str,
+    new_notes: &str,
     placeholder: &str,
 ) -> String {
     let mut blocks: Vec<&str> = Vec::with_capacity(4);
@@ -674,7 +654,7 @@ pub fn assemble_m1(
         memory_updates,
         new_history_segments,
         new_memories,
-        new_user_profile,
+        new_notes,
     ] {
         if !piece.is_empty() {
             blocks.push(piece);
@@ -896,35 +876,6 @@ mod tests {
             .collect()
     }
 
-    /// The Pi plugin finds the profile by this place and keeps it out of Pi's session file.
-    #[test]
-    fn the_user_profile_stands_first_or_right_behind_the_project_documents() {
-        let profile = ["Speaks <Danish>.".to_string()];
-        let systems = ["You are an agent.".to_string()];
-        for (docs, ahead) in [
-            ("", ""),
-            (
-                "<project-docs>\nThe project.\n</project-docs>",
-                "<project-docs>\nThe project.\n</project-docs>\n\n",
-            ),
-        ] {
-            let inputs = M0Inputs {
-                project_docs: docs,
-                user_profile: &profile,
-                covered_system_messages: &systems,
-                history_segments: &[],
-                names_left_out: true,
-                history_budget_tokens: 4_000.0,
-                decay_pressure_multiplier: 1.0,
-            };
-            let m0 = render_m0(&inputs, tokenizer::estimate_tokens);
-            let start = format!(
-                "{ahead}<user-profile>\n- Speaks &lt;Danish&gt;.\n</user-profile>\n\n<covered-system-messages>\n"
-            );
-            assert!(m0.starts_with(&start), "{m0}");
-        }
-    }
-
     /// Under an exact counter the history block counts as its parts, and the bytes match the
     /// render that counts the extracted block. A block another section opens first, or a body
     /// that closes the tag, falls back to counting the extracted block.
@@ -948,7 +899,6 @@ mod tests {
             for budget in [400.0, 4_000.0, 20_000.0, 60_000.0] {
                 let inputs = M0Inputs {
                     project_docs: docs,
-                    user_profile: &[],
                     covered_system_messages: &[],
                     history_segments: &rows,
                     names_left_out: true,
@@ -981,7 +931,6 @@ mod tests {
             newest.content = String::new();
             let inputs = M0Inputs {
                 project_docs: "",
-                user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &rows,
                 names_left_out: true,
