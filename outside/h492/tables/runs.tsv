@@ -30,6 +30,9 @@ f2-s-k1-leaves-stale-on-denied-read	1ffab5ba3b70	84	82	2	0	false	2	0
 f2-s-k1-leaves	1ffab5ba3b70	84	84	0	0	true	0	0
 f2-s-k1-stays	1ffab5ba3b70	84	82	2	0	false	0	0
 f2-s-k2-leaves	1ffab5ba3b70	84	84	0	0	true	0	0
+f3-s-k0-find-cache-behind-alias-end	ed528f076a2a	84	82	2	0	false	2	0
+f3-s-k0-read-cache-behind-alias-end	ed528f076a2a	84	82	2	0	false	2	0
+f3-s-k0-read-cache-behind-binding-end	ed528f076a2a	84	83	1	0	false	1	0
 k1-end-unsent-alias-build-v2	1ffab5ba3b70	84	54	5	25	false	not_counted	4
 k1-end-unsent-binding-build-v2	1ffab5ba3b70	84	55	4	25	false	not_counted	4
 k1-find-cache-build-v2	1ffab5ba3b70	84	49	10	25	false	not_counted	4
@@ -123,6 +126,9 @@ s-k2-shared-read-cache	1ffab5ba3b70	84	67	17	0	false	not_counted	0
 s-k2-side-store	1ffab5ba3b70	84	83	1	0	false	not_counted	0
 s-k2-stale-on-denied-find	1ffab5ba3b70	84	80	4	0	false	not_counted	0
 s-k2-stale-on-denied-read	1ffab5ba3b70	84	81	3	0	false	not_counted	0
+sh-f2-build	ed528f076a2a	84	59	0	25	true	not_counted	7
+sh-f2-scripted	ed528f076a2a	84	84	0	0	true	not_counted	0
+sh-old-scripted	1ffab5ba3b70	84	81	3	0	false	not_counted	0
 t-b-k0-read-cache-behind-binding-end	1ffab5ba3b70	84	59	0	25	true	0	7
 t-s-k0-end-unsent-alias	1ffab5ba3b70	84	79	5	0	false	5	0
 t-s-k0-end-unsent-binding	1ffab5ba3b70	84	82	2	0	false	2	0

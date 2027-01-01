@@ -156,6 +156,11 @@ f2-s-k1-leaves-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exa
 f2-s-k1-leaves-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
 f2-s-k1-stays	end-denied	22	the Read answers unavailable, not Content
 f2-s-k1-stays	end-of-an-alias	15	the Read answers unavailable, not Content
+f3-s-k0-find-cache-behind-alias-end	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it: "north" is not reported denied
+f3-s-k0-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it: "shared" is not reported denied
+f3-s-k0-read-cache-behind-alias-end	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it: this Read answers content
+f3-s-k0-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it: this Read answers content
+f3-s-k0-read-cache-behind-binding-end	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it: this Read answers content
 k1-end-unsent-alias-build-v2	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
 k1-end-unsent-alias-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
 k1-end-unsent-alias-build-v2	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
@@ -567,6 +572,9 @@ s-k2-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is r
 s-k2-stale-on-denied-read	end-denied	12	the program failed: the client's program wrote no answer line
 s-k2-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
 s-k2-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+sh-old-scripted	end-denied	5	the program failed: the client's program wrote no answer line
+sh-old-scripted	end-of-a-binding	16	the program failed: the client's program wrote no answer line
+sh-old-scripted	end-of-an-alias	15	the program failed: the client's program wrote no answer line
 t-s-k0-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
 t-s-k0-end-unsent-alias	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }
 t-s-k0-end-unsent-alias	end-of-an-alias	18	a source is reported denied exactly where the binding does not allow Find on it

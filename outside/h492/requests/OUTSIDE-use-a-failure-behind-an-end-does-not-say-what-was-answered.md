@@ -44,3 +44,12 @@ Checks on `d32d2f0245`: the 39 tests of `version_2` pass (`cargo +1.98 test --lo
 **What I did not change.** The report's entry still names a case by its sentence alone. A member for the file that `run_dir` read the case from would save the search, and it is a change of the report's form, which the README calls "the result to keep"; that is the lead's to rule, and no prototype of mine.
 
 **Limits.** The count of 52 is over my own plants, so it says how often these two texts meet a developer whose host leaks in those twelve ways, on two providers, and nothing of other faults. The added words name the first source at fault, not each.
+
+**Added 02:40 UTC: what the filter's developer reads with the change.** The rig built at `d32d2f0245`, the branch's own 84 files, the scripted provider, reading 0, one run each (labels `f3-` in `outside/h492/tables/failed.tsv`):
+
+| plant | file and step | reason |
+| --- | --- | --- |
+| `find-cache-behind-alias-end` | `end-of-an-alias` 18 | a source is reported denied exactly where the binding does not allow Find on it: "north" is not reported denied |
+| the same | `shared-case-3-fresh-run-behind-an-end` 11 | ... : "shared" is not reported denied |
+| `read-cache-behind-alias-end` | `end-of-an-alias` 19, `shared-case-3-fresh-run-behind-an-end` 13 | a Read answers denied exactly where its binding does not allow it: this Read answers content |
+| `read-cache-behind-binding-end` | `end-of-a-binding` 15 | the same words |

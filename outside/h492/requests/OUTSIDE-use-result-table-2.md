@@ -6,7 +6,7 @@ Nothing. This is the second part of an outside seat's result table for the lead;
 
 ## What I have
 
-What came behind part 1 and its Table 6. The run count at the seat's end is 144, each a line of `outside/h492/tables/runs.tsv` on the branch `eid-outside/eid-1/outside-h492-ergonomics`.
+What came behind part 1 and its Table 6. The run count at the seat's end is 150, each a line of `outside/h492/tables/runs.tsv` on the branch `eid-outside/eid-1/outside-h492-ergonomics`.
 
 **Table 7, the README's own block for a client that is a program**, as it is written but for the program's path: `BuildProvider::from_release` over the checkout, which takes the pinned build of release 1 out of `release/`, the data root as the directory of the named pipes, `run_dir` over `fixtures_dir()`, and `["/usr/bin/bun", "run", ".../h492-filter.ts"]` as the program (the rig's provider `release`; Node's line 24 first on the PATH).
 
@@ -37,3 +37,13 @@ and one commit of records behind them, whose id the result note names.
 **The words of Table 2 with the third prototype**, by the test of that commit: `a source is reported denied exactly where the binding does not allow Find on it: "memory" is not reported denied` and `a Read answers denied exactly where its binding does not allow it: this Read answers content`.
 
 **The disk.** At 01:45 UTC a check of mine, `cargo nextest run --workspace` with a filter, built every test binary of the workspace: 358 executables, 144 GiB. Free space on the seat's volume fell from about 250 GiB to 57 GiB, below the bound of 60. I stopped the build, deleted those binaries and the incremental directory, and had 258 GiB free within three minutes; the build tree, the rig and every record were kept, and the checks ran again by the two test binaries of the daemon crate alone. Readings of `df -h /data/tsw`: 01:43, 79 GiB free; 01:47, 57; 01:48, 258; 02:23, 240; 02:33, 235. The reading at the seat's start (00:52) was of the wrong mount and says nothing.
+
+**Table 8, a second program, in shell** (`outside/h492/scripts/ends-behind-a-denied-end.sh`, the 13 lines of the second prototype's test as a file: it relays each line and ends behind an `end` that was not answered `ended`), one run each.
+
+| the form | provider | files | passed/failed/not served | the failed files |
+| --- | --- | --- | --- | --- |
+| as at 80417dae2d | scripted | the tip's 84 | 81/3/0 | `end-denied` 5, `end-of-a-binding` 16, `end-of-an-alias` 15, each "the program failed: the client's program wrote no answer line" |
+| as the second prototype changes it | scripted | the branch's 84 | 84/0/0, passed | none |
+| the same | real build | the branch's 84 | 59/0/25, passed | none |
+
+So the second prototype holds for a program of another language than the seat's filter, on both providers.
