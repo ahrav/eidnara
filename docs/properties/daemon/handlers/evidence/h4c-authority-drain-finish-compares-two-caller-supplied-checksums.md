@@ -1,5 +1,11 @@
 # h4c-authority-drain-finish-compares-two-caller-supplied-checksums
 
+Current disposition: [catalog record](../catalog.md#h4c-authority-drain-finish-compares-two-caller-supplied-checksums)
+is invalidated. #2562 removed the eleven `authority.drain` names and
+`handle_authority_drain_value`, so no request reaches the store's flip. The
+quotations and line references below remain historical evidence, not evidence of
+the current implementation.
+
 ## Discovery trigger
 
 `handle_authority_prepare_value` computes one side of its checksum comparison

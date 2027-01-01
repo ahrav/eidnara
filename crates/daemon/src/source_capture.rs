@@ -306,6 +306,9 @@ pub(crate) struct SourceCapture {
     /// F23: when set, `session.delete` returns after the Kernel retirement commits and before the memory-store delete: an application-fault cut between the two commits.
     #[cfg(test)]
     pub(crate) stop_after_retirement: AtomicBool,
+    /// Runs in `session.delete` between its Kernel step, if any, and the memory store's delete, under the capture gate.
+    #[cfg(test)]
+    pub(crate) before_session_sweep: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Default for SourceCapture {
@@ -337,6 +340,8 @@ impl Default for SourceCapture {
             before_stale_sweep: Mutex::new(None),
             #[cfg(test)]
             stop_after_retirement: AtomicBool::new(false),
+            #[cfg(test)]
+            before_session_sweep: Mutex::new(None),
         }
     }
 }
@@ -1851,7 +1856,7 @@ impl DocumentStep {
 
 /// Runs a test hook with its mutex released, so the hook can take the capture's own locks.
 #[cfg(test)]
-fn run_hook(slot: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
+pub(crate) fn run_hook(slot: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
     let hook = slot.lock().expect("capture hook mutex").clone();
     if let Some(hook) = hook {
         hook();

@@ -5,6 +5,7 @@ import {
     boundedCommandId,
     isRustAuthorityDrainingError,
     isRustToolSessionDeletedError,
+    type RustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
@@ -209,6 +210,8 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 return text;
             } catch (error) {
                 if (isRustToolSessionDeletedError(error)) {
+                    if (action === "write" && (error as RustToolSessionDeletedError).isHeld)
+                        return "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; the note was not written.";
                     const outcome =
                         action === "read"
                             ? "nothing was read"

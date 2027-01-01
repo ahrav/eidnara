@@ -126,9 +126,9 @@ async fn a_row_of_a_route_under_the_memory_domains_id_does_not_stop_every_memory
 }
 
 /// Every prefix of `is_writer_reserved_id`, written out by hand: the scope and domain rows', the verifier's, the
-/// named-file recorder's, the block-order marks', a source publication's evidence, a capture job's anchor, a captured
-/// file and a memory's classification.
-const RESERVED: [&str; 16] = [
+/// named-file recorder's, the block-order marks', a host's reference, a source publication's evidence, a capture job's
+/// anchor, a captured file and a memory's classification.
+const RESERVED: [&str; 19] = [
     "project:",
     "domain:",
     "verattest:",
@@ -141,6 +141,9 @@ const RESERVED: [&str; 16] = [
     "bom_",
     "bod_",
     "bor_",
+    "hrp_",
+    "hrd_",
+    "hrr_",
     "srcev-object:",
     "anchorobj_",
     "curcapobj:",

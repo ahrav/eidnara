@@ -776,7 +776,8 @@ pub struct EvidenceStanding {
 pub(crate) struct SliceRetirement {
     pub(crate) outcome: RetirementOutcome,
     pub(crate) invalidated_commit_seq: i64,
-    /// Whether the object granted authority before it was invalidated.
+    /// Whether the object granted authority before it was invalidated, by the stored rows of its chain: the cascade runs
+    /// on this answer, also where a project's class has ended the support that the object gives.
     pub(crate) granted_before: bool,
     pub(crate) demoted: usize,
     pub(crate) deferred: usize,
