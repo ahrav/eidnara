@@ -24,7 +24,7 @@
 //! A fork, a clone and an edit are sessions of their own, for which the store holds no such word. So each withheld result of a
 //! call that has the word for good leaves a digest of that call in the store, and a session that the store does not know asks
 //! by it what an earlier session of the project withheld, until a window of it has reached the end of the array
-//! ([`state_ahead_of`]).
+//! ([`withheld_ahead`]).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -259,7 +259,7 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) first: Option<&'a str>,
     /// Whether the folds were reset since.
     pub(crate) is_reset: bool,
-    /// The calls of the window whose results an earlier session withheld, where the pass asks for them ([`state_ahead_of`]).
+    /// The calls of the window whose results an earlier session withheld, where the pass asks for them ([`withheld_ahead`]).
     pub(crate) withheld_ahead: Option<&'a BTreeSet<String>>,
 }
 
@@ -431,15 +431,14 @@ impl TransientAnswers {
                         Some(input) => copies.iter().any(|copy| holds(input, copy)),
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
-                    // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
+                    // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool. What another session withheld is a transient result whatever else it is, so an answer to it comes next.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let is_among = |ahead: &BTreeSet<String>| {
                         call_digest(block).is_some_and(|call| ahead.contains(&call))
                     };
                     let brings_one = names_one
-                        || (is_known
-                            && (was_withheld(content, stored, index)
-                                || last.withheld_ahead.is_some_and(is_among)))
+                        || (is_known && was_withheld(content, stored, index))
+                        || (!tools.marks(block) && last.withheld_ahead.is_some_and(is_among))
                         || (is_new && reporting_session(row, part).is_some_and(waits));
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
@@ -573,7 +572,7 @@ impl TransientAnswers {
         }
     }
 
-    /// The answers in the window of `request`, by what `store` holds of its session and by what was withheld `ahead` of that ([`state_ahead_of`]).
+    /// The answers in the window of `request`, by what `store` holds of its session and by what was withheld `ahead` of that ([`withheld_ahead`]).
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
@@ -608,7 +607,9 @@ impl TransientAnswers {
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
         // A state that cannot be read counts as one that waits.
-        let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
+        // A call that another session withheld turns the rule on a subagent's report on for no other result of this window.
+        let has_rule = !tools.is_empty() || meta.has_withheld;
+        let waits = |session: &str| has_rule && store.load_transient_wait(session).unwrap_or(true);
         // Each walk of the pass is told the same of one session.
         let asked = std::cell::RefCell::new(BTreeMap::new());
         let waits =
@@ -854,18 +855,18 @@ pub(crate) fn is_held(stored: &BlockIdentity) -> bool {
     is_the_word(stored) && !stored.unread_list
 }
 
-/// Whether the stored identity is of what the model said in a transient answer.
+/// Whether the stored identity is of what the model said in a transient answer. A digest beside the mark of an unreadable list tells of one too.
 fn is_of_an_answer(stored: &BlockIdentity) -> bool {
-    stored.kind_tag != "tool_result" && is_the_word(stored)
+    stored.kind_tag != "tool_result" && (is_the_word(stored) || stored.unread_list)
 }
 
-/// The digest by which the store names the call of a result: of its id and of the name of its tool as the result itself holds it. `None` for any other block.
+/// The digest by which the store names the call of a result, in hex: of the JSON array of its id, as the harness wrote it where the codec shortened that, and of the name of its tool as the result itself holds it. Stored rows go by this exact form, so a change of it forgets them. `None` for any other block.
 fn call_digest(block: &WireBlock) -> Option<String> {
     let BlockKind::ToolResult { id, tool_name, .. } = block.kind() else {
         return None;
     };
-    let call = Value::from(vec![execution_id(block, id), tool_name]);
-    Some(crate::wire::fingerprint(&call.to_string()))
+    let call = serde_json::to_string(&[execution_id(block, id), tool_name]).ok()?;
+    Some(crate::wire::fingerprint(&call))
 }
 
 /// The calls whose results `projection` withholds for a cause that stays.
@@ -881,29 +882,18 @@ pub(crate) fn withheld_calls(projection: &FlatProjection) -> BTreeSet<String> {
         .collect()
 }
 
-/// What `store` holds of the state of a session ahead of the pass of `request`, and the calls of its window whose results some session of the project has withheld, by its canonical `root`. Those are asked for only where the store has no state of the session, as of a fork, a clone and an edit, or where each window so far was cut ahead of the array's end ([`ModuleMeta::end_unseen`]), and not for a window without a result. It is no part of the handler's future, which has no room for a second state.
-pub(crate) fn state_ahead_of(
+/// The calls in `messages`, the window of a pass that asks, whose results some session of `project`, by its digest, has withheld. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.
+pub(crate) fn withheld_ahead(
     store: &MemoryStore,
-    root: &Path,
-    request: &mut TransformRequest,
-) -> (
-    Result<ModuleMeta, MemoryStoreError>,
-    Result<BTreeSet<String>, MemoryStoreError>,
-) {
-    let state = store.load_stored_meta(&request.session_id);
-    request.asks_ahead =
-        matches!(&state, Ok(state) if state.as_ref().is_none_or(|meta| meta.end_unseen));
-    let blocks = request
-        .messages
-        .iter()
-        .filter(|_| request.asks_ahead)
-        .flat_map(|message| message.ck.content());
+    project: &str,
+    messages: &[Arc<IngressMessage>],
+) -> Result<BTreeSet<String>, MemoryStoreError> {
+    let blocks = messages.iter().flat_map(|message| message.ck.content());
     let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
-    let ahead = match calls.is_empty() {
-        true => Ok(calls),
-        false => store.withheld_among(&root.to_string_lossy(), &calls),
-    };
-    (state.map(Option::unwrap_or_default), ahead)
+    if calls.is_empty() {
+        return Ok(calls);
+    }
+    store.withheld_among(project, &calls)
 }
 
 /// Whether the blocks of `content` are those that a pass has `stored`, and what came behind them.

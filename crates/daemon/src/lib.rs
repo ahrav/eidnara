@@ -11251,10 +11251,23 @@ impl HandlerCore {
         // transform takes its own snapshot as its linearization point, and consumers that
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
-        let (pass_load, ahead) = transient::state_ahead_of(&store, &lineage_root, &mut parsed);
+        let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
+        let refused = |message: String| PreparedOutcome::Error {
+            code: "transform_failed".to_owned(),
+            message,
+        };
+        let asks = pass_load.as_ref().is_ok_and(|meta| meta.end_unseen);
+        let asked = asks.then(|| {
+            let project = binding.kernel_project.digest();
+            transient::withheld_ahead(&store, project, &parsed.messages)
+        });
+        let ahead = match asked.transpose() {
+            Ok(ahead) => ahead.unwrap_or_default(),
+            Err(error) => return refused(error.to_string()),
+        };
         let withholds = !parsed.transient_tools.is_empty()
-            || ahead.as_ref().map_or(true, |calls| !calls.is_empty())
+            || !ahead.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
         let is_unknown = parsed.transient_tools.is_empty()
@@ -11262,18 +11275,12 @@ impl HandlerCore {
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                let ahead = ahead.map_err(|error| error.to_string())?;
                 TransientAnswers::in_window(&store, &parsed, meta, &ahead)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
                 Ok(answers) => answers,
-                Err(message) => {
-                    return PreparedOutcome::Error {
-                        code: "transform_failed".to_owned(),
-                        message,
-                    };
-                }
+                Err(message) => return refused(message),
             };
         }
         let permit = match self.acquire_unit_permit().await {

@@ -1038,9 +1038,6 @@ pub struct TransformRequest {
     /// The model's answers to their results in the window that the pass came in with.
     #[serde(skip)]
     pub(crate) transient_answers: TransientAnswers,
-    /// Whether the pass asks what an earlier session of the project withheld ([`crate::transient::state_ahead_of`]).
-    #[serde(skip)]
-    pub(crate) asks_ahead: bool,
     /// The v2 wire requires `serializer_profile`; parsing it as a string permits typed errors for missing values.
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
@@ -1401,7 +1398,6 @@ impl<'de> Deserialize<'de> for TransformRequest {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
-            asks_ahead: false,
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
             render_config: wire.render_config,
@@ -1688,7 +1684,7 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
+/// route names, and for a descent), the session lane wait, the question which results of the window an earlier session of the project withheld, where no window of this one has reached the end of the array, the walk of the transient answers where the route lists a tool, the session has withheld something or that question found a result (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -4466,6 +4462,7 @@ fn apply_additive_only(
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
     let identities = new_answer_identities(store, req, &meta, &projection)?;
+    let withheld_calls = crate::transient::withheld_calls(&projection);
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -4486,6 +4483,7 @@ fn apply_additive_only(
                 overlays: TransformOverlayBatch {
                     identities: Some(&identities),
                     clear_identities,
+                    withheld_calls: Some((ctx.memory_project, &withheld_calls)),
                     ..TransformOverlayBatch::default()
                 },
             },
@@ -7122,6 +7120,7 @@ fn apply_once(
     }
     let commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
+    let withheld_calls = crate::transient::withheld_calls(&projection);
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
         .tag_mints
@@ -7166,6 +7165,7 @@ fn apply_once(
                     channel1_append: pending_overlays.channel1_append.as_ref(),
                     identities: Some(&window_identities.delta),
                     clear_identities: false,
+                    withheld_calls: Some((ctx.memory_project, &withheld_calls)),
                     covered_systems: Some(&covered_system_delta),
                     created_at_ms: ctx.now_ms,
                 },
@@ -7720,7 +7720,7 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    meta.end_unseen = req.suffix_follows && req.asks_ahead;
+    meta.end_unseen &= req.suffix_follows;
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=
@@ -7783,7 +7783,6 @@ fn new_answer_identities(
         return Ok(rows);
     }
     let own = &projection.identity_by_mid;
-    rows.withheld_calls = crate::transient::withheld_calls(projection);
     let mids: Vec<&str> = own.keys().map(String::as_str).collect();
     let stored = store.load_block_identities(&req.session_id, &mids)?;
     for (mid, vector) in own {
@@ -7867,7 +7866,6 @@ fn apply_ingress_identities(
         }
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
-    identities.delta.withheld_calls = crate::transient::withheld_calls(projection);
     for (mid, vector) in &projection.identity_by_mid {
         if vector.iter().any(tells_of_a_withheld_one) {
             identities.delta.shown.insert(mid.clone());
@@ -16668,7 +16666,6 @@ pub(crate) mod tests {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
-            asks_ahead: false,
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
             render_config: cfg.to_string(),

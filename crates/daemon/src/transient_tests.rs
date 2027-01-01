@@ -2449,14 +2449,15 @@ fn logged_script_turn() -> Turn {
     turn
 }
 
-/// Two routes, each opened over the user's own file as the host opens one, with two passes each. The parent reads what
+/// Two routes, each opened over the user's own file as the host opens one, with two passes each, and a third for a fork behind
+/// an empty list. The parent reads what
 /// the process writes to its log: one line a path for each route, which names the path, and nowhere a planted text or a
 /// digest of one. A guard that a route's copy of the configuration shares with the next one leaves the second silent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_log_names_each_path_once_for_a_route() {
     use std::io::{BufRead, Write};
     if std::env::var_os(LOG_CHILD).is_some() {
-        let (mut handler, _store, dir, project) =
+        let (mut handler, store, dir, project) =
             handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("eidnara")).unwrap();
@@ -2483,6 +2484,11 @@ async fn the_log_names_each_path_once_for_a_route() {
                 settled(&handler).await;
             }
         }
+        // A fork of that session withholds the same under no list of its own, and its route tells the log as each other does.
+        let (turn, of) = (pi_turn(), (&*project, "fork"));
+        let to = (listed(&[]), false);
+        pass_of(&handler, &turn, of, to, (&turn.rows, false)).await;
+        assert_eq!(withheld_of(&store, "fork"), [true; 3]);
         // The process stays until its parent has read this line: an exit drops what the writer has still queued. Where the
         // writer has dropped the line, the parent waits for the end of the process.
         std::thread::spawn(|| {
@@ -2540,7 +2546,7 @@ async fn the_log_names_each_path_once_for_a_route() {
         let line =
             format!("daemon: left out a transient tool's result or the answer to one: {path}");
         let told = lines.iter().filter(|told| told.ends_with(&line)).count();
-        assert_eq!(told, 2, "{path}: {log}");
+        assert_eq!(told, 3, "{path}: {log}");
     }
 }
 
@@ -3756,8 +3762,18 @@ async fn handler_for(
 }
 
 fn bind_list(handler: &Handler, turn: &Turn, project: &Path, tools: &[&str], is_native: bool) {
-    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
-    bound.config = keeping(listed(tools));
+    bind_session(handler, turn, (project, SESSION), listed(tools), is_native);
+}
+
+fn bind_session(
+    handler: &Handler,
+    turn: &Turn,
+    (project, session): (&Path, &str),
+    tools: TransientTools,
+    is_native: bool,
+) {
+    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, session);
+    bound.config = keeping(tools);
     if is_native {
         bound.config.model_chain.clear();
     }
@@ -4942,19 +4958,19 @@ fn rows_of(session: &str, rows: &[Value]) -> Vec<Value> {
 }
 
 /// A pass of `session` over `rows`, on a route of `project` whose list is `tools`.
-async fn pass_of(
+pub(super) async fn pass_of(
     handler: &Handler,
     turn: &Turn,
-    (project, session): (&Path, &str),
+    of: (&Path, &str),
     (tools, is_native): (TransientTools, bool),
     (rows, is_cut): (&[Value], bool),
 ) {
-    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, session);
-    bound.config = keeping(tools);
-    if is_native {
-        bound.config.model_chain.clear();
-    }
-    handler.bind_route(test_route(7), bound);
+    bind_session(handler, turn, of, tools, is_native);
+    pass_as(handler, turn, of.1, (rows, is_cut)).await;
+}
+
+/// The same on the route that stands.
+async fn pass_as(handler: &Handler, turn: &Turn, session: &str, (rows, is_cut): (&[Value], bool)) {
     let mut request = turn.request(0, 1_000);
     request["session_id"] = json!(session);
     request[turn.member] = json!(rows_of(session, rows));
@@ -4985,13 +5001,9 @@ fn withheld_of(store: &MemoryStore, session: &str) -> Vec<bool> {
 }
 
 async fn delete(handler: &Handler, turn: &Turn, project: &Path, session: &str) {
-    let bound = binding_with_harness(project.to_str().unwrap(), turn.harness, session);
-    handler.bind_route(test_route(7), bound);
-    let request = json!({ "method": "session.delete", "session_id": session });
-    let deleted = handler
-        .core
-        .handle_session_delete_value(test_route(7), &request);
-    assert_eq!(tool_body(deleted.await)["ok"], true, "{session}");
+    bind_session(handler, turn, (project, session), listed(&[]), false);
+    let deleted = source_capture_tests::delete_session(handler, session).await;
+    assert_eq!(deleted["ok"], true, "{session}");
 }
 
 /// A second session over the window of one that withheld its results, as a fork is, or over a part of it, as an edit leaves it,
@@ -5031,8 +5043,13 @@ async fn a_fork_keeps_out_what_its_first_session_withheld() {
                 let to = (listed(first), is_native);
                 pass_of(&one, &whole, (&project, "first"), to, (&whole.rows, false)).await;
                 assert_eq!(keepers(&store), ["first"; 3], "{case}");
-                let second = second_over(&store, &producer, dir.path()).await;
-                let handler = if is_restarted { &second } else { &one };
+                let second;
+                let handler = if is_restarted {
+                    second = second_over(&store, &producer, dir.path()).await;
+                    &second
+                } else {
+                    &one
+                };
                 let mut stored = None;
                 for tools in lists {
                     bind_list(handler, turn, &project, tools, is_native);
@@ -5096,7 +5113,7 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
     for is_native in [false, true] {
         let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
         let whole = &turn.rows[..];
-        let mut costs: BTreeMap<&str, u64> = BTreeMap::new();
+        let mut costs: BTreeMap<&str, [u64; 2]> = BTreeMap::new();
         for (session, tools, windows) in [
             (
                 "first",
@@ -5141,15 +5158,19 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
                 let work = store.take_statement_work();
                 let asks = (work.iter())
                     .filter(|work| work.sql.starts_with("SELECT value FROM json_each(?2)"));
-                let asks: Vec<u64> = asks.map(|work| work.vm_steps).collect();
                 assert_eq!(
-                    asks.len(),
+                    asks.count(),
                     *expected,
                     "{session}, {at}, native: {is_native}"
                 );
-                if let Some(steps) = asks.first() {
-                    costs.entry(session).or_insert(*steps);
-                }
+                // Each statement over the table counts, whatever asks it.
+                let on_the_table = work
+                    .iter()
+                    .filter(|work| work.sql.contains("block_identities"));
+                let sum = on_the_table.fold([0, 0], |[rows, steps], work| {
+                    [rows + work.rows, steps + work.vm_steps]
+                });
+                costs.entry(session).or_insert(sum);
             }
         }
         assert_eq!(
@@ -5166,9 +5187,10 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
     }
 }
 
-/// What was withheld is one call of one tool in one project. A call with the same id and another tool's name is kept, and so are
-/// another call of the same tool and the same call in another project, where a fork withholds it. It rejects a row that is
-/// known by the call's id alone or by the tool's name alone, and one name for every project.
+/// What was withheld is one call of one tool in one project, whatever its result says. A call with the same id and another
+/// tool's name is kept, and so are another call of the same tool, also one whose id begins alike, and the same call in another
+/// project, where a fork withholds it. The row holds a digest of the two names and nothing else. It rejects a row that is
+/// known by the call's id alone, by the tool's name alone, by a shortened id or by the result, and one name for every project.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_call_of_another_tool_or_another_project_is_kept() {
     for mut turn in [pi_turn(), opencode_turn()] {
@@ -5177,6 +5199,11 @@ async fn a_call_of_another_tool_or_another_project_is_kept() {
         if !is_pi {
             turn.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
         }
+        let with = |rows: &[Value], from: &str, to: &str| -> Vec<Value> {
+            let rows = json!(rows).to_string().replace(from, to);
+            serde_json::from_str(&rows).unwrap()
+        };
+        turn.rows = with(&turn.rows, "\"c1\"", "\"c1|one\"");
         let (handler, store, dir, project) = handler_for(&turn, &[], false).await;
         let elsewhere = dir.path().join("elsewhere");
         std::fs::create_dir_all(&elsewhere).unwrap();
@@ -5191,20 +5218,37 @@ async fn a_call_of_another_tool_or_another_project_is_kept() {
             (&turn.rows, false),
         )
         .await;
-        let with = |from: &str, to: &str| -> Vec<Value> {
-            let rows = json!(turn.rows).to_string().replace(from, to);
-            serde_json::from_str(&rows).unwrap()
-        };
+        let row = "SELECT session_id || ' ' || mid || ' ' || identities FROM block_identities WHERE instr(session_id, char(0))";
+        let row = store.with_conn_for_test(|conn| conn.query_row(row, [], |row| row.get(0)));
+        let row: String = row.unwrap();
+        let digest = |text: &str| hex(&sha2::Sha256::digest(text));
+        let bound = digest(project.canonicalize().unwrap().to_str().unwrap());
+        let call = digest(r#"["c1|one","vault"]"#);
+        assert_eq!(
+            row,
+            format!("eidnara\0withheld-call:{bound} {call}:first []")
+        );
         for (session, project, rows, is_withheld) in [
             ("a fork", &project, turn.rows.clone(), true),
             ("a fork through a link", &link, turn.rows.clone(), true),
             (
+                "another result",
+                &project,
+                with(&turn.rows, "lantern", "candle"),
+                true,
+            ),
+            (
                 "another tool",
                 &project,
-                with("\"vault\"", "\"other\""),
+                with(&turn.rows, "\"vault\"", "\"other\""),
                 false,
             ),
-            ("another call", &project, with("\"c1\"", "\"c9\""), false),
+            (
+                "another call",
+                &project,
+                with(&turn.rows, "c1|one", "c1|two"),
+                false,
+            ),
             ("another project", &elsewhere, turn.rows.clone(), false),
         ] {
             let to = (listed(&[]), false);
@@ -5264,8 +5308,13 @@ async fn what_a_fork_goes_by_ends_with_each_session_that_withheld_it() {
         assert_eq!(forgotten.unwrap(), 3);
         passes("its late fork", &[]).await;
         for session in ["too late", "its late fork"] {
-            let kept = withheld_of(&store, session);
-            assert!(!kept.contains(&true), "{session}, native: {is_native}");
+            // Where the harness folds, a kept result has no row.
+            let kept = vec![false; if is_native { 0 } else { 3 }];
+            assert_eq!(
+                withheld_of(&store, session),
+                kept,
+                "{session}, native: {is_native}"
+            );
         }
     }
 }
@@ -5340,20 +5389,88 @@ async fn a_fork_keeps_out_a_result_whose_own_tool_no_list_names() {
     }
 }
 
-/// A pass that cannot ask what was withheld ahead of it is refused, since its window can hold such a result, and nothing of the
-/// window is queued for memory. A daemon that takes a failed question for an empty answer queues the model's words ahead of
-/// the pass, which the next read of the same table then ends with the same code.
+/// A pass that cannot ask what was withheld ahead of it is refused, since its window can hold such a result. It leaves the
+/// session as unknown as it was, so the same pass behind the repair asks and withholds. Only a read of the stored calls fails
+/// here. It rejects a failed question that is taken for an empty answer, and a refusal that leaves a state.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pass_whose_question_fails_is_refused() {
     let turn = pi_turn();
-    let (handler, _store, dir, _project) = handler_for(&turn, &[], true).await;
+    let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
+    let to = (listed(&[VAULT, LEDGER]), true);
+    pass_of(
+        &handler,
+        &turn,
+        (&project, "first"),
+        to,
+        (&turn.rows, false),
+    )
+    .await;
+    bind_list(&handler, &turn, &project, &[], true);
     let beside = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
-    beside
-        .execute_batch("ALTER TABLE block_identities RENAME TO set_aside")
-        .unwrap();
-    let asked = handler.handle_transform_for_test(test_route(7), turn.request(1, 1_000));
+    let broken = "ALTER TABLE block_identities RENAME TO set_aside;
+        CREATE VIEW block_identities AS SELECT session_id, identities, scan_version,
+            CASE WHEN instr(session_id, char(0)) THEN json(mid) ELSE mid END AS mid FROM set_aside;
+        CREATE TRIGGER made_pass INSTEAD OF DELETE ON block_identities BEGIN SELECT 1; END";
+    beside.execute_batch(broken).unwrap();
+    let asked = handler.handle_transform_for_test(test_route(7), turn.request(0, 1_000));
     assert_eq!(error_code(asked.await), "transform_failed");
     settled(&handler).await;
-    let said = [("the answer".to_owned(), b"answer 1 word".to_vec())];
-    assert_eq!(found_below(dir.path(), &said), BTreeSet::new());
+    assert!(!store.has_cache_state(SESSION).unwrap());
+    let repaired = "DROP VIEW block_identities; ALTER TABLE set_aside RENAME TO block_identities";
+    beside.execute_batch(repaired).unwrap();
+    pass_over(&handler, &turn, &turn.rows).await;
+    assert_eq!(withheld_of(&store, SESSION), [true; 3]);
+}
+
+/// A row of Pi's that holds `parts` beside its message is a result all the same, so a fork makes no source of one that the first
+/// session withheld. What the person said beside it is one. A cut that tells the harness by the parts leaves the result in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_makes_no_source_of_a_pi_result_with_parts_beside_it() {
+    for parts in [json!([]), json!([{ "type": "text", "text": "made" }])] {
+        let mut turn = pi_turn();
+        let (handler, _store, dir, project) = handler_for(&turn, &[], true).await;
+        let to = (listed(&[VAULT, LEDGER]), true);
+        pass_of(
+            &handler,
+            &turn,
+            (&project, "first"),
+            to,
+            (&turn.rows, false),
+        )
+        .await;
+        for at in [2, 4, 6] {
+            turn.rows[at]["parts"] = parts.clone();
+        }
+        turn.rows[0]["message"]["content"] = json!("count the spoons");
+        bind_list(&handler, &turn, &project, &[], true);
+        pass_over(&handler, &turn, &turn.rows).await;
+        let said = [("what she said".to_owned(), b"count the spoons".to_vec())];
+        let sources = found_below(&dir.path().join("kernel/artifacts"), &said);
+        assert!(!sources.is_empty(), "{parts}");
+        let found = found_below(dir.path(), &turn.needles());
+        assert_eq!(found, BTreeSet::new(), "{parts}");
+    }
+}
+
+/// A project is the one that the route was bound to. Its link is turned ahead of the first session's pass: a fork over the
+/// bound project withholds the result all the same, and a session of the project that the link names now keeps it. A daemon that
+/// resolves the path anew at the commit turns the two round.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_withheld_call_stays_with_the_project_of_the_bind() {
+    let turn = pi_turn();
+    let (handler, store, dir, project) = handler_for(&turn, &[], false).await;
+    let [link, other] = ["link", "other"].map(|name| dir.path().join(name));
+    std::fs::create_dir_all(&other).unwrap();
+    std::os::unix::fs::symlink(&project, &link).unwrap();
+    let tools = listed(&[VAULT, LEDGER]);
+    bind_session(&handler, &turn, (&link, "first"), tools, false);
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    pass_as(&handler, &turn, "first", (&turn.rows, false)).await;
+    for (session, project, is_withheld) in [("a fork", &project, true), ("another", &other, false)]
+    {
+        let to = (listed(&[]), false);
+        pass_of(&handler, &turn, (project, session), to, (&turn.rows, false)).await;
+        assert_eq!(withheld_of(&store, session), [is_withheld; 3], "{session}");
+    }
 }

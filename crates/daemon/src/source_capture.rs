@@ -527,8 +527,15 @@ impl SourceCapture {
         if offer.window.is_empty() && documents.composed.is_none() {
             return None;
         }
-        let (window, answers) =
-            (offer.transient_answers).cut_from(offer.window, &offer.transient_tools);
+        // The cut and the list tell a row of OpenCode by its parts. One of Pi's has none, so what stands there hides no result.
+        let mut window = offer.window;
+        let is_pis = matches!(harness, Harness::Pi);
+        for row in (window.iter_mut()).filter(|row| is_pis && row.get("parts").is_some()) {
+            Arc::make_mut(row)
+                .as_object_mut()
+                .map(|row| row.remove("parts"));
+        }
+        let (window, answers) = (offer.transient_answers).cut_from(window, &offer.transient_tools);
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
         let without = |record: Arc<Value>| {
             offer

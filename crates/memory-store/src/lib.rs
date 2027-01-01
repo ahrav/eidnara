@@ -2225,9 +2225,6 @@ pub struct BlockIdentityDelta {
     /// The messages of the pass whose rows hold the fixed word of a transient block, or the mark of an unreadable list. A row of theirs that a reset kept takes
     /// the version of this pass, also where nothing else of it changes. These alone are no write.
     pub shown: BTreeSet<String>,
-    /// The digests of the calls whose results the pass withholds for a cause that stays. By them a session that the store does
-    /// not know withholds the same results ([`MemoryStore::withheld_among`]). These alone are no write either.
-    pub withheld_calls: BTreeSet<String>,
 }
 
 impl BlockIdentityDelta {
@@ -2706,9 +2703,9 @@ pub struct ModuleMeta {
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_withheld: bool,
-    /// Set while each window of the session, from its very first pass on, was cut ahead of the array's end. Its later windows then
-    /// show messages that came into the session with that first pass, so each asks what an earlier session of the project
-    /// withheld ([`MemoryStore::withheld_among`]).
+    /// Set until the store has seen a window of the session that reached the end of the array, also in the state of a session
+    /// that has no row. Until then a window can show what came into the session with its very first pass, so each pass asks
+    /// what an earlier session of the project withheld ([`MemoryStore::withheld_among`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub end_unseen: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -2917,17 +2914,18 @@ const WITHHELD_CALLS: &str = "eidnara\0withheld-call:";
 /// The first key behind all that [`WITHHELD_CALLS`] begins.
 const BEHIND_WITHHELD_CALLS: &str = "eidnara\0withheld-call;";
 
-fn withheld_calls_key(project_root: &str) -> String {
-    format!(
-        "{WITHHELD_CALLS}{:x}",
-        Sha256::digest(project_root.as_bytes())
-    )
-}
-
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
 
 impl ModuleMeta {
+    /// The state of a session of which the store has no row. A call that makes the row ahead of a pass stores it so.
+    fn of_no_row() -> Self {
+        Self {
+            end_unseen: true,
+            ..Self::default()
+        }
+    }
+
     fn record_history_identity_run(&mut self, first: i64, last: i64) {
         if let Some(tail) = self.history_identity_runs.last_mut()
             && tail.1.checked_add(1) == Some(first)
@@ -3094,6 +3092,10 @@ pub struct TransformOverlayBatch<'a> {
     /// of that stay, without their receipts. Native adoption sets it: a legacy compaction-off row
     /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
+    /// The project, by the digest of its root, and the digests of the calls whose results the pass withholds for a cause that
+    /// stays. By them a session that the store does not know withholds the same results ([`MemoryStore::withheld_among`]). What
+    /// a digest is of is the caller's to say, and it holds no colon. These alone are no reason to commit.
+    pub withheld_calls: Option<(&'a str, &'a BTreeSet<String>)>,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
 }
@@ -5930,7 +5932,7 @@ fn apply_block_identity_delta(
 fn keep_withheld_calls(
     tx: &GuardedConn<'_>,
     session_id: &str,
-    project_root: &str,
+    project: &str,
     calls: &BTreeSet<String>,
 ) -> rusqlite::Result<()> {
     if calls.is_empty() {
@@ -5941,7 +5943,11 @@ fn keep_withheld_calls(
         "INSERT OR IGNORE INTO block_identities (session_id, mid, identities)
          SELECT ?1, value || ':' || ?2, '[]' FROM json_each(?3)",
     )?
-    .execute(params![withheld_calls_key(project_root), session_id, calls])?;
+    .execute(params![
+        format!("{WITHHELD_CALLS}{project}"),
+        session_id,
+        calls
+    ])?;
     Ok(())
 }
 
@@ -10109,7 +10115,7 @@ impl MemoryStore {
     /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
     /// as a secret gets none. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
-    /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
+    /// person or project queued and those of the calls that the session withheld ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
@@ -10203,11 +10209,11 @@ impl MemoryStore {
                 }
             }
             // The session stands behind the first colon, and the digest holds none.
-            deleted = deleted.saturating_add(tx.execute(
+            tx.execute(
                 "DELETE FROM block_identities
                   WHERE session_id >= ?1 AND session_id < ?2 AND substr(mid, instr(mid, ':') + 1) = ?3",
                 params![WITHHELD_CALLS, BEHIND_WITHHELD_CALLS, session_id],
-            )?);
+            )?;
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
             // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.
@@ -10339,7 +10345,7 @@ impl MemoryStore {
         match row {
             None => Ok(LoadedState {
                 core: CoreState::empty(),
-                meta: ModuleMeta::default(),
+                meta: ModuleMeta::of_no_row(),
                 row_version: None,
             }),
             Some((rv, core, meta_json)) => {
@@ -10461,11 +10467,21 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// Which of `calls` some session of the project has withheld the results of ([`BlockIdentityDelta::withheld_calls`]), by the
-    /// project's canonical root, as a commit writes it. One seek for each.
+    /// Whether some session of `project` has withheld a tool's result.
+    pub fn has_withheld_calls(&self, project: &str) -> Result<bool, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM block_identities WHERE session_id = ?1)",
+            )?
+            .query_row([format!("{WITHHELD_CALLS}{project}")], |row| row.get(0))
+        })?)
+    }
+
+    /// Which of `calls` some session of `project` has withheld the results of ([`TransformOverlayBatch::withheld_calls`]). One
+    /// seek for each.
     pub fn withheld_among(
         &self,
-        project_root: &str,
+        project: &str,
         calls: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, MemoryStoreError> {
         let asked = serde_json::to_string(calls)
@@ -10475,9 +10491,10 @@ impl MemoryStore {
                 "SELECT value FROM json_each(?2) WHERE EXISTS(SELECT 1 FROM block_identities
                   WHERE session_id = ?1 AND mid > value || ':' AND mid < value || ';')",
             )?
-            .query_map(params![withheld_calls_key(project_root), asked], |row| {
-                row.get(0)
-            })?
+            .query_map(
+                params![format!("{WITHHELD_CALLS}{project}"), asked],
+                |row| row.get(0),
+            )?
             .collect()
         })?)
     }
@@ -10535,18 +10552,10 @@ impl MemoryStore {
             .expect("covered system messages read")
     }
 
-    /// [`Self::load_stored_meta`], with default metadata for an absent row.
-    pub fn load_meta(&self, session_id: &str) -> Result<ModuleMeta, MemoryStoreError> {
-        Ok(self.load_stored_meta(session_id)?.unwrap_or_default())
-    }
-
-    /// Returns `None` for an absent row; invalid `meta` JSON returns
+    /// Returns for an absent row the metadata of a session of which the store holds nothing; invalid `meta` JSON returns
     /// [`MemoryStoreError::Serde`]. `core_state` is neither read nor validated, so a row
     /// whose core is corrupt still answers here where [`Self::load`] fails.
-    pub fn load_stored_meta(
-        &self,
-        session_id: &str,
-    ) -> Result<Option<ModuleMeta>, MemoryStoreError> {
+    pub fn load_meta(&self, session_id: &str) -> Result<ModuleMeta, MemoryStoreError> {
         let meta_json = self.inner.with_conn(|conn| {
             let probe = self.lock_row_memo().meta_version(session_id);
             let row = conn
@@ -10560,10 +10569,12 @@ impl MemoryStore {
             })
             .transpose()
         })?;
-        meta_json
-            .map(|meta_json| serde_json::from_str(&meta_json))
-            .transpose()
-            .map_err(|e| MemoryStoreError::Serde(e.to_string()))
+        match meta_json {
+            None => Ok(ModuleMeta::of_no_row()),
+            Some(meta_json) => {
+                serde_json::from_str(&meta_json).map_err(|e| MemoryStoreError::Serde(e.to_string()))
+            }
+        }
     }
 
     /// One `meta` field read by SQL JSON extraction, decoded by `decode` from the JSON type
@@ -10726,7 +10737,7 @@ impl MemoryStore {
                 },
                 None => LoadedState {
                     core: CoreState::empty(),
-                    meta: ModuleMeta::default(),
+                    meta: ModuleMeta::of_no_row(),
                     row_version: None,
                 },
             };
@@ -10858,7 +10869,7 @@ impl MemoryStore {
                 },
                 None => LoadedState {
                     core: CoreState::empty(),
-                    meta: ModuleMeta::default(),
+                    meta: ModuleMeta::of_no_row(),
                     row_version: None,
                 },
             };
@@ -12971,6 +12982,7 @@ impl MemoryStore {
             channel1_append,
             identities,
             clear_identities,
+            withheld_calls,
             covered_systems,
             created_at_ms,
         } = overlays;
@@ -13227,8 +13239,8 @@ impl MemoryStore {
             if let Some(identities) = identities {
                 apply_block_identity_delta(coordinated, session_id, next as i64, identities)?;
             }
-            if let Some((identities, root)) = identities.zip(canonical_project_root.as_deref()) {
-                keep_withheld_calls(tx, session_id, root, &identities.withheld_calls)?;
+            if let Some((project, calls)) = withheld_calls {
+                keep_withheld_calls(tx, session_id, project, calls)?;
             }
             if let Some(covered_systems) = covered_systems {
                 apply_covered_system_message_delta(
@@ -13550,7 +13562,7 @@ impl MemoryStore {
                     };
                     (row_version, core, meta)
                 }
-                None => (NO_ROW, CoreState::empty(), ModuleMeta::default()),
+                None => (NO_ROW, CoreState::empty(), ModuleMeta::of_no_row()),
             };
             if session_id_flagged && current == NO_ROW {
                 // No `cache_state` row means this sync creates the session, so its ID is a
@@ -14762,7 +14774,7 @@ impl MemoryStore {
                     };
                     (core, meta)
                 }
-                None => (CoreState::empty(), ModuleMeta::default()),
+                None => (CoreState::empty(), ModuleMeta::of_no_row()),
             };
 
             if !target_meta.lineage_descent_disposition.is_empty()
@@ -26663,6 +26675,7 @@ mod tests {
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
+                        withheld_calls: None,
                         covered_systems: None,
                         created_at_ms: 10,
                     },
@@ -26740,6 +26753,7 @@ mod tests {
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
+                        withheld_calls: None,
                         covered_systems: None,
                         created_at_ms: 1,
                     },

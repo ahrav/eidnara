@@ -2994,10 +2994,14 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            // Where a session of the project has withheld a result, one whose end no pass has seen can be a fork that came with the answer to it.
             let withholds = !tools.is_empty()
                 || is_anothers
-                || match store.load_meta(&queue.session) {
-                    Ok(meta) => meta.has_withheld,
+                || match store.load_meta(&queue.session).and_then(|meta| {
+                    Ok(meta.has_withheld
+                        || meta.end_unseen && store.has_withheld_calls(reader.digest())?)
+                }) {
+                    Ok(withholds) => withholds,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
             if withholds {

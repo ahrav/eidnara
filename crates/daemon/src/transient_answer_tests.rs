@@ -3,7 +3,8 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
-    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
+    found_below, hex, keeping, listed, opencode_row, opencode_turn, pass_of, pi_row, settled,
+    store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -4439,5 +4440,154 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
         child_pass(&handler, &[&again[..], &[("c4", "step, say")]].concat()).await;
         pass(&handler, request("opencode", &rows, 0, 1_000)).await;
         assert_eq!(is_withheld(), withheld[1], "{case}, later");
+    }
+}
+
+/// A pass of the session "first" of `project` over `rows`, where [`VAULT`] is listed and `also`. Then the route is that of
+/// [`SESSION`], a fork of it behind an emptied list.
+async fn withheld_first(handler: &Handler, project: &Path, also: &[&str], rows: &[Value]) {
+    let tools = listed(&[&[VAULT], also].concat());
+    let of = (project, "first");
+    pass_of(handler, &opencode_turn(), of, (tools, false), (rows, false)).await;
+    bind(handler, 7, project, "opencode", &[]);
+}
+
+fn rows_as(shown: &[(&str, &str)]) -> Vec<Value> {
+    let rows = shown.iter().map(|(id, shown)| row("opencode", id, shown));
+    rows.collect()
+}
+
+/// Whether each block that [`SESSION`] has stored of the message `mid` has the word.
+fn words_of(store: &MemoryStore, mid: &str) -> Vec<bool> {
+    let stored = store.all_block_identities_for_test(SESSION);
+    let words = stored[mid]
+        .iter()
+        .map(|block| block.byte_fingerprint == TRANSIENT_DIGEST);
+    words.collect()
+}
+
+/// The answers that a fork came with wait for the pass that shows them, ahead of its first pass and between two windows that
+/// are cut. Then the durable one is queued and the answer to the withheld result is not. In a project that has withheld
+/// nothing each is queued at once. It rejects a door that takes an empty list, and a session that has withheld nothing yet, for
+/// proof that an answer is durable, and one that holds each new session's words.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_forks_answers_wait_for_the_pass_that_shows_them() {
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, say"),
+        ("m3", "ask"),
+        ("m4", "step, say"),
+    ];
+    let offered = || json!([assistant("m2", "say"), assistant("m4", "say")]);
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    withheld_first(&handler, &project, &[], &rows_as(&shown)).await;
+    assert_eq!(offer(&handler, offered()).await, 0);
+    let mut cut = shown_as("opencode", &shown[..1]);
+    cut["suffix_follows"] = json!(true);
+    pass(&handler, cut).await;
+    assert_eq!(offer(&handler, offered()).await, 0);
+    assert!(queued(&dir).is_empty());
+    pass(&handler, shown_as("opencode", &shown)).await;
+    assert_eq!(queued(&dir), ["m4"]);
+
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[]).await;
+    assert_eq!(offer(&handler, offered()).await, 2);
+    assert_eq!(queued(&dir), ["m2", "m4"]);
+}
+
+/// A listed question that the model asks in its answer to a listed result is a transient result by itself, so a fork withholds
+/// the answer to it as the first session does. A daemon that takes its result for a part of the first answer alone keeps what
+/// the model said of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_withholds_the_answer_to_a_listed_question_of_an_answer() {
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, call question"),
+        ("m3", "step, say"),
+        ("m4", "step, say"),
+    ];
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    withheld_first(&handler, &project, &["question"], &rows_as(&shown)).await;
+    pass(&handler, shown_as("opencode", &shown)).await;
+    for (mid, is_withheld) in [("m2", true), ("m3", true), ("m4", false)] {
+        assert_eq!(words_of(&store, mid).last(), Some(&is_withheld), "{mid}");
+    }
+}
+
+/// A call that another session withheld says nothing of a subagent's report beside it. The parent kept the report, since its
+/// subagent had gone on, and the fork keeps it too, though the subagent waits again by then. A daemon that asks for the
+/// subagent's wait in each window that holds such a call withholds it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_keeps_a_report_that_its_first_session_kept() {
+    let (handler, store, dir) = with_a_child(false).await;
+    let rows = [&reported("task", Some(CHILD))[..], &rows_as(&WAITING[1..])].concat();
+    child_pass(&handler, GONE_ON).await;
+    withheld_first(&handler, &dir.path().join("project"), &[], &rows).await;
+    child_pass(&handler, &[GONE_ON, &[("c3", "step, call vault")]].concat()).await;
+    assert!(store.load_transient_wait(CHILD).unwrap());
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+    assert_eq!(words_of(&store, "m1").last(), Some(&false));
+    assert_eq!(words_of(&store, "c1").last(), Some(&true));
+}
+
+/// A call that makes the session's state ahead of any pass has shown nothing of it, so the fork's first pass asks all the same.
+/// A daemon that takes each stored state for a session that it knows keeps the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_asks_behind_a_call_that_made_its_state() {
+    for call in [
+        json!({ "method": "session.flush", "session_id": SESSION }),
+        json!({ "method": "todo_state.set", "session_id": SESSION, "state_json": "[]", "owner_message_id": "c9" }),
+    ] {
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;
+        let made = handler.dispatch_value(test_route(7), call.clone()).await;
+        assert_eq!(tool_body(made)["ok"], true, "{call}");
+        assert!(store.has_cache_state(SESSION).unwrap(), "{call}");
+        pass(&handler, shown_as("opencode", WAITING)).await;
+        assert_eq!(words_of(&store, "c1").last(), Some(&true), "{call}");
+    }
+}
+
+/// An answer whose digest stood when the list could not be read is known by the mark beside that, also once the harness has
+/// compacted its result away. What the model says on in it stays out, and so does the answer once the repaired list names the
+/// tool: no window shows any more whose answer it is. A daemon that knows an answer by the word alone stores the digest of what
+/// came behind, and lets go of both at the repair.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_is_known_by_the_mark_beside_its_digest() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let whole = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, say"),
+    ];
+    let compacted = [
+        ("c0", "compacted"),
+        ("c1", "summary"),
+        ("m2", "step, say, more"),
+    ];
+    let every = TransientTools::every();
+    for (tools, shown, expected) in [
+        (listed(&[]), &whole, vec![(false, false)]),
+        (every.clone(), &whole, vec![(false, true)]),
+        (every, &compacted, vec![(false, true), (true, true)]),
+        (
+            listed(&[VAULT]),
+            &compacted,
+            vec![(false, true), (true, true)],
+        ),
+    ] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+        pass(&handler, shown_as("opencode", shown)).await;
+        let stored = store.all_block_identities_for_test(SESSION);
+        let texts = stored["m2"].iter().filter(|block| block.kind_tag == "text");
+        let texts = texts.map(|block| {
+            let is_the_word = block.byte_fingerprint == TRANSIENT_DIGEST;
+            (is_the_word, block.unread_list)
+        });
+        assert_eq!(texts.collect::<Vec<_>>(), expected, "{tools:?}, {shown:?}");
     }
 }
