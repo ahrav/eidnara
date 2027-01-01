@@ -2079,10 +2079,10 @@ or, at the earliest, with the message's 30 days, or another memory cites it; whe
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that
 was opened with memory on, and whose own start is not refused but whose requests the daemon refuses, goes on sending the
-block that it has, with the erased words in it, until you close OpenCode or leave that session. While the daemon is
-away, stopped or still starting, an open OpenCode session that was opened with memory on can do the same until the
-daemon has answered it once. That holds as well for a rule that you corrected or marked, and for the memory of a project
-that you deleted.
+block that it has, with the erased words in it, until you close OpenCode or leave that session, or the session goes
+on under another `principal`. While the daemon is away, stopped or still starting, an open OpenCode session that was
+opened with memory on can do the same until the daemon has answered it once. That holds as well for a rule that you
+corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session
 removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
