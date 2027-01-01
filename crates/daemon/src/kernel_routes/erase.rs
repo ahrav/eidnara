@@ -298,7 +298,8 @@ fn left_outside(
             Vec::new(),
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
-    let log_is_empty = truncated() && memory_log_emptied();
+    // Both are asked, so a held log of one store keeps no text in the log of the other.
+    let log_is_empty = truncated() & memory_log_emptied();
     let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
@@ -1279,5 +1280,40 @@ mod tests {
             held.held_repeats_for_test(),
             ["own", "person's", "elsewhere"]
         );
+    }
+    /// Where no Memory Store is open, nothing is asked of its log, and an erase whose other checks hold is `done`. It rejects
+    /// a store that is absent read as a log that was not emptied.
+    #[test]
+    fn an_erase_with_no_memory_store_open_asks_nothing_of_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let noted = kernel.commit(intent("note"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            let scope = ensure_route_scope(envelope, dir.path())?.1;
+            envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", "noted"))?;
+            Ok(String::new())
+        });
+        noted.unwrap();
+        let erased = kernel.commit(intent("erase"), |envelope| {
+            erase(
+                envelope,
+                &mut ScopeFilter::new(&project),
+                "note",
+                "operator",
+            )?;
+            Ok(String::new())
+        });
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+            routes: Arc::default(),
+        };
+        let idle = CancelSignal::observing(CancellationToken::new());
+        let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+        let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
+        let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
+        assert_eq!(settled, Ok(json!({"state": "done", "joined": []})));
     }
 }
