@@ -11,9 +11,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
-    HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
-    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, CaptureBody, CaptureForm, Coverage, EndBody, Fault, FindBody,
+    HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, MemoryContent, ReachBody, ReadBody,
+    ReadOutcome, Refusal, Request, SourceReport, WorkResult, WriteBody, WriteForm,
+    decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -500,7 +501,20 @@ pub(crate) async fn answer<D: Daemon>(
             received
         }
     };
-    match decode_request_or_fault(line) {
+    let decoded = decode_request_or_fault(line);
+    // The log names none of the values that the contract keeps out of a provider's diagnostics, so it names no request
+    // id that holds one of them. The answer still carries the id as it was sent.
+    let withheld = match &decoded {
+        Ok(request) => holds(request.request_id(), unnamed(request)),
+        Err((
+            Malformed {
+                request_id: Some(id),
+            },
+            _,
+        )) => refused_id_holds(id, line),
+        Err(_) => false,
+    };
+    let answered = match decoded {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
         Ok(Request::Reach(request)) => {
             let mut cause = None;
@@ -598,7 +612,97 @@ pub(crate) async fn answer<D: Daemon>(
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
+    }?;
+    Ok(if withheld {
+        Answered {
+            request_id: None,
+            ..answered
+        }
+    } else {
+        answered
+    })
+}
+
+/// Whether `id` holds one of `values` whole. A value of one byte is left out: an id holds one too often by chance to
+/// be told from an id that was built from it.
+fn holds<'a>(id: &str, values: impl IntoIterator<Item = &'a str>) -> bool {
+    (values.into_iter()).any(|value| value.len() >= 2 && id.contains(value))
+}
+
+/// The values of a request that the log never names, by the contract's sentences on a provider's diagnostics: the
+/// handle, a query, a workspace id, a Read's key, a memory's summary and rationale, a candidate's key and fields, a
+/// reference's fields, a part's `id` and `text`, a `work_id` and an `output`. A `write_id` and the key of a `write` are
+/// not among them: of those two the contract has a client of version 2 build no request id, and the log writes such an
+/// id as it was sent.
+fn unnamed(request: &Request) -> Vec<&str> {
+    fn text(content: &MemoryContent) -> [&str; 2] {
+        [&content.summary, &content.rationale]
     }
+    let mut values: Vec<&str> = Vec::new();
+    match request {
+        Request::Bind(bind) => values.push(&bind.workspace),
+        Request::Find(find) => {
+            values.extend([find.handle.as_str(), find.query.as_str()]);
+            for candidate in find.candidates.iter().flatten() {
+                values.push(&candidate.key);
+                values.extend(candidate.fields.iter().map(String::as_str));
+            }
+        }
+        Request::Read(read) => values.extend([read.handle.as_str(), read.key.as_str()]),
+        Request::Reach(reach) => {
+            values.push(&reach.handle);
+            values.extend(reach.sources.iter().map(|entry| entry.workspace.as_str()));
+        }
+        Request::End(end) => values.push(&end.handle),
+        Request::Write(write) => {
+            values.push(&write.handle);
+            match &write.form {
+                WriteForm::Put(put) => values.extend(text(&put.content)),
+                WriteForm::Correct(correct) => values.extend(text(&correct.content)),
+                WriteForm::Retire(_) => {}
+                WriteForm::Refer(refer) => values.extend(refer.fields.iter().map(String::as_str)),
+            }
+        }
+        Request::Capture(capture) => {
+            values.push(&capture.handle);
+            match &capture.form {
+                CaptureForm::Offer(offer) => {
+                    for part in &offer.parts {
+                        values.extend([part.id.as_str(), part.text.as_str()]);
+                    }
+                }
+                CaptureForm::Work(_) => {}
+                CaptureForm::Result(result) => {
+                    values.push(&result.work_id);
+                    if let WorkResult::Output(output) = &result.result {
+                        values.push(output);
+                    }
+                }
+            }
+        }
+    }
+    values
+}
+
+/// Whether the id of a line that the contract's decoding refused holds a text of that line: any other string of it,
+/// at any depth. Such a line has no form to read a handle or a query from.
+fn refused_id_holds(id: &str, line: &[u8]) -> bool {
+    fn texts<'a>(value: &'a serde_json::Value, into: &mut Vec<&'a str>) {
+        match value {
+            serde_json::Value::String(text) => into.push(text),
+            serde_json::Value::Array(list) => list.iter().for_each(|value| texts(value, into)),
+            serde_json::Value::Object(object) => (object.iter())
+                .filter(|(name, _)| *name != "request_id")
+                .for_each(|(_, value)| texts(value, into)),
+            _ => {}
+        }
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
+        return false;
+    };
+    let mut found = Vec::new();
+    texts(&value, &mut found);
+    holds(id, found)
 }
 
 /// One diagnostic line.
