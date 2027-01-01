@@ -110,3 +110,7 @@
 9b	alice on the standing binding whose source the host ended	0	expected 0; report [{"source":"host_references","outcome":"denied"}]
 9b	the owed retire, first line of alice's next binding: answer	-	{"outcome":"written","key":"docs/bonus","revision":1}
 9b	alice's first Find on that binding	0	expected 0
+19	the tool caller's Find, forwarded on the binding that lists host_references: results of host_references in the answer that goes back to the tool	2	0 wanted for the closed record, and none before the host's fetch; keys ["docs/roadmap","hr/review-alice-2031"]
+19	the same Find of the tool caller on a binding that lists memory alone	0	report ["memory:complete","host_references:denied"]
+19	the host's own Find on its own binding, whose results it fetches before it shows one	2	expected 2; two gateways for one reader
+19	a binding without find among its operations: the tool caller's Find	-	{"results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"host_references","outcome":"denied"}]}

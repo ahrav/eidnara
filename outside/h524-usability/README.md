@@ -48,6 +48,7 @@ write the daemon's user file, or stop and start the daemon: give them a data roo
 | 16 | 1,000 `retire`s and the `end` written as one run of lines |
 | 17 | single sentences of the contract on references, each tried once |
 | 18 | one question beside D dead references and 3 open ones |
+| 19 | a host that forwards its tool caller's Finds on the binding on which it hands references in |
 
 ## What the seat saw
 
