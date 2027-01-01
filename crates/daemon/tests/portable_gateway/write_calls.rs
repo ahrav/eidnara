@@ -653,6 +653,32 @@ async fn a_caution_that_is_no_word_is_no_label() {
     assert_eq!(daemon.tip().await, tip);
 }
 
+/// What the contract says of a mark behind the Read, held by a run: the mark lands ahead of the commit of a `correct` of
+/// the record's own content, and the same `correct`, sent again meanwhile through another gateway, is refused. The first
+/// send then takes effect all the same, and the mark is off: the daemon's commit asks for no mark. A build that closes
+/// the window fails here, and the contract's two sentences on it change with that build.
+#[tokio::test]
+async fn a_mark_behind_the_read_comes_off_though_the_write_sent_again_is_refused() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let equal = correct(&first, "a velvet harbor");
+    let tip = daemon.tip().await;
+    let lands = async {
+        let root = Path::new(ALPHA_ROOT);
+        daemon
+            .dispose(root, &first.0, "mark_disputed", "disputed")
+            .await;
+        other.write("equal", equal.clone()).await
+    };
+    let (answer, again) = overtaken(&daemon, COMMIT, ("equal", equal.clone()), lands).await;
+    assert_eq!(again, Some(refused("record_protected")));
+    assert_eq!(answer, named("written", &next(&first)));
+    assert_eq!(daemon.tip().await, tip + 2);
+    let label = other.read(&next(&first)).await["provenance"]["label"].clone();
+    assert_eq!(label, "inferred");
+}
+
 /// A write whose line waited longer than its deadline and the client's grace is shed: it sends nothing and is
 /// `unavailable`, ahead of a binding's first write and behind one. One that waited exactly so long is worked.
 #[tokio::test]
