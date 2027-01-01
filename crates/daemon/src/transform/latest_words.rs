@@ -892,6 +892,37 @@ fn a_secret_across_two_texts_is_masked_in_each_answer() {
     }
 }
 
+/// The rows of an OpenCode session without the tool are new with such a session, and the store scans each text by
+/// itself. So a message whose texts tell together of a secret stores no text there and is not carried; with the tool it
+/// is stored and served as before; and a text that tells its own secret, which the store masks, is carried in both.
+/// Rejects a build that stores the second text as it came where the tool is absent.
+#[test]
+fn a_secret_across_two_texts_is_not_stored_without_the_tool() {
+    let (value, own) = ("\"a plain part\"", crate::served_text::tests::older(WORDS));
+    let told = format!("{WORDS} The session token =");
+    for has_reduce in [false, true] {
+        let mut messages = window(&told);
+        messages[2].ck.content_mut().push(text(value));
+        let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+        session.has_reduce = has_reduce;
+        session.summarize(&messages[4]);
+        let answer = session.pass(&messages);
+        let kept = [told.as_str(), value].map(String::from);
+        let stored = if has_reduce { kept } else { Default::default() };
+        assert_eq!(session.stored_texts("u3"), stored, "{has_reduce}");
+        assert_eq!(place_of(&answer, WORDS).is_some(), has_reduce);
+
+        let mut messages = window(&own.0);
+        messages[2].ck.content_mut().push(text("And the plums."));
+        let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+        session.has_reduce = has_reduce;
+        session.summarize(&messages[4]);
+        let answer = session.pass(&messages);
+        assert_eq!(place_of(&answer, "And the plums."), Some(2), "{has_reduce}");
+        assert_eq!(session.stored_texts("u3")[0], own.1, "{has_reduce}");
+    }
+}
+
 /// Rejects a message that is served whole in the pass that takes its texts in, and without one of them behind it.
 #[test]
 fn a_text_that_the_store_does_not_keep_takes_its_message_along() {

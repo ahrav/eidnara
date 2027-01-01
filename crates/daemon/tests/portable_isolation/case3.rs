@@ -163,6 +163,7 @@ async fn case3_two_organizations() {
     );
     ended(gil);
     write_at_once(&mut table).await;
+    super::deployed::a_root_each(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 

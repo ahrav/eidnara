@@ -8161,6 +8161,13 @@ fn authority_row_from_sql(row: &rusqlite::Row<'_>) -> rusqlite::Result<Authority
     })
 }
 
+fn route_roots_in(conn: &GuardedConn<'_>, project: &str) -> rusqlite::Result<Vec<String>> {
+    let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+    let mut roots = conn.prepare_cached(sql)?;
+    let roots = roots.query_map(params![project], |row| row.get(0))?;
+    roots.collect()
+}
+
 /// The project bound to `route_project_root` whose `domain` authority is MODULE or DRAINING.
 fn route_authority_project_in(
     conn: &GuardedConn<'_>,
@@ -9574,7 +9581,7 @@ impl MemoryStore {
         project: &str,
         route_project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        self.bind_route(context_store_uuid, project, route_project_root, false)
+        self.bind_route(context_store_uuid, project, route_project_root, false, None)
     }
 
     /// [`Self::bind_authority_route`] for a caller that yields to a live owner. The transaction that writes the binding first reads the route's row: when it names another `(context_store_uuid, project)` that holds a `PREPARING`, `MODULE`, or `DRAINING` authority in any domain, the row stays as it is and the call writes nothing. Returns whether the route is bound to the given identity when the call returns.
@@ -9584,17 +9591,46 @@ impl MemoryStore {
         project: &str,
         route_project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        self.bind_route(context_store_uuid, project, route_project_root, true)
+        self.bind_route(context_store_uuid, project, route_project_root, true, None)
     }
 
-    /// Writes the route's binding in one fenced transaction. With `yield_to_owner`, a route [`LIVE_ROUTE_BINDING_SQL`] finds bound to another identity keeps its row, and the result is `false`; else it is `true`. Without, the result is whether the transaction changed a row, of the binding or of what stood under the root.
+    /// [`Self::bind_authority_route`] for a caller that yields to a live owner of the route, as
+    /// [`Self::bind_authority_route_unless_owned`] does, and to another root that holds the project. `own_roots` are the
+    /// spellings of the caller's root, compared by their bytes: a binding of one of them is no other root's. The
+    /// transaction that writes the binding reads the roots bound to `project`, and where one is not in `own_roots` the call
+    /// writes nothing. Nor does it where `project` is a path that is not in `own_roots`: that is another root's own, also
+    /// where no root is bound to it. A route whose live authority is this identity already, and one whose own path is the
+    /// project, yield to no other root. Returns whether the transaction changed a row, as [`Self::bind_authority_route`] does.
+    pub fn bind_authority_route_unless_held(
+        &self,
+        context_store_uuid: &str,
+        project: &str,
+        route_project_root: &str,
+        own_roots: &[&Path],
+    ) -> Result<bool, MemoryStoreError> {
+        let own = Some(own_roots);
+        self.bind_route(context_store_uuid, project, route_project_root, true, own)
+    }
+
+    /// Writes the route's binding in one fenced transaction, or yields: then the row stays as it is and the result is
+    /// `false`. The three modes:
+    ///
+    /// - `false, None` yields to nobody. The result is whether the transaction changed a row, of the binding or of what
+    ///   stood under the root.
+    /// - `true, None` yields where [`LIVE_ROUTE_BINDING_SQL`] finds the route bound to another identity. Else the result is
+    ///   `true`: the route is bound.
+    /// - `true, Some(own_roots)` yields there too, and where a route with no live owner names a path that is not in
+    ///   `own_roots`, or a project of another form that a root outside `own_roots` is bound to. The result is as in
+    ///   the first mode.
     fn bind_route(
         &self,
         context_store_uuid: &str,
         project: &str,
         route_project_root: &str,
         yield_to_owner: bool,
+        own_roots: Option<&[&Path]>,
     ) -> Result<bool, MemoryStoreError> {
+        let says_bound = yield_to_owner && own_roots.is_none();
         let exact_binding = self.inner.with_conn(|conn| {
             conn.query_row(
                 "SELECT context_store_uuid, project FROM authority_route_bindings
@@ -9629,9 +9665,19 @@ impl MemoryStore {
                         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                     })
                     .optional()?;
-                if owner.is_some_and(|(uuid, bound_project)| {
-                    uuid != context_store_uuid || bound_project != project
-                }) {
+                let yields = match (owner, own_roots) {
+                    (Some((uuid, bound_project)), _) => {
+                        uuid != context_store_uuid || bound_project != project
+                    }
+                    (None, Some(own_roots)) => {
+                        let own = |root: &str| own_roots.iter().any(|held| held.as_os_str() == root);
+                        !own(project)
+                            && (project.starts_with('/')
+                                || route_roots_in(tx, project)?.iter().any(|root| !own(root)))
+                    }
+                    (None, None) => false,
+                };
+                if yields {
                     return Ok(WriteDisposition::Replay(false));
                 }
             }
@@ -9649,9 +9695,9 @@ impl MemoryStore {
             // the vocabulary law independent of write ordering.
             normalize_authority_note_route_tx(tx, context_store_uuid, project, route_project_root)?;
             Ok(if is_replay {
-                WriteDisposition::Replay(yield_to_owner || tx.total_changes() > before)
+                WriteDisposition::Replay(says_bound || tx.total_changes() > before)
             } else {
-                WriteDisposition::Applied(yield_to_owner || tx.total_changes() > before)
+                WriteDisposition::Applied(says_bound || tx.total_changes() > before)
             })
         })
     }
@@ -9727,14 +9773,8 @@ impl MemoryStore {
     /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
     /// reader says ([`Self::module_authority_for_route`]).
     pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
-        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
-        self.inner
-            .with_conn(|conn| {
-                let mut roots = conn.prepare_cached(sql)?;
-                let roots = roots.query_map(params![project], |row| row.get(0))?;
-                roots.collect()
-            })
-            .map_err(Into::into)
+        let read = self.inner.with_conn(|conn| route_roots_in(conn, project));
+        read.map_err(Into::into)
     }
 
     /// Return the authority identity bound to this daemon route only while ownership is active
@@ -37755,6 +37795,128 @@ mod shadow_tests {
         assert_eq!(listed, roots);
         let none = store.authority_route_roots("nobody").unwrap();
         assert_eq!(none, Vec::<String>::new());
+    }
+
+    /// The bind asks for the route's live owner and for the project's roots inside its one transaction, and where it yields
+    /// to either, no binding is written, no note moves and no scan is recorded. A second bind of a bound root moves a note
+    /// that stands under it, also where another root has the project too, and says so. Rejects a read ahead of the
+    /// transaction, a note moved behind a yield, each of the root's two spellings taken for another root, a spelling that is
+    /// compared as a path, a question of the first root alone, of one context store's roots or of those with a live
+    /// authority alone, a root kept from its own path, another's path claimed since no root is bound to it, a project of
+    /// another context store taken for the same, a binding whose authority ended taken for a live one, and an answer that
+    /// says whether the route is bound.
+    #[test]
+    fn a_bind_that_yields_to_another_root_asks_inside_its_transaction() {
+        // The bindings ahead, then the project that the root "/link", whose resolved form is "/repo", names in the context
+        // store "ctx", and whether the bind changes a row: then the root has the project, and its note stands there.
+        for (bound, project, changed) in [
+            ("", "project", true),
+            ("/repo ctx project", "project", true),
+            ("/link ended project", "project", true),
+            ("/other ctx project", "project", false),
+            ("/other ctx-2 project", "project", false),
+            ("/other ended project", "project", false),
+            ("/repo/ ctx project", "project", false),
+            ("/other ctx project,/repo ctx project", "project", false),
+            ("/repo ctx project,/zone ctx project", "project", false),
+            ("/link ended another,/other ctx project", "project", false),
+            ("/link ctx project,/other ctx project", "project", true),
+            ("/link ctx another", "project", false),
+            ("/link ctx-2 project", "project", false),
+            ("/other ctx /repo", "/repo", true),
+            ("/other ctx /link", "/link", true),
+            ("", "/free", false),
+            ("/link ctx /free", "/free", true),
+        ] {
+            let case = format!("{bound} names {project}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            for (uuid, project) in [
+                ("ctx", "project"),
+                ("ctx-2", "project"),
+                ("ctx", "another"),
+                ("ctx", "/repo"),
+                ("ctx", "/link"),
+                ("ctx", "/free"),
+                ("ended", "project"),
+                ("ended", "another"),
+            ] {
+                let preparing = store.authority_begin_prepare(uuid, project, "notes");
+                let (generation, is_live) = (preparing.unwrap().generation, uuid != "ended");
+                let finished = store.authority_finish_prepare(
+                    uuid, project, "notes", generation, "hash", "hash", is_live,
+                );
+                assert_eq!(finished.unwrap().state == "MODULE", is_live);
+            }
+            let mut expected: Vec<_> = (bound.split_terminator(',')).map(str::to_owned).collect();
+            for row in &expected {
+                let cells: Vec<_> = row.split(' ').collect();
+                let bind = store.bind_authority_route(cells[1], cells[2], cells[0]);
+                bind.unwrap();
+            }
+            let note = NoteInput {
+                project_path: "/link",
+                session_id: "ses",
+                content: "Weigh.",
+                route_project_root: None,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: 1,
+            };
+            let note = store.insert_note(note).unwrap().id;
+            let stand = || {
+                let read = |conn: &GuardedConn<'_>| {
+                    let rows = "SELECT route_project_root || ' ' || context_store_uuid || ' ' || project
+                                  FROM authority_route_bindings
+                                UNION ALL SELECT 'note ' || id || ' ' || project_path || ' ' || content FROM notes
+                                ORDER BY 1";
+                    let mut rows = conn.prepare(rows)?;
+                    let rows = rows.query_map([], |row| row.get(0))?;
+                    let rows = rows.collect::<rusqlite::Result<Vec<String>>>()?;
+                    let scans = "SELECT COUNT(*) FROM scan_batches";
+                    Ok((rows, conn.query_row(scans, [], |row| row.get::<_, i64>(0))?))
+                };
+                store.with_conn_for_test(read).unwrap()
+            };
+            let own = [Path::new("/link"), Path::new("/repo")];
+            let bind = || {
+                let bind = store.bind_authority_route_unless_held("ctx", project, "/link", &own);
+                bind.unwrap()
+            };
+            let (_, scans) = stand();
+            store.start_statement_work_ledger();
+            assert_eq!(bind(), changed, "{case}");
+            let ran = store.take_statement_work();
+            let behind = stand();
+            assert!(!bind(), "{case}: a second bind changes nothing");
+            assert_eq!(stand(), behind, "{case}");
+            if changed {
+                expected.retain(|row| !row.starts_with("/link "));
+                expected.push(format!("/link ctx {project}"));
+            }
+            let stands = if changed { project } else { "/link" };
+            expected.push(format!("note {note} {stands} Weigh."));
+            expected.sort();
+            assert_eq!(behind.0, expected, "{case}");
+            assert!(
+                changed || behind.1 == scans,
+                "{case}: a yield records no scan"
+            );
+            // Another root's commit can come between a read that stands ahead of the transaction and its begin.
+            let at = |part: &str| ran.iter().position(|work| work.sql.contains(part));
+            let begins = (ran.iter()).filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
+            assert_eq!(begins.count(), 1, "{case}");
+            let owner = at("SELECT binding.context_store_uuid, binding.project");
+            let roots = at("SELECT route_project_root FROM authority_route_bindings");
+            assert!(owner.is_some(), "{case}");
+            // The roots decide where the bind yields to another root and not to the route's own live authority.
+            let is_held = !changed && !bound.contains("/link ctx") && project == "project";
+            assert!(roots.is_some() || !is_held, "{case}");
+            let inside = at("BEGIN IMMEDIATE").unwrap()..at("COMMIT").unwrap();
+            for read in owner.into_iter().chain(roots) {
+                assert!(inside.contains(&read), "{case}");
+            }
+        }
     }
 
     #[test]

@@ -965,7 +965,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 109] = {
+const ROWS: [(Fault, &str, usize); 110] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -1098,6 +1098,7 @@ const ROWS: [(Fault, &str, usize); 109] = {
         (Fault::ForgetsTheOrderAtADelete, delete, 12),
         (Fault::BarsAKeyAtADelete, delete, 13),
         (Fault::TakesEveryPointerAtADelete, delete, 16),
+        (Fault::RetiresAtAnEnd, "reference-owed-behind-an-end", 7),
     ]
 };
 

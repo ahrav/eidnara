@@ -5169,6 +5169,17 @@ fn apply_once(
         timings.tag_mint_tokenized_bytes = pending_overlays.tag_mint_tokenized_bytes;
         timings.tag_overlay += pending_overlays.tag_mint_ms;
         timings.temporal += pending_overlays.temporal_ms;
+        // The store scans each text by itself. Without the tool the rows are new with OpenCode's own sessions, so a message
+        // whose texts tell together of a secret that none of them tells alone keeps its numbers there and stores no text.
+        let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
+        for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
+            let mid = of(&rows[0]).unwrap_or_default();
+            let mut texts = stored_texts(&tag_rows, &mid);
+            texts.extend(stored_texts(rows, &mid));
+            if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
+                (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
+            }
+        }
         let tag_overlay_started_at = Instant::now();
         if !pending_overlays.tag_mints.is_empty() {
             tag_rows = baseline_tag_rows
@@ -5416,7 +5427,10 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
+    // The rows that are stored without the tool show no tag, so they tell no size: the choice of the cuts here and the
+    // count of what the tail can give back go by the blocks of the window alone.
+    let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, counted);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -6812,8 +6826,6 @@ fn apply_once(
         }
         timings.compose_m0m1 += elapsed_ms(compose_started_at);
     }
-    // The rows that are stored without the tool show no tag, so the count goes by the blocks of the window alone.
-    let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, counted, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -8730,6 +8742,15 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
             .then_some((index, text))
     });
     texts.collect()
+}
+
+/// Whether the `texts` of one message tell together of a secret that none of them tells alone, with a break between
+/// them or without one, as a carried message is judged. A scan that fails tells of one.
+fn tell_a_secret_together(texts: &[&str]) -> bool {
+    let alone = (texts.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
+    let alone = Vec::from_iter(alone);
+    let told = |joint| served_text::served_parts(texts, joint) != alone;
+    told("\n") || told("")
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
@@ -16494,6 +16515,47 @@ pub(crate) mod tests {
         assert_eq!(cuts(opencode, true), 0);
         assert_eq!(cuts(opencode, false), 0);
         assert!(cuts(SerializerProfile::Pi, false) > 0);
+    }
+
+    /// The rows that an OpenCode session stores without the tool tell Eidnara's own cuts no size, so a tool call behind
+    /// the watermark is cut by its age whatever its size, as before the rows and as in Pi without the tool. With the tool
+    /// the size decides: a small output stays and a large one goes. Rejects a build in which the rows' sizes reach the
+    /// choice without the tool: it cuts nothing there, so a pass that rewrote for the cut rewrites no longer.
+    #[test]
+    fn an_old_small_call_is_cut_by_its_age_in_opencode_without_the_tool() {
+        let is_cut = |profile: SerializerProfile, tool_present: bool, output: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("aged", &[comp(1, 1, 1, "head", "SUMMARY")])
+                .unwrap();
+            let messages = vec![
+                item("head", 1, "raw"),
+                assistant_tool_call("old-call", 2, "old"),
+                tool_result("old-result", 3, "old", output),
+                item("tail", 4, "stable tail"),
+            ];
+            let mut request = req("aged", "cfg0", messages);
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 1;
+            let mut context = pctx("git:proj", "/nonexistent-docs", 0);
+            context.cache_ttl = "never".to_string();
+            transform(&s, &with_usage(request.clone(), 10, 100), &context).unwrap();
+            // The watermark stands behind the call, and a rewrite is due under pressure.
+            let loaded = s.load("aged").unwrap();
+            let mut meta = loaded.meta.clone();
+            (meta.last_execute_ordinal, meta.soft_refresh_pending) = (3, true);
+            s.commit("aged", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            transform(&s, &with_usage(request, 70, 100), &context).unwrap();
+            frozen_red_payload(&s.load("aged").unwrap().core, "old-result#0").is_some()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        let (small, large) = ("a small output", "a line of an output\n".repeat(200));
+        assert!(!is_cut(opencode, true, small));
+        assert!(is_cut(opencode, true, &large));
+        assert!(is_cut(opencode, false, small));
+        assert!(is_cut(SerializerProfile::Pi, false, small));
     }
 
     /// OpenCode's rows are minted without the tool as well, so an answered image has its tag number there and stays as

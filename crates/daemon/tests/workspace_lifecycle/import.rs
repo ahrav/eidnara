@@ -1860,13 +1860,19 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 }
 
 /// The records that capture keeps of three memories name one another and a memory that the file lacks, in each form of its
-/// writers. Behind an import under another id each name is the new key, by which the memory that contests the first is read,
-/// and nothing else is changed: no session, message or evidence that is named as a memory is, no number that no value tree
-/// holds, no first of a member that stands twice, no reason of an agent that revised a captured memory, and no record of a
-/// memory that capture did not write. A second run changes no row. A later sentence that replaces the first retires its note.
+/// writers; the id of the one that the file lacks is one that JSON writes with an escape, and one name stands behind a text
+/// with a letter of two bytes. Behind an import under another id each name is the new key, by which the memory that contests
+/// the first is read, and nothing else is changed: no session, message or evidence that is named as a memory is, no number
+/// that no value tree holds, no first of a member that stands twice, no member of another shape than its writers give it (a
+/// number or `null` where a name belongs, a text where a list or an object does, a list where an object does), no reason of
+/// an agent that revised a captured memory, and no record of a memory that capture did not write. A second run changes no
+/// row. A later sentence that replaces the first retires its note. Under the file's own id each record stands as the file
+/// has it.
 ///
 /// Rejects an import that leaves these names as they are: the statement then reads as one that nobody contests, and its
-/// note outlives it.
+/// note outlives it. Rejects one that ends at a member of another shape, which stores nothing of such a file; one that makes
+/// a name's key of its JSON text, where the memory's own is made of its id; one that counts a name's place in letters; and
+/// one that gives the names anew under the workspace that the file was written from, where each memory keeps its key.
 #[tokio::test]
 async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     let roots = roots();
@@ -1879,9 +1885,9 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
         let records = [
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report")), "replaces_observation": {"recorded_seq": 3}}),
-            json!({"source": source, "session": session, "contests": [key("said"), " ", key("absent")], "citation_evidence": ["note"]}),
-            json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
-            json!({"source": source, "session": session, "changed_by": {"effect": "moot"}}),
+            json!({"source": source, "session": session, "contests": [key("said"), " ", key("ab\\sent")], "citation_evidence": ["note"]}),
+            json!({"source": source, "session": session, "lead": "n\u{e9}e", "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
+            json!({"source": source, "session": session, "changed_by": {"effect": "moot"}, "restates": 7, "typed_before": null, "contests": "said", "contested_by": ["said"], "ended_by": "said"}),
             json!({"session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
@@ -1930,6 +1936,11 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         count(&roots.to, &format!("{ended}'{}'", key(id)))
     };
     assert_eq!(["said", "note", "report"].map(ended), [1, 1, 0]);
+
+    let own = import_in(&roots.to, &roots.file, &["alice=ada"]);
+    assert_eq!(own, done([8, 8, 8], 0));
+    let held = ids.map(|id| payload(&roots.to, id)["rationale"].clone());
+    assert_eq!(json!(held), json!(records(&str::to_owned)));
     daemon.shutdown();
 }
 
