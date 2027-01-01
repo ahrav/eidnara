@@ -732,6 +732,22 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and the message of the result shows fewer blocks than its row, each part of a tool among them",
+            ["opencode", "m3"],
+            "step, call lathe | step, say | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m3", "text", "a digest"],
+                ["m4", "opaque", "transient, unread"],
+                ["m4", "text", "transient, unread"],
+            ]),
+            None,
+            "m4#0 m4#1",
+            false,
+        ),
+        (
             "the list was repaired, and a part of a tool is gone ahead of a command of the person's",
             ["opencode", "m3"],
             "step, say | line | ran | step, say",
@@ -1162,6 +1178,20 @@ fn an_answer_keeps_its_mark_until_a_pass_shows_its_result() {
             .all(|marks| *marks == (true, true)),
         "{grown:?}"
     );
+    // The result of a to-do call whose call has left the window keeps its mark behind the repair, as an answer does whose
+    // result is gone: nothing there tells whether the call was of an answer. So a pass that shows the call again takes the
+    // result up. A walk that counts the marked word of such a result as a reason of its own takes the mark away, and the
+    // word stands for good.
+    let whole = "call todowrite | result todowrite | say";
+    let begun = stored_behind("pi", 3, whole, &every, &BTreeMap::new());
+    let part = stored_behind("pi", 4, "result todowrite | say", &none, &begun);
+    assert_eq!(marks(&part, "m4"), [(true, true)], "{part:?}");
+    let back = stored_behind("pi", 3, whole, &none, &part);
+    let words = back.values().flatten();
+    let words: Vec<_> = words
+        .filter(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        .collect();
+    assert!(words.is_empty(), "{back:?}");
 }
 
 /// The ids by which a walk finds the native rows are those of the whole list, by which the codec named the messages. A read
