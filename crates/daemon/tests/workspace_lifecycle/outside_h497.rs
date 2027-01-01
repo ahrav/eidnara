@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_route_fixtures::read_request;
 use host_runtime::RouteHandle;
 use kernel::ArtifactStorageStep;
 use serde_json::{Value, json};
@@ -811,4 +812,67 @@ async fn h497_what_a_retired_key_leaves_to_read() {
         "h497\tleft\twhere the word stands\t{}",
         places(&root, &["lanternquay"])
     );
+}
+
+/// Part 2 with a reader of the product's own: matching pages of `kernel.read` over the domain, one behind the other
+/// on a second route of the principal, while the host hands in over `H497_OVER` (500 unless set) of its `H497_N`
+/// references. The pages ask for `H497_QUERY`, `000123` unless set, which one reference holds.
+#[tokio::test]
+#[ignore = "a measurement of outside seat h497"]
+async fn h497_pages_meanwhile() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let reader = bind_as(&daemon, 9, daemon.project(), "test", SESSION, Some("alice")).await;
+    let _checkpoints = set_arm(&daemon, Instant::now());
+    let count = keys();
+    let over = std::env::var("H497_OVER").ok().and_then(|n| n.parse().ok());
+    let over: usize = over.unwrap_or(500).min(count);
+    let query = std::env::var("H497_QUERY").unwrap_or_else(|_| "000123".to_owned());
+    for index in 0..count {
+        let operation = refer(&format!("ledger-{index:06}"), 1, 1, &fields(index, 1));
+        timed(&daemon, alice, &format!("first-{index}"), operation).await;
+    }
+    if arm() == "debt" {
+        paid(&daemon).await;
+    }
+    println!("h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\trows_of_the_last_page");
+    for (phase, revision, with_pages) in [("alone", 2, false), ("beside pages", 3, true)] {
+        let ended = std::sync::atomic::AtomicBool::new(false);
+        let host = async {
+            let mut took = Vec::new();
+            for index in 0..over {
+                let operation = refer(
+                    &format!("ledger-{index:06}"),
+                    revision,
+                    revision,
+                    &fields(index, revision),
+                );
+                let (answer, call) =
+                    timed(&daemon, alice, &format!("{phase}-{index}"), operation).await;
+                assert_eq!(answer["outcome"], "done", "{answer}");
+                took.push(call);
+            }
+            ended.store(true, SeqCst);
+            took
+        };
+        let pages = async {
+            let (mut took, mut rows) = (Vec::new(), 0);
+            while with_pages && !ended.load(SeqCst) {
+                let mut request = read_request(daemon.project(), SESSION, "explicit_search", None);
+                request["matching"] = json!(query);
+                request["decisions_of"] = json!("host-references");
+                let started = Instant::now();
+                let answer = daemon.call_on(reader, request).await;
+                took.push(started.elapsed());
+                assert_eq!(state_kind(&answer), "available", "{answer}");
+                rows = answer["rows"].as_array().map_or(0, Vec::len);
+            }
+            (took, rows)
+        };
+        let (mut host, (mut pages, rows)) = tokio::join!(host, pages);
+        row(&format!("hand-ins over, {phase}"), &mut host, "");
+        if with_pages {
+            row("the pages beside them", &mut pages, &rows.to_string());
+        }
+    }
 }
