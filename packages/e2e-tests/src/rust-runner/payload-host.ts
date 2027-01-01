@@ -199,8 +199,14 @@ export class PayloadHost implements HarnessHost {
 
     static start(dataDir: string, payloadDir: string): PayloadHost {
         const host = new PayloadHost(resolve(dataDir), resolve(payloadDir));
-        const started = host.launch("start");
-        if (!isUp(started)) {
+        const started = host.lifecycle([
+            "start",
+            "--payload-dir",
+            host.payloadDir,
+            "--payload-manifest-digest",
+            payloadManifestDigest(host.payloadDir),
+        ]);
+        if (started.status !== 0 || !started.stdout.includes('"ok":true')) {
             const log = host.hostLog();
             // A daemon the launcher spawned before reporting failure is stopped here, since the harness receives no host to tear down.
             host.lifecycle(["stop"]);
@@ -269,16 +275,6 @@ export class PayloadHost implements HarnessHost {
         }
     }
 
-    /** Restarts the daemon from the payload of its start. The data root stays, with all that it holds. */
-    restart(): void {
-        const restarted = this.launch("restart");
-        if (!isUp(restarted)) {
-            throw new Error(
-                `payload host did not restart: ${describe(restarted)}\n${this.hostLog()}`,
-            );
-        }
-    }
-
     async stop(): Promise<void> {
         const deadline = Date.now() + STOP_BUSY_MS;
         let stopped = this.lifecycle(["stop"]);
@@ -291,14 +287,6 @@ export class PayloadHost implements HarnessHost {
             throw new Error(`payload host did not stop: ${describe(stopped)}`);
         }
         rmSync(this.dataDir, { recursive: true, force: true });
-    }
-
-    private launch(command: "start" | "restart"): CommandResult {
-        const digest = payloadManifestDigest(this.payloadDir);
-        return this.lifecycle([
-            ...[command, "--payload-dir", this.payloadDir],
-            ...["--payload-manifest-digest", digest],
-        ]);
     }
 
     private lifecycle(args: string[]): CommandResult {
@@ -316,10 +304,6 @@ export class PayloadHost implements HarnessHost {
             EIDNARA_HOST_TEST_PHASE_CAP_MS: "30000",
         };
     }
-}
-
-function isUp({ status, stdout }: CommandResult): boolean {
-    return status === 0 && stdout.includes('"ok":true');
 }
 
 function describe(result: CommandResult): string {

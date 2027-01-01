@@ -11,8 +11,8 @@
 //! launch's one deadline, the default, and not under the line's. The program ends at the end of its input, with status 0
 //! where its server then ended with 0 or no launch bound, and else with 1; a server that ends earlier shows at the next
 //! line alone.
-//! A line that it gives no call ends it with status 1: one the contract does not define, a second Bind, a line of any
-//! operation but Bind, Find and Read, and a Find or a Read under another handle.
+//! A line that no call can carry ends it with status 1: one the contract does not define, a second Bind, and a Find or
+//! a Read under another handle.
 //!
 //! Where `TOOL_CALLER_LOG` names a file, the program appends the line `call` to it for each call.
 

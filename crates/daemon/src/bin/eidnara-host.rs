@@ -8,7 +8,7 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or its Find, Read and `write` as tools there, or
+//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.

@@ -183,16 +183,13 @@ interface Block {
     text?: string;
 }
 
-export function blocks(messages: unknown): Block[] {
+function blocks(messages: unknown): Block[] {
     const list = (messages ?? []) as { content?: string | Block[] }[];
     return list.flatMap(({ content }) => (Array.isArray(content) ? content : []));
 }
 
 /** The result of the call `id`: its text, or the first text of a list, where a next-step sentence can follow it. */
-export function resultOf(
-    messages: unknown,
-    id: string,
-): { text: string; error: boolean } | undefined {
+function resultOf(messages: unknown, id: string): { text: string; error: boolean } | undefined {
     const result = blocks(messages).find(
         ({ type, tool_use_id }) => type === "tool_result" && tool_use_id === id,
     );
@@ -409,7 +406,7 @@ function seed(host: PayloadHost, launcher: string, dataRoot: string, { put }: Ro
 }
 
 /** Installs the harness under `home`, which is its home and temporary directory too, and returns its environment. */
-export async function install(home: string, version: string) {
+async function install(home: string, version: string) {
     const prefix = join(home, "prefix");
     mkdirSync(join(home, "project"), { recursive: true });
     const env = {

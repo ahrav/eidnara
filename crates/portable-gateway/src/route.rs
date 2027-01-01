@@ -58,9 +58,7 @@ pub enum Unreachable {
     /// does not show whether the cause passes by itself. No attempt follows.
     Down(Cause),
     /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
-    /// asks the daemon, which holds its own resolution since the open. Where the open itself finds it, the route is closed;
-    /// where the read behind a further route's open finds it ([`Daemon::held`]), the route stays open for its holder to
-    /// close. No attempt follows.
+    /// asks the daemon, which holds its own resolution since the open. The route is closed, and no attempt follows.
     Moved,
 }
 
@@ -88,8 +86,7 @@ pub enum Cause {
     ConnectFailed,
     /// The connect succeeded, and `host.status` or `route.open` failed, or both succeeded and the read behind the open,
     /// `kernel.project.show`, failed, ran past its limit or answered no state that the gateway knows: the daemon had
-    /// admitted the route then. The open closes its own route, and a further route, which [`Daemon::held`] refused, stays
-    /// open for its holder to close.
+    /// admitted the route then, and the gateway closed it.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.

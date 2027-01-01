@@ -394,7 +394,7 @@ What stands:
 - Contract release 1, tag `contract-release-1`: Bind, Find and Read behind a trusted gateway, with shared case files, a
   reference client, a conformance suite and a pinned build that installs.
 - The gateway's tool mode on `main`, which release 1 does not have: a harness that can only call tools reaches Find and
-  Read through it and, since #2080, `write` where its launch's binding takes one.
+  Read through it.
 - Version 2 beside version 1 on `main`: a host adds the memory of further workspaces to a binding (`reach`) and ends a
   binding or a part of it (`end`); an answer says who can read a memory, and whom it applies to where the store
   names one; a record that is one person's own is served to a binding of that person's name alone, and the name is no

@@ -28,11 +28,10 @@ import {
 const KEY = "mem_0123456789abcdef0123456789abcdef";
 const FIND = "mcp__eidnara__memory_find";
 const READ = "mcp__eidnara__memory_read";
-const WRITE = "mcp__eidnara__memory_write";
 const REPO_ROOT = join(import.meta.dir, "../../..");
 const README = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
 /** The version in the README's row of the harness, read by the row's ruled words. */
-const VERSION = /run headless on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
+const VERSION = /run once, headless, on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
 
 /** The answers a daemon gives for the case's memory at revision 7, written by hand from the contract. */
 const FOUND = `{"request_id":"call-1","results":[{"source":"memory","key":"${KEY}","revision":7,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`;
@@ -305,7 +304,7 @@ describe("the README's lines", () => {
             `XDG_DATA_HOME=${values["data root"]}`,
             ...["--", values["eidnara-host"], "gateway", "--tools", values.bind],
         ]);
-        expect(run).toContain(`--allowedTools "${FIND},${READ},${WRITE}"`);
+        expect(run).toContain(`--allowedTools "${FIND},${READ}"`);
     });
 
     it("take the harness's version from its row, also behind another text of a version's form", () => {
@@ -313,11 +312,9 @@ describe("the README's lines", () => {
         expect(readmeCommands(values, `\`0.0.0\` stands ahead\n${README}`).version).toBe(VERSION);
     });
 
-    it("name the harness in one row, with tool access and memory writes alone", () => {
+    it("name the harness in one row, with tool access alone", () => {
         const rows = README.split("\n").filter((line) => line.startsWith("| Claude Code"));
-        expect(rows).toEqual([
-            expect.stringMatching(/(?: \| yes: [^|]+){2}(?: \| no: [^|]+){2} \|$/),
-        ]);
+        expect(rows).toEqual([expect.stringMatching(/ \| yes: [^|]+(?: \| no: [^|]+){3} \|$/)]);
     });
 
     it.each([
@@ -397,7 +394,7 @@ describe("the script, run whole in a scripted world", () => {
                 `^claude mcp add eidnara --scope local --env XDG_DATA_HOME=<run>/data -- ${LAUNCHER} gateway --tools \\{.*\\}$`,
             ),
         ),
-        `claude -p <prompt> --allowedTools ${FIND},${READ},${WRITE} --setting-sources local --output-format stream-json --verbose`,
+        `claude -p <prompt> --allowedTools ${FIND},${READ} --setting-sources local --output-format stream-json --verbose`,
         `client <run>/data a echo ${LAUNCHER} gateway`,
         "stop <run>/data",
     ];

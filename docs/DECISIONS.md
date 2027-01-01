@@ -2390,9 +2390,7 @@ serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
-- State: in force from 2026-12-26, in a build from source; its words on how many tools the mode lists, and on a tool
-  that writes waiting for the contract's writes, have given way to D138 since #2680. The pinned build of release 1 lacks
-  the mode.
+- State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
   over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an
   `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and
@@ -3097,10 +3095,6 @@ serve versions 1 and 2 already.
     hand-in of the same revision takes that one out (#2662, open at this close). Where a page of a Find meets a
     reference whose fields were overwritten since the state that the Find reads, the source reports `partial` and not
     `complete`.
-  - **The tool that writes, `memory_write`, is listed only under a launch whose binding takes a `write` of `memory`.**
-    Under any other launch the list holds the two tools that find and read, and the name is an unknown tool. D100's
-    words on how many tools the mode lists, and on a tool that writes waiting for the contract's writes, give way to
-    this choice.
   - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a call
     made its stored state or a pass of it was accepted; an accepted pass that leaves no stored state of the session
     writes no mark. A route that names a person is refused a session that has marks, none of them that person's, also
@@ -3131,8 +3125,7 @@ serve versions 1 and 2 already.
   deadline and cancellation. Without the order of a reference that was taken back, a hand-in that comes late would count
   as a first one and bring back the pointer to a deleted record; an end after some time would take nothing out of the
   file, since the store's table of objects takes no delete. Once the fields are overwritten, nothing tells whether they
-  held a word of the query. A harness that is shown a tool that writes will call it, so the tool is not listed with
-  `denied` as its answer. The messages in a request show that the caller holds the conversation, and not that this
+  held a word of the query. The messages in a request show that the caller holds the conversation, and not that this
   person may read what another person's summaries hold. The other form for two calls that meet was a check inside each
   transaction that makes a session's row; it leaves each call that only reads open. Whoever reads `done` expects the
   words to be gone; the wait for a held log has an end since the store's other callers wait behind it. The pattern is
@@ -3149,8 +3142,6 @@ serve versions 1 and 2 already.
   `crates/daemon/tests/portable_gateway/host_references.rs#a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone`
   and
   `crates/daemon/tests/portable_gateway/host_references.rs#a_find_over_several_pages_reports_what_changed_beneath_it`.
-  The tool (#2080):
-  `crates/daemon/tests/portable_gateway/tool_writes.rs#the_tool_is_offered_only_where_the_launchs_binding_takes_a_write`.
   The mark (#2563) and the second question (#2528), with Section 7.2 of `docs/host-wire-protocol.md`:
   `crates/daemon/src/lib.rs#a_persons_mark_holds_at_every_root`,
   `crates/daemon/src/question_and_act_tests.rs#an_act_is_refused_where_another_projects_first_row_stands_behind_its_question`,

@@ -1,8 +1,7 @@
 //! The gateway's tool mode, `gateway --tools`, as a process over the fixture daemon: its listing, what a call can and
 //! cannot name, the launches that do not bind, each arm of the protocol, what the log and the results hold, and each
 //! answer word beside a plain gateway's answer. The refusal of the reserved path, which no process shows at will, and
-//! the failures of the input and the output run through the library. `tool_writes.rs` holds the tool that writes,
-//! `scripted.rs` what a call asks of the daemon,
+//! the failures of the input and the output run through the library. `scripted.rs` holds what a call asks of the daemon,
 //! and `portable_gateway_ended.rs` the servers that a signal ended.
 
 use std::path::Path;
@@ -10,7 +9,7 @@ use std::time::Instant;
 
 use portable_contract::{
     KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
+    MAX_REVISION, WORD_BYTES,
 };
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
@@ -30,36 +29,28 @@ fn launch(workspace: &str) -> String {
     bind("launch", workspace)["bind"].to_string()
 }
 
-/// [`launch`] of version 2, whose Bind lists `write` too.
-pub(super) fn writing_launch(workspace: &str) -> String {
-    let mut bind = bind("launch", workspace)["bind"].take();
-    bind["versions"] = json!([1, 2]);
-    bind["operations"] = json!(["find", "read", "write"]);
-    bind.to_string()
-}
-
 /// A tool server on `daemon` bound to `workspace`, started once only the test's own connection is held.
 async fn server(daemon: &Daemon, workspace: &str) -> Process {
     started(daemon, &["--tools", &launch(workspace)]).await
 }
 
-pub(super) fn request(id: impl Into<Value>, method: &str, params: Value) -> Value {
+fn request(id: impl Into<Value>, method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id.into(), "method": method, "params": params})
 }
 
 /// A call as a line, with `arguments` as the text it is given.
-pub(super) fn call(id: u64, tool: &str, arguments: &str) -> String {
+fn call(id: u64, tool: &str, arguments: &str) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments}}}}}"#
     )
 }
 
-pub(super) fn find_call(id: u64, query: &str) -> String {
+fn find_call(id: u64, query: &str) -> String {
     let arguments = json!({"query": query, "sources": ["memory"], "limit": 8});
     call(id, "memory_find", &arguments.to_string())
 }
 
-pub(super) fn read_call(id: u64, key: &Value, revision: u64) -> String {
+fn read_call(id: u64, key: &Value, revision: u64) -> String {
     let arguments = json!({"source": "memory", "key": key, "revision": revision});
     call(id, "memory_read", &arguments.to_string())
 }
@@ -78,7 +69,7 @@ fn called(id: u64, asked: &Value) -> String {
 }
 
 /// Sends `line` and returns the reply's result.
-pub(super) fn result(server: &mut Process, line: &str) -> Value {
+fn result(server: &mut Process, line: &str) -> Value {
     server.send(line.as_bytes());
     let mut reply = server.answer();
     assert!(reply["error"].is_null(), "{reply}");
@@ -86,14 +77,14 @@ pub(super) fn result(server: &mut Process, line: &str) -> Value {
 }
 
 /// The lines of `log` as JSON.
-pub(super) fn notes(log: &str) -> Vec<Value> {
+fn notes(log: &str) -> Vec<Value> {
     log.lines()
         .map(|line| serde_json::from_str(line).expect("a JSON line"))
         .collect()
 }
 
 /// The outcome of each `answered` line of `log`, the launch's first.
-pub(super) fn outcomes(log: &str) -> Vec<String> {
+fn outcomes(log: &str) -> Vec<String> {
     notes(log)
         .iter()
         .filter(|note| note["event"] == "answered")
@@ -111,11 +102,9 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
     (replies, log)
 }
 
-/// `tools/list` is the listing that `README.md` holds, member for member, under a launch whose binding takes a `write`, and
-/// its first two tools under one that does not; each bound a description states is the
+/// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
-/// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
-/// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind or two
+/// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
 /// labels' words exchanged in both copies fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
@@ -126,42 +115,13 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let listing: Value = serde_json::from_str(listing).expect("the listing is JSON");
 
     let daemon = Daemon::start().await;
-    let ask = request(1, "tools/list", json!({})).to_string();
-    let mut reading = server(&daemon, "ws-listing").await;
-    let first_two = listing.as_array().expect("a list").get(..2);
-    assert_eq!(result(&mut reading, &ask), json!({"tools": first_two}));
-    assert_eq!(reading.finish().0, 0);
-    let mut server = started(&daemon, &["--tools", &writing_launch("ws-listing")]).await;
-    let listed = result(&mut server, &ask);
+    let mut server = server(&daemon, "ws-listing").await;
+    let listed = result(
+        &mut server,
+        &request(1, "tools/list", json!({})).to_string(),
+    );
     assert_eq!(listed, json!({"tools": listing}));
     assert_eq!(server.finish().0, 0);
-
-    let [_, _, writes] = listed["tools"].as_array().expect("a list").as_slice() else {
-        panic!("three tools: {listed}");
-    };
-    assert_eq!(
-        writes.get("annotations"),
-        None,
-        "no hint that it only reads"
-    );
-    let described = writes["description"].as_str().expect("a description");
-    for says in [
-        "This tool is not read-only",
-        "A call repeated under its `write_id` has no further effect.",
-        "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
-         and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
-        "Repeat so too a denied `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on.",
-        "take a new one only for a write you never sent",
-        "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
-         session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
-         give their sessions, without a search, what a user typed there; this tool writes nothing of that kind.",
-    ] {
-        assert!(described.contains(says), "{says}: {described}");
-    }
-    for tool in listed["tools"].as_array().expect("a list") {
-        let described = tool["description"].as_str().expect("a description");
-        assert!(described.chars().count() < 2048, "{}", tool["name"]);
-    }
 
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
@@ -198,16 +158,11 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     }
 
     let member = |tool: usize, member: &str| {
-        // A member of a form is named by its path.
-        let schema = &listed["tools"][tool]["inputSchema"];
-        let described = member
-            .split('.')
-            .fold(schema, |object, name| &object["properties"][name]);
-        described["description"]
+        let described = &listed["tools"][tool]["inputSchema"]["properties"][member]["description"];
+        described
             .as_str()
             .expect("a description")
             .replace("4,096", "4096")
-            .replace("131,072", "131072")
     };
     let range = |(fewest, most): (usize, usize)| format!("{fewest} to {most} bytes");
     for (tool, name, bound) in [
@@ -221,15 +176,6 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
         (0, "limit", format!(", {} to {}.", LIMIT.0, LIMIT.1)),
         (1, "key", range(KEY_BYTES)),
         (1, "revision", format!(", 0 to {MAX_REVISION}.")),
-        (2, "write_id", range(WRITE_ID_BYTES)),
-        (
-            2,
-            "put.content",
-            format!("at most {MAX_WRITE_CONTENT_BYTES} bytes"),
-        ),
-        (2, "put.content.category", range(WRITE_CATEGORY_BYTES)),
-        (2, "correct.key", range(KEY_BYTES)),
-        (2, "retire.revision", format!(", 0 to {MAX_REVISION}.")),
     ] {
         let described = member(tool, name);
         assert!(described.contains(&bound), "{name}: {bound}: {described}");
@@ -315,7 +261,6 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
         (r#""candidates" : [1]"#, unserved, unknown),
         (r#""candidates":{}"#, unserved, unknown),
         (r#""candidates":null"#, "wrong_type", unknown),
-        (r#""candidates":[],"refer":1,"refer":2"#, unserved, unknown),
         (r#""candidates":[{"source":"memory","key":"k","revision":1,"fields":["lantern"]}]"#, unserved, unknown),
         (r#""undefined":true"#, unknown, unknown),
     ];
@@ -835,7 +780,7 @@ fn tool_mode_section() -> &'static str {
 }
 
 /// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
-pub(super) fn holds_a_handle(text: &str) -> bool {
+fn holds_a_handle(text: &str) -> bool {
     text.split(|letter: char| !letter.is_ascii_hexdigit())
         .any(|run| run.len() == 64)
 }
@@ -1218,7 +1163,7 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
 }
 
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
-pub(super) fn action(word: &str) -> &'static str {
+fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
         .split_once("\n## The caller's action for each word\n")
         .expect("the contract's table");
@@ -1260,7 +1205,7 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     that is searched. This server reads the one workspace that its launch named.";
 
 /// The sentence of a refused call: what was wrong, and the act.
-pub(super) fn refused_for(broken: &str) -> String {
+fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
 }
 
@@ -1456,7 +1401,7 @@ fn answered(line: &str, behind: &[String]) -> Value {
 /// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
 /// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
 /// Returns the plain gateway's line.
-pub(super) fn compared(
+fn compared(
     plain: &mut Process,
     server: &mut Process,
     id: u64,
@@ -2053,8 +1998,8 @@ async fn a_call_that_the_launch_withheld_is_denied() {
 }
 
 /// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
-/// off finds nothing, reads `missing` and is `denied` a `write`, also where memory is on ahead of its first call, and a new
-/// server with the same launch serves the memory and writes to it. A mode that opened its route again at a call would follow the switch.
+/// off finds nothing and reads `missing`, also where memory is on ahead of its first call, and a new server with the same
+/// launch serves the memory. A mode that opened its route again at a call would follow the switch.
 #[tokio::test]
 async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let daemon = Daemon::start().await;
@@ -2071,8 +2016,7 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         r#"{"memory": {"enabled": false}}"#,
     )
     .await;
-    let mut bind: Value =
-        serde_json::from_str(&writing_launch("ws-switched")).expect("the launch's Bind");
+    let mut bind = bind("launch", "ws-switched")["bind"].take();
     bind["directory"] = json!(project);
     bind["existing_project"] = json!(true);
     let launch = ["--tools", &bind.to_string()];
@@ -2083,25 +2027,14 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     switch_memory(&daemon, &project, &tier, ON).await;
     let mut on = Process::start(daemon.fixture.root(), &launch);
     assert_eq!(result(&mut on, &ping), json!({}));
-    let content = json!({"category": "FACT", "summary": "a harbor opens", "rationale": ""});
-    let write = json!({"source": "memory", "write_id": "a-lamp", "put": {"content": content}});
     let answers = |server: &mut Process| {
-        let lines = [
-            find_call(1, "lantern"),
-            read_call(2, &kept["object_id"], 1),
-            call(3, "memory_write", &write.to_string()),
-        ];
+        let lines = [find_call(1, "lantern"), read_call(2, &kept["object_id"], 1)];
         lines.map(|line| result(server, &line))
     };
-    let tip = daemon.tip().await;
-    let [found, read, wrote] = answers(&mut off);
-    assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
+    let [found, read] = answers(&mut off);
     assert_eq!(found, nothing_found());
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
-    assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
-    let [found, read, wrote] = answers(&mut on);
-    assert_eq!(wrote["structuredContent"]["outcome"], "written", "{wrote}");
-    assert!(daemon.tip().await > tip, "the write is a first one");
+    let [found, read] = answers(&mut on);
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
@@ -2129,8 +2062,7 @@ async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<V
 }
 
 /// O1.5: the README's two launches as its text gives them, each line run by a shell with nothing changed but the
-/// placeholder, on a daemon that holds one memory a plugin's route wrote for a checkout. Each is a launch under which the
-/// third tool of the README's listing is offered. The one that names the checkout
+/// placeholder, on a daemon that holds one memory a plugin's route wrote for a checkout. The one that names the checkout
 /// finds the memory, and the other, which is the same launch without the two members, finds nothing. A README whose
 /// launch still binds a workspace of its own fails, and so does a gateway that ignores the mapping.
 #[tokio::test]
@@ -2156,8 +2088,6 @@ async fn the_readmes_mapped_launch_reads_the_projects_memory() {
     daemon.plugin_put(&project, "mem-mapped").await;
     let mapped = mapped.replace("<project root>", project.to_str().expect("a UTF-8 path"));
     let nothing: [Value; 0] = [];
-    assert_eq!(others["versions"], json!([1, 2]), "a launch that writes");
-    assert_eq!(others["operations"], json!(["find", "read", "write"]));
     assert_eq!(
         keys_through_a_shell(&daemon, alone, "plugin").await,
         nothing

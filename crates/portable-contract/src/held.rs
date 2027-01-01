@@ -6,7 +6,7 @@ use std::fmt;
 use crate::{
     Attribution, Coverage, FindAnswer, FindBody, FindResult, Freshness, HOST_RECORDS_SOURCE, Label,
     MAX_LIST_ENTRIES, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
-    SourceReport, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    SourceReport,
 };
 
 /// The most bytes of text a client holds: each record's source, key, three text fields, source kind, lineage, author and
@@ -16,10 +16,9 @@ const MAX_HELD_BYTES: usize = 8 * 1024 * 1024;
 /// What a source, a key and a revision name, as a Read of this binding answered it, beside a later Find's result
 /// that names the same three. It is no `content` answer of a Read: it does not say that the pair is still current.
 ///
-/// It stands for the binding's life alone, so a host keeps none of it past the next Bind, a `missing` for its key, the
-/// `written` of its `retire`, a `denied` of a Read or in a Find's report for its source, an `end` of its source or of the
-/// binding, or the gateway's end. It carries no scope: a host shares it no further than the binding. Its `Debug` form
-/// holds the memory's text.
+/// It stands for the binding's life alone, so a host keeps none of it past the next Bind, a `missing` for its key, a
+/// `denied` for its source, an `end` of its source or of the binding, or the gateway's end. It carries no scope: a host
+/// shares it no further than the binding. Its `Debug` form holds the memory's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldContent {
     pub content: MemoryContent,
@@ -98,7 +97,10 @@ impl Held {
                 content,
                 provenance,
             } => (revision, content, provenance),
-            ReadOutcome::Missing => return self.drop_key(&request.source, &request.key),
+            ReadOutcome::Missing => {
+                let gone = (&request.source, &request.key);
+                return self.drop_where(|pair| (&pair.0, &pair.1) == gone);
+            }
             ReadOutcome::Denied => return self.drop_where(|pair| pair.0 == request.source),
             ReadOutcome::Changed { .. } | ReadOutcome::Unavailable => return,
         };
@@ -157,31 +159,6 @@ impl Held {
                 bytes,
             },
         );
-    }
-
-    /// Withdraws what is held of the record that `reply` says is gone: `missing`, or `written` where `request` retires it. A
-    /// `denied` can be of the `write` alone, so it withdraws nothing.
-    pub(crate) fn withdraw(&mut self, request: &WriteRequest, reply: &Reply<WriteAnswer>) {
-        let Reply::Answer(WriteAnswer {
-            body: WriteBody::Answered(outcome),
-            ..
-        }) = reply
-        else {
-            return;
-        };
-        let is_gone = match outcome {
-            WriteOutcome::Missing => true,
-            WriteOutcome::Written { .. } => matches!(request.form, WriteForm::Retire(_)),
-            _ => false,
-        };
-        if let Some((key, _)) = request.form.pair().filter(|_| is_gone) {
-            self.drop_key(&request.source, key);
-        }
-    }
-
-    /// Drops what is held under `key` in `source`, at every revision.
-    fn drop_key(&mut self, source: &str, key: &str) {
-        self.drop_where(|pair| (pair.0.as_str(), pair.1.as_str()) == (source, key));
     }
 
     /// Drops the records whose pairs `gone` names, and their bytes. A holder that keeps nothing more before the next
