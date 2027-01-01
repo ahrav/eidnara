@@ -433,7 +433,10 @@ and the agent writes and marks no memory. A memory for such a harness is added i
 its Find and Read then serve it; where your configuration names a `principal`,
 [the tool mode](#the-gateways-tool-mode) says which launch reads what you type.
 
-The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
+The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. That is the floor of a release's
+own packages, which are linked for glibc 2.28. A payload that you build with the block under [Install](#install) needs
+the glibc of the machine that built it, or a newer one, and `libgcc_s.so.1`, whatever its manifest says; so does a
+reference client that you build. The plugins and the `eidnara`
 command require Node.js 24.15 or newer.
 
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
@@ -1056,7 +1059,9 @@ It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a pr
 `/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
 before they stage a build or stop a running daemon, and answer the reason `unsupported_platform` where one is missing;
 empty directories and lock files of the product can then stand under the data root. With an older glibc the program does
-not load at all.
+not load at all. `start` copies the payload into the data root and runs the program from that copy, so the file system
+of the data root has to allow execution: where it does not, `start` answers `internal_error`, standard error says
+`daemon child failed before exec (Permission denied (os error 13))`, and nothing is to be reported.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
@@ -1075,6 +1080,14 @@ pin=$(jq -er .build.sha256 release/contract-release.json) &&
 Each step runs only behind the success of the one before it, so a file with another sum is not unpacked and an existing
 `../contract` is not entered. A failed unpack can leave that directory with no `data` in it: remove it and run the block
 again.
+
+`start` and `restart` read standard input to its end, for the envelope that a harness's launcher sends them, and take a
+terminal for none. Wherever standard input is no terminal, as in a script that the shell itself reads from standard
+input or under a program that holds a pipe open, give each `host start` and `host restart` below `< /dev/null`, as the
+block does. Without it a `start` takes what it reads for an envelope: lines of a script answer `internal_error` with
+`launcher envelope is malformed` on standard error, and the shell never sees them; an input that stays open and silent
+answers after 5 seconds with `launcher envelope read timed out`, and no daemon was started. Neither is a fault to
+report.
 
 To give this data root to a later build and keep its memories, run `host stop`, see `host status` read `stopped`, unpack
 the other build into a directory of its own, and run its `eidnara-host start` with its own `--payload-dir` and digest
@@ -1135,7 +1148,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
   the first block's for the pinned build, which makes that payload the root's current one. If `start` with
   `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
-  directory, its manifest digest and its files, using any diagnostic on standard error.
+  directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
+  `startup_timeout` with the state `stopped`, the daemon ended during its own start and no process is left to inspect:
+  read `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, as a limit on open files.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
