@@ -902,9 +902,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * is tried again until the last second of the quit's wait; with no answer by then it is the root of its checkout, so
      * that the call stands in the transport as one at a checkout's root does. A folder whose own settings file says no or
      * cannot be read counts as in use by the question's own look at it, so ahead of that last second the daemon is asked
-     * under the folder's key, where it reads that file and answers `disabled` to a no. In the last second no question is
-     * asked and nothing is handed in, since under the folder's key a guess would keep the folder apart. So nothing is
-     * stored under either key. */
+     * under the folder's key, where it reads that file. To a no it answers `disabled`, and nothing is stored under either
+     * key. For a file that cannot be read now and stood whole before, the earlier version stands in, and the message is
+     * stored under the folder's key. In the last second no question is asked and nothing is handed in, since under the
+     * folder's key a guess would keep the folder apart. */
     const rootForOffer = async (sessionId: string, directory: string) => {
         while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
             askRootAgain(sessionDirectoryDeps, sessionId);
