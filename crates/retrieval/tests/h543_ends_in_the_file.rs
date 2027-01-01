@@ -1495,3 +1495,73 @@ fn fts5s_option_changes_no_match_and_no_rank() {
     };
     assert_eq!(answers(Arm::Tip), answers(Arm::ZeroingAndTerms));
 }
+
+/// What a search costs behind the ends, by arm: a family of `size` message rows, a thousand of them ended in ten
+/// windows and cleaned, then forty probe words asked fifty times each; the median time of one `MATCH` with its rank,
+/// and the file's size behind a truncated log. Run by name and in a release build:
+/// `cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture a_search`.
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table of times"]
+fn the_cost_of_a_search_behind_the_ends() {
+    let repeats = list("H543_REPEATS", &[5])[0];
+    println!(
+        "| rows | arm | run | one MATCH us, median | 90th us | rows answered by the forty probes | file bytes behind the ends |\n| --- | --- | --- | --- | --- | --- | --- |"
+    );
+    for size in list("H543_SIZES", &[10_000, 50_000]) {
+        for repeat in 0..repeats {
+            for arm in [Arm::Tip, Arm::Zeroing, Arm::ZeroingAndTerms] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = arm.open(dir.path());
+                let rows = filler("messages", size, 0x71ed + repeat as u64);
+                let mut through = apply_rows(&store, &rows, 2, true);
+                let ending: Vec<&Row> = rows
+                    .iter()
+                    .step_by((size / 1_000).max(1))
+                    .take(1_000)
+                    .collect();
+                for window in ending.chunks(100) {
+                    through += 1;
+                    end_rows(&store, window, through, TombstoneReason::Retired);
+                }
+                arm.cleanup(&store, through);
+                truncate_log(&store);
+                let probes: Vec<String> = rows
+                    .iter()
+                    .skip(1)
+                    .step_by((size / 40).max(1))
+                    .take(40)
+                    .map(|row| format!("\"{}\"", row.text.split(' ').next().unwrap()))
+                    .collect();
+                let mut each: Vec<u128> = Vec::with_capacity(probes.len() * 50);
+                let mut answered = 0usize;
+                for round in 0..50 {
+                    for probe in &probes {
+                        let began = std::time::Instant::now();
+                        let found: usize = store
+                            .with_conn(|conn| {
+                                Ok(conn
+                                    .prepare_cached(
+                                        "SELECT rowid, rank FROM lexical WHERE lexical MATCH ?1 ORDER BY rank",
+                                    )?
+                                    .query_map([probe], |row| row.get::<_, i64>(0))?
+                                    .count())
+                            })
+                            .unwrap();
+                        each.push(began.elapsed().as_micros());
+                        if round == 0 {
+                            answered += found;
+                        }
+                    }
+                }
+                each.sort_unstable();
+                println!(
+                    "| {size} | {} | {repeat} | {} | {} | {answered} | {} |",
+                    arm.name(),
+                    each[each.len() / 2],
+                    each[each.len() * 9 / 10],
+                    file_len(&db_path(dir.path())),
+                );
+            }
+        }
+    }
+}

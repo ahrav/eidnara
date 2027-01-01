@@ -1,0 +1,20 @@
+    Finished `release` profile [optimized] target(s) in 0.13s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows | arm | run | one MATCH us, median | 90th us | rows answered by the forty probes | file bytes behind the ends |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50000 | tip | 0 | 92 | 514 | 4918 | 114827264 |
+test the_cost_of_a_search_behind_the_ends has been running for over 60 seconds
+| 50000 | secure_delete, cleanup of every class | 0 | 91 | 514 | 4918 | 114827264 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 92 | 517 | 4918 | 114479104 |
+| 50000 | tip | 1 | 88 | 530 | 4356 | 114868224 |
+| 50000 | secure_delete, cleanup of every class | 1 | 88 | 538 | 4356 | 114868224 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 91 | 529 | 4356 | 114520064 |
+| 50000 | tip | 2 | 86 | 520 | 4344 | 114982912 |
+| 50000 | secure_delete, cleanup of every class | 2 | 85 | 519 | 4344 | 114982912 |
+| 50000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 90 | 523 | 4344 | 114638848 |
+test the_cost_of_a_search_behind_the_ends ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 359.32s
+

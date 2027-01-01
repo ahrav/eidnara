@@ -1,0 +1,27 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 1.62s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows | arm | run | one MATCH us, median | 90th us | rows answered by the forty probes | file bytes behind the ends |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10000 | tip | 0 | 66 | 147 | 761 | 23556096 |
+| 10000 | secure_delete, cleanup of every class | 0 | 66 | 148 | 761 | 23556096 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 0 | 45 | 122 | 761 | 23166976 |
+| 10000 | tip | 1 | 67 | 147 | 1039 | 23527424 |
+| 10000 | secure_delete, cleanup of every class | 1 | 68 | 148 | 1039 | 23527424 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 1 | 47 | 121 | 1039 | 23121920 |
+| 10000 | tip | 2 | 64 | 145 | 715 | 23576576 |
+| 10000 | secure_delete, cleanup of every class | 2 | 63 | 144 | 715 | 23576576 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 2 | 43 | 121 | 715 | 23162880 |
+| 10000 | tip | 3 | 66 | 145 | 883 | 23543808 |
+| 10000 | secure_delete, cleanup of every class | 3 | 66 | 145 | 883 | 23543808 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 3 | 44 | 120 | 883 | 23150592 |
+| 10000 | tip | 4 | 67 | 150 | 908 | 23564288 |
+| 10000 | secure_delete, cleanup of every class | 4 | 68 | 149 | 908 | 23564288 |
+| 10000 | secure_delete, FTS5 secure-delete, cleanup of every class | 4 | 46 | 124 | 908 | 23142400 |
+test the_cost_of_a_search_behind_the_ends ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 34.95s
+
+exit 0

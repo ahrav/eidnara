@@ -1,0 +1,471 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+────────────
+ Nextest run ID 5354db61-abd4-4a23-9610-cb36dcc6c106 with nextest profile: ci
+    Starting 463 tests across 32 binaries (9 tests skipped)
+        PASS [   0.010s] (  1/463) retrieval exact::selector::tests::the_selector_bound_refuses_a_request_before_it_collects_one_more
+        PASS [   0.010s] (  2/463) retrieval coverage::tests::active_verification_uses_the_dispatchers_inclusive_episode_deadline
+        PASS [   0.010s] (  3/463) retrieval dense::oracle::tests::the_first_batch_of_a_walk_is_k_rows_and_a_short_remainder_folds_into_it
+        PASS [   0.011s] (  4/463) retrieval claims::tests::the_selected_read_plan_follows_the_selection
+        PASS [   0.011s] (  5/463) retrieval dense::oracle::tests::an_exhausted_ranking_drops_its_candidates_with_its_rows
+        PASS [   0.011s] (  6/463) retrieval dense::layered::tests::find_tells_apart_winners_that_share_a_prefix
+        PASS [   0.011s] (  7/463) retrieval dense::oracle::tests::a_batch_reserves_only_the_slots_its_batch_bytes_can_fill
+        PASS [   0.011s] (  8/463) retrieval dense::oracle::tests::the_page_query_steps_the_occurrence_identifier_index
+        PASS [   0.011s] (  9/463) retrieval dispatch::tests::eligible_candidate_keyset_is_strict_across_timestamp_ties
+        PASS [   0.011s] ( 10/463) retrieval eligibility::tests::a_batch_must_carry_one_verdict_per_candidate
+        PASS [   0.011s] ( 11/463) retrieval exact::association::tests::claims_and_promoted_memory_of_one_object_share_a_target
+        PASS [   0.011s] ( 12/463) retrieval dense::oracle::tests::a_ranked_batch_asks_for_the_rows_the_set_still_lacks
+        PASS [   0.011s] ( 13/463) retrieval dense::oracle::tests::rows_left_drawn_stay_ahead_of_the_undrawn_rows
+        PASS [   0.011s] ( 14/463) retrieval dense::oracle::tests::later_batches_follow_the_observed_admission_rate
+        PASS [   0.011s] ( 15/463) retrieval exact::selector::tests::ascii_bytes_classify_as_their_characters_do
+        PASS [   0.012s] ( 16/463) retrieval dense::layered::tests::the_rowid_page_query_steps_the_table_in_rowid_order
+        PASS [   0.012s] ( 17/463) retrieval dense::layered::tests::prefixes_never_contradict_identifier_order
+        PASS [   0.011s] ( 18/463) retrieval exact::selector::tests::json_decoding_agrees_with_serde_json_on_generated_strings
+        PASS [   0.011s] ( 19/463) retrieval exact::selector::tests::trimming_removes_only_ascii_space_tab_cr_lf
+        PASS [   0.012s] ( 20/463) retrieval exact::lookup::tests::a_prefix_query_binds_to_the_repository_format_and_refuses_overlong_prefixes
+        PASS [   0.012s] ( 21/463) retrieval exact::selector::tests::sha_values_normalize_case_only_and_refuse_nonhex_or_overlong_input
+        PASS [   0.012s] ( 22/463) retrieval dense::oracle::tests::each_page_query_serves_every_page_from_one_preparation
+        PASS [   0.012s] ( 23/463) retrieval exact::selector::tests::no_family_keyword_ends_another_so_a_colon_has_one_candidate_head
+        PASS [   0.012s] ( 24/463) retrieval exact::selector::tests::bare_tokens_stop_at_unicode_whitespace_controls_quotes_and_separators
+        PASS [   0.012s] ( 25/463) retrieval exact::selector::tests::bare_paths_percent_decode_once_and_quoted_paths_do_not
+        PASS [   0.012s] ( 26/463) retrieval exact::selector::tests::bounds_apply_to_input_encoded_and_decoded_bytes
+        PASS [   0.012s] ( 27/463) retrieval lexical::compile::tests::quoting_doubles_internal_quotes
+        PASS [   0.012s] ( 28/463) retrieval exact::association::tests::git_commits_map_to_repository_scoped_sha_keys_targeting_the_lineage
+        PASS [   0.012s] ( 29/463) retrieval exact::selector::tests::refusal_offsets_point_at_the_value_in_the_untrimmed_request
+        PASS [   0.012s] ( 30/463) retrieval exact::selector::tests::bare_punctuation_is_data_except_the_declared_stops
+        PASS [   0.013s] ( 31/463) retrieval exact::association::tests::classes_without_a_mapping_yield_no_keys_and_families_report_missing_coverage
+        PASS [   0.013s] ( 32/463) retrieval exact::association::tests::coverage_lists_exactly_the_classes_whose_mapping_emits_the_family
+        PASS [   0.013s] ( 33/463) retrieval exact::selector::tests::json_strings_decode_once_and_malformed_ones_are_refused
+        PASS [   0.013s] ( 34/463) retrieval exact::selector::tests::paths_reject_absolute_empty_and_dot_components_after_decoding
+        PASS [   0.011s] ( 35/463) retrieval::claims a_row_outside_the_live_descriptor_inventory_is_retracted
+        PASS [   0.013s] ( 36/463) retrieval exact::selector::tests::text_values_keep_bytes_without_normalization
+        PASS [   0.013s] ( 37/463) retrieval exact::selector::tests::unicode_whitespace_is_data_inside_quotes_and_content_outside_them
+        PASS [   0.013s] ( 38/463) retrieval dense::layered::tests::the_live_page_query_steps_the_occurrence_identifier_index
+        PASS [   0.013s] ( 39/463) retrieval exact::lookup::tests::object_formats_are_exactly_the_kernel_table_so_every_written_sha_key_is_queryable
+        PASS [   0.010s] ( 40/463) retrieval::claims state_follows_the_documented_precedence
+        PASS [   0.011s] ( 41/463) retrieval::claims a_lineage_disposition_binds_like_the_own_row
+        PASS [   0.013s] ( 42/463) retrieval exact::selector::tests::prose_and_multiple_selectors_stay_hybrid_with_spans
+        PASS [   0.013s] ( 43/463) retrieval exact::lookup::tests::each_page_query_serves_every_page_from_one_preparation
+        PASS [   0.013s] ( 44/463) retrieval exact::selector::tests::hybrid_scanning_is_linear_in_the_request_however_many_heads_are_refused
+        PASS [   0.007s] ( 45/463) retrieval::dense_capacity_allocations the_pool_a_capacity_sizes_is_one_allocation_proportional_to_r
+        PASS [   0.007s] ( 46/463) retrieval::dense_capacity_allocations every_capacity_refusal_and_a_zero_k_allocate_nothing
+        PASS [   0.008s] ( 47/463) retrieval::dense_candidates the_rescore_refuses_a_bad_query_before_any_read_and_stops_at_the_first_failed_or_malformed_row
+        PASS [   0.006s] ( 48/463) retrieval::dense_numerics a_malformed_alpha_refuses_before_zero_k_is_considered
+        PASS [   0.006s] ( 49/463) retrieval::dense_numerics a_large_alpha_shifts_exactly_or_refuses
+        PASS [   0.006s] ( 50/463) retrieval::dense_numerics a_query_whose_every_code_is_zero_is_refused
+        PASS [   0.006s] ( 51/463) retrieval::dense_numerics a_pool_over_the_cap_refuses_and_the_cap_itself_is_admitted
+        PASS [   0.010s] ( 52/463) retrieval::dense_kernels ties_and_their_neighbours_code_as_the_quotient_does_in_wide_rows
+        PASS [   0.005s] ( 53/463) retrieval::dense_numerics each_block_lane_scores_its_row_like_the_reference
+        PASS [   0.005s] ( 54/463) retrieval::dense_numerics an_unrepresentable_product_refuses_before_the_cap_is_consulted
+        PASS [   0.005s] ( 55/463) retrieval::dense_numerics extreme_scales_and_codes_score_finite_and_match_the_reference
+        PASS [   0.005s] ( 56/463) retrieval::dense_numerics negative_and_zero_quantized_scores_order_numerically_and_zero_is_positive
+        PASS [   0.005s] ( 57/463) retrieval::dense_numerics rescore_matches_the_independent_reference_and_full_sort_with_negatives_and_ties
+        PASS [   0.005s] ( 58/463) retrieval::dense_numerics original_scores_separate_rows_an_f32_product_would_tie
+        PASS [   0.005s] ( 59/463) retrieval::dense_numerics quantized_scores_and_order_match_the_independent_reference_and_full_sort
+        PASS [   0.005s] ( 60/463) retrieval::dense_numerics rescore_refuses_an_invalid_query_or_row_before_scoring
+        PASS [   0.029s] ( 61/463) retrieval dense::oracle::tests::drawing_every_row_one_at_a_time_costs_n_log_n_comparisons
+        PASS [   0.005s] ( 62/463) retrieval::dense_numerics signed_zero_coordinates_score_positive_zero
+        PASS [   0.005s] ( 63/463) retrieval::dense_numerics scales_from_every_constructor_score_like_the_reference
+        PASS [   0.005s] ( 64/463) retrieval::dense_numerics term_table_refuses_a_reserved_code_under_debug_assertions
+        PASS [   0.005s] ( 65/463) retrieval::dense_numerics term_table_refuses_codes_that_are_not_whole_rows
+        PASS [   0.005s] ( 66/463) retrieval::dense_numerics term_table_scores_the_fixture_like_the_row_scorer
+        PASS [   0.005s] ( 67/463) retrieval::dense_numerics the_capacity_is_ceil_alpha_times_k_and_never_below_k
+        PASS [   0.005s] ( 68/463) retrieval::dense_numerics the_capacity_takes_the_ceiling_of_the_exact_binary_product
+        PASS [   0.005s] ( 69/463) retrieval::dense_numerics the_fixture_order_is_pinned
+        PASS [   0.005s] ( 70/463) retrieval::dense_numerics the_fixture_query_is_the_normalized_decimal_query
+        PASS [   0.005s] ( 71/463) retrieval::dense_numerics the_fixture_rejects_unweighted_and_f32_first_quantized_scoring
+        PASS [   0.005s] ( 72/463) retrieval::dense_numerics the_query_codes_are_the_stored_row_encoding_under_the_same_scales
+        PASS [   0.005s] ( 73/463) retrieval::dense_numerics the_query_transform_refuses_invalid_queries_before_any_code_exists
+        PASS [   0.005s] ( 74/463) retrieval::dense_numerics zero_k_under_a_valid_alpha_is_an_empty_ranking_with_no_capacity
+        PASS [   0.054s] ( 75/463) retrieval eligibility::tests::class_scoped_live_candidates_query_does_not_scan_other_classes
+        PASS [   0.055s] ( 76/463) retrieval::batches selected_job_with_a_corrupt_generation_relationship_is_rejected
+        PASS [   0.056s] ( 77/463) retrieval::batches open_candidate_page_reports_deferred_and_ready_rows
+        PASS [   0.057s] ( 78/463) retrieval::batches admission_charge_is_fenced_to_the_submitted_episode
+        PASS [   0.061s] ( 79/463) retrieval::batches the_joined_identity_and_checkpoint_read_equals_the_separate_reads
+        PASS [   0.068s] ( 80/463) retrieval::batches rows_map_to_a_batch_at_the_window_edges_and_selected_text_persists_under_its_span
+        PASS [   0.068s] ( 81/463) retrieval::batches selected_job_that_closes_before_hydration_is_skipped
+        PASS [   0.077s] ( 82/463) retrieval::batches replay_and_old_prefixes_never_resurrect_tombstones_or_duplicate_work_and_conflicts_fail_closed
+        PASS [   0.076s] ( 83/463) retrieval::batches the_pending_charge_counts_only_work_the_batch_will_queue
+        PASS [   0.079s] ( 84/463) retrieval exact::selector::tests::colon_anchored_scanning_finds_exactly_the_mentions_of_a_scan_at_every_position
+        PASS [   0.087s] ( 85/463) retrieval::claims live_rows::a_claim_row_without_its_association_or_with_another_extractor_is_refused
+        PASS [   0.089s] ( 86/463) retrieval::batches open_job_with_a_missing_occurrence_is_rejected_during_discovery
+        PASS [   0.091s] ( 87/463) retrieval::claims a_candidate_from_another_batch_reads_no_facts
+        PASS [   0.115s] ( 88/463) retrieval dispatch::tests::open_identity_query_bounds_due_and_deferred_backlogs
+        PASS [   0.123s] ( 89/463) retrieval claims::tests::cancellation_after_judgment_refuses_empty_and_non_current_results
+        PASS [   0.127s] ( 90/463) retrieval exact::selector::tests::every_family_parses_bare_and_quoted_values_losslessly
+        PASS [   0.129s] ( 91/463) retrieval dense::export::tests::the_export_query_walks_the_generation_index_without_sorting
+        PASS [   0.129s] ( 92/463) retrieval claims::tests::exhausted_validation_stops_before_candidate_preparation
+        PASS [   0.135s] ( 93/463) retrieval claims::tests::validation_bounds_only_current_submissions_and_preserves_denied_duplicates
+        PASS [   0.137s] ( 94/463) retrieval::claims causal_class_changes_no_state
+        PASS [   0.152s] ( 95/463) retrieval::batches recovery_authorizations_remember_all_consumed_references_across_reopen
+        PASS [   0.128s] ( 96/463) retrieval::dense_numerics the_capacity_equals_the_integer_ceiling_for_integer_and_dyadic_alphas
+        PASS [   0.153s] ( 97/463) retrieval exact::selector::tests::whitespace_around_the_colon_or_an_empty_value_is_not_a_selector
+        PASS [   0.153s] ( 98/463) retrieval::batches dispatch_job_debug_omits_text_and_reports_utf8_bytes
+        PASS [   0.161s] ( 99/463) retrieval exact::lookup::tests::first_and_cursor_pages_seek_the_primary_key_without_sorting_or_rescanning
+        PASS [   0.150s] (100/463) retrieval::dense_candidates the_rescore_reads_each_entry_once_in_pool_order_and_ranks_by_original_score_then_identifier
+        PASS [   0.008s] (101/463) retrieval::dense_oracle codec_entry_points_refuse_invalid_tolerances_before_reading_rows
+        PASS [   0.017s] (102/463) retrieval::dense_oracle inner_product_refuses_unequal_lengths_instead_of_truncating
+        PASS [   0.008s] (103/463) retrieval::dense_oracle products_accumulate_in_f64_in_increasing_coordinate_order
+        PASS [   0.008s] (104/463) retrieval::dense_oracle rank_order_is_score_descending_then_identifier_bytes_ascending_with_no_epsilon
+        PASS [   0.179s] (105/463) retrieval::dense_numerics term_table_scores_match_the_reference_for_every_chunk_and_tile_shape
+        PASS [   0.212s] (106/463) retrieval::batches batch_status_requires_the_requested_generation_and_batch_effects
+        PASS [   0.209s] (107/463) retrieval::dense_kernels validation_past_the_lane_guards_decides_as_the_in_order_sum_does
+        PASS [   0.008s] (108/463) retrieval::dense_oracle row_rejections_name_shape_and_magnitude_only
+        PASS [   0.230s] (109/463) retrieval::batches dispatch_job_rejects_same_length_utf8_payload_corruption
+        PASS [   0.008s] (110/463) retrieval::dense_oracle rows_round_trip_every_bit_including_signed_zero
+        PASS [   0.238s] (111/463) retrieval message_cleanup::tests::a_page_of_candidates_walks_the_tombstone_key_range_without_sorting
+        PASS [   0.239s] (112/463) retrieval::batches a_whole_buffer_record_under_a_whole_covering_span_lands_under_the_spanless_identity
+        PASS [   0.243s] (113/463) retrieval message_cleanup::tests::a_page_is_bounded_by_tombstones_visited_not_by_message_tombstones_found
+        PASS [   0.007s] (114/463) retrieval::dense_oracle the_original_row_artifact_bytes_match_their_pinned_digest
+        PASS [   0.007s] (115/463) retrieval::dense_oracle the_original_row_artifact_round_trips_and_binds_dimension_and_metric
+        PASS [   0.244s] (116/463) retrieval::claims live_rows::a_second_canonical_object_association_on_one_row_is_refused
+        PASS [   0.248s] (117/463) retrieval::batches an_older_prefix_replays_as_a_no_op_after_cleanup_reclaimed_its_rows
+        PASS [   0.007s] (118/463) retrieval::dense_oracle tolerated_norm_error_does_not_turn_inner_product_into_cosine
+        PASS [   0.260s] (119/463) retrieval::batches a_fault_at_any_phase_leaves_the_whole_prior_state
+        PASS [   0.258s] (120/463) retrieval::dense_candidates a_change_to_an_excluded_row_discards_the_pool_too
+        PASS [   0.258s] (121/463) retrieval::dense_candidates a_budget_ended_after_an_admitted_batch_discards_the_pool
+        PASS [   0.260s] (122/463) retrieval::claims live_rows::an_association_whose_key_disagrees_with_its_row_is_refused
+        PASS [   0.260s] (123/463) retrieval::claims live_rows::an_association_created_in_another_commit_than_its_row_is_refused
+        PASS [   0.253s] (124/463) retrieval::dense_candidates an_ended_budget_returns_no_candidate
+        PASS [   0.264s] (125/463) retrieval::batches construction_verification_uses_occurrence_identity_and_shared_content_equality
+        PASS [   0.017s] (126/463) retrieval::dense_properties finite_rows_round_trip_through_bytes_and_back_bit_for_bit
+        PASS [   0.256s] (127/463) retrieval::dense_candidates a_reserved_stored_code_refuses_as_unreadable
+        PASS [   0.258s] (128/463) retrieval::dense_candidates the_entry_bound_refuses_before_any_row_is_visited
+        PASS [   0.259s] (129/463) retrieval::dense_candidates an_all_eligible_scan_judges_only_the_pool
+        PASS [   0.258s] (130/463) retrieval::dense_layered a_base_alone_ranks_like_the_oracle_over_the_same_rows
+        PASS [   0.007s] (131/463) retrieval::dense_resolve a_base_alone_resolves_to_its_own_rows_in_identifier_order
+        PASS [   0.006s] (132/463) retrieval::dense_resolve a_newer_row_replaces_an_older_one_whatever_its_value_and_a_newer_tombstone_masks_every_older_row
+        PASS [   0.271s] (133/463) retrieval::batches a_ledger_predicts_the_reopened_state_after_multi_ordinal_empty_and_control_batches
+        PASS [   0.269s] (134/463) retrieval::claims live_rows::rows_are_bounded_ordered_and_keyed_to_the_decision_object
+        PASS [   0.006s] (135/463) retrieval::dense_resolve a_tombstone_over_nothing_and_a_tombstone_repeated_by_a_later_layer_change_no_winner
+        PASS [   0.028s] (136/463) retrieval::dense_properties encoding_codes_are_clamped_counted_and_rounded_to_even
+        PASS [   0.265s] (137/463) retrieval::dense_candidates a_row_at_any_rowid_is_visited
+        PASS [   0.266s] (138/463) retrieval::dense_candidates an_ended_budget_outranks_a_batch_bound_reached_in_the_same_flush
+        PASS [   0.007s] (139/463) retrieval::dense_resolve the_entry_bound_is_checked_before_any_layer_contents
+        PASS [   0.008s] (140/463) retrieval::dense_resolve malformed_layer_sets_are_refused_whole
+        PASS [   0.007s] (141/463) retrieval::dense_scalar a_query_encoded_under_another_generations_scales_carries_other_codes_and_scores
+        PASS [   0.008s] (142/463) retrieval::dense_resolve the_order_layers_are_handed_in_decides_nothing
+        PASS [   0.007s] (143/463) retrieval::dense_scalar accumulation_roundoff_can_push_a_computed_score_past_the_real_arithmetic_bound
+        PASS [   0.009s] (144/463) retrieval::dense_scalar block_scoring_refuses_a_short_row_in_any_lane
+        PASS [   0.021s] (145/463) retrieval::dense_properties the_first_non_finite_coordinate_is_the_one_named
+        PASS [   0.272s] (146/463) retrieval::dense_candidates a_revoked_winner_is_never_scored
+        PASS [   0.008s] (147/463) retrieval::dense_scalar calibration_refuses_no_rows_invalid_rows_and_a_nonzero_scale_that_underflows
+        PASS [   0.008s] (148/463) retrieval::dense_scalar calibration_stores_max_abs_over_127_per_coordinate_in_f32_and_scale_one_for_a_zero_coordinate
+        PASS [   0.010s] (149/463) retrieval::dense_scalar encoding_clips_to_plus_minus_127_counts_every_clip_and_never_yields_minus_128
+        PASS [   0.010s] (150/463) retrieval::dense_scalar encoding_refuses_rows_outside_the_layout_and_scales_of_another_dimension
+        PASS [   0.009s] (151/463) retrieval::dense_scalar nonuniform_scales_rank_differently_from_a_raw_integer_dot
+        PASS [   0.009s] (152/463) retrieval::dense_scalar encoding_with_scales_of_another_dimension_is_a_wiring_error
+        PASS [   0.011s] (153/463) retrieval::dense_scalar encoding_rounds_ties_to_even_on_both_signs_and_separates_adjacent_values
+        PASS [   0.023s] (154/463) retrieval::dense_resolve any_layer_set_resolves_to_the_model_in_every_enumeration_order
+        PASS [   0.012s] (155/463) retrieval::dense_scalar scales_and_codes_round_trip_deterministically_and_refuse_malformed_bytes
+        PASS [   0.010s] (156/463) retrieval::dense_scalar weighted_scoring_accumulates_in_f64_in_increasing_coordinate_order
+        PASS [   0.014s] (157/463) retrieval::dense_scalar weighted_int8_scores_stay_within_the_quantization_bound_and_preserve_separated_orders
+        PASS [   0.295s] (158/463) retrieval::claims live_rows::a_row_whose_columns_disagree_with_its_tuple_is_refused
+        PASS [   0.015s] (159/463) retrieval::dense_scalar the_frozen_scalar_witness_matrix_fires_every_declared_cell
+        PASS [   0.287s] (160/463) retrieval::dense_candidates a_shortfall_counts_open_work_for_each_row_no_layer_holds
+        PASS [   0.011s] (161/463) retrieval::dense_scalar weighted_scoring_refuses_a_reserved_document_code
+        PASS [   0.293s] (162/463) retrieval::dense_layered layers_that_do_not_resolve_or_carry_an_invalid_row_refuse_before_any_row_is_ranked
+        PASS [   0.043s] (163/463) retrieval::dense_properties weighted_dot_matches_the_in_order_model_over_the_full_code_range
+        PASS [   0.025s] (164/463) retrieval::dense_scalar the_fixed_corpus_produces_pinned_scale_and_code_bytes
+        PASS [   0.019s] (165/463) retrieval::dense_scalar weighted_scoring_never_fuses_the_multiply_into_the_add
+        PASS [   0.295s] (166/463) retrieval::dense_candidates only_resolved_winners_are_scored_and_each_scores_under_its_own_layer
+        PASS [   0.018s] (167/463) retrieval::dense_scalar weighted_scoring_refuses_unequal_lengths_instead_of_truncating
+        PASS [   0.295s] (168/463) retrieval::dense_candidates each_storage_and_row_bound_saturates_alone_and_returns_no_candidate
+        PASS [   0.019s] (169/463) retrieval::dense_scalar weighted_scoring_forms_i32_products_in_range_and_weights_each_by_its_squared_scale
+        PASS [   0.306s] (170/463) retrieval::batches an_oversized_first_commit_or_exhausted_pending_capacity_changes_nothing
+        PASS [   0.047s] (171/463) retrieval::dense_properties top_k_equals_sort_then_truncate_for_every_offer_order
+        PASS [   0.299s] (172/463) retrieval::dense_layered a_winner_the_kernel_excludes_at_preselection_never_reaches_the_top_k_and_no_older_row_stands_in
+        PASS [   0.024s] (173/463) retrieval::dense_scalar weighted_scoring_refuses_a_reserved_query_code
+        PASS [   0.309s] (174/463) retrieval::dense_candidates a_block_of_winners_from_two_layers_scores_each_under_its_own_layer
+        PASS [   0.310s] (175/463) retrieval::dense_candidates a_stable_scan_returns_exactly_the_top_r_of_the_eligible_resolved_set
+        PASS [   0.309s] (176/463) retrieval::dense_layered an_earlier_row_that_fails_at_scoring_outranks_a_later_row_that_cannot_be_read
+        PASS [   0.309s] (177/463) retrieval::dense_layered ended_budgets_and_foreign_epochs_refuse_before_layer_contents_are_inspected
+        PASS [   0.322s] (178/463) retrieval::dense_candidates a_corrupt_identity_field_refuses_the_scan_with_no_candidate
+        PASS [   0.074s] (179/463) retrieval::dense_properties inner_product_block_matches_the_single_row_functions_bit_for_bit
+        PASS [   0.314s] (180/463) retrieval::dense_layered a_walk_that_stops_early_reports_the_winners_it_never_reached
+        PASS [   0.315s] (181/463) retrieval::dense_layered a_class_that_requires_no_vector_is_never_a_winner_the_walk_visits
+        PASS [   0.316s] (182/463) retrieval::dense_layered a_budget_that_ends_inside_the_last_page_leaves_its_unvisited_rows_unvisited
+        PASS [   0.315s] (183/463) retrieval::dense_layered authority_that_moves_before_final_handoff_rejects_the_winner_without_falling_back
+        PASS [   0.058s] (184/463) retrieval::dense_resolve_allocations retained_memory_follows_winners_and_hidden_rows_add_only_scratch
+        PASS [   0.058s] (185/463) retrieval::dense_resolve_allocations retained_memory_grows_with_the_winner_count
+        PASS [   0.296s] (186/463) retrieval::dense_oracle a_budget_that_ends_before_the_first_page_refuses_and_one_that_ends_later_is_incomplete_with_no_rows
+        PASS [   0.319s] (187/463) retrieval::dense_candidates codes_that_do_not_cover_their_layer_refuse_before_the_projection_is_read
+        PASS [   0.318s] (188/463) retrieval::dense_layered a_winner_the_projection_no_longer_lists_is_revoked_and_never_replaced_by_an_older_row
+        PASS [   0.072s] (189/463) retrieval::dense_properties inner_product_with_squares_matches_the_single_purpose_loops_bit_for_bit
+        PASS [   0.322s] (190/463) retrieval::dense_candidates a_rejected_prefix_longer_than_the_pool_and_the_batch_does_not_starve_the_eligible_suffix
+        PASS [   0.320s] (191/463) retrieval::dense_layered a_newer_lower_scoring_row_replaces_an_older_higher_one_and_enumeration_order_decides_nothing
+        PASS [   0.320s] (192/463) retrieval::dense_layered a_masked_row_with_open_work_is_a_pending_shortfall
+        PASS [   0.320s] (193/463) retrieval::dense_layered winners_from_different_layers_with_equal_scores_order_by_identifier_bytes_whichever_layer_holds_the_smaller
+        PASS [   0.300s] (194/463) retrieval::dense_oracle a_corrupt_identity_field_is_refused_whether_or_not_its_row_could_enter_the_top_k
+        PASS [   0.323s] (195/463) retrieval::dense_layered a_tombstoned_winner_is_a_coverage_shortfall_and_a_later_row_over_a_tombstone_wins
+        PASS [   0.007s] (196/463) retrieval::fusion a_hand_computed_two_lane_example_matches_term_for_term
+        PASS [   0.304s] (197/463) retrieval::dense_oracle a_batch_that_admits_no_row_ends_the_sizing_and_the_rest_of_the_page_is_one_batch
+        PASS [   0.302s] (198/463) retrieval::dense_oracle a_corrupt_row_visited_before_the_budget_ends_still_refuses
+        PASS [   0.283s] (199/463) retrieval::dense_oracle a_higher_scoring_excluded_row_never_displaces_an_eligible_one_and_stays_a_policy_exclusion
+        PASS [   0.006s] (200/463) retrieval::fusion empty_lanes_all_zero_weights_and_equal_scores_return_the_declared_result
+        PASS [   0.007s] (201/463) retrieval::fusion invalid_parameters_are_refused_before_scoring
+        PASS [   0.006s] (202/463) retrieval::fusion raw_scores_survive_and_filtering_keeps_positions_and_scores_without_rescoring
+        PASS [   0.007s] (203/463) retrieval::fusion the_union_bound_refuses_before_materializing_the_excess
+        PASS [   0.007s] (204/463) retrieval::fusion non_calibration_parameters_change_the_order_the_calibration_point_gives
+        PASS [   0.010s] (205/463) retrieval::fusion closed_fractions_and_another_summation_order_are_detected_as_different_arithmetic
+        PASS [   0.007s] (206/463) retrieval::fusion ties_across_lanes_and_large_tied_sets_fall_to_identifier_order
+        PASS [   0.081s] (207/463) retrieval::dense_properties validate_from_sum_agrees_with_validate_on_every_row
+        PASS [   0.006s] (208/463) retrieval::identity a_lane_refuses_foreign_scores_non_finite_scores_and_other_encoding_versions
+        PASS [   0.007s] (209/463) retrieval::identity a_lane_admits_one_entry_per_occurrence_with_the_lane_own_best_score
+        PASS [   0.006s] (210/463) retrieval::identity declared_lanes_hold_one_ranking_per_lane_in_fixed_order
+        PASS [   0.006s] (211/463) retrieval::identity equal_payload_bytes_at_different_identities_stay_distinct_ranking_units
+        PASS [   0.313s] (212/463) retrieval::dense_oracle a_deadline_that_expires_mid_walk_never_yields_a_complete_result
+        PASS [   0.286s] (213/463) retrieval::dense_oracle a_missing_vector_and_an_exclusion_on_different_rows_stay_distinct
+        PASS [   0.279s] (214/463) retrieval::dense_oracle a_page_that_fills_a_scoring_block_yields_the_reference_prefix
+        PASS [   0.006s] (215/463) retrieval::identity selected_spans_normalize_the_whole_buffer_and_refuse_malformed_ranges
+        PASS [   0.006s] (216/463) retrieval::identity preparation_digest_tracks_every_component_and_never_merges_component_splits
+        PASS [   0.007s] (217/463) retrieval::identity only_the_lowercase_hex_spelling_of_an_identifier_is_admitted
+        PASS [   0.007s] (218/463) retrieval::identity parent_groups_share_a_parent_across_spans_and_never_replace_occurrences
+        PASS [   0.005s] (219/463) retrieval::identity selection_digest_tracks_order_and_membership
+        PASS [   0.276s] (220/463) retrieval::dense_oracle a_row_that_cannot_enter_the_top_k_when_visited_is_scored_but_never_judged
+        PASS [   0.005s] (221/463) retrieval::lexical_analysis acronym_case_and_digit_boundaries
+        PASS [   0.006s] (222/463) retrieval::lexical_analysis atom_bound_refuses_the_next_atom_at_exact_and_over_bound_counts
+        PASS [   0.328s] (223/463) retrieval::dense_oracle a_deadline_that_passes_after_the_first_page_stops_the_walk_incomplete_with_no_ranked_rows
+        PASS [   0.006s] (224/463) retrieval::lexical_analysis atoms_never_contain_quotes
+        PASS [   0.288s] (225/463) retrieval::dense_oracle a_page_wider_than_k_judges_its_k_best_rows_and_nothing_more_when_they_are_all_eligible
+        PASS [   0.006s] (226/463) retrieval::lexical_analysis byte_bound_is_checked_before_analysis_at_exact_and_over_bound_sizes
+        PASS [   0.298s] (227/463) retrieval::dense_oracle a_missing_vector_on_an_excluded_row_is_a_shortfall_and_the_row_is_never_judged
+        PASS [   0.006s] (228/463) retrieval::lexical_analysis column_texts_join_with_single_spaces
+        PASS [   0.006s] (229/463) retrieval::lexical_analysis combining_marks_inherit_the_class_of_their_base
+        PASS [   0.075s] (230/463) retrieval::exact_lookup associations_at_the_identity_value_bound_store_inline
+        PASS [   0.005s] (231/463) retrieval::lexical_analysis combining_marks_never_count_toward_a_boundary
+        PASS [   0.005s] (232/463) retrieval::lexical_analysis compilation_probes_atoms_not_parts
+        PASS [   0.006s] (233/463) retrieval::lexical_analysis compilation_quotes_every_atom_and_keeps_order_and_duplicates
+        PASS [   0.318s] (234/463) retrieval::dense_oracle a_missing_required_vector_is_a_coverage_shortfall_and_never_a_complete_result
+        PASS [   0.006s] (235/463) retrieval::lexical_analysis duplicates_are_retained_in_both_columns
+        PASS [   0.005s] (236/463) retrieval::lexical_analysis lexical_segments_exclude_selector_mentions_wherever_they_sit
+        PASS [   0.299s] (237/463) retrieval::dense_oracle a_population_larger_than_k_yields_the_reference_prefix_and_visits_every_required_row_once
+        PASS [   0.006s] (238/463) retrieval::lexical_analysis direct_requests_have_no_lexical_text_and_length_never_routes
+        PASS [   0.006s] (239/463) retrieval::lexical_analysis identity_pins_the_manifest
+        PASS [   0.006s] (240/463) retrieval::lexical_analysis non_ascii_case_and_uncased_letters_follow_the_same_rules
+        PASS [   0.006s] (241/463) retrieval::lexical_analysis nul_is_an_atom_separator_and_never_reaches_a_probe_or_column_text
+        PASS [   0.289s] (242/463) retrieval::dense_oracle a_snapshot_that_moves_between_pages_stops_the_walk_without_a_complete_result
+        PASS [   0.006s] (243/463) retrieval::lexical_analysis parts_never_exceed_the_scalar_values_of_their_atom
+        PASS [   0.006s] (244/463) retrieval::lexical_analysis removing_a_mention_never_glues_its_neighbours
+        PASS [   0.006s] (245/463) retrieval::lexical_analysis short_terms_are_complete_atoms_inside_broader_requests
+        PASS [   0.006s] (246/463) retrieval::lexical_analysis separators_split_atoms_and_underscores_split_parts
+        PASS [   0.006s] (247/463) retrieval::lexical_analysis unicode_marks_private_use_and_scripts_stay_inside_atoms
+        PASS [   0.006s] (248/463) retrieval::lexical_analysis syntax_shaped_input_is_ordinary_atoms
+        PASS [   0.005s] (249/463) retrieval::lexical_analysis uppercase_runs_with_a_one_letter_tail_stay_whole
+        PASS [   0.006s] (250/463) retrieval::lexical_analysis zero_atoms_compile_to_no_probe
+        PASS [   0.007s] (251/463) retrieval::lexical_engine a_code_point_only_the_engine_knows_as_a_letter_is_still_analyzed_identically_on_both_sides
+        PASS [   0.007s] (252/463) retrieval::lexical_engine a_mark_the_engine_separates_becomes_an_adjacent_pair_on_both_sides
+        PASS [   0.091s] (253/463) retrieval::exact_lookup bounds_stale_cursors_interruption_and_missing_context_report_incompleteness
+        PASS [   0.007s] (254/463) retrieval::lexical_engine an_atom_of_engine_separators_probes_for_an_empty_phrase_that_matches_nothing
+        PASS [   0.007s] (255/463) retrieval::lexical_engine dropping_originals_fails_the_oracle
+        PASS [   0.007s] (256/463) retrieval::lexical_engine distinct_parts_can_repeat_the_originals_effective_terms
+        PASS [   0.007s] (257/463) retrieval::lexical_engine dropping_short_terms_fails_the_oracle
+        PASS [   0.007s] (258/463) retrieval::lexical_engine folding_is_recall_only
+        PASS [   0.007s] (259/463) retrieval::lexical_engine effective_terms_per_column_match_the_hand_written_expectation
+        PASS [   0.007s] (260/463) retrieval::lexical_engine literal_operators_are_terms
+        PASS [   0.302s] (261/463) retrieval::dense_oracle a_walk_that_stops_early_names_its_stop_over_a_coverage_shortfall
+        PASS [   0.149s] (262/463) retrieval::dense_properties a_quantized_block_scores_each_lane_as_the_single_row_score_does
+        PASS [   0.007s] (263/463) retrieval::lexical_engine parts_extend_recall_without_implicit_expansion
+        PASS [   0.007s] (264/463) retrieval::lexical_engine removing_the_quotes_makes_operators_operate
+        PASS [   0.007s] (265/463) retrieval::lexical_engine no_prefix_expansion_and_the_prefix_control_differs
+        PASS [   0.007s] (266/463) retrieval::lexical_engine zero_atoms_issue_no_probe_while_a_nonempty_control_completes
+        PASS [   0.090s] (267/463) retrieval::exact_lookup sha_prefix_enumeration_is_repository_and_algorithm_scoped_and_counts_complete_oids
+        PASS [   0.008s] (268/463) retrieval::lexical_engine short_complete_terms_survive_broader_requests
+        PASS [   0.396s] (269/463) retrieval::claims live_rows::an_exhausted_budget_is_refused_before_the_projection_is_read
+        PASS [   0.104s] (270/463) retrieval::exact_lookup message_cleanup_reclaims_association_rows_with_their_occurrence
+        PASS [   0.393s] (271/463) retrieval::dense_candidates wiring_and_query_faults_refuse_before_the_projection_is_read
+        PASS [   0.276s] (272/463) retrieval::dense_oracle an_invalid_query_or_layout_is_refused_before_the_projection_is_read
+        PASS [   0.279s] (273/463) retrieval::dense_oracle an_infinite_stored_coordinate_is_refused
+        PASS [   0.071s] (274/463) retrieval::h543_ends_in_the_file a_family_installed_by_this_build_takes_terms_out_at_delete
+        PASS [   0.061s] (275/463) retrieval::identity_sweep consumer_retirement_does_not_authorize_generation_identity_reclamation
+        PASS [   0.006s] (276/463) retrieval::lexical_projection rowids_are_the_four_masked_words_of_the_identifier
+        PASS [   0.408s] (277/463) retrieval::claims live_rows::distinct_objects_past_the_facts_bound_are_refused_before_the_kernel_is_read
+        PASS [   0.258s] (278/463) retrieval::dense_oracle cancellation_stops_decoding_at_each_row_in_a_page
+        PASS [   0.411s] (279/463) retrieval::dense_candidates a_coverage_shortfall_keeps_the_pool_and_says_so
+        PASS [   0.125s] (280/463) retrieval::exact_lookup a_page_refuses_the_same_damaged_rows_as_the_occurrence_reader
+        PASS [   0.415s] (281/463) retrieval::claims live_rows::a_kernel_tip_behind_the_projection_checkpoint_is_refused
+        PASS [   0.089s] (282/463) retrieval::fusion a_direct_answer_equals_fusing_its_lane_alone
+        PASS [   0.067s] (283/463) retrieval::identity_sweep the_limit_and_order_span_both_eligibility_sources
+        PASS [   0.072s] (284/463) retrieval::identity_sweep an_identity_eligible_on_both_counts_is_named_once
+        PASS [   0.068s] (285/463) retrieval::identity_sweep reclaim_removes_a_recovered_jobs_consumed_authorization
+        PASS [   0.036s] (286/463) retrieval::lexical_engine long_tokens_share_the_engines_truncated_term_without_a_prefix_operator
+        PASS [   0.013s] (287/463) retrieval::lexical_properties combining_marks_are_transparent_to_part_boundaries
+        PASS [   0.011s] (288/463) retrieval::lexical_properties parts_conserve_their_atom_and_are_additive
+        PASS [   0.272s] (289/463) retrieval::dense_oracle ineligible_rows_among_the_k_best_widen_the_judged_set_until_the_page_cannot_place_another_row
+        PASS [   0.277s] (290/463) retrieval::dense_oracle exactly_k_and_fewer_than_k_populations_return_every_eligible_row_in_reference_order
+        PASS [   0.273s] (291/463) retrieval::dense_oracle page_size_changes_the_batch_count_but_not_the_ranking
+        PASS [   0.144s] (292/463) retrieval::exact_lookup associations_replay_revise_and_invalidate_atomically_with_the_checkpoint
+        PASS [   0.304s] (293/463) retrieval::dense_oracle cancellation_does_not_decode_a_corrupt_tail_after_the_budget_ends
+        PASS [   0.312s] (294/463) retrieval::dense_oracle cancellation_after_a_page_is_judged_keeps_every_exclusion_of_that_page
+        PASS [   0.444s] (295/463) retrieval::dense_candidates a_cancelled_budget_stops_the_walk_within_one_check_interval
+        PASS [   0.105s] (296/463) retrieval::identity identities_add_no_authority_beyond_byte_equality_with_the_route_binding
+        PASS [   0.052s] (297/463) retrieval::lexical_properties bounds_refuse_in_declared_order_and_nul_only_separates
+        PASS [   0.055s] (298/463) retrieval::lexical_properties atoms_are_in_order_substrings_and_reanalyze_to_themselves
+        PASS [   0.194s] (299/463) retrieval::exact_lookup a_page_refuses_a_projection_built_under_another_schema_or_analysis_identity
+        PASS [   0.147s] (300/463) retrieval::h543_ends_in_the_file the_reader_finds_a_term_that_a_search_for_its_bytes_in_the_segments_misses
+        PASS [   0.281s] (301/463) retrieval::dense_oracle rescore_over_retained_rows_agrees_with_the_exhaustive_ranking
+        PASS [   0.099s] (302/463) retrieval::lexical_projection a_fault_after_lexical_rows_leaves_no_lexical_state
+        PASS [   0.329s] (303/463) retrieval::dense_oracle live_rows_exports_every_live_vector_in_identifier_order_and_refuses_over_bound_and_invalid_rows
+        PASS [   0.297s] (304/463) retrieval::dense_oracle ranking_reads_no_payload_bytes
+        PASS [   0.492s] (305/463) retrieval::claims live_rows::a_projection_from_another_kernel_incarnation_is_refused_before_any_read
+        PASS [   0.100s] (306/463) retrieval::lexical_projection a_revision_with_an_equal_byte_sibling_replaces_only_its_own_row
+        PASS [   0.100s] (307/463) retrieval::lexical_projection every_retained_class_gets_a_lexical_row_with_the_hand_written_columns
+        PASS [   0.161s] (308/463) retrieval::h543_ends_in_the_file the_file_alone_names_the_ended_row_and_gives_its_words_back
+        PASS [   0.289s] (309/463) retrieval::dense_oracle revalidation_drops_a_row_retired_after_admission_and_marks_the_snapshot_change
+        PASS [   0.090s] (310/463) retrieval::lexical_properties segments_analyze_independently
+        PASS [   0.108s] (311/463) retrieval::lexical_projection equal_byte_occurrences_stay_distinct_and_a_tombstone_removes_only_its_row
+        PASS [   0.114s] (312/463) retrieval::lexical_projection a_held_rowid_moves_the_row_to_the_next_word_without_refusing_the_batch
+        PASS [   0.106s] (313/463) retrieval::lexical_projection replay_neither_resurrects_a_tombstoned_row_nor_doubles_terms
+        PASS [   0.108s] (314/463) retrieval::lexical_projection probe_engine_reports_the_linked_engine_and_classifies_a_missing_module
+        PASS [   0.109s] (315/463) retrieval::lexical_projection retiring_collision_holders_frees_replacement_slots_atomically
+        PASS [   0.104s] (316/463) retrieval::lexical_projection the_payload_byte_bound_is_the_lexical_bound
+        PASS [   0.111s] (317/463) retrieval::lexical_projection integrity_check_detects_an_injected_inverted_index_corruption
+        PASS [   0.119s] (318/463) retrieval::lexical_projection a_collision_on_every_word_is_refused_before_anything_persists
+        PASS [   0.106s] (319/463) retrieval::lexical_projection tombstone_occurrence_itself_removes_the_lexical_row
+        PASS [   0.110s] (320/463) retrieval::lexical_projection verify_rows_refuses_a_missing_or_orphaned_row
+        PASS [   0.281s] (321/463) retrieval::dense_oracle the_row_bound_stops_the_walk_as_incomplete_and_a_bound_at_the_population_stays_complete
+        PASS [   0.125s] (322/463) retrieval::lexical_projection batch_status_reads_lexical_presence_and_reapplying_restores_a_missing_row
+        PASS [   0.514s] (323/463) retrieval::dense_candidates the_pool_does_not_depend_on_the_order_rows_were_stored_in
+        PASS [   0.195s] (324/463) retrieval::fusion lane_order_probe_duplication_and_entry_order_change_nothing
+        PASS [   0.522s] (325/463) retrieval::dense_layered a_stop_between_pages_leaves_the_tail_unvisited_while_a_stop_after_the_last_page_knows_it_is_revoked
+        PASS [   0.478s] (326/463) retrieval::dense_oracle a_kernel_restore_between_pages_stops_the_walk_with_the_incarnation_change
+        PASS [   0.228s] (327/463) retrieval::exact_resolve an_engine_failure_while_the_budget_ends_stays_an_engine_failure
+        PASS [   0.240s] (328/463) retrieval::exact_resolve a_healthy_explicit_singleton_proves_and_validates_while_an_always_refuse_control_cannot
+        PASS [   0.493s] (329/463) retrieval::dense_oracle a_kernel_restore_before_revalidation_marks_the_incarnation_change
+        PASS [   0.239s] (330/463) retrieval::exact_resolve an_association_retargeted_against_its_tuple_refuses_the_attempt
+        PASS [   0.245s] (331/463) retrieval::exact_resolve a_budget_expiring_inside_an_enumeration_kernel_batch_stops_with_progress_and_no_proof
+        PASS [   0.224s] (332/463) retrieval::h543_ends_in_the_file the_standing_cleanup_takes_no_row_of_another_class
+        PASS [   0.268s] (333/463) retrieval::exact_resolve a_projection_under_another_analysis_identity_refuses_at_its_first_page
+        PASS [   0.185s] (334/463) retrieval::lexical_projection a_rebuild_from_one_snapshot_stores_the_rows_incremental_application_stored
+        PASS [   0.250s] (335/463) retrieval::exact_resolve sha_prefix_proof_requires_one_complete_oid_and_distinct_targets_stay_ambiguous
+        PASS [   0.466s] (336/463) retrieval::dense_oracle a_zero_population_is_a_complete_empty_ranking_that_ran_no_batch
+        PASS [   0.268s] (337/463) retrieval::exact_resolve bounds_before_exhaustion_yield_incomplete_and_never_uniqueness
+        PASS [   0.196s] (338/463) retrieval::lexical_projection a_row_storing_other_text_is_corrupt_on_replay_and_in_status
+        PASS [   0.265s] (339/463) retrieval::exact_resolve final_use_refuses_a_budget_that_expires_before_its_capture
+        PASS [   0.267s] (340/463) retrieval::exact_resolve equal_kernel_terms_share_one_verdict_and_every_differing_term_is_judged_on_its_own
+        PASS [   0.296s] (341/463) retrieval::exact_resolve an_interrupted_admission_or_final_use_read_is_budget_exhaustion
+        PASS [   0.073s] (342/463) retrieval::occurrences a_different_identity_cannot_be_installed_over_an_existing_projection
+        PASS [   0.304s] (343/463) retrieval::identity consolidation_ignores_probe_order_and_duplication
+        PASS [   0.011s] (344/463) retrieval::packing_grouping every_selected_span_is_grouped_or_carries_a_typed_reason
+        PASS [   0.307s] (345/463) retrieval::identity_sweep empty_selection_cost_does_not_grow_with_tombstone_history
+        PASS [   0.111s] (346/463) retrieval::occurrences a_collision_anywhere_in_a_batch_writes_none_of_the_batch
+        PASS [   0.085s] (347/463) retrieval::occurrences live_candidates_with_a_bound_at_or_past_i64_max_returns_every_live_row
+        PASS [   0.008s] (348/463) retrieval::packing_grouping oracle_parent_groups_match_the_expected_tables_without_a_parent_read
+        PASS [   0.009s] (349/463) retrieval::packing_grouping optional_bounds_saturate_at_their_limit_and_refuse_at_limit_plus_one
+        PASS [   0.007s] (350/463) retrieval::packing_grouping selected_bytes_are_never_printed_by_grouping_types
+        PASS [   0.364s] (351/463) retrieval::exact_lookup pages_agree_with_the_inventory_whatever_the_insertion_or_page_order
+        PASS [   0.008s] (352/463) retrieval::packing_grouping spans_of_another_revision_or_representation_never_merge_and_groups_follow_fused_order
+        PASS [   0.120s] (353/463) retrieval::message_cleanup candidates_page_in_order_and_reclaim_rechecks_every_row_inside_the_transaction
+        PASS [   0.008s] (354/463) retrieval::packing_grouping the_scan_skips_and_continues_and_the_prefix_packer_does_not
+        PASS [   0.008s] (355/463) retrieval::packing_grouping tied_offsets_of_distinct_occurrences_order_by_identifier_in_both_implementations
+        PASS [   0.007s] (356/463) retrieval::packing_grouping whole_objects_of_one_class_are_their_own_group_in_both_implementations
+        PASS [   0.007s] (357/463) retrieval::packing_identity classes_outside_the_grouping_set_yield_the_typed_non_grouping_result
+        PASS [   0.008s] (358/463) retrieval::packing_identity grouping_keys_need_parent_revision_and_representation_together
+        PASS [   0.106s] (359/463) retrieval::occurrences forced_collisions_refuse_unequal_values_and_replay_keeps_identities
+        PASS [   0.006s] (360/463) retrieval::packing_required every_verdict_maps_to_exactly_one_failure_class
+        PASS [   0.012s] (361/463) retrieval::packing_identity grouping_refuses_columns_that_disagree_with_the_tuple
+        PASS [   0.006s] (362/463) retrieval::packing_required reservation_charges_every_byte_and_stops_exactly_at_the_limit
+        PASS [   0.006s] (363/463) retrieval::packing_required stale_rows_and_bounds_are_checked_in_request_order
+        PASS [   0.007s] (364/463) retrieval::packing_required the_load_bound_is_checked_over_the_whole_set_before_any_request_fault
+        PASS [   0.565s] (365/463) retrieval::dense_oracle authority_moved_reports_an_incarnation_change_before_a_snapshot_change
+        PASS [   0.411s] (366/463) retrieval::exact_lookup a_page_refuses_another_kernel_before_a_missing_checkpoint_and_both_before_another_schema
+        PASS [   0.698s] (367/463) retrieval::dense_candidates a_kernel_change_between_batches_discards_the_pool
+        PASS [   0.282s] (368/463) retrieval::lexical_retrieval a_mixed_query_records_both_its_common_skip_and_its_budget_skip
+        PASS [   0.276s] (369/463) retrieval::lexical_retrieval a_probe_matches_only_its_term_and_operators_in_text_stay_literal
+        PASS [   0.285s] (370/463) retrieval::lexical_retrieval a_moved_snapshot_batch_still_tallies_its_exclusions
+        PASS [   0.432s] (371/463) retrieval::exact_lookup association_keys_and_namespaces_must_match_the_occurrence_tuple
+        PASS [   0.107s] (372/463) retrieval::occurrences tombstones_require_a_commit_after_occurrence_creation
+        PASS [   0.308s] (373/463) retrieval::lexical_retrieval a_dead_row_inside_the_window_still_counts_toward_the_bound
+        PASS [   0.153s] (374/463) retrieval::occurrences fixture_records_survive_write_close_and_reopen_with_their_expected_identities
+        PASS [   0.288s] (375/463) retrieval::lexical_retrieval a_scan_bound_of_usize_max_keeps_every_match_on_both_paths
+        PASS [   0.320s] (376/463) retrieval::lexical_retrieval a_budget_that_ends_after_a_probe_yields_an_incomplete_result_with_no_contributions
+        PASS [   0.292s] (377/463) retrieval::lexical_retrieval a_snapshot_that_moves_between_admission_batches_stops_admission
+        PASS [   0.322s] (378/463) retrieval::lexical_retrieval a_dry_batch_after_an_eligible_prefix_doubles_the_next_batch
+        PASS [   0.257s] (379/463) retrieval::lexical_retrieval admission_batches_scale_the_open_slots_by_the_acceptance_so_far_and_an_exact_fill_stays_complete
+        PASS [   0.421s] (380/463) retrieval::exact_resolve authority_churn_and_cancellation_during_enumeration_keep_progress_and_never_prove
+        PASS [   0.299s] (381/463) retrieval::lexical_retrieval a_second_lexical_row_for_one_occurrence_yields_one_contribution
+        PASS [   0.449s] (382/463) retrieval::exact_lookup cancellation_after_entry_never_returns_a_complete_or_partial_page
+        PASS [   0.284s] (383/463) retrieval::lexical_retrieval a_tombstoned_row_is_excluded_at_the_engine
+        PASS [   0.056s] (384/463) retrieval::schema_inventory a_store_opened_from_the_baseline_reports_the_pinned_connection_state
+        PASS [   0.158s] (385/463) retrieval::occurrences replay_with_different_immutable_metadata_is_a_collision_not_a_noop
+        PASS [   0.262s] (386/463) retrieval::lexical_retrieval an_authority_move_outranks_a_coverage_bound_already_recorded
+        PASS [   0.064s] (387/463) retrieval::retirement_receipts a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt
+        PASS [   0.244s] (388/463) retrieval::lexical_retrieval hit_ids_before_admission_charges_the_identifier_reads_to_sql_steps
+        PASS [   0.064s] (389/463) retrieval::retirement_receipts a_later_certification_supersedes_an_earlier_receipt_and_nothing_else_does
+        PASS [   0.097s] (390/463) retrieval::packing_grouping production_grouping_and_scan_never_diverge_from_the_frozen_reference
+        PASS [   0.060s] (391/463) retrieval::schema_inventory the_baseline_matches_the_frozen_inventory_field_for_field
+        PASS [   0.262s] (392/463) retrieval::lexical_retrieval an_orphaned_lexical_row_is_excluded_at_the_engine
+        PASS [   0.269s] (393/463) retrieval::lexical_retrieval an_ineligible_leader_is_excluded_without_taking_an_accepted_slot
+        PASS [   0.256s] (394/463) retrieval::lexical_retrieval equal_ranks_from_distinct_probes_keep_the_lowest_ordinal
+        PASS [   0.261s] (395/463) retrieval::lexical_retrieval contributions_follow_the_reference_order_and_survive_probe_duplication_and_permutation
+        PASS [   0.066s] (396/463) retrieval::schema_inventory the_check_vocabularies_equal_the_rust_enums
+        PASS [   0.263s] (397/463) retrieval::lexical_retrieval common_probes_share_one_descending_rowid_window
+        PASS [   0.261s] (398/463) retrieval::lexical_retrieval dead_rows_leading_a_common_probe_keep_their_window_slots
+        PASS [   0.464s] (399/463) retrieval::exact_resolve a_certificate_minted_before_an_equal_tip_restore_is_refused
+        PASS [   0.354s] (400/463) retrieval::lexical_retrieval a_dead_row_at_a_rank_change_opens_no_slot_for_the_next_rank_group
+        PASS [   0.265s] (401/463) retrieval::lexical_retrieval equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader
+        PASS [   0.450s] (402/463) retrieval::exact_resolve certificates_must_name_this_projection_and_kernel_and_lag_defeats_proof
+        PASS [   0.102s] (403/463) retrieval::packing_identity payload_fetch_is_length_guarded_in_sql_and_verified_by_digest_afterwards
+        PASS [   0.294s] (404/463) retrieval::lexical_retrieval allocations_follow_the_scan_bound_and_the_rank_budget
+        PASS [   0.475s] (405/463) retrieval::exact_resolve a_budget_expiring_anywhere_inside_resolve_refuses_as_budget_exhaustion
+        PASS [   0.477s] (406/463) retrieval::exact_resolve a_certificate_minted_past_the_restored_kernel_tip_is_refused
+        PASS [   0.275s] (407/463) retrieval::lexical_retrieval equal_ranks_from_two_probes_across_the_window_cut_keep_the_lowest_identifiers
+        PASS [   0.199s] (408/463) retrieval::occurrences missing_or_altered_payload_is_corruption_not_absence
+        PASS [   0.266s] (409/463) retrieval::lexical_retrieval retrieval_reads_no_payload_bytes
+        PASS [   0.464s] (410/463) retrieval::exact_resolve final_use_refuses_a_restore_that_lands_before_its_capture
+        PASS [   0.263s] (411/463) retrieval::lexical_retrieval scan_then_admit_under_one_connection_equals_retrieve_and_carries_the_judged_candidate
+        PASS [   0.276s] (412/463) retrieval::lexical_retrieval revalidation_drops_an_occurrence_retired_after_admission
+        PASS [   0.266s] (413/463) retrieval::lexical_retrieval the_scan_bound_marks_incomplete_only_past_the_bound_and_refusals_precede_every_probe
+        PASS [   0.253s] (414/463) retrieval::lexical_retrieval zero_probes_run_no_match_while_a_control_probe_contributes
+        PASS [   0.287s] (415/463) retrieval::lexical_retrieval ranked_probes_share_one_scan_window_in_comparator_order
+        PASS [   0.228s] (416/463) retrieval::occurrences malformed_and_oversized_records_refuse_before_anything_is_written
+        PASS [   0.143s] (417/463) retrieval::packing_identity byte_twins_share_one_payload_row_and_keep_their_own_attribution
+        PASS [   0.267s] (418/463) retrieval::lexical_retrieval work_counters_report_exact_and_over_bound_work
+        PASS [   0.463s] (419/463) retrieval::identity_sweep selection_cost_is_bounded_for_live_and_eligible_job_pages
+        PASS [   0.519s] (420/463) retrieval::h543_ends_in_the_file the_index_alone_gives_an_ended_rows_words_back_in_order_until_its_terms_are_taken_out
+        PASS [   0.449s] (421/463) retrieval::lexical_retrieval a_kernel_restore_before_revalidation_marks_the_incarnation_change
+        PASS [   0.377s] (422/463) retrieval::lexical_retrieval an_interrupt_while_admission_reads_occurrence_rows_is_budget_exhaustion
+        PASS [   0.632s] (423/463) retrieval::dense_oracle tied_scores_order_by_identifier_bytes_ascending_and_k_cuts_the_tie_deterministically
+        PASS [   0.843s] (424/463) retrieval::dense_oracle a_corrupt_row_inside_a_scoring_block_refuses_with_its_own_rejection
+        PASS [   0.405s] (425/463) retrieval::lexical_retrieval admission_batch_sizes_follow_each_sizing_rule
+        PASS [   0.881s] (426/463) retrieval::dense_kernels the_product_path_sees_every_stored_byte
+        PASS [   0.396s] (427/463) retrieval::lexical_retrieval dead_rows_inside_a_distinct_rank_probe_keep_their_window_slots
+        PASS [   0.239s] (428/463) retrieval::packing_identity reads_refuse_unknown_identities_oversized_selections_and_disagreeing_columns
+        PASS [   0.851s] (429/463) retrieval::dense_oracle a_stored_row_that_fails_the_layout_refuses_the_request_before_its_page_is_scored
+        PASS [   0.454s] (430/463) retrieval::lexical_retrieval an_engine_interrupt_from_the_connection_ends_the_request_as_budget_exhaustion
+        PASS [   0.946s] (431/463) retrieval::claims live_rows::a_selected_read_returns_only_the_named_live_claim_rows
+        PASS [   0.449s] (432/463) retrieval::lexical_retrieval common_streams_refill_across_pages_without_repeating_or_skipping_rowids
+        PASS [   0.553s] (433/463) retrieval::lexical_retrieval a_bound_that_ends_at_a_rank_change_reads_one_row_of_the_next_rank_group
+        PASS [   0.643s] (434/463) retrieval::exact_resolve final_use_revalidation_defeats_every_later_change
+        PASS [   0.671s] (435/463) retrieval::exact_resolve a_classification_change_defeats_the_attempt_and_the_proof_whether_or_not_the_tip_moves
+        PASS [   0.298s] (436/463) retrieval::schema_inventory an_omitted_field_or_constraint_fails_the_inventory
+        PASS [   0.479s] (437/463) retrieval::lexical_retrieval identifiers_are_read_for_the_rank_groups_admission_reaches
+        PASS [   0.598s] (438/463) retrieval::lexical_retrieval a_large_equal_rank_group_at_the_bound_keeps_the_lowest_identifiers
+        PASS [   0.562s] (439/463) retrieval::lexical_retrieval a_tie_group_spread_thinly_through_the_table_keeps_the_lowest_identifiers
+        PASS [   0.703s] (440/463) retrieval::exact_resolve eligible_targets_after_many_rejected_rows_are_retained_without_renewing_bypass
+        PASS [   0.587s] (441/463) retrieval::lexical_retrieval a_repeated_probe_runs_the_engine_once_and_adds_no_work
+        PASS [   0.545s] (442/463) retrieval::lexical_retrieval dead_rows_in_a_large_tie_group_keep_their_window_slots
+        PASS [   0.656s] (443/463) retrieval::lexical_projection verify_rows_refuses_unavailable_payloads_even_when_row_counts_match
+        PASS [   0.942s] (444/463) retrieval::dense_oracle an_earlier_row_that_fails_at_scoring_outranks_a_later_row_that_fails_at_decoding
+        PASS [   0.525s] (445/463) retrieval::lexical_retrieval tombstoned_rows_inside_the_scan_bound_are_dropped_without_replacement
+        PASS [   0.636s] (446/463) retrieval::occurrences stored_rows_that_disagree_with_their_tuple_are_corruption_not_served_identity
+        PASS [   0.653s] (447/463) retrieval::packing_identity non_grouping_rows_whose_columns_disagree_with_the_tuple_are_refused
+        PASS [   1.012s] (448/463) retrieval::h543_ends_in_the_file fts5s_option_changes_no_match_and_no_rank
+        PASS [   0.763s] (449/463) retrieval::occurrences oversized_payload_with_a_matching_digest_is_corruption
+        PASS [   1.238s] (450/463) retrieval::exact_resolve a_deadline_reached_inside_an_exact_page_statement_interrupts_it
+        PASS [   1.307s] (451/463) retrieval::h543_ends_in_the_file an_ended_row_of_any_class_leaves_no_form_of_its_text_in_the_file_under_the_three_parts
+        PASS [   1.716s] (452/463) retrieval::dense_kernels validation_decides_every_row_as_the_in_order_sum_does
+        PASS [   1.759s] (453/463) retrieval::dense_kernels the_encoding_writes_the_rounded_quotient_and_counts_every_clamp
+        PASS [   1.440s] (454/463) retrieval::lexical_retrieval a_probe_with_no_match_leaves_the_common_probe_to_its_bounded_scan
+        PASS [   2.053s] (455/463) retrieval::dense_kernels the_encoder_matches_exactly_the_codes_the_quotient_writes
+        PASS [   1.672s] (456/463) retrieval::lexical_retrieval a_repeated_common_probe_adds_no_work
+        PASS [   1.844s] (457/463) retrieval::lexical_retrieval ranking_work_is_admitted_by_exact_counts_at_the_d26b_boundaries
+        PASS [   1.902s] (458/463) retrieval::lexical_retrieval an_ineligible_leader_of_a_common_probe_is_excluded_and_keeps_its_slot
+        PASS [   1.954s] (459/463) retrieval::lexical_retrieval common_probes_are_read_in_descending_rowid_order_and_a_mixed_query_ranks_only_the_qualifying_probe
+        PASS [   2.217s] (460/463) retrieval::lexical_retrieval an_interrupt_anywhere_in_counting_ranking_or_a_common_scan_is_budget_exhaustion
+        PASS [   3.097s] (461/463) retrieval::exact_resolve an_interrupt_inside_an_exact_page_statement_stops_resolution_as_budget_exhaustion
+        PASS [   3.276s] (462/463) retrieval::lexical_retrieval a_held_kernel_reader_does_not_outlive_the_budget
+        PASS [   3.519s] (463/463) retrieval::dense_oracle the_frozen_oracle_witness_matrix_fires_every_declared_cell
+────────────
+     Summary [   3.753s] 463 tests run: 463 passed, 9 skipped
+exit 0
