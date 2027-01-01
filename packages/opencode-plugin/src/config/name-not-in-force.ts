@@ -15,7 +15,8 @@ const TOKEN_FORM = /^\$|\$\{|%[A-Za-z_][A-Za-z0-9_]*%|^<[^<>@]*>$|\{\s*(?:env|fi
 
 /**
  * Whether the file at `path`, of which no setting is taken, holds a `principal` at its top; also `false` where it cannot be read or
- * parsed, or is a symbolic link: the target of one can be on a disk that does not answer, and no file that is not read holds a load.
+ * parsed, or is itself a symbolic link, whose target can be on a disk that does not answer. A link at a directory above it is
+ * followed, as on the way to the file that is read.
  */
 function writesName(path: string): boolean {
     try {
