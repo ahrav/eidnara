@@ -35,6 +35,7 @@ while IFS= read -r line; do
         find-late) sleep 6; found "$id" current; log "$id" complete ;;
         find-unavailable) report "$id" unavailable; log "$id" unavailable ;;
         find-denied) report "$id" denied; log "$id" denied ;;
+        find-key-over-bound) printf '{"request_id":"%s","results":[{"source":"memory","key":"%s","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}\n' "$id" "$(printf 'k%.0s' $(seq 513))"; log "$id" complete ;;
         find-no-match) printf '{"request_id":"%s","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}\n' "$id"; log "$id" complete ;;
         find-partial) printf '{"request_id":"%s","results":[],"sources":[{"source":"memory","outcome":"partial","gap":"deadline","freshness":"current"}]}\n' "$id"; log "$id" partial ;;
         find-stale) found "$id" stale; log "$id" complete ;;
@@ -44,6 +45,7 @@ while IFS= read -r line; do
     read)
       case "$mode" in
         read-no-scope) content "$id" 1 ""; log "$id" content ;;
+        read-revision-over-bound) printf '{"request_id":"%s","outcome":"changed","key":"k-1","revision":9007199254740992}\n' "$id"; log "$id" changed ;;
         read-other-id) content "not-$id" 1; log "not-$id" content ;;
         read-other-revision) content "$id" 2; log "$id" content ;;
         read-late) sleep 6; content "$id" 1; log "$id" content ;;
