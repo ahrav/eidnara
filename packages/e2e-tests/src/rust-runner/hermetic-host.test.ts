@@ -616,6 +616,29 @@ describe("direct host fixture contract", () => {
     );
 
     it.skipIf(!fixturePrereqs.ok)(
+        "has in its log behind a clean stop what reached the host's stderr behind its exit",
+        async () => {
+            const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-late-"));
+            temporaryRoots.push(root);
+            const fixtureBin = join(root, "fixture");
+            const late =
+                "(while kill -0 $$; do sleep 0.1; done 2>/dev/null; echo a late line >&2) &";
+            const script = `#!/bin/sh\n${late}\nexec '${await buildDirectHostFixture()}' "$@"\n`;
+            writeFileSync(fixtureBin, script, { mode: 0o700 });
+            const dataDir = join(root, "data");
+            const stack = await HermeticHostStack.start({ dataDir, fixtureBin });
+            try {
+                await stack.terminateHost();
+                const log = readFileSync(join(dataDir, "eidnara", "direct-host.log"), "utf8");
+                expect(log).toEndWith("a late line\n");
+            } finally {
+                await stack.stop();
+            }
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
         "names a key that the daemon was started without, and nothing where a session has none",
         async () => {
             const fixtureBin = await buildDirectHostFixture();

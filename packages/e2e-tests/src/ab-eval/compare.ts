@@ -11,6 +11,7 @@ import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/b
 import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
+import { ROOT_LIMIT } from "../rust-runner/data-root";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
@@ -1005,11 +1006,11 @@ export const binaryDigest = (path: string): BinaryDigest => ({
 
 /**
  * The longest run directory of a run whose last harness with Eidnara stands at `harness`. The daemon's fixture, whose
- * control socket stands in its data root, takes a root of 82 bytes, and that of an arm stands at
+ * control socket stands in its data root, takes a root of `ROOT_LIMIT` bytes, and that of an arm stands at
  * `/arms/0-0a1b2c3d/host-data` below a run's directory, with the harness's place where the first 0 is.
  */
 const maxDirBytes = (harness: number) =>
-    82 - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
+    ROOT_LIMIT - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
 
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
