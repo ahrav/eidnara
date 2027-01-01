@@ -1754,6 +1754,7 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     }
     table.not_run("1.8", "an invented reason");
     // A reader takes `ruled` as run, so a ruled probe that did not run says that it did not.
+    assert!(ruling("4.7").is_some(), "4.7 is no ruled probe");
     table.not_run("4.7", "another invented reason");
     table.finished = true;
     let directory = private_dir();
@@ -2157,20 +2158,19 @@ fn the_run_prints_the_ruled_figure_and_the_names_behind_its_counts() {
     assert!(ended.status.success(), "{ended:?}");
     let printed = String::from_utf8(ended.stdout).expect("the child prints text");
     // With one test thread the test's name stands ahead of the counts line, on the same line.
-    let from = printed.find("isolation-counts ");
-    let mut lines = printed[from.expect("a counts line")..].lines();
-    let counts: Vec<&str> = lines.next().expect("a line").split(' ').collect();
-    let (ruled, named) = ruled_lines();
-    let classes = CLASSES.map(|class| format!("{class}="));
-    let [line, figures @ .., last] = &counts[..] else {
-        panic!("{printed}");
+    let Some(from) = printed.find("isolation-counts ") else {
+        panic!("no counts line: {printed}");
     };
-    assert_eq!((*line, *last), ("isolation-counts", &*ruled), "{printed}");
-    assert_eq!(figures.len(), classes.len(), "{printed}");
-    for (figure, class) in figures.iter().zip(&classes) {
-        let count = figure.strip_prefix(&**class).unwrap_or("");
-        assert!(count.parse::<usize>().is_ok(), "{printed}");
-    }
+    let mut lines = printed[from..].lines();
+    let counts = lines.next().expect("a line");
+    let (ruled, named) = ruled_lines();
+    assert!(counts.ends_with(&format!(" {ruled}")), "{printed}");
+    let figures = counts.split(' ').skip(1);
+    let figures = figures.map(|figure| figure.split_once('=').unwrap_or_default());
+    let (names, numbers): (Vec<&str>, Vec<&str>) = figures.unzip();
+    assert_eq!(names, [&CLASSES[..], &["ruled"]].concat(), "{printed}");
+    let parsed = |number: &&str| number.parse::<usize>().is_ok();
+    assert!(numbers.iter().all(parsed), "{printed}");
     assert_eq!(lines.next(), Some(&*named), "{printed}");
 }
 

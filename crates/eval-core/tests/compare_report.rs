@@ -1070,8 +1070,8 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
     });
     let served = "In 2.9 \\| ## later a party outside the case is served a text.";
     assert_eq!(
-        under(&text, "### Isolation cases").last(),
-        Some(&&*format!("For 1 rows {settled} {served}"))
+        under(&text, "### Isolation cases").last().copied(),
+        Some(&*format!("For 1 rows {settled} {served}"))
     );
 }
 
