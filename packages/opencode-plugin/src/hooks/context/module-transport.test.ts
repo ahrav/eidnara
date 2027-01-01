@@ -860,10 +860,15 @@ describe("the connection of one process", () => {
                         await openAnew();
                         return { fields: {} };
                     };
+                    const placed = spyOn(opened, "call");
                     expect((await run({ prepare })).kind).toBe("declined");
                     expect([passes, published]).toEqual([["alice"], []]);
-                    // The route was opened anew, so the pass came as far as its send.
+                    // The route was opened anew, and the pass came as far as its send: it placed its request at the transport,
+                    // and once more as it began again. The transport let neither out on a route of another name.
                     expect([...names.values()]).toEqual(["alice", "bob"]);
+                    const sends = placed.mock.calls.filter(([call]) => call.method === "transform");
+                    const held = sends.map(([call]) => call.expectedPerson);
+                    expect(held).toEqual([{ name: "alice" }, { name: "alice" }]);
                     // No answer came: what the transport says of the route is none, and what the last answer said stands.
                     expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     return;
