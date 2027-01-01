@@ -1,0 +1,5 @@
+# edit2: behind an edit of the user's file that changes a comment alone: a new gateway of the same three names asks for work.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"edit-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/good.txt@"}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}

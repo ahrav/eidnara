@@ -1,0 +1,6 @@
+# asst3: ada, version 1, the same workspace.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[1],"workspace":"asst-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read"]}}
+   0.007 << {"request_id":"b-1","version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"asst-ws","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.008 << {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.009 .. gateway exit status 0

@@ -1,0 +1,7 @@
+# asst: one part of the assistant's, a good output; Find and Read under ada (version 2), then (asst2) under bob and (asst3) under ada at version 1.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"asst-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"a-1","by":"assistant","text":"The build uses Rust 1.98 for all crates."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/asst.txt@"}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}

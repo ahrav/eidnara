@@ -1,0 +1,4 @@
+# after-erase: ada, version 2, asst-ws: Find and Read of the erased pair.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"asst-ws","principal":"ada","host_session":"chat-5","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"mem_1d8a740072e277916a407ed02e62fe8e","revision":1,"deadline_ms":5000}}

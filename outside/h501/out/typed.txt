@@ -1,0 +1,3 @@
+Our API answers with snake case field names everywhere.
+Never push directly to the release branch; open a merge request.
+The nightly export job runs at 0230 UTC.

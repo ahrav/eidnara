@@ -1,0 +1,10 @@
+# on2: a new gateway of the same three names asks for work, hands back a good output and finds.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"on-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"on-ws","principal":"ada"}}
+   0.008 >> {"capture":{"request_id":"c-2","handle":"<handle>","deadline_ms":5000,"work":{}}}
+   0.009 << {"request_id":"c-2","outcome":"idle"}
+   0.009 >> {"capture":{"request_id":"c-3","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The harbor office closes at 17:45 every weekday.\",\"quote\":\"The harbor office closes at 1745 every weekday.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}"}}}
+   0.009 << {"request_id":"c-3","outcome":"expired"}
+   0.009 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.009 << {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.011 .. gateway exit status 0

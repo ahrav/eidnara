@@ -1,0 +1,1 @@
+{"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"The build uses Rust 1.98 for all crates.","quote":"The build uses Rust 1.98 for all crates."}]}]}

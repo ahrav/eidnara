@@ -1,0 +1,1 @@
+{"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"notes-app","principal":"ada"}}

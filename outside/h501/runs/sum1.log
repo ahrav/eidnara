@@ -1,0 +1,11 @@
+# sum1: the user's file holds history_summarizer.disable true and nothing else (changed 3 s ago). Bind, offer, work, work.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"sum-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"sum-ws","principal":"ada"}}
+   0.008 >> {"capture":{"request_id":"c-1","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+   0.014 << {"request_id":"c-1","outcome":"accepted"}
+   0.014 >> {"capture":{"request_id":"c-2","handle":"<handle>","deadline_ms":5000,"work":{}}}
+   0.015 << {"request_id":"c-2","outcome":"idle"}
+   2.015 .. slept 2000 ms
+   2.015 >> {"capture":{"request_id":"c-2b","handle":"<handle>","deadline_ms":5000,"work":{}}}
+   2.017 << {"request_id":"c-2b","outcome":"idle"}
+   2.019 .. gateway exit status 0

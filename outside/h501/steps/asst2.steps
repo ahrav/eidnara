@@ -1,0 +1,3 @@
+# asst2: bob, version 2, the same workspace.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"asst-ws","principal":"bob","host_session":"chat-1","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}

@@ -1,0 +1,18 @@
+# mis2: the same kinds of mistake in a Find, a Read and a write, for the fault that the gateway's log names.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"mis-ws","principal":"ada","host_session":"chat-1","sources":["memory","host_records"],"operations":["find","read","write","capture","infer"]}}
+   0.008 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"mis-ws","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"n-1","handle":"<handle>","query":"pier","sources":["memory"],"limit":5,"deadline_ms":5000,"project":"x"}}
+   0.008 << {"request_id":"n-1","refusal":"malformed_request"}
+   0.008 >> {"find":{"request_id":"n-2","handle":"<handle>","query":"pier","sources":["memory"],"limit":0,"deadline_ms":5000}}
+   0.008 << {"request_id":"n-2","refusal":"malformed_request"}
+   0.008 >> {"find":{"request_id":"n-3","handle":"<handle>","query":"pier","sources":["host_records"],"limit":5,"deadline_ms":5000,"candidates":[{"key":"k1","revision":1,"title":"t","fields":"x"}]}}
+   0.008 << {"request_id":"n-3","refusal":"malformed_request"}
+   0.008 >> {"find":{"request_id":"n-4","handle":"<handle>","query":"pier","sources":["host_records"],"limit":5,"deadline_ms":5000,"candidates":[{"key":"k1","revision":1,"zzz":1}]}}
+   0.008 << {"request_id":"n-4","refusal":"malformed_request"}
+   0.008 >> {"read":{"request_id":"n-5","handle":"<handle>","source":"memory","key":"k","revision":"1","deadline_ms":5000}}
+   0.008 << {"request_id":"n-5","refusal":"malformed_request"}
+   0.008 >> {"write":{"request_id":"n-6","handle":"<handle>","source":"memory","write_id":"w1","deadline_ms":5000,"put":{"category":"FACT","summary":"s","rationale":"r","zzz":1}}}
+   0.008 << {"request_id":"n-6","refusal":"malformed_request"}
+   0.008 >> {"write":{"request_id":"n-7","handle":"<handle>","source":"memory","write_id":"w1","deadline_ms":5000,"put":{"category":"FACT","summary":7,"rationale":"r"}}}
+   0.008 << {"request_id":"n-7","refusal":"malformed_request"}
+   0.010 .. gateway exit status 0

@@ -1,0 +1,1 @@
+{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"notes-app","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","write","capture","infer"]}}

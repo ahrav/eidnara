@@ -1,0 +1,4 @@
+# rd-good: a Find and a Read of what the form good stored.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"v-good","principal":"ada","host_session":"chat-9","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}

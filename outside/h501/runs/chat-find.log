@@ -1,0 +1,12 @@
+# chat-find: another conversation of the same client (host session demo-2) asks for three words.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"chat-demo","principal":"ada","host_session":"demo-2","sources":["memory"],"operations":["find","read"]}}
+   0.008 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"chat-demo","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"snake case","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.010 << {"request_id":"f-1","results":[{"source":"memory","key":"mem_ab0223504941088c150323df6045db42","revision":1,"provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.010 >> {"read":{"request_id":"r-1","handle":"<handle>","source":"memory","key":"mem_ab0223504941088c150323df6045db42","revision":1,"deadline_ms":5000}}
+   0.011 << {"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Our API answers with snake case field names everywhere.","rationale":"Our API answers with snake case field names everywhere."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"ada","applies_to":"ada"}}
+   0.011 >> {"find":{"request_id":"f-2","handle":"<handle>","query":"release branch","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.013 << {"request_id":"f-2","results":[{"source":"memory","key":"mem_6b40839f55122ac013825afaf8e793c3","revision":1,"provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.013 >> {"find":{"request_id":"f-3","handle":"<handle>","query":"nightly export","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.014 << {"request_id":"f-3","results":[{"source":"memory","key":"mem_f49701ac6b5759de00d514f287b5cafa","revision":1,"provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.015 .. gateway exit status 0

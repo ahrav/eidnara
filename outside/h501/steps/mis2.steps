@@ -1,0 +1,9 @@
+# mis2: the same kinds of mistake in a Find, a Read and a write, for the fault that the gateway's log names.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"mis-ws","principal":"ada","host_session":"chat-1","sources":["memory","host_records"],"operations":["find","read","write","capture","infer"]}}
+{"find":{"request_id":"n-1","handle":"@handle@","query":"pier","sources":["memory"],"limit":5,"deadline_ms":5000,"project":"x"}}
+{"find":{"request_id":"n-2","handle":"@handle@","query":"pier","sources":["memory"],"limit":0,"deadline_ms":5000}}
+{"find":{"request_id":"n-3","handle":"@handle@","query":"pier","sources":["host_records"],"limit":5,"deadline_ms":5000,"candidates":[{"key":"k1","revision":1,"title":"t","fields":"x"}]}}
+{"find":{"request_id":"n-4","handle":"@handle@","query":"pier","sources":["host_records"],"limit":5,"deadline_ms":5000,"candidates":[{"key":"k1","revision":1,"zzz":1}]}}
+{"read":{"request_id":"n-5","handle":"@handle@","source":"memory","key":"k","revision":"1","deadline_ms":5000}}
+{"write":{"request_id":"n-6","handle":"@handle@","source":"memory","write_id":"w1","deadline_ms":5000,"put":{"category":"FACT","summary":"s","rationale":"r","zzz":1}}}
+{"write":{"request_id":"n-7","handle":"@handle@","source":"memory","write_id":"w1","deadline_ms":5000,"put":{"category":"FACT","summary":7,"rationale":"r"}}}

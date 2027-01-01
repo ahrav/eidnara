@@ -1,0 +1,6 @@
+# team1: bob's client captures a sentence of bob's in team-ws (a good output by the stub's format).
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"team-ws","principal":"bob","host_session":"bob-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"b-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/good.txt@"}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}

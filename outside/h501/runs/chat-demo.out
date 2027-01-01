@@ -1,0 +1,10 @@
+bound version 2; memory serves [find read capture write]; unsupported []
+message 1 offered: accepted
+  piece 1 (lease 180000 ms, 134 prompt characters): result taken
+  work: idle
+message 2 offered: accepted
+  piece 1 (lease 180000 ms, 303 prompt characters): result taken
+  work: idle
+message 3 offered: accepted
+  piece 1 (lease 180000 ms, 449 prompt characters): result taken
+  work: idle

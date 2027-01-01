@@ -1,0 +1,9 @@
+# sr2: the same three names. Work (the reading), its result; work (the extraction), a result with no memory; work; Find.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"sr-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/reading.txt@"}}}
+{"capture":{"request_id":"c-4","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-5","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/empty.txt@"}}}
+{"capture":{"request_id":"c-6","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"ticket","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}

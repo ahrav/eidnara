@@ -1,0 +1,6 @@
+# chat-find: another conversation of the same client (host session demo-2) asks for three words.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"chat-demo","principal":"ada","host_session":"demo-2","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"snake case","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}
+{"find":{"request_id":"f-2","handle":"@handle@","query":"release branch","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"find":{"request_id":"f-3","handle":"@handle@","query":"nightly export","sources":["memory"],"limit":5,"deadline_ms":5000}}

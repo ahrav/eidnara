@@ -1,0 +1,4 @@
+# sr1: the user's file turns memory.statement_reading.enabled on. Bind, offer of one part of the user's, work.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"sr-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"Could you make sure that every commit message starts with the ticket number? We always do that here."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}

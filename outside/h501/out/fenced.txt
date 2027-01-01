@@ -1,0 +1,4 @@
+Here is the JSON you asked for:
+```json
+{"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"The staging database listens on port 5544.","quote":"The staging database listens on port 5544.","lifetime":"lasting","speaker":"user"}]}]}
+```

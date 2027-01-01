@@ -1,0 +1,1 @@
+{"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"The harbor office closes at 17:45 every weekday.","quote":"The harbor office closes at 17:45 every weekday.","lifetime":"lasting","speaker":"user"}]}]}

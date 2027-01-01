@@ -1,0 +1,9 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3877,"wait_us":355,"data_root":"/data/tsw/tmp/h501.VQAItW/r2"}
+{"event":"answered","request_id":"n-1","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":28,"wait_us":20}
+{"event":"answered","request_id":"n-2","outcome":"malformed_request","fault":{"what":"out_of_range","member":"limit"},"duration_us":5,"wait_us":8}
+{"event":"answered","request_id":"n-3","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":7,"wait_us":13}
+{"event":"answered","request_id":"n-4","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":8}
+{"event":"answered","request_id":"n-5","outcome":"malformed_request","fault":{"what":"wrong_type","member":"revision"},"duration_us":6,"wait_us":8}
+{"event":"answered","request_id":"n-6","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":7,"wait_us":8}
+{"event":"answered","request_id":"n-7","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":4}
+{"event":"input_ended"}

@@ -1,0 +1,91 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "d6cdc66375121eb0e05d300a8b6fa1eb83253dc7754bc4f5f9e3871c2f87c4a2",
+  "program": "d6cdc66375121eb0e05d300a8b6fa1eb83253dc7754bc4f5f9e3871c2f87c4a2",
+  "host_revision": "notes-client.pl of seat h501",
+  "case_set": {
+    "count": 16,
+    "digest": "80b8d906cc4909755dc70cc17eb022e054fd337f9f2d6e304103a0aa4b058117"
+  },
+  "cases": [
+    {
+      "name": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "pass"
+    },
+    {
+      "name": "a part that a gateway took before it closed is leased to a new binding of the same three names, and a statement is stored once the result is taken, for a binding of another host session too",
+      "result": "pass"
+    },
+    {
+      "name": "an offer before Bind is denied, whatever was offered before, and changes nothing that another binding or the Bind behind it reaches",
+      "result": "pass"
+    },
+    {
+      "name": "an offer with a part of no author, of two or of a word that the contract does not define is refused on a binding that takes the same part of one author, and changes nothing",
+      "result": "fail",
+      "step": 4,
+      "reason": "expected the `capture` to answer Refused(MalformedRequest), it answers Accepted"
+    },
+    {
+      "name": "the same words from a tool and from the assistant, whose text claims that the user stated them, are stored as no statement of the user's, though the model says that the user spoke both, and neither are words in a part of the user's that the model gives another speaker",
+      "result": "fail",
+      "step": 5,
+      "reason": "2 of the results read with a summary that opens with \"User stated:\", not 0"
+    },
+    {
+      "name": "the words of a part that the user typed, quoted as the user's, are stored as what the user stated, beside parts of the assistant and of a tool",
+      "result": "pass"
+    },
+    {
+      "name": "an offer is denied where Bind listed each other word and no capture, whatever its parts hold and whatever was offered before, and changes nothing, and one with a part of no author is refused for its form",
+      "result": "fail",
+      "step": 10,
+      "reason": "expected the `capture` to answer Refused(MalformedRequest), it answers Denied"
+    },
+    {
+      "name": "a binding whose sources hold an alias and no memory is told of nothing it lacks, and its offer is denied ahead of the reach and behind it, and changes nothing in either workspace",
+      "result": "pass"
+    },
+    {
+      "name": "an offer sent twice with equal parts is accepted twice and makes one piece of work, also once its result is taken, and is denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+      "result": "pass"
+    },
+    {
+      "name": "an offer on a binding of version 1 is denied though its Bind listed capture, infer and memory, whatever was offered before, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "words that stand in the assistant's part alone are stored as no statement of the user's, though the work's output names the user's part and the user as their speaker",
+      "result": "pass"
+    },
+    {
+      "name": "a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them",
+      "result": "pass"
+    },
+    {
+      "name": "a Find or a Read with a member that lists capture, or that carries an offer, is refused, and the binding, whose Bind listed no capture, denies an offer behind them as ahead of them, and behind a second Bind that lists capture and is refused",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "result": "pass"
+    },
+    {
+      "name": "a piece leased to a binding that reached a workspace holds none of that workspace's memory, neither the one that a Find of the alias answers nor a statement stored there of a part that the same principal handed in",
+      "result": "pass"
+    },
+    {
+      "name": "two bindings of one workspace each hand in parts: the second is idle while the first one's lease stands, and is then leased its own part alone, though the result under that lease quoted a part of the first, and a binding of another principal or of another workspace that hands in nothing is idle while both wait",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": [],
+  "answered_in_place": 0
+}

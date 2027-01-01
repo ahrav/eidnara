@@ -1,0 +1,12 @@
+# takeback2: the same on the record "Assistant reported: ..." (label inferred) that ada's capture stored in asst-ws.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"asst-ws","principal":"ada","host_session":"chat-4","sources":["memory"],"operations":["find","read","write","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"asst-ws","principal":"ada"}}
+   0.007 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.009 << {"request_id":"f-1","results":[{"source":"memory","key":"mem_1d8a740072e277916a407ed02e62fe8e","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.009 >> {"write":{"request_id":"w-1","handle":"<handle>","source":"memory","write_id":"h501-takeback-a-1","deadline_ms":5000,"retire":{"key":"mem_1d8a740072e277916a407ed02e62fe8e","revision":1}}}
+   0.010 << {"request_id":"w-1","refusal":"record_protected"}
+   0.010 >> {"write":{"request_id":"w-2","handle":"<handle>","source":"memory","write_id":"h501-takeback-a-2","deadline_ms":5000,"correct":{"key":"mem_1d8a740072e277916a407ed02e62fe8e","revision":1,"content":{"category":"PROJECT_RULES","summary":"Dates are written as year, month, day.","rationale":""}}}}
+   0.011 << {"request_id":"w-2","refusal":"record_protected"}
+   0.011 >> {"find":{"request_id":"f-2","handle":"<handle>","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.012 << {"request_id":"f-2","results":[{"source":"memory","key":"mem_1d8a740072e277916a407ed02e62fe8e","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.013 .. gateway exit status 0

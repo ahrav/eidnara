@@ -1,0 +1,6 @@
+# on1: capture is on in the user's file (changed 3 s ago). Bind, offer of one part. The gateway then ends with no work asked.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"on-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"on-ws","principal":"ada"}}
+   0.008 >> {"capture":{"request_id":"c-1","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+   0.014 << {"request_id":"c-1","outcome":"accepted"}
+   0.015 .. gateway exit status 0

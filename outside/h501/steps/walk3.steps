@@ -1,0 +1,8 @@
+# walk2: the whole road once. Bind, offer of two parts, work, result with a hand-made output, work again, Find, Read.
+{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"filter-app","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","write","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"m-1","by":"user","text":"From now on, always write dates as day, month, year in this project."},{"id":"m-2","by":"assistant","text":"Understood. I will write dates as day, month, year."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/dates.json@"}}}
+{"capture":{"request_id":"c-4","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"dates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}

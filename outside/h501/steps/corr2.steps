@@ -1,0 +1,7 @@
+# corr2: the same three names. Work, the output that replaces m1, then Find for "dates", a Read of the first rule's old pair and a Read of what it names.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"notes-app","principal":"ada","host_session":"chat-3","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/corr.txt@"}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"dates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-0","handle":"@handle@","source":"memory","key":"mem_fee8bede06c0237fbd525fedb1a883e4","revision":1,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}

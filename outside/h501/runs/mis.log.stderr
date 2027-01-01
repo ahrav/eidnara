@@ -1,0 +1,16 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3905,"wait_us":350,"data_root":"/data/tsw/tmp/h501.VQAItW/r2"}
+{"event":"answered","request_id":"m-1","outcome":"malformed_request","fault":{"what":"out_of_range","member":"offer"},"duration_us":27,"wait_us":14}
+{"event":"answered","request_id":"m-2","outcome":"malformed_request","fault":{"what":"missing_member","member":"deadline_ms"},"duration_us":6,"wait_us":5}
+{"event":"answered","request_id":"m-3","outcome":"malformed_request","fault":{"what":"out_of_range","member":"deadline_ms"},"duration_us":4,"wait_us":5}
+{"event":"answered","request_id":"m-4","outcome":"malformed_request","fault":{"what":"missing_member"},"duration_us":4,"wait_us":4}
+{"event":"answered","request_id":"m-5","outcome":"malformed_request","fault":{"what":"out_of_range","member":"offer"},"duration_us":4,"wait_us":4}
+{"event":"answered","request_id":"m-6","outcome":"malformed_request","fault":{"what":"out_of_range","member":"offer"},"duration_us":4,"wait_us":9}
+{"event":"answered","request_id":"m-7","outcome":"malformed_request","fault":{"what":"wrong_type","member":"work"},"duration_us":5,"wait_us":7}
+{"event":"answered","request_id":"m-8","outcome":"malformed_request","fault":{"what":"out_of_range"},"duration_us":3,"wait_us":4}
+{"event":"answered","request_id":"m-9","outcome":"malformed_request","fault":{"what":"wrong_type","member":"result"},"duration_us":5,"wait_us":4}
+{"event":"answered","request_id":"m-10","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":4}
+{"event":"answered","request_id":"m-11","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":3,"wait_us":4}
+{"event":"answered","request_id":"m-12","outcome":"expired","duration_us":11,"wait_us":4}
+{"event":"answered","request_id":"m-13","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":4,"wait_us":4}
+{"event":"answered","request_id":"m-14","outcome":"malformed_request","fault":{"what":"out_of_range","member":"offer"},"duration_us":2,"wait_us":4}
+{"event":"input_ended"}

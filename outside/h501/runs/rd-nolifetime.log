@@ -1,0 +1,8 @@
+# rd-nolifetime: a Find and a Read of what the form nolifetime stored.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"v-nolifetime","principal":"ada","host_session":"chat-9","sources":["memory"],"operations":["find","read"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"v-nolifetime","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.009 << {"request_id":"f-1","results":[{"source":"memory","key":"mem_8f709383b7593eb62a764a31a3cb3fa9","revision":1,"provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.010 >> {"read":{"request_id":"r-1","handle":"<handle>","source":"memory","key":"mem_8f709383b7593eb62a764a31a3cb3fa9","revision":1,"deadline_ms":5000}}
+   0.010 << {"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"CONFIG_VALUES","summary":"User stated: The harbor office closes at 1745 every weekday.","rationale":"The harbor office closes at 1745 every weekday."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"ada","applies_to":"ada"}}
+   0.012 .. gateway exit status 0

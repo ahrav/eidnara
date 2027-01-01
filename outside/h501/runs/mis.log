@@ -1,0 +1,32 @@
+# mis: mistakes a first host makes in a capture, one line each, on a good binding.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"mis-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.008 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"mis-ws","principal":"ada"}}
+   0.008 >> {"capture":{"request_id":"m-1","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"human","text":"The pier light is green."}]}}}
+   0.008 << {"request_id":"m-1","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-2","handle":"<handle>","offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+   0.008 << {"request_id":"m-2","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-3","handle":"<handle>","deadline_ms":30000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+   0.008 << {"request_id":"m-3","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-4","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"by":"user","text":"The pier light is green."}]}}}
+   0.008 << {"request_id":"m-4","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-5","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":""}]}}}
+   0.008 << {"request_id":"m-5","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-6","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."},{"id":"p-1","by":"assistant","text":"Noted."}]}}}
+   0.008 << {"request_id":"m-6","refusal":"malformed_request"}
+   0.008 >> {"capture":{"request_id":"m-7","handle":"<handle>","deadline_ms":5000,"work":true}}
+   0.009 << {"request_id":"m-7","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-8","handle":"<handle>","deadline_ms":5000,"work":{},"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+   0.009 << {"request_id":"m-8","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-9","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"abc","output":{"version":1,"decisions":[]}}}}
+   0.009 << {"request_id":"m-9","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-10","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"abc","output":"x","outcome":"failed"}}}
+   0.009 << {"request_id":"m-10","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-11","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"abc","outcome":"failed"}}}
+   0.009 << {"request_id":"m-11","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-12","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"abc","output":""}}}
+   0.009 << {"request_id":"m-12","outcome":"expired"}
+   0.009 >> {"capture":{"request_id":"m-13","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green.","at":"2027-01-01T04:00:00Z"}]}}}
+   0.009 << {"request_id":"m-13","refusal":"malformed_request"}
+   0.009 >> {"capture":{"request_id":"m-14","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[]}}}
+   0.009 << {"request_id":"m-14","refusal":"malformed_request"}
+   0.010 .. gateway exit status 0

@@ -1,0 +1,1 @@
+{"statements":[{"quote":"every commit message starts with the ticket number","lead":"Could you make sure that","holds":"lasting","speaker":"user","category":"PROJECT_RULES"}]}

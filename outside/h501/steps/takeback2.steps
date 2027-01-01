@@ -1,0 +1,6 @@
+# takeback2: the same on the record "Assistant reported: ..." (label inferred) that ada's capture stored in asst-ws.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"asst-ws","principal":"ada","host_session":"chat-4","sources":["memory"],"operations":["find","read","write","capture","infer"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"write":{"request_id":"w-1","handle":"@handle@","source":"memory","write_id":"h501-takeback-a-1","deadline_ms":5000,"retire":{"key":"@key@","revision":"@revision@"}}}
+{"write":{"request_id":"w-2","handle":"@handle@","source":"memory","write_id":"h501-takeback-a-2","deadline_ms":5000,"correct":{"key":"@key@","revision":"@revision@","content":{"category":"PROJECT_RULES","summary":"Dates are written as year, month, day.","rationale":""}}}}
+{"find":{"request_id":"f-2","handle":"@handle@","query":"crates","sources":["memory"],"limit":5,"deadline_ms":5000}}

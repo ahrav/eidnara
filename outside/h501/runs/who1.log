@@ -1,0 +1,6 @@
+# who1: who finds the statement that ada's part stored in notes-app. A version 1 binding of ada; then (who2) another principal; then (who3) ada in another host session.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[1],"workspace":"notes-app","principal":"ada","host_session":"chat-7","sources":["memory"],"operations":["find","read"]}}
+   0.007 << {"request_id":"b-1","version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"notes-app","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"dates","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.008 << {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.010 .. gateway exit status 0

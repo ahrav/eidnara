@@ -1,0 +1,4 @@
+# corr1: ada corrects her rule in a later conversation (host session chat-3). Offer, work; the gateway ends with the lease.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"notes-app","principal":"ada","host_session":"chat-3","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"n-1","by":"user","text":"Correction: from now on write dates as year, month, day in this project, not day, month, year."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}

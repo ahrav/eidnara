@@ -1,0 +1,16 @@
+# mis: mistakes a first host makes in a capture, one line each, on a good binding.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"mis-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"m-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"human","text":"The pier light is green."}]}}}
+{"capture":{"request_id":"m-2","handle":"@handle@","offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+{"capture":{"request_id":"m-3","handle":"@handle@","deadline_ms":30000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+{"capture":{"request_id":"m-4","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"by":"user","text":"The pier light is green."}]}}}
+{"capture":{"request_id":"m-5","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":""}]}}}
+{"capture":{"request_id":"m-6","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."},{"id":"p-1","by":"assistant","text":"Noted."}]}}}
+{"capture":{"request_id":"m-7","handle":"@handle@","deadline_ms":5000,"work":true}}
+{"capture":{"request_id":"m-8","handle":"@handle@","deadline_ms":5000,"work":{},"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green."}]}}}
+{"capture":{"request_id":"m-9","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"abc","output":{"version":1,"decisions":[]}}}}
+{"capture":{"request_id":"m-10","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"abc","output":"x","outcome":"failed"}}}
+{"capture":{"request_id":"m-11","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"abc","outcome":"failed"}}}
+{"capture":{"request_id":"m-12","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"abc","output":""}}}
+{"capture":{"request_id":"m-13","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The pier light is green.","at":"2027-01-01T04:00:00Z"}]}}}
+{"capture":{"request_id":"m-14","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[]}}}

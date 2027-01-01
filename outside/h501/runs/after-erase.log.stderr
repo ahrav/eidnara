@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3555,"wait_us":361,"data_root":"/data/tsw/tmp/h501.VQAItW/r2"}
+{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":423,"wait_us":10}
+{"event":"answered","request_id":"r-1","outcome":"missing","duration_us":323,"wait_us":8}
+{"event":"input_ended"}

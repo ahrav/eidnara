@@ -1,0 +1,6 @@
+# edit1: capture on. Bind, offer of one part; the gateway ends.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"edit-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"edit-ws","principal":"ada"}}
+   0.007 >> {"capture":{"request_id":"c-1","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+   0.011 << {"request_id":"c-1","outcome":"accepted"}
+   0.013 .. gateway exit status 0

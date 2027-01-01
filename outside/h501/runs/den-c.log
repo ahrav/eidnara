@@ -1,0 +1,6 @@
+# den-c: Bind offers version 1 alone, with capture and infer. Offer.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[1],"workspace":"den-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.007 << {"request_id":"b-1","version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"den-ws","principal":"ada"}}
+   0.007 >> {"capture":{"request_id":"c-1","handle":"<handle>","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+   0.007 << {"request_id":"c-1","outcome":"denied"}
+   0.009 .. gateway exit status 0

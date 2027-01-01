@@ -1,0 +1,14 @@
+# fail3: the same three names as poll. Work is asked four times, 1 s apart, and the unusable output handed back under each lease.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"poll-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"w-1","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"x-1","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/fenced.txt@"}}}
+{"_sleep":1000}
+{"capture":{"request_id":"w-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"x-2","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/fenced.txt@"}}}
+{"_sleep":1000}
+{"capture":{"request_id":"w-3","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"x-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/fenced.txt@"}}}
+{"_sleep":1000}
+{"capture":{"request_id":"w-4","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"x-4","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/fenced.txt@"}}}
+{"_sleep":1000}

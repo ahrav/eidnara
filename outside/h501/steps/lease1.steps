@@ -1,0 +1,9 @@
+# lease1: a piece is leased and no result comes (the host's model gave none). On the same gateway: work again, a new part, work again, 3 s later work again.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"lease-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+{"capture":{"request_id":"w-1","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"w-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-2","by":"user","text":"The pier light is green on weekdays."}]}}}
+{"capture":{"request_id":"w-3","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"_sleep":3000}
+{"capture":{"request_id":"w-4","handle":"@handle@","deadline_ms":5000,"work":{}}}

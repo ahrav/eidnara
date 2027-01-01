@@ -1,0 +1,5 @@
+# off2: capture off in the user's file, set while the daemon runs; a new gateway, the same Bind and offer.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"off-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}
