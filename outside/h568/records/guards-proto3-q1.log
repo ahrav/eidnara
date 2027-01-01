@@ -1,0 +1,14 @@
+
+running 1 test
+test outside_h568::h568_guards ... H568	bin	/home/tsw/research/outside/proto-bin/eidnara-host-proto3-debug-assertions
+H568	guard	a pass of p-1 beside two references of p-2	written/written	p-1: level	p-2 finds 2 of 2
+H568	guard	archive	exit status: 0 {"state":"archived","at":"2027-01-01T17:35:51Z"}
+H568	guard	under the archive	an equal hand-in: denied	the pass's beginning: denied	its end: denied
+H568	guard	restore	exit status: 0 {"state":"open"}
+H568	guard	behind the restore	an equal hand-in: written	p-1: level	p-2 finds 2 of 2
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 0.70s
+
+exit 0
+17:35:51

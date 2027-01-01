@@ -15,7 +15,8 @@ place that a copy made anew of the same records does not hold, and what does thr
 - `crates/daemon/src/kernel_routes/commit.rs`: a read ahead of the commit of one `refer_reference`. A hand-in that is
   equal to the reference that stands is answered from that read and writes nothing.
 - `crates/daemon/src/kernel_routes/reference.rs`: `stands_as`, the judgment of that read; a pass of the host over its
-  records (`PASS_BEGINS`, `PASS_ENDS`, `Pass`, `name_in_pass`, `sweep`): the end of a pass retires each reference of the
+  records (`PASS_BEGINS`, `PASS_ENDS`, `Pass`, `name_in_pass`, `sweep`, `END_PART`): the end of a pass retires, 10,000 a
+  commit at most and answering `stands` while more are left, each reference of the
   principal that no hand-in named since its beginning. The two ends travel as a `retire` of two reserved keys, so the
   gateway and the contract's crates stand as they are.
 - `crates/kernel/src/envelope.rs`: `Envelope::live_decision_ids`, the one read of a scope's live rows of a domain.
@@ -56,7 +57,9 @@ of the reading.
   copies of 0 to 100,000 read with nothing beside them; `measure-with-memory-*.log` the same stores with memory in the
   workspace; `equal-*.log` the pass of equal hand-ins by build and size; `pass-cost-*.log`, `restart-10000-q*.log`,
   `cases-*.log`, `guards-*.log`, `pass-limit-*.log` the prototype's runs beside the tip's; `measure-writes-q1.log` what a write takes by copy; `disposal-tip-1000-*.log` the ways to throw a
-  copy away; `suites-proto2.log` the landed suites on the prototype. A name that ends in `-a` was taken while the
+  copy away; `suites-proto2.log` and `suites-proto3.log` the landed suites on the prototype, `gates-head.log` the gates
+  at the head. `proto2` is the build at `08c1aac1bb`, `proto3` the head, whose end of a pass goes in parts. A name that
+  ends in `-a` was taken while the
   seat's other copies were being written to the same disk, and one in `-q1` or `-q2` with nothing else of the seat's
   at work.
 - `scripts/`: the scripts that started the runs. They name paths of the seat's own host.

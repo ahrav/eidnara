@@ -1,10 +1,39 @@
+test host_references::an_erase_of_a_memory_leaves_the_reference_under_the_same_key ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 24.72s
+
+portable_build host_references exit 0
+
+thread 'host_references::a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone' (90081) panicked at crates/daemon/tests/portable_gateway/host_references.rs:183:5:
+assertion `left == right` failed: a send is a commit of its own
+  left: 9
+ right: 10
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    host_references::a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone
+
+test result: FAILED. 21 passed; 1 failed; 0 ignored; 0 measured; 461 filtered out; finished in 21.30s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+portable_gateway host_references exit 0
+test delete::a_deadline_between_two_batches_leaves_rows_and_evidence ... ok
+
+test result: ok. 258 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.80s
+
+workspace_lifecycle exit 0
+test kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees ... ok
+
+test result: ok. 201 passed; 0 failed; 0 ignored; 0 measured; 5111 filtered out; finished in 45.60s
+
+lib kernel_routes exit 0
 fmt exit 0
 markers exit 0
 literals exit 0
     Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.95s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.15s
 clippy exit 0
- Documenting daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.53s
    Generated /data/tsw/checkout/target/doc/cache_stability/index.html and 19 other files
 doc exit 0

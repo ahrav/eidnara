@@ -241,6 +241,22 @@ impl Gateway {
         ))
     }
 
+    /// The end of the pass `number`, sent again while the answer leaves it owed, as the prototype answers an end that
+    /// had more to retire than one commit's part: the last answer, how many were sent, the time of them all and the
+    /// longest of them.
+    fn end_pass(&mut self, number: u64) -> (String, usize, Duration, Duration) {
+        let (mut parts, mut whole, mut longest) = (0, Duration::ZERO, Duration::ZERO);
+        loop {
+            let (told, took) = self.retire("eidnara.pass/end", 0, number);
+            parts += 1;
+            whole += took;
+            longest = longest.max(took);
+            if told != "changed" {
+                return (told, parts, whole, longest);
+            }
+        }
+    }
+
     /// The keys that a Find of `query` over `sources` names, what the answer says of the sources word for word, and
     /// how long the answer took.
     fn find(&mut self, query: &str, sources: &[&str]) -> (Vec<String>, String, Duration) {
@@ -692,15 +708,26 @@ fn h568_copies() {
 }
 
 /// One pass of a host that hands every record in again as it stands, over a copy that holds each: what the pass
-/// takes and what it leaves in the store, each read behind a restart of the daemon.
+/// takes and what it leaves in the store, each read behind a restart of the daemon. With `H568_ROOTS` the copy is
+/// the fresh one that stage `build` of [`h568_copies`] left there, taken up under a new daemon.
 #[test]
 #[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
 fn h568_equal_pass() {
     for size in sizes() {
         let mut rig = Rig::new();
-        let mut gateway = Gateway::bound(&rig.data_root());
-        let host = Host::build(&mut gateway, size, History::Fresh);
-        drop(gateway);
+        let host = if let Some(root) = root_of(size, History::Fresh) {
+            rig.down();
+            let kept = root.join("data/eidnara/context");
+            let stores = rig.data_root().join("eidnara/context");
+            shell(
+                "rm -rf \"${1:?}\" && cp -a \"${2:?}\" \"$1\"",
+                &[&stores, &kept],
+            );
+            Host::behind(size, History::Fresh)
+        } else {
+            let mut gateway = Gateway::bound(&rig.data_root());
+            Host::build(&mut gateway, size, History::Fresh)
+        };
         rig.restart();
         let before = (rig.rows(), rig.store_bytes());
         let mut gateway = Gateway::bound(&rig.data_root());
@@ -917,7 +944,8 @@ impl Records {
             self.requests += 2;
             let (begun, _) = gateway.retire("eidnara.pass/begin", 0, number);
             self.hand_all_in(gateway);
-            let (ended, _) = gateway.retire("eidnara.pass/end", 0, number);
+            let (ended, parts, _, _) = gateway.end_pass(number);
+            self.requests += parts - 1;
             ends.push(format!("{begun}/{ended}"));
             if ended == "written" {
                 break;
@@ -1159,13 +1187,14 @@ fn h568_pass_cost() {
                 assert_eq!(told, "written");
             }
             let handed = handing.elapsed();
-            let (ended, took) = gateway.retire("eidnara.pass/end", 0, pass);
+            let (ended, parts, took, longest) = gateway.end_pass(pass);
             let (_, live, commits) = rig.rows();
             println!(
-                "H568\tpass-cost\t{size}\tnamed={}\tgone={gone}\thand_in_ms={}\tbegin={begun}\tend={ended}\tend_ms={}\trows_live={live}\tcommits={commits}",
+                "H568\tpass-cost\t{size}\tnamed={}\tgone={gone}\thand_in_ms={}\tbegin={begun}\tend={ended}\tends={parts}\tend_ms={}\tlongest_ms={}\trows_live={live}\tcommits={commits}",
                 size + 1 - first,
                 handed.as_millis(),
                 took.as_millis(),
+                longest.as_millis(),
             );
         }
     }
@@ -1417,7 +1446,7 @@ fn h568_pass_limit() {
             assert_eq!(told, "written");
         }
         let handed = handing.elapsed();
-        let (ended, took) = gateway.retire("eidnara.pass/end", 0, pass);
+        let (ended, parts, took, longest) = gateway.end_pass(pass);
         let (_, at_once, _) = rig.rows();
         // The end again, as a host sends it that was told `unavailable`.
         let (again, _) = gateway.retire("eidnara.pass/end", 0, pass);
@@ -1427,11 +1456,12 @@ fn h568_pass_limit() {
         rig.restart();
         let (_, behind, _) = rig.rows();
         println!(
-            "H568\tpass-limit\t{size}\tnamed={}\tgone={}\thand_in_ms={}\tbegin={begun}\tend={ended}\tend_ms={}\trows_live at once={at_once}\tthe end again={again}\trows_live 10 s later={later}\tbehind a restart={behind}",
+            "H568\tpass-limit\t{size}\tnamed={}\tgone={}\thand_in_ms={}\tbegin={begun}\tend={ended}\tends={parts}\tend_ms={}\tlongest_ms={}\trows_live at once={at_once}\tthe end again={again}\trows_live 10 s later={later}\tbehind a restart={behind}",
             size - size / 2,
             size / 2,
             handed.as_millis(),
             took.as_millis(),
+            longest.as_millis(),
         );
     }
 }

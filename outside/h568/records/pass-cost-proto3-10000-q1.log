@@ -1,0 +1,11 @@
+
+running 1 test
+test outside_h568::h568_pass_cost ... H568	pass-cost	10000	named=9900	gone=100	hand_in_ms=3225	begin=written	end=written	ends=1	end_ms=51	longest_ms=51	rows_live=9900	commits=10005
+H568	pass-cost	10000	named=8900	gone=1000	hand_in_ms=2870	begin=written	end=written	ends=1	end_ms=139	longest_ms=139	rows_live=8900	commits=10008
+H568	pass-cost	10000	named=3900	gone=5000	hand_in_ms=1254	begin=written	end=written	ends=1	end_ms=404	longest_ms=404	rows_live=3900	commits=10010
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 62.58s
+
+exit 0
+17:37:01

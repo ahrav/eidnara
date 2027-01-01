@@ -1,0 +1,9 @@
+
+running 1 test
+test outside_h568::h568_restart ... H568	restart	10000	pass	requests=10002	ms=5127	commits 10003 -> 10210	store_bytes 74276864 -> 76881920	level	written/written
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 61.12s
+
+exit 0
+17:45:02

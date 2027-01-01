@@ -222,13 +222,19 @@ fn name_in_pass(project: &ProjectBinding, row: &Row) {
     }
 }
 
-/// Retires every reference of the route's principal whose row is not among `named`, in the commit of the pass's end.
+/// The most references that one commit of a pass's end retires: a part that the write's deadline holds many times
+/// over on the seat's host, where an end of 50,000 in one commit was answered at the deadline.
+const END_PART: usize = 10_000;
+
+/// Retires the references of the route's principal whose rows are not among `named`, [`END_PART`] of them at most, in
+/// the commit of the pass's end. Whether one more stands that no hand-in named.
 fn sweep(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     named: &HashSet<String>,
     overwrote: &mut bool,
-) -> Result<(), KernelError> {
+) -> Result<bool, KernelError> {
+    let mut ended = 0;
     for id in envelope.live_decision_ids(&project.reader_id(), DOMAIN_ID)? {
         let digest = (id.strip_prefix(OBJECT_PREFIX)).and_then(|rest| rest.rsplit_once('_'));
         let Some((digest, _)) = digest.filter(|(digest, _)| !named.contains(*digest)) else {
@@ -237,10 +243,14 @@ fn sweep(
         let row = Row(digest.to_owned());
         let newest = row.newest(envelope)?;
         if let Some(newest) = newest.filter(|newest| newest.standing.is_some()) {
+            if ended == END_PART {
+                return Ok(true);
+            }
             row.end(envelope, &newest, overwrote)?;
+            ended += 1;
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Prototype of outside seat h568, not for landing: the answer of a `refer` that is equal to the reference that stands
@@ -357,7 +367,15 @@ pub(super) fn retire(
         let Some(open) = open.filter(|open| open.number == retire.order) else {
             return Ok(Answer::Missing);
         };
-        sweep(envelope, project, &open.named, overwrote)?;
+        if sweep(envelope, project, &open.named, overwrote)? {
+            // More stood unnamed than one commit's part. The pass stays open, and the answer is the one that leaves
+            // a `retire` owed, so that the host sends the end again.
+            passes().insert(project.reader_key(), open);
+            return Ok(Answer::Stands {
+                revision: 0,
+                order: retire.order.saturating_add(1),
+            });
+        }
         return Ok(pass);
     }
     let row = Row::of(project, &retire.key);
