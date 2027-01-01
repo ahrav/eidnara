@@ -83,7 +83,7 @@ function redactionTypeForKey(key: string): string {
 }
 
 // Do not redact numeric, boolean, null, or undefined values solely because their key contains a secret word.
-function isNonSecretScalarValue(value: string): boolean {
+export function isNonSecretScalarValue(value: string): boolean {
     const v = value.trim();
     if (v === "true" || v === "false" || v === "null" || v === "undefined") return true;
     return /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v);

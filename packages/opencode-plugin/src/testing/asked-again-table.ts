@@ -26,9 +26,12 @@ const [PAST, SOON] = [Date.UTC(2027, 1, 17), Date.UTC(2027, 2, 31)];
 const NOTE =
     "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
 const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.`;
-/** What the answer says of a memory that stands, and behind a mask that its part was not compared. */
-const stands = (id: string, isMasked: boolean): string =>
-    `${NOTE} These words are stored already as ${id}; nothing was written.${isMasked ? " Its stored text holds a mask in the place of a value, and that part was not compared." : ""} Its reason is the one this answer gives; to give it another, revise ${id}.`;
+/** What the answer says of a memory that stands, with what it says behind a mask and of an expiry that is kept. */
+const stands = (id: string, isMasked: boolean, kept = ""): string =>
+    `${NOTE} These words are stored already as ${id}; nothing was written.${isMasked ? " One value was not compared, since it is kept masked." : ""}${kept} Its reason is the one this answer gives; to give it another, revise ${id}.`;
+/** What it says of a rejected approach two days later: the tool gave the first call the midnight behind 90 days from `NOON`. */
+const keeps = (id: string): string =>
+    ` It keeps its expiry, 2027-05-31T00:00:00.000Z, and not the later one that this call would give; to give it that one, revise ${id} with this antiMemory.`;
 
 const APPROACH = {
     trigger: "session caching",
@@ -36,10 +39,10 @@ const APPROACH = {
     rejectionReason: "it creates split ownership",
 };
 const REJECTED = { action: "create", category: "REJECTED_APPROACH", antiMemory: APPROACH };
-/** A value in parts, so that no scan of this file reads a secret, and the mask that the fake store keeps in its place. */
-const VALUE = ["'blue", "horse", "nine'"].join(" ");
-const MASK = "<REDACTED:passphrase>";
-const words = (value: string) => `The staging passphrase: ${value}, rotated monthly.`;
+/** A value in parts, so that no scan of this file reads a secret, and the mask that the fake store keeps in its place: the daemon of this checkout kept these quote signs and gave this label when a probe stored such words. */
+const VALUE = ["blue", "horse", "nine"].join(" ");
+const MASK = "<REDACTED:password>";
+const words = (value: string) => `The staging passphrase: '${value}', rotated monthly.`;
 
 /** The two kinds: the call, the text that the store holds of it, and one call whose words differ by one sign. */
 const KINDS = [
@@ -59,14 +62,16 @@ const KINDS = [
     },
 ];
 
-/** Sets the time to `NOON` and has the fake store keep `MASK` in the place of `VALUE`, as the daemon masks a secret. */
+/** Sets the time to `NOON` and has the fake store keep `MASK` in the place of `VALUE`, as the daemon masks a secret. The stored row gets a payload of its own: the client sends the one of its request again behind a lost answer. */
 function opened(door: Door): Door {
     door.clock(NOON);
     const send = door.transport.call.bind(door.transport);
     door.transport.call = async (call) => {
         const reply = await send(call);
         for (const { decision } of door.kernel.objects.values()) {
-            if (decision) decision.payload.summary = decision.payload.summary.replace(VALUE, MASK);
+            if (!decision) continue;
+            const summary = decision.payload.summary.replace(VALUE, MASK);
+            decision.payload = { ...decision.payload, summary };
         }
         return reply;
     };
@@ -97,11 +102,17 @@ function rowsOf({ kind, args, stored, other, isMasked }: (typeof KINDS)[number])
                 const { first, again } = await twice(door);
                 door.clock(NOON + 2 * DAY);
                 const later = await ask(door, args, "call-3");
-                const note = stands(first.objectId, isMasked);
-                const stood = { ...first, outcome: "already stored", rationale: "", note };
+                const stood = { ...first, outcome: "already stored", rationale: "" };
+                const kept = isMasked ? "" : keeps(first.objectId);
                 return [
                     [first.outcome, first.note, again, later, live(door)],
-                    ["applied", NOTE, stood, stood, 1],
+                    [
+                        "applied",
+                        NOTE,
+                        { ...stood, note: stands(first.objectId, isMasked) },
+                        { ...stood, note: stands(first.objectId, isMasked, kept) },
+                        1,
+                    ],
                 ];
             }),
         ],
@@ -118,12 +129,24 @@ function rowsOf({ kind, args, stored, other, isMasked }: (typeof KINDS)[number])
                     };
                     await door.create(args, "call-0");
                     door.transport.call = send;
+                    // The client sends a commit again behind a lost answer, and the second send has to be the first one's request.
+                    const digests = door.transport.calls
+                        .filter(({ method }) => method === "kernel.commit")
+                        .map(({ body }) => (body as { intent: object }).intent)
+                        .map((intent) => JSON.stringify(intent));
                     const stood = live(door);
                     const { got } = await twice(door);
                     const outcome = isSent ? "already stored" : "applied";
                     return [
-                        [stood, got[0], got[1], got[3]],
-                        [isSent ? 1 : 0, outcome, "already stored", 1],
+                        [digests.length, new Set(digests).size, stood, got[0], got[1], got[3]],
+                        [
+                            isSent ? 2 : 0,
+                            isSent ? 1 : 0,
+                            isSent ? 1 : 0,
+                            outcome,
+                            "already stored",
+                            1,
+                        ],
                     ];
                 }),
             ];
@@ -149,14 +172,14 @@ function rowsOf({ kind, args, stored, other, isMasked }: (typeof KINDS)[number])
                 const kept = door.transport.calls
                     .filter(({ method }) => method === "kernel.commit")
                     .flatMap(({ body }) => (body as { operations: { spec: object }[] }).operations)
-                    .map(({ spec }) => "principal_only" in spec);
+                    .map(({ spec }) => ("principal_only" in spec ? spec.principal_only : "none"));
                 return [
                     [hers.outcome, hers.objectId, shared.got, kept],
                     [
                         "already stored",
                         own.first.objectId,
                         once(shared.first.objectId, 2),
-                        [true, false],
+                        [true, "none"],
                     ],
                 ];
             }),
@@ -177,18 +200,19 @@ function rowsOf({ kind, args, stored, other, isMasked }: (typeof KINDS)[number])
     ];
 }
 
-/** One of the same fields that is past its expiry does not count as the one that stands. */
+/** One of the same fields that is past its expiry does not count as the one that stands, with a label or with none: one with no label is asked no marks, so the expiry at the read alone holds it back. */
 const EXPIRED: Row = [
-    "a rejected approach beside one of the same fields that is expired is stored",
+    "a rejected approach beside two of the same fields that are expired is stored",
     async (raw) => {
         const door = opened(raw);
         const summary = renderAntiMemoryContent({ ...APPROACH, expiresAt: PAST });
         const decision_kind = "REJECTED_APPROACH";
         door.kernel.seedDecision({ object_id: "mem_old", decision_kind, summary });
+        door.kernel.seedDecision({ object_id: "mem_bare", decision_kind, summary, labeled: false });
         const { outcome, objectId } = await ask(door, REJECTED, "call-1");
         return [
-            [outcome, objectId === "mem_old", live(door)],
-            ["applied", false, 2],
+            [outcome, ["mem_old", "mem_bare"].includes(objectId), live(door)],
+            ["applied", false, 3],
         ];
     },
 ];

@@ -1229,8 +1229,14 @@ describe("Pi eidnara_memory create asked again under a new call", () => {
 
     it.each(ASKED_AGAIN)("%s", async (_, run) => {
         const { kernel, transport, execute } = harness();
-        const create = async (args: Record<string, unknown>, call: string) =>
-            textOf(await execute(args, call));
+        // Pi reads the flag as a failed call, so it stands exactly where the answer is an error, beside one block of text.
+        const create = async (args: Record<string, unknown>, call: string) => {
+            const result = await execute(args, call);
+            const text = textOf(result);
+            const isError = text.startsWith("Error:");
+            expect([result.content.length, result.isError === true]).toEqual([1, isError]);
+            return text;
+        };
         const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
         expect(got).toEqual(want);
     });
