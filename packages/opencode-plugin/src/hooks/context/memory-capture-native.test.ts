@@ -1171,6 +1171,28 @@ describe("OpenCode native memory capture executor", () => {
         expect(asked.providers.mock.calls[0]?.[0].signal).toBe(signal);
     });
 
+    // A network's sign-in page, a host with no route and a name that does not resolve end so. Rejects an end that no
+    // question for the list follows, and one that is told as a refused key.
+    it("asks for the list behind an error with no name of its own on an answer that holds nothing, and tells of no refused key", async () => {
+        const error = { name: "UnknownError", data: { message: "boom" } };
+        const info = { providerID: "custom", modelID: "m", error };
+        const answered = { data: { info, parts: [] } };
+        const unlisted = unlisting({ answered });
+        expect((await failureOf(unlisted.h)).obstacle).toStartWith("A message of yours ");
+        // A list that holds the model names no obstacle, and the key's flag stands as the executor set it.
+        const listed = unlisting({ answered }, async () => ({
+            data: { providers: [{ id: "custom", models: { m: {} } }] },
+        }));
+        const failure = await failureOf(listed.h);
+        expect([failure.code, failure.obstacle, failure.isKeyRefused]).toEqual([
+            "provider_unavailable",
+            undefined,
+            false,
+        ]);
+        expect(listed.providers).toHaveBeenCalledTimes(1);
+        for (const { h } of [unlisted, listed]) expect(h.calls).toContain("prompt native-child-1");
+    });
+
     it("does not wait longer than two seconds for a list", async () => {
         const { h } = unlisting({ answered: refusal }, () => new Promise(() => {}));
         const from = performance.now();
@@ -1371,12 +1393,13 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
     });
 
     // Rejects a rule on the error's name alone, and one that looks at the first or the last part, that looks at one type of
-    // part or that ends at an entry that is no part.
+    // part, that ends at an entry that is no part or that takes a text of blanks for none.
     it.each([
         [[{ type: "step-start" }, TEXT, { type: "step-finish" }]],
         [[{ type: "reasoning", text: "a" }]],
         [[null, TEXT]],
         [[{ type: "tool" }]],
+        [[{ type: "text", text: " " }]],
     ])("reports an error with no name of its own on an answer with content, %j, as model_failed", async (parts) => {
         expect(await endOf(plainUnknown("boom"), parts)).toBe("model_failed");
     });
