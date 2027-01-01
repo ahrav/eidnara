@@ -5971,9 +5971,12 @@ impl HandlerCore {
             .lock()
             .expect("transform session roots mutex")
             .get(session_id)
-            .is_some_and(|roots| roots.contains(resolved_root));
-        let deleting = self.named_files.deleting.lock().expect("deleting");
-        if !root_observed || deleting.upgrade().is_some_and(|id| *id == session_id) {
+            .is_some_and(|roots| {
+                let deleting = self.named_files.deleting.lock().expect("deleting");
+                let is_going = deleting.upgrade().is_some_and(|id| *id == session_id);
+                roots.contains(resolved_root) && !is_going
+            });
+        if !root_observed {
             return false;
         }
         if cached {

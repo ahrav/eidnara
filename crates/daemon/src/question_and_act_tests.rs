@@ -2206,9 +2206,10 @@ async fn a_wrapup_tells_nothing_of_a_window_that_another_projects_pass_left_with
 }
 
 /// Her delete has taken the rows and waits for the recomp claim that the test holds, so the process still holds the proof and
-/// the marks of the session that is gone. She makes the session anew there. The other project's route and the second person,
-/// who had the first session too, are given nothing of it, by a status and by a page of anchors. It rejects a proof, and a
-/// mark of his own, that serve behind the rows they stood for.
+/// the marks of the session that is gone. Alice makes the session anew there, and the second person, who had the first session
+/// too, is given nothing of it, by a status and by a page of anchors. Of two projects her own call is refused there as well,
+/// since the other's old root still stands, so that case makes no session anew: it shows that the other project's old proof
+/// serves no status. It rejects a proof, and a mark of his own, that serve behind the rows they stood for.
 #[tokio::test(flavor = "current_thread")]
 async fn the_proof_of_a_session_serves_nobody_while_its_delete_waits() {
     for is_of_persons in [true, false] {
@@ -2239,11 +2240,12 @@ async fn the_proof_of_a_session_serves_nobody_while_its_delete_waits() {
             assert!(Instant::now() < deadline, "the delete takes the wrap-up");
             std::thread::yield_now();
         }
-        answer_apart(HERS, &handler, her_state_sync());
+        let anew = answer_apart(HERS, &handler, her_state_sync());
         let status = answer_apart(HIS, &handler, status_with_segments());
         let page = answer_apart(HIS, &handler, boundary_of_ses());
         drop(held);
         assert!(deletes.join().unwrap().contains("\"ok\":true"));
+        assert_eq!(anew != ANOTHER_ROOTS_SESSION, is_of_persons, "{anew}");
         assert_eq!(status, ANOTHER_ROOTS_SESSION);
         assert_eq!(page == ANOTHER_ROOTS_SESSION, is_of_persons, "{page}");
     }

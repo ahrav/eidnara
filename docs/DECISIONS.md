@@ -3066,7 +3066,8 @@ serve versions 1 and 2 already.
   Since #2665 a method that answers or writes by what it read of its route's session asks again and reads anew
   wherever the store's count of first marks and first rows moved. On a route that names a person it does so also
   where this process holds that person's mark on the route's own root. On a route that names nobody its first read
-  stands where this process holds the session proven on that root and no delete has begun since that read's turn did.
+  stands where this process holds the session proven on that root and no delete of any session has begun or ended
+  since that read's turn began.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,

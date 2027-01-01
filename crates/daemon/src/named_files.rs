@@ -172,6 +172,8 @@ pub(crate) struct NamedFiles {
     memo: Mutex<NamedFileMemo>,
     slots: Arc<Semaphore>,
     /// The session whose rows a `session.delete` is taking, while that delete holds it: one at a time, by the capture gate.
+    /// A reader looks at it inside its hold of the session's roots, which the delete takes ahead of letting go of this, and
+    /// nothing takes the roots while it holds this lock.
     pub(crate) deleting: Mutex<std::sync::Weak<String>>,
 }
 
