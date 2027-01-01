@@ -1518,7 +1518,7 @@ fn unreachable_cause(data_root: &Path) -> Value {
 }
 
 /// A process halted by a signal, which goes on once this is dropped, also where a test fails in between.
-struct Halted(rustix::process::Pid);
+pub(super) struct Halted(rustix::process::Pid);
 
 impl Halted {
     fn new(process: u32) -> Self {
@@ -1528,6 +1528,21 @@ impl Halted {
         rustix::process::kill_process(process, rustix::process::Signal::STOP)
             .expect("the process is halted");
         Self(process)
+    }
+
+    /// Halts the process and returns once the kernel reports it stopped, as the lifecycle tests wait for one.
+    pub(super) fn stopped(process: u32) -> Self {
+        let halted = Self::new(process);
+        let stat = format!("/proc/{process}/stat");
+        // The state is the first field behind the command's closing parenthesis.
+        while !std::fs::read_to_string(&stat)
+            .expect("the process's stat")
+            .rsplit_once(") ")
+            .is_some_and(|(_, rest)| rest.starts_with('T'))
+        {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        halted
     }
 }
 

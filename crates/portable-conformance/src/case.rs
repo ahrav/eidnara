@@ -1158,6 +1158,11 @@ struct Declared {
     needed_versions: Vec<Vec<u32>>,
     /// Whether the store is unavailable, from the store state that says so to a restart.
     unavailable: bool,
+    /// Whether the store is paused, from the store state that says so to its release. A call that meets it ends no
+    /// gateway.
+    paused: bool,
+    /// Each named `write` that met a paused store, until it is sent again: whether it took effect is open.
+    held: HashMap<String, WriteCall>,
     /// What each `write` of `memory` that took effect sent, by its `write_id` with the workspace and the principal.
     spent: HashMap<WriteIdentity, SentWrite>,
     /// The memories that a `write` put or moved.
@@ -1338,9 +1343,10 @@ impl Declared {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
     }
 
-    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    /// Whether the store is lost to a call on the gateway: unavailable or paused, or restarted under the gateway's binding.
     fn lost_to(&self, gateway: &String) -> bool {
-        self.unavailable || self.bound.get(gateway).is_some_and(|grant| grant.lost)
+        let gone = self.unavailable || self.paused;
+        gone || self.bound.get(gateway).is_some_and(|grant| grant.lost)
     }
 
     /// The binding of the call's handle where it allows the operation on the source. Refuses a call whose answer turns on a
@@ -2370,6 +2376,9 @@ impl Case {
         if self.capability.is_some() && !declared.classed {
             return Err("the case names a capability and expects no Bind to be accepted".into());
         }
+        if declared.paused || !declared.held.is_empty() {
+            return Err("the case ends at a paused store, or leaves open whether a `write` that met one took effect".into());
+        }
         let call = |step: &Step| {
             matches!(
                 step,
@@ -2437,6 +2446,28 @@ impl Case {
                 "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
+        }
+        // A paused store is sent what ends at a deadline of its own and reads the store, on a gateway that is bound.
+        let bound = |gateway: &String| declared.bound.contains_key(gateway);
+        let meets = match step {
+            Step::Store(StoreState::Resumed) => true,
+            Step::Find(find) => {
+                let of_records = !find.sources.iter().any(|it| it == HOST_RECORDS_SOURCE);
+                bound(&find.gateway) && of_records && find.candidates.is_none() && !find.wordless()
+            }
+            Step::Read(read) => bound(&read.gateway),
+            Step::Write(WriteStep::Call(write)) => {
+                let named = write.source == MEMORY_SOURCE && write.name.is_some();
+                bound(&write.gateway) && named && write.expect == WriteExpect::Unavailable
+            }
+            _ => false,
+        };
+        if declared.paused && !meets {
+            return Err("a paused store is sent a Find with a term of sources of records, a Read and a named `write` of `memory` that expects `unavailable`, each on a bound gateway, and is then resumed".into());
+        }
+        let settles = matches!(step, Step::Write(WriteStep::Again(again)) if declared.held.contains_key(&again.again));
+        if !declared.paused && !settles && !declared.held.is_empty() {
+            return Err("behind the release a `write` that met the pause is sent again ahead of every other step, which settles whether it took effect".into());
         }
         match step {
             Step::Workspace(statement) => {
@@ -2577,6 +2608,13 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
+            Step::Store(StoreState::Paused | StoreState::Resumed) => {
+                let pauses = *step == Step::Store(StoreState::Paused);
+                if pauses == declared.paused || declared.unavailable {
+                    return Err("a store that answers is paused, and a paused one resumed".into());
+                }
+                declared.paused = pauses;
+            }
             Step::Store(StoreState::Restarted) => {
                 declared.unavailable = false;
                 (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
@@ -2713,7 +2751,7 @@ impl Case {
                         }
                     }
                 }
-                (declared.gateways).insert(find.gateway.clone(), lost);
+                (declared.gateways).insert(find.gateway.clone(), lost && !declared.paused);
                 if find.expect.user_stated.is_some() {
                     let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
                     union(&mut declared.needed, &[Needed { source, operation }]);
@@ -2814,7 +2852,7 @@ impl Case {
                 let lost = declared.lost_to(&read.gateway);
                 let class = class.with(declared.member(read, grant, lost, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                (declared.gateways).insert(read.gateway.clone(), lost);
+                (declared.gateways).insert(read.gateway.clone(), lost && !declared.paused);
             }
         }
         Ok(())
@@ -3239,7 +3277,7 @@ impl WriteCall {
         let met = match &self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
-            WriteExpect::Unavailable => declared.unavailable,
+            WriteExpect::Unavailable => declared.unavailable || declared.paused,
             _ if declared.unavailable => false,
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
@@ -3327,6 +3365,9 @@ impl WriteCall {
             return Ok(());
         };
         let expect = self.expect.clone();
+        if declared.paused {
+            declared.held.insert(name.clone(), self.clone());
+        }
         match names.insert(name.clone(), NamedWrite { expect, identity }) {
             Some(_) => Err(format!("{name:?} is declared twice")),
             None => Ok(()),
@@ -3424,6 +3465,23 @@ impl AgainCall {
     /// Refuses one that names no earlier `write` that was `written`, and one whose expectation no answer meets. It moves no
     /// memory, and needs of the build what that `write` does.
     fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        // The first send behind the release settles a `write` that met a pause, so it is checked as that `write` itself.
+        if let Some(held) = declared.held.remove(&self.again) {
+            let first = declared.named_writes.remove(&self.again);
+            let (gateway, expect) = (self.gateway.clone(), self.expect.clone());
+            WriteCall {
+                gateway,
+                expect,
+                ..held
+            }
+            .check(declared)?;
+            let own =
+                declared.named_writes[&self.again].identity == first.and_then(|it| it.identity);
+            return match self.expect {
+                WriteExpect::Written { .. } if own => Ok(()),
+                _ => Err("a `write` that met a pause is sent again on a binding of its workspace identity and principal, and is then `written`".into()),
+            };
+        }
         let Some(NamedWrite {
             expect: first @ WriteExpect::Written { .. },
             identity: Some(identity),

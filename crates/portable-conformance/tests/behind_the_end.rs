@@ -81,7 +81,7 @@ impl Provider for Behind {
                 self.lost = false;
                 self.old.extend(self.bound.keys().cloned());
             }
-            StoreState::Behind { .. } => {}
+            StoreState::Behind { .. } | StoreState::Paused | StoreState::Resumed => {}
         }
         // A binding that is to serve behind the return never learns of an outage; `find` answers for the lost store.
         match self.fault {

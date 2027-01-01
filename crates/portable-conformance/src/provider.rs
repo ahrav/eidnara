@@ -415,6 +415,16 @@ pub enum StoreState {
     /// differ from the copy's at that Find, and `current` where they are equal, so a caution, which changes neither,
     /// leaves a copy current. A Find with no term reads no record and answers `current`.
     Behind { source: String },
+    /// The store answers nothing until a [`Resumed`](Self::Resumed) behind it, and is not lost: each binding, record and
+    /// lease stands. A Find with a term, a Read or an allowed `write` that meets it is answered at its own `deadline_ms` as the
+    /// contract's deadline rules give where no page was read: each source of records `unavailable` with no result of it, a
+    /// Read and a `write` `unavailable`. Whether such a `write` took effect stays open until the same one is sent again
+    /// behind the release. The loader takes a case to a paused store for these three alone, and refuses one that ends
+    /// there. A provider that cannot pause fails the step, which the report then names.
+    Paused,
+    /// The paused store answers again: the next answers are those of the next requests, and nothing of a request that
+    /// met the pause comes under its request id or any other.
+    Resumed,
 }
 
 /// A request as the suite sends it: the contract's typed request, and members that the contract does not

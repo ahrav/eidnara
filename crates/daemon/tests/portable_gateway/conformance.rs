@@ -31,6 +31,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::label::disposition;
+use super::process::Halted;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
 use super::version_2::{
@@ -86,6 +87,8 @@ struct Store {
     puts: usize,
     cautions: usize,
     killed: bool,
+    /// The daemon while a store state holds it paused; its drop lets the daemon go.
+    halted: Option<Halted>,
     clock: Clock,
     offered: Vec<Part>,
 }
@@ -247,9 +250,11 @@ impl Library {
         Ok((&self.runtime, store))
     }
 
-    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on.
+    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on. A daemon that a case left
+    /// paused is let go first, so that no close waits on it.
     fn end_store(&mut self) {
-        if let Some(store) = self.store.take() {
+        if let Some(mut store) = self.store.take() {
+            drop(store.halted.take());
             self.runtime.block_on(async move {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
@@ -314,6 +319,7 @@ impl Store {
             puts: 0,
             cautions: 0,
             killed: false,
+            halted: None,
             clock: Clock::default(),
             offered: Vec::new(),
         }
@@ -593,6 +599,12 @@ impl Provider for Library {
             StoreState::Behind { .. } => Err(ProviderError(
                 "the library serves no derived state".to_owned(),
             )),
+            StoreState::Paused | StoreState::Resumed => {
+                let halted =
+                    matches!(state, StoreState::Paused).then(|| Halted::stopped(self.daemon_pid()));
+                self.parts()?.1.halted = halted;
+                Ok(())
+            }
         }
     }
 

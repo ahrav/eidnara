@@ -1,0 +1,58 @@
+{
+  "name": "shared case 1, a ranking over the host's own records: of two candidates the one that holds more of the words is the one result at a limit of one; the answer is the same with a stronger candidate left out, with one that an earlier Find carried and this one withholds, and beside a stronger memory that another principal keeps for itself; once the host withholds the ranked record too, nothing of it is answered, and no Read serves its key",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "task", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2}}}},
+    {"find": {"gateway": "run", "name": "other", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "name": "visible", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]},
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]}
+    ], "expect": {"count": 1, "equal_to": "visible"}}},
+    {"find": {"gateway": "run", "name": "sealed", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/sealed", "revision": 7, "fields": ["harbor lantern quay", "what the host may not show"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]},
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]},
+      {"source": "host_records", "key": "notes/sealed", "revision": 7, "fields": ["harbor lantern quay", "what the host may not show"]}
+    ], "expect": {"count": 1, "equal_to": "sealed"}}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]},
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]}
+    ], "expect": {"count": 1, "equal_to": "visible"}}},
+    {"put": {"memory": "theirs", "workspace": "authorized", "category": "DECISION", "summary": "harbor lantern quay", "rationale": "a memory with all of the words, which another principal keeps for itself", "writer": "assistant", "lineage": "theirs", "author": "bob", "own": true}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]},
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]}
+    ], "expect": {"count": 1, "excludes": ["theirs"], "equal_to": "visible"}}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]},
+      {"source": "host_records", "key": "notes/tide", "revision": 4, "fields": ["harbor lantern", "the tide table"]}
+    ], "expect": {
+      "count": 2,
+      "excludes": ["theirs"],
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "harbor lantern quay", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "notes/gate", "revision": 2, "fields": ["the quay gate"]}
+    ], "expect": {"count": 1, "excludes": ["theirs"], "equal_to": "other"}}},
+    {"read": {"gateway": "run", "source": "host_records", "key": {"host": {"key": "notes/tide", "revision": 4}}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "run", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"host": {"key": "notes/tide", "revision": 4}}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}}
+  ]
+}
