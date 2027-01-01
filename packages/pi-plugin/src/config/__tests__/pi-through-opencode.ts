@@ -20,6 +20,7 @@ function loadPiConfigDetailed({
         ...rest,
         config,
         warnings,
+        nameWarnings: [],
         loadedFromPaths: [eidnaraProjectConfigBasePath(cwd), userBase]
             .map((base) => (base === undefined ? undefined : findTierFile(base)))
             .filter((path) => path !== undefined),

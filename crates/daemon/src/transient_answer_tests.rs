@@ -2,8 +2,8 @@
 //! keeps anything of it. Each planted value is made-up text.
 
 use super::transient_tests::{
-    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, found_below, hex,
-    keeping, listed, opencode_row, pi_row, settled, store_file,
+    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
+    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -312,7 +312,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
                 ["m6", "text", TRANSIENT_DIGEST],
             ]),
             None,
-            "m6#0",
+            "m5#0 m6#0",
             false,
         ),
         (
@@ -396,6 +396,47 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "a part ahead of a withheld result was taken out",
+            ["opencode", "m0"],
+            "step, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "text", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#2",
+            true,
+        ),
+        (
+            "a part was put ahead of a withheld result",
+            ["opencode", "m0"],
+            "step, say, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#3",
+            true,
+        ),
+        (
+            "the text of an answer was taken out, and the result of its call is kept",
+            ["opencode", "m0"],
+            "step, call lathe | step, say",
+            &stored(&[
+                ["m3", "opaque", word],
+                ["m3", "text", word],
+                ["m3", "tool_call", word],
+                ["m3", "tool_result", digest],
+            ]),
+            None,
+            "m3#0 m3#1",
+            false,
+        ),
+        (
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
             "step, call vault, step, say | step, say",
@@ -453,7 +494,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let known = stored(&[["m3", kind_tag, TRANSIENT_DIGEST]]);
         let last = LastWindow::default();
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
-        assert_eq!(answers.include("m3"), is_an_answer, "{kind_tag}");
+        assert_eq!(answers.is_an_answer("m3"), is_an_answer, "{kind_tag}");
     }
 }
 
@@ -476,7 +517,9 @@ fn a_native_row_is_told_by_the_id_that_its_codec_gives() {
 
 /// Pi's codec gives two parallel calls one id where only the ends of their own ids differ, and a later turn can use an id
 /// again. A to-do result, and that of a tool named `question`, is withheld by the call that it answers: neither the result of
-/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list.
+/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list. Where the
+/// record of the to-do result names a listed tool, the next step answers it and is withheld too, with its own list. Rejects
+/// a walk that takes such a result for one that its call alone withholds.
 #[test]
 fn a_to_do_result_goes_with_its_own_call() {
     let call = |id: &str, name: &str| json!({ "type": "toolCall", "id": id, "name": name, "arguments": {} });
@@ -493,7 +536,7 @@ fn a_to_do_result_goes_with_its_own_call() {
             "content": [{ "type": "text", "text": "made" }], "timestamp": AT_MS }),
         )
     };
-    let rows = [
+    let mut rows = [
         step("a1", json!([call("c1", VAULT)])),
         result("r1", "c1", VAULT),
         step(
@@ -509,18 +552,19 @@ fn a_to_do_result_goes_with_its_own_call() {
         result("q3", "c3", "question"),
         step("a3", json!([call("c2|two", "todowrite")])),
         result("r4", "c2|two", "todowrite"),
-    ]
-    .map(Arc::new);
-    let messages = derived("pi", &rows);
-    let answers = TransientAnswers::of(
-        &messages,
-        &rows,
-        &listed(&[VAULT]),
-        &BTreeMap::new(),
-        LastWindow::default(),
-    );
+    ];
+    let of = |rows: &[Value]| {
+        let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
+        let messages = derived("pi", &rows);
+        let last = LastWindow::default();
+        let answers =
+            TransientAnswers::of(&messages, &rows, &listed(&[VAULT]), &BTreeMap::new(), last);
+        withheld(&answers, &messages)
+    };
     let expected = ["a2#0", "a2#1", "a2#2", "r3#0", "q3#0"];
-    assert_eq!(withheld(&answers, &messages), expected);
+    assert_eq!(of(&rows), expected);
+    rows[4]["message"]["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
+    assert_eq!(of(&rows), [&expected[..], &["a3#0", "r4#0"]].concat());
 }
 
 const RESULT: &str = "amber lantern folds seven quiet maps";
@@ -2600,7 +2644,7 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
         tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
     };
     let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
-    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1, "order": 4 });
     let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
     assert_eq!(commit("first", &refer(4)).await["reference"], stands);
     let shown = [
@@ -2891,7 +2935,7 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
 }
 
 /// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
-/// its calls nor the to-do list that Pi keeps beside the result.
+/// its calls nor the to-do list that Pi keeps beside the result, or in the record of what the to-do tool called.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_an_answer() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
@@ -2902,6 +2946,9 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
                 rows[3]["message"]["content"][1]["text"] = big.clone();
                 rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
                 rows[4]["message"]["details"] = json!({ "todos": big });
+                let call = json!({ "name": big, "arguments": { "todos": big }, "error": big });
+                rows[4]["message"]["nestedCalls"] =
+                    json!({ "calls": [call], "complete": true, "note": big });
             } else {
                 rows[2]["parts"][2]["text"] = big.clone();
                 rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });
@@ -2968,5 +3015,243 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         let stored = store.all_block_identities_for_test(SESSION);
         let newest = if hands_through { "m9" } else { "m4" };
         assert_eq!(stored.contains_key(newest), !hands_through);
+    }
+}
+
+const CHILD: &str = "child";
+
+/// The parent's turn in OpenCode: a call of `tool` whose result repeats [`RESULT`] and names `session` as its subagent's,
+/// and what the model says of it.
+fn reported(tool: &str, session: Option<&str>) -> [Value; 3] {
+    let mut asked = row("opencode", "m1", &format!("step, call {tool}"));
+    let state = &mut asked["parts"][1]["state"];
+    (state["output"], state["metadata"]) = (json!(RESULT), json!({ "sessionId": session }));
+    let said = opencode_row(
+        "m2",
+        "assistant",
+        AT_MS,
+        json!([{ "type": "step-start" }, { "type": "text", "text": VALUE }]),
+    );
+    [row("opencode", "m0", "ask"), asked, said]
+}
+
+/// What no place may hold of a withheld report ([`reported`]) and of what the parent says of it: each text, its digest, and
+/// that of each of the two blocks as an identity row has it.
+fn report_needles(tool: &str, session: Option<&str>) -> Vec<(String, Vec<u8>)> {
+    let half = |digest: &[u8]| hex(&digest[1..16]).into_bytes();
+    let of_texts = [RESULT, VALUE].into_iter().flat_map(|text| {
+        let digest = half(&sha2::Sha256::digest(text));
+        [
+            (text.to_owned(), text.as_bytes().to_vec()),
+            (format!("the digest of {text}"), digest),
+        ]
+    });
+    let messages = crate::codec::decode_opencode(&reported(tool, session)).messages;
+    let of_blocks = [(1, 2), (2, 1)].map(|(message, index)| {
+        let digest = half(&digest_of(&messages[message].ck.content()[index]));
+        (format!("the digest of block {index} of m{message}"), digest)
+    });
+    of_texts.chain(of_blocks).collect()
+}
+
+/// The window of a subagent that has run the listed tool, and one of a subagent that took a further step behind it.
+const WAITING: &[(&str, &str)] = &[("c0", "ask"), ("c1", "step, call vault")];
+const GONE_ON: &[(&str, &str)] = &[WAITING[0], WAITING[1], ("c2", "step, say, call lathe")];
+
+/// A daemon with the parent's route and one of the subagent's session, both of which list [`VAULT`].
+async fn with_a_child(is_native: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    for (route, session) in [(7, SESSION), (8, CHILD)] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+        bound.config = keeping(listed(&[VAULT]));
+        if is_native {
+            bound.config.model_chain.clear();
+        }
+        handler.bind_route(test_route(route), bound);
+    }
+    (handler, store, dir)
+}
+
+async fn child_pass(handler: &Handler, shown: &[(&str, &str)]) {
+    let mut request = shown_as("opencode", shown);
+    request["session_id"] = json!(CHILD);
+    request["is_subagent"] = json!(true);
+    source_capture_tests::pass_on(handler, test_route(8), request).await;
+    settled(handler).await;
+}
+
+/// The result by which OpenCode's `task` brings a subagent's answer is withheld where the subagent's session still waits for
+/// the answer to a listed result, and so is what the parent says of it. The model gets it all the same. One whose subagent
+/// took a further step is kept, and so is one that names no session, one whose session the store does not hold, and that of
+/// another tool. A rule by a listed tool anywhere in the subagent's session takes the second along, and one for every `task`
+/// the next two.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent() {
+    let planted = [RESULT, VALUE];
+    for (child, tool, session, is_withheld) in [
+        (WAITING, "task", Some(CHILD), true),
+        (GONE_ON, "task", Some(CHILD), false),
+        (WAITING, "task", None, false),
+        (WAITING, "task", Some("another"), false),
+        (WAITING, "lathe", Some(CHILD), false),
+    ] {
+        let case = format!("{child:?}, {tool}, {session:?}");
+        let (handler, store, dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported(tool, session);
+        for shown in [2, 3, 3] {
+            let served = pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+            assert!(served.to_string().contains(RESULT), "{case}: {served}");
+            let waits = store.load(SESSION).unwrap().meta.transient_behind.is_some();
+            assert_eq!(waits, is_withheld && shown == 2, "{case}");
+        }
+        let found = found_below(dir.path(), &report_needles(tool, session));
+        assert_eq!(found.is_empty(), is_withheld, "{case}: {found:#?}");
+        let identities = "store.db:block_identities.identities: the digest of block";
+        let of_blocks = |found: &&String| found.contains(identities);
+        let count = found.iter().filter(of_blocks).count();
+        assert_eq!(count, if is_withheld { 0 } else { 2 }, "{case}: {found:#?}");
+        for text in planted.iter().filter(|_| !is_withheld) {
+            let place = format!("store.db:tags.source_bytes: {text}");
+            assert!(
+                found.iter().any(|found| found.ends_with(&place)),
+                "{case}: {found:#?}"
+            );
+        }
+    }
+    // A state of the subagent's session that cannot be read counts as one that waits.
+    let (handler, store, dir) = with_a_child(false).await;
+    child_pass(&handler, GONE_ON).await;
+    rusqlite::Connection::open(store_file(&dir.path().join("data")))
+        .unwrap()
+        .execute(
+            "UPDATE cache_state SET meta='[]' WHERE session_id=?1",
+            [CHILD],
+        )
+        .unwrap();
+    assert!(store.load_transient_wait(CHILD).is_err());
+    let rows = reported("task", Some(CHILD));
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+    let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+    assert_eq!(found, BTreeSet::new());
+}
+
+/// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's
+/// session is asked of it as of any new one. A daemon that takes each stored block at that place for the report's own keeps
+/// it unasked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_report_that_comes_in_the_place_of_another_block_is_asked_about() {
+    for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+        let (handler, store, _dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported("task", Some(CHILD));
+        let mut before = rows.clone();
+        let text = json!({ "type": "text", "text": "I look." });
+        before[1]["parts"] = json!([{ "type": "step-start" }, text, text]);
+        pass(&handler, request("opencode", &before[..2], 0, 1_000)).await;
+        let kinds = |stored: &[BlockIdentity]| -> Vec<String> {
+            stored.iter().map(|block| block.kind_tag.clone()).collect()
+        };
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"]), ["opaque", "text", "text"]);
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"])[2], "tool_result");
+        let is_the_word = stored["m1"][2].byte_fingerprint == TRANSIENT_DIGEST;
+        assert_eq!(is_the_word, is_withheld, "{child:?}");
+    }
+}
+
+/// A report whose own tool is listed as well stays withheld once `task` is off the list, though its subagent has gone on by
+/// then, also where the harness folds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tasks_direct_report_stays_withheld_once_its_tool_is_off_the_list() {
+    let rows = reported("task", Some(CHILD));
+    for is_native in [false, true] {
+        for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+            let (handler, store, dir) = with_a_child(is_native).await;
+            let list = |tools: &[&str]| {
+                let bindings = handler.bindings.lock().unwrap();
+                let mut bound = bindings.get(&test_route(7)).unwrap().clone();
+                drop(bindings);
+                bound.config = keeping(listed(tools));
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+            };
+            list(&[VAULT, "task"]);
+            child_pass(&handler, child).await;
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            child_pass(&handler, GONE_ON).await;
+            list(&[VAULT]);
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            let is_the_word = report.is_some_and(|one| one.byte_fingerprint == TRANSIENT_DIGEST);
+            let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+            let is_kept = !is_withheld && is_native;
+            let is_the_report = |found: &String| found.ends_with(RESULT);
+            assert_eq!(found.iter().any(is_the_report), is_kept, "{found:#?}");
+            // The model's answer to a listed tool's result is withheld too, whoever folds.
+            assert!(!is_withheld || found.is_empty(), "{found:#?}");
+            // A plain result of a listed tool has the word too where Eidnara folds, and it stays.
+            assert_eq!(
+                is_the_word,
+                is_withheld || !is_native,
+                "{is_native}, {child:?}"
+            );
+        }
+    }
+}
+
+/// The class of a report is the one that its first stored row has, whatever its subagent's session does later. A kept one
+/// that was the turn's newest message has no row yet, so the next pass decides. A reset deletes the row of a kept one, and a
+/// session that the harness folds has none, so there each pass asks again. A daemon that asks at each pass, or that never asks
+/// twice, fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
+    let rows = reported("task", Some(CHILD));
+    // Who folds; what the subagent has done at the first pass; whether the report was the turn's newest message then, and
+    // whether the folds are reset behind it; whether the report is withheld at the first pass and at the second.
+    for (is_native, child, is_newest, is_reset, withheld) in [
+        (false, WAITING, false, false, [true, true]),
+        (false, WAITING, true, false, [true, true]),
+        (false, WAITING, false, true, [true, true]),
+        (true, WAITING, false, false, [true, true]),
+        (false, GONE_ON, false, false, [false, false]),
+        (false, GONE_ON, true, false, [false, true]),
+        (false, GONE_ON, false, true, [false, true]),
+        (true, GONE_ON, false, false, [false, true]),
+    ] {
+        let case = format!("{is_native}, {child:?}, {is_newest}, {is_reset}");
+        let (handler, store, _dir) = with_a_child(is_native).await;
+        let is_withheld = || {
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            report.is_some_and(|report| report.byte_fingerprint == TRANSIENT_DIGEST)
+        };
+        child_pass(&handler, child).await;
+        let mut first = request("opencode", &rows[..2], 0, 1_000);
+        first["mid_turn"] = json!(is_newest);
+        pass(&handler, first).await;
+        assert_eq!(is_withheld(), withheld[0], "{case}");
+        if is_reset {
+            let version = store.load(SESSION).unwrap().row_version;
+            store.reset_session_for_recomp(SESSION, version).unwrap();
+        }
+        // The other way round now: a waiting subagent has gone on, and one that had gone on waits again.
+        let again = [GONE_ON, &[("c3", "step, call vault")]].concat();
+        let next = if withheld[0] { GONE_ON } else { &again };
+        child_pass(&handler, next).await;
+        assert_eq!(store.load_transient_wait(CHILD).unwrap(), !withheld[0]);
+        for _ in 0..2 {
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            assert_eq!(is_withheld(), withheld[1], "{case}");
+        }
+        child_pass(&handler, &[&again[..], &[("c4", "step, say")]].concat()).await;
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        assert_eq!(is_withheld(), withheld[1], "{case}, later");
     }
 }

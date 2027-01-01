@@ -67,15 +67,18 @@ export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): s
 }
 
 /**
- * The rows of the section on rules in that block, each without the handle ahead of it. A rule counts there alone and
- * whole: under work in progress, or named beside another row, it would no longer hold.
+ * The rows of the section on rules in that block, each without the handle ahead of it and the minute that stands behind
+ * the handle where the block lists a file. A rule counts there alone and whole: under work in progress, or named beside
+ * another row, it would no longer hold.
  */
 export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
         memoryBlock(request),
     )?.[1];
     // A row goes on in the lines below it that are indented.
-    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+: /, ""));
+    return (section ?? "")
+        .split(/\n(?! )/)
+        .map((row) => row.replace(/^\S+?(?: \[([\d-]{10}T[\d:]{5}Z|at an unknown time)\])?: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";
@@ -278,7 +281,7 @@ async function stateIn(
 }
 
 /** Waits until every message of the project's sessions has been read for memory, `count` of them at least. */
-async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
+export async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
     const identity = talk.identity(sessionId);
     let last: unknown;
     await waitFor(
@@ -322,7 +325,7 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
     const earlier = new Set(talk.peer.requests);
     talk.peer.conversationInputTokens = 3_000;
     const first = await ask(talk, "What is left to do here?");
-    const behindFold = await fold(talk, sessionId);
+    const behindFold = await foldAndRead(talk, sessionId);
     const requests = requestsFor(talk.peer).filter((request) => !earlier.has(request));
     return { first, requests, behindFold };
 }
@@ -346,10 +349,12 @@ export async function correctedSession(
     talk.peer.conversationInputTokens = 3_000;
     const sessionId = await stateIn(talk, [CORRECTED]);
     await inMemory(talk, sessionId, CORRECTED);
-    let [, folded] = await fold(talk, sessionId);
+    let [, folded] = await foldAndRead(talk, sessionId);
     const stands = () => folded && standingRules(folded).includes(shownAs(CORRECTED));
-    for (let looks = 1; looks < MAX_LOOKS && !stands(); looks += 1)
+    for (let looks = 1; looks < MAX_LOOKS && !stands(); looks += 1) {
         [, folded] = await foldMore(talk, sessionId, await segments(talk, sessionId));
+        await readForMemory(talk, sessionId, 0);
+    }
     const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
     const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
     await inMemory(talk, later, CORRECTION);
@@ -393,9 +398,20 @@ async function segments(talk: Talk, sessionId: string): Promise<number> {
 }
 
 /** Goes on in the open session until its history is folded, and returns two requests that use the fold. */
-async function fold(talk: Talk, sessionId: string): Promise<CapturedBedrockRequest[]> {
+export async function foldSession(
+    talk: Talk,
+    sessionId: string,
+): Promise<CapturedBedrockRequest[]> {
+    talk.peer.conversationInputTokens = 3_000;
     for (let turn = 1; turn <= 10; turn += 1) await ask(talk, `filler turn ${turn}: ${BALLAST}`);
     return foldMore(talk, sessionId, 0);
+}
+
+/** The next session can end the harness of this one, and with it a reading that is under way. So this waits for each. */
+async function foldAndRead(talk: Talk, sessionId: string): Promise<CapturedBedrockRequest[]> {
+    const behindFold = await foldSession(talk, sessionId);
+    await readForMemory(talk, sessionId, 0);
+    return behindFold;
 }
 
 /**
@@ -426,7 +442,5 @@ async function foldMore(
         throw new Error(
             `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
         );
-    // The next session can end the harness of this one, and with it a reading that is under way.
-    await readForMemory(talk, sessionId, 0);
     return behindFold;
 }

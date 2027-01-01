@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import {
+    existsSync,
+    lstatSync,
+    mkdirSync,
+    readdirSync,
+    realpathSync,
+    rmSync,
+    statSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
@@ -48,6 +56,8 @@ function read(file: string): Place | undefined {
 /** Pi makes the file with the first message, and nothing is noted until then. */
 export function noteOpened(opened: Omit<Place, "resolvedFile">): void {
     if (canBeAnothers(opened.sessionId) || !existsSync(opened.sessionFile)) return;
+    // Pi has a file of it again, so a later deletion of it is told of anew.
+    rmSync(toldFile(opened.sessionId), { force: true });
     const place = { ...opened, resolvedFile: realpathSync(opened.sessionFile) };
     const file = noteFile(place);
     if (read(file)) return;
@@ -95,4 +105,33 @@ export function goneSessions(
     const gone = all.filter((places) => places.every(isHere));
     gone.sort((a, b) => nameOf(b).localeCompare(nameOf(a)));
     return { gone, elsewhere: all.length - gone.length };
+}
+
+/** The mark of a gone session that an opening told of, with a prompt behind it. No note of a place ends as it does. */
+export const toldFile = (sessionId: string): string => join(directory(), `${hash(sessionId)}.told`);
+
+/**
+ * The ids of those of {@link goneSessions} that have no mark. Messages of such a session can still wait to be read for
+ * memory, an opening hands what waits to a model, and `/eidnara-forget` takes them only ahead of that.
+ */
+export function untoldGoneSessions(projectRoot: string, current: string): string[] {
+    return goneSessions(projectRoot, current)
+        .gone.flatMap(([place]) => (place ? [place.sessionId] : []))
+        .filter((sessionId) => !existsSync(toldFile(sessionId)));
+}
+
+/** Marks those of `told` that are still gone: `/eidnara-forget` can have taken the notes of one since. */
+export function noteGoneTold(projectRoot: string, current: string, told: readonly string[]): void {
+    for (const sessionId of untoldGoneSessions(projectRoot, current))
+        if (told.includes(sessionId)) writeFileAtomicSync(toldFile(sessionId), "");
+}
+
+/** What an opening behind a deletion says of `count` such sessions, in the place of reading what waits. */
+export function goneNotice(count: number): string {
+    const [which, them] = count === 1 ? ["a session", "it"] : [`${count} sessions`, "them"];
+    return (
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. ` +
+        "This opening reads none that wait, and your next message lets a model read them where one is named for it. " +
+        `To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`
+    );
 }

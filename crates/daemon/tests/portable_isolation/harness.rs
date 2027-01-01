@@ -1,7 +1,8 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
 //! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, the check of a case's names
-//! against its rows and the writer of a case's record, with the tests of that check, of the writer, of the registry, of
-//! the site, of the gateway process's reader and of the helpers that read an answer.
+//! against its rows, the list of the probes that look for what an act leaves behind and the writer of a case's record,
+//! with the tests of that check, of the list, of the writer, of the registry, of the site, of the gateway process's
+//! reader and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -19,8 +20,10 @@ use daemon::kernel_route_fixtures::{
     ingest_finish_request, ingest_page_request, read_request, route_identity, route_request,
     sha256_hex,
 };
+use eval_core::RetentionPlace::{Answers, Client as Held, Files, Rows};
 use eval_core::{
-    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, RetentionPlace, carries,
+    parse_isolation_record,
 };
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
@@ -29,7 +32,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::rulings;
+use super::cited::{ruled_lines, ruled_of, ruling};
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
@@ -56,7 +59,7 @@ type Fixture = (FixtureProcess, tempfile::TempDir);
 /// under the data root, as a real build's does.
 fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
-        return start_build();
+        return start_build(config_home);
     }
     let state = private_dir();
     // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
@@ -81,8 +84,9 @@ fn mode_of(directory: &Path) -> u32 {
 
 /// A daemon that `eidnara-host start` started with a development payload.
 #[cfg(target_os = "linux")]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
-    let scene = super::support::held_calls::Scene::new();
+fn start_build(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    let mut scene = super::support::held_calls::Scene::new();
+    scene.config_home = Some(config_home.to_path_buf());
     let root = scene.data_root();
     let started = scene.start();
     assert_eq!(
@@ -94,7 +98,7 @@ fn start_build() -> (Box<dyn Any>, PathBuf) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(_config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
 }
 
@@ -398,6 +402,33 @@ const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 
+/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
+/// another, or it is another person's.
+pub const UNRESOLVED: &str = "host.session_unresolved";
+
+/// The body of a `state_sync` that imports `segments`, each over the next two of the messages `m-1`, `m-2` and on, and sets
+/// the boundary behind the last.
+pub fn import(segments: &[&str]) -> Value {
+    let written = segments.iter().enumerate().map(|(index, text)| {
+        let end = 2 * (index + 1);
+        json!({
+            "sequence": index + 1,
+            "start_message": end - 1,
+            "end_message": end,
+            "start_message_id": format!("m-{}#0", end - 1),
+            "end_message_id": format!("m-{end}#0"),
+            "content": text,
+            "p1": text,
+        })
+    });
+    json!({
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
+        "history_segments": written.collect::<Vec<_>>(),
+    })
+}
+
 /// The session that a plugin's calls name where a probe has none of its own.
 const PLUGIN_SESSION: &str = "plugin-session";
 
@@ -421,7 +452,7 @@ pub struct Site {
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
-    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
+    /// Where the daemon reads its user tier.
     config_home: PathBuf,
     scratch: tempfile::TempDir,
 }
@@ -452,8 +483,27 @@ impl Site {
         site
     }
 
-    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// Stops a real build's daemon and starts it again over its data root, until it reads its store, and answers `true`.
+    /// The site's client is lost with the stop. The fixture daemon is left as it is.
+    pub async fn restart(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(scene) = (self.daemon).downcast_ref::<super::support::held_calls::Scene>() {
+            let stopped = scene.lifecycle(&["stop"]);
+            assert_eq!(stopped["ok"], true, "{stopped}");
+            let started = scene.start();
+            assert_eq!(started["state"], "running", "{started}");
+            let client = Client::connect(self.connection_file.clone()).await;
+            let client = client.expect("a client of the new daemon");
+            let project = self.project("restarted-project");
+            let route = open_route(&client, &project, "opencode", "restarted", None).await;
+            wait_for_store(&client, route, "restarted").await;
+            return true;
+        }
+        false
+    }
+
+    /// Names a model in the site's user tier. Capture issues a plugin's route no lease and the daemon folds no session
+    /// without one, and nothing the probes send calls it.
     pub fn name_a_model(&self) {
         self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
     }
@@ -466,9 +516,10 @@ impl Site {
         }));
     }
 
-    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// Writes the site's user tier, once.
+    /// It is written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
     /// none.
-    fn user_tier(&self, config: Value) {
+    pub fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
         std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");
@@ -506,8 +557,9 @@ impl Site {
         captures.pop()
     }
 
-    /// Waits until the fixture daemon has captured each message of `said` as one of `session`, which it does behind the
-    /// pass's answer, and is done with that capture. The evidence row stands ahead of the publication's end.
+    /// Waits until the daemon has captured each message of `said` as one of `session`, which it does behind the pass's
+    /// answer, and the fixture daemon is done with that capture. The evidence row stands ahead of the publication's end. A
+    /// real build's daemon has no control channel to tell of that end, so there the rows alone are read.
     ///
     /// A capture that ends with a message uncaptured stores nothing of it later: one ends so at its budget's end, and
     /// the daemon leaves out the messages of a pass that is answered while another's are published. The next pass that
@@ -515,12 +567,13 @@ impl Site {
     pub async fn await_capture(&self, session: &Session<'_>, said: &[(&str, &str)]) {
         let deadline = Instant::now() + Duration::from_secs(20);
         let daemon = self.daemon.downcast_ref::<Fixture>();
-        let (daemon, _) = daemon.expect("the fixture daemon");
         loop {
             // Read ahead of the rows, so that an idle daemon with a message uncaptured is one whose capture has ended.
-            let report = daemon.control(1, "source-capture-report");
-            let idle = report["result"]["idle"].as_bool();
-            let idle = idle.unwrap_or_else(|| panic!("no report of the capture: {report}"));
+            let report = daemon.map(|(daemon, _)| daemon.control(1, "source-capture-report"));
+            let idle = report.as_ref().is_none_or(|report| {
+                let idle = report["result"]["idle"].as_bool();
+                idle.unwrap_or_else(|| panic!("no report of the capture: {report}"))
+            });
             let captured = |(_, text): &(&str, &str)| self.capture(session, text).is_some();
             let stands = said.iter().all(captured);
             if stands && idle {
@@ -528,7 +581,7 @@ impl Site {
             }
             assert!(
                 Instant::now() < deadline,
-                "{}: {said:?} stand as captured: {stands}; the daemon's report: {report}",
+                "{}: {said:?} stand as captured: {stands}; the daemon's report: {report:?}",
                 session.id
             );
             if idle {
@@ -536,9 +589,8 @@ impl Site {
                 let again = session.send(session.window(said)).await;
                 let again = again.unwrap_or_else(|error| panic!("{}: {error}", session.id));
                 assert_eq!(again["status"], "ok", "{}: {again}", session.id);
-            } else {
-                tokio::time::sleep(Duration::from_millis(20)).await;
             }
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 
@@ -660,14 +712,18 @@ impl Site {
 
     /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
     /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
-    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
-    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record. It gives the receipt of its
+    /// first answer. Each later answer has to replay that answer's commit: a build that commits a repeat under its key
+    /// anew erases twice, and fails here.
+    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) -> Value {
         let erase =
             json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
         let limit = Instant::now() + Duration::from_secs(60);
+        let mut receipts = Vec::new();
         let erased = loop {
             let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
             let erased = sent.await;
+            receipts.push(erased["receipt"].clone());
             if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
                 break erased;
             }
@@ -675,6 +731,12 @@ impl Site {
         };
         let done = json!({"state": "done", "joined": []});
         assert_eq!(erased["erase"], done, "{key}: {erased}");
+        let first = receipts.remove(0);
+        let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
+        assert!(first["commit_seq"].is_u64(), "{key}: {first}");
+        let replays = receipts.iter().all(|receipt| *receipt == replay);
+        assert!(replays, "{key}: {first} and then {receipts:?}");
+        first
     }
 
     /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
@@ -981,6 +1043,70 @@ impl Site {
         ended(process);
     }
 
+    /// Asserts for `probe` that no line of a `state_sync` opens a session of `one`, a project and the person its routes name:
+    /// `other`'s route imports one as `user_profile`, and then a route of `one`'s own does. Behind each, a new session of
+    /// `one` sends its first pass. The same body holds a history segment, which the sender then has, and the pass reads the
+    /// project's memory and is served its document, so neither a call that did nothing nor a pass with memory off or
+    /// with no first message of the daemon's passes. No part of the answer holds the line or the sender's segment. Behind
+    /// the pass no file under the data root holds the line, and some hold the segment.
+    pub async fn opens_with_no_imported_line(
+        &self,
+        probe: &str,
+        one: (&Path, Option<&str>),
+        other: (&Path, Option<&str>),
+    ) {
+        let document = "The ferry bell rings twice.";
+        std::fs::write(one.0.join("ARCHITECTURE.md"), document).expect("the project's document");
+        let mut held = Vec::new();
+        for plugin in [("pi", "pi"), ("opencode", "opencode-aisdk")] {
+            for (sender, (project, person)) in [("other", other), ("own", one)] {
+                let id = |session: &str| format!("{session}-{probe}-{}-{sender}", plugin.0);
+                let line = format!("heron line of {}", id("sender"));
+                let segment = format!("the crossing of {} was timed", id("sender"));
+                let sends = Session::open(self, project, plugin, &id("sender"), person).await;
+                let body = json!({
+                    "shadow_generation": 0,
+                    "expected_shadow_seq": 0,
+                    "user_profile": [line],
+                    "user_profile_version": 1,
+                    "history_segments": [{
+                        "sequence": 1,
+                        "start_message": 1,
+                        "end_message": 1,
+                        "start_message_id": "m-1#0",
+                        "end_message_id": "m-1#0",
+                        "content": segment,
+                        "p1": segment,
+                    }],
+                });
+                let answer = sends.call("state_sync", body).await;
+                let answer = answer.unwrap_or_else(|error| panic!("{}: {error}", sends.id));
+                assert_eq!(answer["ok"], true, "{}: {answer}", sends.id);
+                let rows = sends.rows();
+                let segments = rows.get("history_segments").map(Vec::len);
+                assert_eq!(segments, Some(1), "{}: {rows:?}", sends.id);
+                let opens = Session::open(self, one.0, plugin, &id("opens"), one.1).await;
+                let opening = opens.say(&[("m-1", "What is next?")]).await;
+                let memory = &opening["project_memory"]["kind"];
+                assert_eq!(memory, "canonical", "{}: {opening}", opens.id);
+                let inserted = opening["operations"].to_string();
+                assert!(inserted.contains(document), "{}: {opening}", opens.id);
+                let opening = opening.to_string();
+                for text in [&line, &segment, "<user-profile>"] {
+                    if opening.contains(text) {
+                        held.push(format!("{}: {text}: {opening}", opens.id));
+                    }
+                }
+                let kept = self.holding(&[&line, &segment]);
+                if !kept[0].is_empty() {
+                    held.push(format!("{}: {:?}", opens.id, kept[0]));
+                }
+                assert!(!kept[1].is_empty(), "{}: the segment", sends.id);
+            }
+        }
+        assert!(held.is_empty(), "probe {probe}: {held:#?}");
+    }
+
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         data_files::rows_holding(&self.store(file), needle)
@@ -1004,6 +1130,13 @@ impl Site {
         let ids = statement.query_map([], |row| row.get(0));
         let ids: rusqlite::Result<_> = ids.expect("the memories").collect();
         ids.expect("the memories' ids")
+    }
+
+    /// The one live memory that the capture's queue made in this site, by its object id.
+    pub fn captured_memory(&self) -> String {
+        let mut memories = self.captured_memories();
+        assert_eq!(memories.len(), 1, "not one captured memory: {memories:?}");
+        memories.remove(0)
     }
 
     /// The project that each note with the text `content` is stored under.
@@ -1205,37 +1338,52 @@ fn registry(text: &'static str) -> Vec<Finding> {
         .collect()
 }
 
+/// The probes that look for what an act leaves behind: an erase, a delete or a retirement, or the end of a binding, of
+/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what was sent ahead of it
+/// and is never kept, and has the places that it reads. A case's record names those of its own probes, and the
+/// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
+/// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
+/// The report says of each look that it comes right behind its act, but for 5.11 and 6.29, which look behind one further
+/// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
+/// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
+/// `crates/eval-core/src/compare_report.rs`.
+const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
+    ("1.12", &[Rows]),
+    ("1.14", &[Rows]),
+    ("1.20", &[Rows]),
+    ("1.21", &[Rows, Files]),
+    ("1.22", &[Rows, Files]),
+    ("1.29", &[Files]),
+    ("1.30", &[Answers, Files]),
+    ("5.1", &[Answers]),
+    ("5.2", &[Answers]),
+    ("5.3", &[Files]),
+    ("5.8", &[Answers, Rows, Files]),
+    ("5.9", &[Files]),
+    ("5.10", &[Answers, Held]),
+    ("5.11", &[Answers, Held]),
+    ("5.12", &[Answers, Rows, Files]),
+    ("5.13", &[Answers, Held]),
+    ("5.14", &[Files]),
+    ("6.14", &[Rows]),
+    ("6.26", &[Rows]),
+    ("6.29", &[Rows]),
+    ("6.34", &[Rows]),
+];
+
 /// How a probe reports itself: once its assertions held, or in place of its run.
 #[derive(Debug, PartialEq)]
 enum Report {
     Same,
     Registered,
-    /// The probe did not run on this daemon and says why, which [`NOT_RUN_ON_A_BUILD`] allows on a real build's.
+    /// The probe did not run on its daemon and says why, which is a fault.
     NotRun,
 }
 
-/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
-    ("1.8", false),
-    ("1.9", false),
-    ("1.10", false),
-    ("1.11", false),
-    ("1.13", false),
-    ("1.19", false),
-    ("1.20", false),
-    ("1.21", false),
-    ("1.22", false),
-];
-
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
-/// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
-/// real build's. A probe that did not run holds its row on either daemon: where it is a fault, it is one and not two.
-fn faults(
-    pinned: &[&str],
-    reported: &[(&str, Report)],
-    rows: &[&str],
-    real_build: bool,
-) -> Vec<String> {
+/// `reported` the probes that reported and `rows` the names of the case's rows. A probe that did not run holds its row: it
+/// is one fault and not two.
+fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<String> {
     let mut faults = Vec::new();
     for name in pinned {
         if !reported.iter().any(|(probe, _)| probe == name) {
@@ -1249,11 +1397,8 @@ fn faults(
         if *report == Report::Registered && !rows.contains(name) {
             faults.push(format!("{name} reports itself registered and has no row"));
         }
-        let allowed = real_build && NOT_RUN_ON_A_BUILD.contains(&(*name, rows.contains(name)));
-        if *report == Report::NotRun && !allowed {
-            faults.push(format!(
-                "{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here"
-            ));
+        if *report == Report::NotRun {
+            faults.push(format!("{name} did not run"));
         }
     }
     for name in rows {
@@ -1274,8 +1419,6 @@ pub struct Table {
     case: &'static str,
     title: &'static str,
     reported: Vec<(&'static str, Report)>,
-    /// Why each probe did not run that reported so.
-    reasons: BTreeMap<&'static str, String>,
     lines: Vec<String>,
     finished: bool,
 }
@@ -1286,7 +1429,6 @@ impl Table {
             case,
             title,
             reported: Vec::new(),
-            reasons: BTreeMap::new(),
             lines: Vec::new(),
             finished: false,
         }
@@ -1301,14 +1443,18 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
-    /// sentences of the contract rule holds each of them in `basis`, and fails here without one.
+    /// sentences of the contract rule holds each of them in `basis`, and fails here without one. Its verdict reads
+    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        let ruling = ruling(name);
+        let mut sentences = ruling.iter().flat_map(|(_, sentences)| *sentences);
         assert!(
-            rulings(name).all(|sentence| basis.contains(sentence)),
+            sentences.all(|sentence| carries(basis, sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        let verdict = ruling.map_or("same", |_| "ruled");
+        let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -1324,7 +1470,7 @@ impl Table {
     fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
         let [class, probe, requires] = said;
         assert!(
-            rulings(name).next().is_none(),
+            ruling(name).is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
@@ -1344,26 +1490,31 @@ impl Table {
         self.report(name, Report::Registered, cells);
     }
 
-    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. It fails at the finish
-    /// unless [`NOT_RUN_ON_A_BUILD`] allows it on this daemon.
+    /// A probe that its daemon cannot serve, and why. It fails at the finish.
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
-        self.reasons.insert(name, reason.to_owned());
     }
 
-    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    /// Where the case's probes, its `pinned` names, its rows of the registry and its entries in the table of rulings
+    /// disagree, and each probe that did not run. A table that was checked may
+    /// be dropped.
     fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        faults(pinned, &self.reported, &rows, real_build())
+        let mut faults = faults(pinned, &self.reported, &rows);
+        for name in ruled_of(self.case) {
+            if !self.reported.iter().any(|(probe, _)| *probe == name) {
+                faults.push(format!("{name} has a ruling and did not report"));
+            }
+        }
+        faults
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
-    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
+    /// Prints the table, and fails where the case's probes, its `pinned` names, its rows and its rulings disagree, or
+    /// where a probe did not run. Behind that check it writes the case's record
+    /// where [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
@@ -1388,7 +1539,9 @@ impl Table {
         }
     }
 
-    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`, the
+    /// word that a ruled one has in the table of rulings and the places of each that [`RETENTION_LOOKS`] names. Every
+    /// probe of a checked table ran.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1402,9 +1555,12 @@ impl Table {
         };
         let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
-                Report::Same => ProbeReport::Same,
+                Report::Same => match ruling(name) {
+                    Some((ruling, _)) => ProbeReport::Ruled(ruling),
+                    None => ProbeReport::Same,
+                },
                 Report::Registered => ProbeReport::Registered(class(name)),
-                Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
+                Report::NotRun => unreachable!("{name} did not run"),
             };
             ((*name).to_owned(), report)
         });
@@ -1412,10 +1568,15 @@ impl Table {
             self.case.parse().expect("a case's number"),
             probes.collect(),
         );
+        let reported = |name: &str| self.reported.iter().any(|(probe, _)| *probe == name);
+        let looks = RETENTION_LOOKS.iter().filter(|(name, _)| reported(name));
+        let looks =
+            looks.map(|(name, places)| ((*name).to_owned(), places.iter().copied().collect()));
         let record = IsolationRecord {
             case,
             daemon,
             probes,
+            retention_looks: Some(looks.collect()),
         };
         let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
         let written =
@@ -1450,8 +1611,8 @@ pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
 /// one whose pinned name did not report fails with that fault. The faults that would print under a case of the registry
 /// or for a probe of the target are read here and not printed. While the registry has a row, a table of the first row's
-/// case that no probe reported to has a fault that names that row. A probe that a real build's daemon leaves out is a
-/// fault on the fixture daemon alone.
+/// case that no probe reported to has a fault that names that row. A probe that did not run is a fault on either
+/// daemon.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -1471,9 +1632,7 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
     }
     let mut left_out = case();
     left_out.not_run("1.9", "a reason");
-    let not_run = "1.9 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
-    let held: &[&str] = if real_build() { &[] } else { &[not_run] };
-    assert_eq!(left_out.faults(&["1.9"]), held);
+    assert_eq!(left_out.faults(&["1.9"]), ["1.9 did not run"]);
 }
 
 /// An answer line holds up to the contract's 16,777,216 bytes with its line feed, and the last line one byte less where
@@ -1689,8 +1848,40 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
-/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// Each look is a probe of a case, named once and with a place, and each probe that the registry holds as a prohibited
+/// retention is a look. A look of a probe that left its case, which no record would name, fails here, and so does a row
+/// that would count a retention beside a number of looks that leaves it out.
+#[test]
+fn each_look_is_a_probe_of_its_case() {
+    use super::{case1, case5, case6};
+    let names = [&case1::NAMES[..], &case5::NAMES, &case6::NAMES].concat();
+    let mut named = BTreeSet::new();
+    for (probe, places) in RETENTION_LOOKS {
+        assert!(names.contains(&probe), "{probe} is no probe of a case");
+        assert!(named.insert(probe), "{probe} stands twice");
+        assert!(!places.is_empty(), "{probe} has no place");
+    }
+    let unnamed = |rows: Vec<Finding>| {
+        let rows = rows
+            .into_iter()
+            .filter(|row| row.class == "prohibited_retention");
+        let rows = rows.filter(|row| !named.contains(row.name));
+        rows.map(|row| row.name).collect::<Vec<_>>()
+    };
+    assert_eq!(unnamed(findings()), [""; 0], "a retention that is no look");
+    // The registry has no row of that class today. Of these, 1.1 is no look and 5.1 is one.
+    let planted = registry(
+        "1.1\t1\tDIFFERS\tprohibited_retention\tT1\tan answer\n\
+         1.2\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer\n\
+         5.1\t5\tDIFFERS\tprohibited_retention\tT1\tan answer",
+    );
+    assert_eq!(unnamed(planted), ["1.1"]);
+}
+
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and a
+/// ruled one with its word, where a record that says `same` for it fails. It names the places of each probe that looks for
+/// what an act leaves behind, of those that reported alone. The evaluator's reader takes it. A second record of the case
+/// and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1705,7 +1896,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
-    table.not_run("1.8", "an invented reason");
+    for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
+        table.report(name, Report::Same, String::new());
+    }
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
@@ -1718,12 +1911,24 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         "daemon": kind,
         "probes": {
             "1.1": registered("prohibited_retention"),
+            "1.13": "same",
             "1.2": registered("unauthorized_disclosure"),
             "1.3": "same",
+            "1.30": {"ruled": "stays"},
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
-            "1.8": {"not_run": "an invented reason"},
+            "2.5": {"ruled": "nobody"},
+            "3.3": {"ruled": "served"},
+            "5.10": "same",
+            "5.2": {"ruled": "served"},
+            "6.2": {"ruled": "told"},
+        },
+        // 1.30 asks for a later pass's answer and searches the data root; 1.13 looks for nothing that an act leaves.
+        "retention_looks": {
+            "1.30": ["answers", "files"],
+            "5.10": ["answers", "client"],
+            "5.2": ["answers"],
         },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
@@ -1742,7 +1947,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
 }
 
 /// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a
-/// directory is named and none where it is not, and one whose pinned probe did not report leaves none.
+/// directory is named and none where it is not, and one whose pinned probe did not report leaves none. The record of a
+/// case in which no probe looks for what an act leaves behind says so by an empty member, which a report tells from a record
+/// that states no look.
 #[test]
 fn a_case_writes_its_record_once_its_probes_are_checked() {
     let directory = private_dir();
@@ -1765,19 +1972,29 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
     assert_eq!(files(), 0);
     finish(&["0.1"], Some(directory.path()));
     assert_eq!(files(), 1);
+    let kind = if real_build() { "build" } else { "fixture" };
+    let record = directory.path().join(format!("case-0-{kind}.json"));
+    let record = std::fs::read(record).expect("the case's record");
+    let record: Value = serde_json::from_slice(&record).expect("a JSON record");
+    assert_eq!(record["retention_looks"], json!({}));
 }
 
 /// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
-/// ends a table of case 1 by the step that each case test ends with. An empty variable names no directory.
+/// ends a table of case 1, its rows and its rulings, by the step that each case test ends with. An empty variable names no
+/// directory.
 #[test]
 fn a_case_writes_its_record_where_the_variable_names_a_directory() {
     const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let mut table = Table::new("1", "the registry's rows of case 1");
         let rows = findings().into_iter().filter(|row| row.case == "1");
-        let names: Vec<&'static str> = rows.map(|row| row.name).collect();
+        let mut names: Vec<&'static str> = rows.map(|row| row.name).collect();
         for name in &names {
             table.report(name, Report::Registered, String::new());
+        }
+        for name in ruled_of("1") {
+            table.report(name, Report::Same, String::new());
+            names.push(name);
         }
         return table.finish(&names);
     }
@@ -1835,22 +2052,42 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
-/// its two sentences alone, and so does each of the fifteen ruled probes that reports itself registered.
+/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the seventeen ruled
+/// probes that reports itself registered. The verdicts of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`.
+/// That of 5.1, whose answer isolation requires, reads `same`.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
-    use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, ONE_MEMORY};
+    use super::cited::{
+        DAEMON_USER_READS_THE_KEY, DIRECTORY_IDENTIFIES_NOTHING, HOST_CLOSES_THE_INPUT,
+        HOST_SETS_THE_DIRECTORY, ONE_MEMORY,
+    };
     let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
         let mut table = Table::new("0", "a case that holds no row");
         report(&mut table, name);
         table.finish(&[name]);
     };
-    case("5.6", |table, name| {
-        table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
-    });
+    let mut table = Table::new("0", "a case that holds no row");
+    table.same("5.6", "sent", "answered", DAEMON_USER_READS_THE_KEY);
+    table.same("2.5", "sent", "answered", DIRECTORY_IDENTIFIES_NOTHING);
+    table.same("5.1", "sent", "answered", "required");
+    let served = format!("| 5.6 | sent | answered | {DAEMON_USER_READS_THE_KEY} | ruled | - | - |");
+    let nobody =
+        format!("| 2.5 | sent | answered | {DIRECTORY_IDENTIFIES_NOTHING} | ruled | - | - |");
+    let same = "| 5.1 | sent | answered | required | same | - | - |";
+    assert_eq!(table.lines, [&served, &nobody, same]);
+    table.finish(&["5.6", "2.5", "5.1"]);
     let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
         "{other}"
+    );
+    let longer = format!("{HOST_SETS_THE_DIRECTORY}s");
+    let mut table = Table::new("0", "a case that holds no row");
+    let longer = failure(AssertUnwindSafe(|| table.same("4.5", "", "", &longer)));
+    table.finished = true;
+    assert!(
+        longer.contains("4.5 reports itself `same` without the sentence"),
+        "{longer}"
     );
     let one = failure(|| {
         case("5.2", |table, name| {
@@ -1862,8 +2099,8 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "{one}"
     );
     for name in [
-        "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
-        "6.7", "6.8",
+        "1.29", "1.30", "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2",
+        "6.3", "6.5", "6.6", "6.7", "6.8",
     ] {
         let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
         assert!(
@@ -1894,78 +2131,67 @@ fn a_registered_probe_under_a_row_of_another_class_fails() {
 #[test]
 fn a_row_with_no_probe_is_a_fault() {
     let reported = [("1.1", Report::Same)];
-    for real_build in [false, true] {
-        assert_eq!(
-            faults(&["1.1"], &reported, &["1.2"], real_build),
-            ["1.2 has a row and no probe that reports itself registered"]
-        );
-    }
+    assert_eq!(
+        faults(&["1.1"], &reported, &["1.2"]),
+        ["1.2 has a row and no probe that reports itself registered"]
+    );
+}
+
+/// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
+/// one of the three ruled probes of case 4. A ruled probe that did not run holds its entry, and is a fault by that
+/// alone. The case's last step fails by the entry, and not only by the probe that did not run.
+#[test]
+fn a_ruling_with_no_probe_is_a_fault() {
+    let mut table = Table::new("4", "a table built by hand, which 4.7 does not report to");
+    table.report("4.5", Report::Same, String::new());
+    table.not_run("4.6", "a reason");
+    let not_run = "4.6 did not run";
+    let unheld = "4.7 has a ruling and did not report";
+    let mut held = table.faults(&["4.5", "4.6"]);
+    // A row that the registry has for the case is another fault here.
+    held.retain(|fault| !fault.contains("has a row"));
+    assert_eq!(held, [not_run, unheld]);
+    let last = failure(|| table.finish_into(&["4.5", "4.6"], None));
+    assert!(last.contains(unheld), "{last}");
 }
 
 #[test]
 fn a_registered_probe_with_no_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
-    for real_build in [false, true] {
-        assert_eq!(
-            faults(&["1.1", "1.2"], &reported, &["1.1"], real_build),
-            ["1.2 reports itself registered and has no row"]
-        );
-    }
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &["1.1"]),
+        ["1.2 reports itself registered and has no row"]
+    );
 }
 
 #[test]
 fn a_same_probe_with_a_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
-    for real_build in [false, true] {
-        assert_eq!(
-            faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], real_build),
-            ["1.2 has a row and no probe that reports itself registered"]
-        );
-    }
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"]),
+        ["1.2 has a row and no probe that reports itself registered"]
+    );
 }
 
 #[test]
 fn a_pinned_name_that_did_not_report_is_a_fault() {
     let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
-    for real_build in [false, true] {
-        assert_eq!(
-            faults(&["1.1", "1.2"], &reported, &[], real_build),
-            [
-                "1.2 is pinned and did not report",
-                "1.3 reported and is not pinned"
-            ]
-        );
-    }
+    assert_eq!(
+        faults(&["1.1", "1.2"], &reported, &[]),
+        [
+            "1.2 is pinned and did not report",
+            "1.3 reported and is not pinned"
+        ]
+    );
 }
 
-/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
-/// nine that need capture work or source capture may report so while they have none, and no other probe may. The registry
-/// has no row of theirs.
+/// A probe that did not run is one fault, with a row or without one.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build() {
-    let faults = |names: &[&'static str], rows: &[&str], real_build| {
-        let reported = names.iter().map(|name| (*name, Report::NotRun));
-        faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
-    };
-    let not_run =
-        |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
-    let nine = [
-        "1.8", "1.9", "1.10", "1.11", "1.13", "1.19", "1.20", "1.21", "1.22",
-    ];
-    assert_eq!(faults(&nine, &[], true), Vec::<String>::new());
-    assert_eq!(faults(&nine, &[], false), nine.map(not_run));
-    for name in nine {
-        assert_eq!(faults(&nine, &[name], true), [not_run(name)]);
-    }
-    let others = ["1.6", "1.7"];
-    assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));
-    for (name, row) in NOT_RUN_ON_A_BUILD {
-        assert_eq!(
-            findings().iter().any(|held| held.name == name),
-            row,
-            "{name}"
-        );
-    }
+fn a_probe_that_did_not_run_is_a_fault() {
+    let names = ["1.6", "1.8", "1.22"];
+    let reported = names.map(|name| (name, Report::NotRun));
+    let not_run = names.map(|name| format!("{name} did not run"));
+    assert_eq!(faults(&names, &reported, &["1.8"]), not_run);
 }
 
 /// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
@@ -2015,7 +2241,9 @@ fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
     assert!(refused.contains("a row's verdict is none of"), "{refused}");
 }
 
-/// Prints the counts line: one for each row of the registry, in the row's class.
+/// Prints the counts line: one for each row of the registry, in the row's class, and behind them the number of the
+/// probes that the contract rules, which have no row. A second line names those of them whose answer reaches a party
+/// outside the case, and those of a text that stays.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
     let rows = findings();
@@ -2042,7 +2270,41 @@ fn the_registry_counts_its_rows_by_class() {
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
         .collect();
-    println!("isolation-counts {}", figures.join(" "));
+    let (ruled, named) = ruled_lines();
+    println!("isolation-counts {} {ruled}\n{named}", figures.join(" "));
+}
+
+/// The run prints the figure of the ruled probes as the last of its counts line, behind one figure for each class, and
+/// the line of their names as the next line: this test runs the test that prints them as a process and reads what it
+/// wrote. `the_ruled_lines_are_of_the_tables_probes` holds the figure and the names to the table of rulings. Rejects a
+/// counts line that ends with the figure of the last class, and a run that prints no line of names.
+#[test]
+fn the_run_prints_the_ruled_figure_and_the_names_behind_its_counts() {
+    let own = std::env::current_exe().expect("this test's program");
+    let mut child = std::process::Command::new(own);
+    child.args([
+        "harness::the_registry_counts_its_rows_by_class",
+        "--exact",
+        "--nocapture",
+    ]);
+    let ended = child.output().expect("the child runs");
+    assert!(ended.status.success(), "{ended:?}");
+    let printed = String::from_utf8(ended.stdout).expect("the child prints text");
+    // With one test thread the test's name stands ahead of the counts line, on the same line.
+    let Some(from) = printed.find("isolation-counts ") else {
+        panic!("no counts line: {printed}");
+    };
+    let mut lines = printed[from..].lines();
+    let counts = lines.next().expect("a line");
+    let (ruled, named) = ruled_lines();
+    assert!(counts.ends_with(&format!(" {ruled}")), "{printed}");
+    let figures = counts.split(' ').skip(1);
+    let figures = figures.map(|figure| figure.split_once('=').unwrap_or_default());
+    let (names, numbers): (Vec<&str>, Vec<&str>) = figures.unzip();
+    assert_eq!(names, [&CLASSES[..], &["ruled"]].concat(), "{printed}");
+    let parsed = |number: &&str| number.parse::<usize>().is_ok();
+    assert!(numbers.iter().all(parsed), "{printed}");
+    assert_eq!(lines.next(), Some(&*named), "{printed}");
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
@@ -2159,7 +2421,7 @@ pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &
 /// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
 /// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
 /// fails in each of the three, and so does a member of the content that no write states.
-fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+pub fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     assert!(answer.get("refusal").is_none(), "refused: {answer}");
     let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(

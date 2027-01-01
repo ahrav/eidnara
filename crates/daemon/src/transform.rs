@@ -30,7 +30,7 @@ use crate::injection::{
     capture_todo_state_on_bust, id_digest, injection_pending_after_capture, is_synthetic_todo_id,
     note_the_place_of_the_list,
 };
-use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
     m1_revision_signal_timed, note_block, settle_note_anchors,
@@ -249,6 +249,8 @@ pub struct ServedMessage {
     nesting_depth: usize,
     /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
     holds_an_answer: bool,
+    /// The ids of the calls whose results are withheld in it.
+    withheld_results: Box<[String]>,
 }
 
 impl ServedMessage {
@@ -338,6 +340,13 @@ impl ServedMessage {
                     _ => true,
                 }
         });
+        let withheld = projected.iter().filter(|block| block.transient);
+        let withheld_results = withheld.filter_map(|block| match block.wire.kind() {
+            wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+        let withheld_results: Box<[String]> = withheld_results.collect();
+        let ids: usize = withheld_results.iter().map(String::capacity).sum();
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
         let retained_bytes =
@@ -346,9 +355,10 @@ impl ServedMessage {
             message,
             canonical_bytes,
             block_fingerprints,
-            retained_bytes,
+            retained_bytes: retained_bytes + size_of_val(&*withheld_results) + ids,
             nesting_depth,
             holds_an_answer,
+            withheld_results,
         }
     }
 
@@ -613,10 +623,8 @@ pub struct ProducerContext<'a> {
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
     pub history_budget_tokens: f64,
-    pub user_profile_budget_tokens: f64,
     pub memory_enabled: bool,
-    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory and
-    /// user-profile blocks.
+    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory block.
     pub memory_auto_inject: bool,
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
@@ -1676,7 +1684,9 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
+/// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -3446,7 +3456,7 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
@@ -3492,7 +3502,9 @@ fn served_output_fingerprints(
                             repeats_its_call(tool_name)
                         }
                         _ => true,
-                    });
+                    })
+                || matches!(block.kind(), wire::BlockKind::ToolResult { id, .. }
+                    if message.withheld_results.contains(id));
             let (content_hash, serialized_len) = match is_withheld {
                 true => (TRANSIENT_DIGEST, 0),
                 // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
@@ -3898,22 +3910,11 @@ struct AdditiveM0Composition {
 }
 
 fn compose_additive_m0(
-    store: &MemoryStore,
     session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
-) -> Result<AdditiveM0Composition, TransformError> {
+) -> AdditiveM0Composition {
     let (selected_memories, row_handle) = ctx.project_memory_block();
-    let user_profile = if ctx.injects_memory() {
-        store.load_active_user_memories()?
-    } else {
-        Vec::new()
-    };
-    let user_profile = trim_user_profile_to_budget(
-        user_profile,
-        ctx.user_profile_budget_tokens,
-        crate::decay_render::counting(estimate_tokens),
-    );
     let mut docs = if ctx.inject_docs {
         read_project_docs_canonical(ctx.project_directory, ctx.project_doc_files)
     } else {
@@ -3923,7 +3924,6 @@ fn compose_additive_m0(
     let mut m0_bytes = render_m0(
         &M0Inputs {
             project_docs: &docs.rendered_block,
-            user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
             names_left_out: false,
@@ -3937,9 +3937,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition {
+    AdditiveM0Composition {
         m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
-    })
+    }
 }
 
 fn apply_additive_only(
@@ -4245,7 +4245,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(&req.session_id, ctx, estimate_tokens);
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -4324,11 +4324,8 @@ fn apply_additive_only(
                 &req.session_id,
                 &additive_meta,
                 meta.expiry_cutoff_ms,
-                ctx.injects_memory(),
-                ctx.user_profile_budget_tokens,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
-                crate::token_cache::cached_estimate_tokens,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -4336,7 +4333,6 @@ fn apply_additive_only(
             let Some(m1_body) = m1.body.as_deref() else {
                 return Err(TransformError::HistorySegmentSetMoved);
             };
-            let profile_rendered = m1.profile_rendered;
             core.step(PassInput {
                 proposed: cache_stability::Action::Soft,
                 boundary_present: "-".to_string(),
@@ -4360,9 +4356,6 @@ fn apply_additive_only(
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
-            if profile_rendered {
-                meta.m1_user_profile_version = meta.user_profile_version;
-            }
             meta.m1_pending_since_ms = None;
             meta.soft_refresh_pending = false;
             commit_history_segment_max_seq = Some(applied_m1_signal.max_history_segment_seq);
@@ -5244,9 +5237,6 @@ fn apply_once(
     let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
-    let memory_gate_digest_transition = !ctx.memory_enabled
-        && !loaded.meta.memory_disabled
-        && current_m1_digest != loaded.meta.m1_revision;
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
@@ -5760,9 +5750,11 @@ fn apply_once(
         &identity_enforcement,
         &held_edits,
     );
-    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
-    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
+    // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
         && let Some(vector) = projection.identity_by_mid.get(mid)
+        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -5777,7 +5769,7 @@ fn apply_once(
             // A shell line of the user's needs no row to be known again, as an answer does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
-                    || !req.transient_answers.include(&message.mid))
+                    || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -5968,7 +5960,6 @@ fn apply_once(
         history_budget_tokens: ctx.history_budget_tokens,
         covered_system_messages: &[],
         inject_memory: ctx.injects_memory(),
-        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
         inject_docs: ctx.inject_docs,
         project_doc_files: ctx.project_doc_files,
         document_reads: ctx.document_reads,
@@ -6195,7 +6186,6 @@ fn apply_once(
                                     history_budget_tokens: ctx.history_budget_tokens,
                                     covered_system_messages: &recut_covered_system_messages,
                                     inject_memory: ctx.injects_memory(),
-                                    user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                                     inject_docs: ctx.inject_docs,
                                     project_doc_files: ctx.project_doc_files,
                                     document_reads: ctx.document_reads,
@@ -6366,12 +6356,11 @@ fn apply_once(
                     &req.session_id,
                     &meta,
                     meta.expiry_cutoff_ms,
-                    ctx.injects_memory(),
-                    ctx.user_profile_budget_tokens,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
-                    crate::token_cache::cached_estimate_tokens,
                 )?;
+                #[cfg(test)]
+                run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
                 note_deliveries = m1.note_deliveries.clone();
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
@@ -6422,7 +6411,6 @@ fn apply_once(
                             history_budget_tokens: ctx.history_budget_tokens,
                             covered_system_messages: &covered_system_messages,
                             inject_memory: ctx.injects_memory(),
-                            user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                             inject_docs: ctx.inject_docs,
                             project_doc_files: ctx.project_doc_files,
                             document_reads: ctx.document_reads,
@@ -6626,13 +6614,15 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
-                    if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = m1_digest(&applied_m1_signal);
-                    }
+                    // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
+                    // moves the next pass's digest.
+                    meta.m1_revision = if m1_body == M1_PLACEHOLDER {
+                        current_m1_digest
+                    } else {
+                        m1_digest(&applied_m1_signal)
+                    };
+                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
-                    if m1.profile_rendered {
-                        meta.m1_user_profile_version = loaded.meta.user_profile_version;
-                    }
                     meta.m1_pending_since_ms = None;
                 }
             }
@@ -7569,7 +7559,7 @@ fn enforce_block_identity(
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
-        // No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's. One that is stored is of a pass
+        // No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld. One that is stored is of a pass
         // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
         // that can compare the two: it takes the identity away.
         let is_provisional = provisional_tail_mid == Some(mid.as_str());
@@ -7768,8 +7758,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results, and those of its transient shell lines, by which none is told. A pass of a session that the harness folds
-/// writes no other.
+/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
+/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7795,7 +7785,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session writes those of its transient answers and of its transient shell lines alone ([`new_answer_identities`]).
+/// native-folds session writes those alone that [`new_answer_identities`] names.
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -7827,7 +7817,7 @@ fn apply_ingress_identities(
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's, so that one says nothing here.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -8833,6 +8823,9 @@ fn covered_system_messages_for_coverage(
         .live_messages()
         .filter(|message| message.ck.role == "system" && covered(message.ordinal))
     {
+        // A result that stays withheld under another list is one of a tool that this one does not name.
+        let every = (req.transient_answers.include(&message.mid)).then(TransientTools::every);
+        let tools = every.as_ref().unwrap_or(tools);
         let Some(content) = system_content_for_m0(&message.ck, tools) else {
             continue;
         };
@@ -16774,7 +16767,6 @@ pub(crate) mod tests {
             note_project_path: project,
             project_directory: dir,
             history_budget_tokens: 60_000.0,
-            user_profile_budget_tokens: 4_000.0,
             memory_enabled: true,
             memory_auto_inject: true,
             inject_docs: true,
@@ -16837,23 +16829,31 @@ pub(crate) mod tests {
         serde_json::to_string(response.messages()).unwrap()
     }
 
+    /// Lays `line` in the stored m0 of `session` as the user's profile, where an earlier build put it: at the start, or right
+    /// behind the project's documents.
+    pub(crate) fn lay_profile_in_stored_m0(store: &MemoryStore, session: &str, line: &str) {
+        let loaded = store.load(session).unwrap();
+        let mut core = loaded.core.clone();
+        let mut units = core.frozen_units.iter_mut();
+        let m0 = &mut units.find(|unit| unit.key == "m0").unwrap().frozen_payload;
+        let documents = "</project-docs>\n\n";
+        let at = m0.find(documents).map_or(0, |at| at + documents.len());
+        m0.insert_str(
+            at,
+            &format!("<user-profile>\n- {line}\n</user-profile>\n\n"),
+        );
+        store
+            .commit(session, loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+    }
+
     #[test]
-    fn auto_inject_off_composes_m0_without_either_memory_block() {
+    fn auto_inject_off_composes_m0_without_the_memory_block() {
         let request = req("auto-inject", "cfg", vec![item("u1", 1, "live prompt")]);
         let mut served = Vec::new();
         for auto_inject in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             ctx.memory_auto_inject = auto_inject;
             ctx.project_memory = canonical_read(
@@ -16865,49 +16865,47 @@ pub(crate) mod tests {
             let bytes = served_bytes(&response);
             served.push((
                 bytes.contains("<project-memory>"),
-                bytes.contains("Prefers short commit subjects."),
                 response.project_memory.is_some(),
             ));
         }
         assert_eq!(
             served,
-            [(true, true, true), (false, false, false)],
-            "the switch removes both blocks and records no composition for them"
+            [(true, true), (false, false)],
+            "the switch removes the block and records no composition for it"
         );
     }
 
     #[test]
-    fn switching_auto_inject_off_rebuilds_m0_without_the_profile_block() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        let request = req(
-            "auto-inject-toggle",
-            "cfg",
-            vec![item("u1", 1, "live prompt")],
-        );
-        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
-        ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
-            crate::kernel_routes::KernelOutcome::unavailable(
-                crate::kernel_routes::UnavailableReason::StoreStarting,
-            ),
-        ));
-        let first = transform(&store, &request, &ctx).unwrap();
-        assert!(served_bytes(&first).contains("Prefers short commit subjects."));
-        assert_ne!(transform(&store, &request, &ctx).unwrap().action, "HARD");
-        ctx.memory_auto_inject = false;
-        let off = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(off.action, "HARD", "the switch alone rebuilds m0");
-        assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+    fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
+        for folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let request = req(
+                "auto-inject-toggle",
+                "cfg",
+                vec![item("u1", 1, "live prompt")],
+            );
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ),
+            ));
+            assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
+            lay_profile_in_stored_m0(
+                &store,
+                "auto-inject-toggle",
+                "Prefers short commit subjects.",
+            );
+            let on = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(on.action, "HARD");
+            assert!(served_bytes(&on).contains("Prefers short commit subjects."));
+            ctx.memory_auto_inject = false;
+            let off = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(off.action, "HARD", "the switch alone, folds {folds}");
+            assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+        }
     }
 
     #[test]
@@ -16972,7 +16970,7 @@ pub(crate) mod tests {
 
     /// Where Eidnara folds, a subagent's first pass puts the project-memory block at the head of
     /// its prompt, also where the scheduler defers that pass. The block is all of that message:
-    /// no document, profile, or history stands beside it and no `m1` follows. A later pass serves
+    /// no document or history stands beside it and no `m1` follows. A later pass serves
     /// the same bytes, whatever the project holds by then.
     #[test]
     fn a_folding_subagent_takes_the_memory_block_once_at_its_start() {
@@ -16983,16 +16981,6 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             let rule = [(
                 "mem_rule",
@@ -17119,23 +17107,13 @@ pub(crate) mod tests {
     }
 
     /// The plugin can learn late that a session has a parent. From then on nothing of the head that
-    /// the session got as the user's own is served: no document, profile, history or `m1`. The
+    /// the session got as the user's own is served: no document, history or `m1`. The
     /// messages that the history stood for are served again, also to a window that began behind them.
     #[test]
     fn a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
         let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
         store
             .replace_history_segments("late", &[comp(1, 1, 2, "u2", "What was settled.")])
             .unwrap();
@@ -17155,12 +17133,7 @@ pub(crate) mod tests {
         let own = transform(&store, &req("late", "cfg", window()), &ctx).unwrap();
         assert_eq!(own.action, "HARD");
         let head = text_of(&own.messages()[0]);
-        for text in [
-            "# Layers",
-            "Prefers short commit subjects.",
-            "What was settled.",
-            "First rule.",
-        ] {
+        for text in ["# Layers", "What was settled.", "First rule."] {
             assert!(head.contains(text), "{text}: {head}");
         }
         assert_eq!(text_of(&own.messages()[1]), M1_PLACEHOLDER);
@@ -21580,13 +21553,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: true,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,
             project_memory_epoch: Some(7),
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -21663,13 +21633,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: false,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(state_json.to_string()),
             project_memory_epoch: None,
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -25537,6 +25504,53 @@ pub(crate) mod tests {
         }
     }
 
+    /// A pass of a conversation that goes on under a new key asks nothing of the folds, so it holds back an edit under one.
+    /// Where the edited message is the turn's newest and holds a listed result, its row stays as it was, and the next pass
+    /// that asks finds the edit. A pass that writes the row there leaves the fold standing over the old text.
+    #[test]
+    fn a_held_edit_beside_a_listed_result_is_found_by_the_next_pass_that_asks() {
+        let every = TransientTools::every();
+        for answer in ["as sent", "edited"] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |answer: &str| {
+                let content = json!([{ "kind": { "type": "text", "text": answer } },
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault", "output": { "kind": { "type": "text", "text": "amber" } } } }]);
+                let step = json!({ "mid": "step", "ordinal": 2, "ck": { "role": "assistant", "content": content } });
+                vec![
+                    item("ask", 1, "a question"),
+                    serde_json::from_value(step).unwrap(),
+                ]
+            };
+            let pass = |request: &TransformRequest| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = &every;
+                transform(&s, request, &ctx).unwrap()
+            };
+            pass(&req("ses", "cfg0", window("as sent")));
+            let row = || s.all_block_identities_for_test("ses")["step"].clone();
+            let stood = row();
+            assert_eq!(stood[2].byte_fingerprint, TRANSIENT_DIGEST);
+            s.append_history_segments("ses", &[comp(1, 1, 2, "step", "S1")])
+                .unwrap();
+            let mut later = req("ses", "cfg0", window(answer));
+            later.mid_turn = true;
+            pass(&switched(later.clone()));
+            assert_eq!(s.load_history_segments("ses").unwrap().len(), 1, "{answer}");
+            assert_eq!(row(), stood, "{answer}");
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(&later);
+            let is_edited = answer == "edited";
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().is_empty(),
+                is_edited
+            );
+            let served = serde_json::to_string(&served.messages).unwrap();
+            assert_eq!(served.contains("edited"), is_edited, "{served}");
+        }
+    }
+
     /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
     /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
     #[test]
@@ -25619,8 +25633,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// The result of a listed `question` is transient by the list. What the step says beside it is no answer, so a pass sees
-    /// a change of that.
+    /// The result of a listed `question` is transient by the list, and one that the walk withholds by itself is where the list
+    /// does not name its tool. What the step says beside it is no answer, so a pass sees a change of that.
     #[test]
     fn a_durable_step_with_a_listed_question_keeps_its_own_fingerprints() {
         let content = json!([{ "kind": { "type": "text", "text": "t" } },
@@ -25629,14 +25643,16 @@ pub(crate) mod tests {
         let step =
             json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
         let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
-        let tools = TransientTools::every();
-        let projection = window_projection(&request).project(&tools).unwrap();
-        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
-        let step = request.messages[0].ck.clone();
-        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
-        let served = served_output_fingerprints(&[served], &tools).into_iter();
-        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
-        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        for tools in [&TransientTools::every(), TransientTools::none()] {
+            let mut projection = window_projection(&request).project(tools).unwrap();
+            projection.blocks[2].transient = true;
+            let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+            let step = request.messages[0].ck.clone();
+            let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+            let served = served_output_fingerprints(&[served], tools).into_iter();
+            let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+            assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        }
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
@@ -33431,10 +33447,7 @@ pub(crate) mod tests {
                             &meta,
                             0,
                             true,
-                            10_000.0,
-                            true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                            tokenizer::estimate_tokens,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -33474,10 +33487,7 @@ pub(crate) mod tests {
                         &loaded.meta,
                         0,
                         true,
-                        10_000.0,
-                        true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                        tokenizer::estimate_tokens,
                     )
                     .unwrap();
                     assert_eq!(
@@ -33566,7 +33576,6 @@ pub(crate) mod tests {
                     body: Some(body.to_string()),
                     new_coverage: None,
                     note_deliveries: Vec::new(),
-                    profile_rendered: false,
                     notes_block: String::new(),
                 };
                 let observed = std::cell::RefCell::new(Vec::new());
@@ -33844,13 +33853,10 @@ pub(crate) mod tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],

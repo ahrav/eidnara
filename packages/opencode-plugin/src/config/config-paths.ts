@@ -10,11 +10,11 @@ export const MAX_CONFIG_TIER_BYTES = 1 << 20;
 /**
  * The variable that names the configuration home, and its value as the environment holds it. Only an absolute one yields a
  * user tier: a relative one would resolve against the process CWD, and an unset or empty home does not fall back to the
- * passwd entry.
+ * passwd entry. With `withoutXdg` the answer is as if `XDG_CONFIG_HOME` were not set.
  */
-function givenHome(): { variable: string; path: string } | undefined {
+function givenHome(withoutXdg = false): { variable: string; path: string } | undefined {
     const homes = process.platform === "win32" ? ["USERPROFILE", "HOME"] : ["HOME"];
-    for (const variable of ["XDG_CONFIG_HOME", ...homes]) {
+    for (const variable of withoutXdg ? homes : ["XDG_CONFIG_HOME", ...homes]) {
         const path = process.env[variable];
         if (path && isAbsolute(path)) return { variable, path };
     }
@@ -31,6 +31,12 @@ export function eidnaraUserConfigBasePath(): string | undefined {
     return home && join(followParents(home.path), below(home.variable));
 }
 
+/** The file that would be the user's if `XDG_CONFIG_HOME` were not set, also where it is the one that is read; `undefined` where none is there or that home has a fault. */
+export function fileUnderOwnHome(): string | undefined {
+    const home = homeFault(true) ? undefined : givenHome(true);
+    return home && findTierFile(join(followParents(home.path), below(home.variable)));
+}
+
 /**
  * Why no user's file is read under the home, also where one stands at the path that {@link eidnaraUserConfigBasePath}
  * gives; `undefined` where one is. A name that is no UTF-8 reaches a process with U+FFFD in the place of its bytes, which
@@ -39,8 +45,8 @@ export function eidnaraUserConfigBasePath(): string | undefined {
  * {@link followParents} folds it. The daemon reads no file there either (`home_fault` in `crates/daemon/src/config.rs`,
  * or the open that fails). `file` names the user's file by the variable, since the path would name another.
  */
-export function homeFault(): { file: string; sentence: string } | undefined {
-    const home = givenHome();
+export function homeFault(withoutXdg = false): { file: string; sentence: string } | undefined {
+    const home = givenHome(withoutXdg);
     if (home === undefined) return undefined;
     const { variable, path } = home;
     const upwards = /^.*\/\.\.(?=\/|$)/s.exec(path)?.[0];

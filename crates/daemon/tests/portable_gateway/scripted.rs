@@ -5839,14 +5839,23 @@ fn find_call(id: u64, at: Instant) -> std::io::Result<Arrival> {
     tool_call(id, "memory_find", arguments, at)
 }
 
-/// Serves `arrivals` on `fixture` in the tool mode, each call under a deadline of one second: how the serving ended,
-/// the replies, and the log.
+/// [`tool_replies_to`] a launch of version 1.
 async fn tool_replies(
     fixture: &mut Fixture,
     arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
 ) -> (Option<Served>, Vec<Value>, Vec<Value>) {
-    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
-    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    tool_replies_to(fixture, bind, arrivals).await
+}
+
+/// Serves `arrivals` on `fixture` in the tool mode, launched with `bind`, each call under a deadline of one second: how the
+/// serving ended, the replies, and the log.
+async fn tool_replies_to(
+    fixture: &mut Fixture,
+    bind: BindRequest,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<Value>, Vec<Value>) {
+    let bind = serde_json::to_value(Request::Bind(bind)).unwrap()["bind"].to_string();
     let launch = ToolLaunch::new(bind, 1000).unwrap();
     let (mut output, mut log) = (Vec::new(), Vec::new());
     let served = serve_tools(
@@ -6013,6 +6022,58 @@ async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
     assert_eq!(arrivals.count(), 1, "a lost server took a call");
 }
 
+/// The listing, a `memory_write` that the mode or the contract's decoder refuses, and a call of it under a launch without
+/// the word make no call of the daemon behind the Bind's open. A mode that asked the daemon which tools to list, or that
+/// probed it ahead of its checks, makes a call that no step orders.
+#[tokio::test]
+async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
+    for writes in [true, false] {
+        let mut fixture = Fixture::new();
+        let now = fixture.double.clock.now();
+        let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string();
+        let no_form = json!({"source": "memory", "write_id": "a-lamp"});
+        let mut refer = no_form.clone();
+        refer["refer"] = json!({"key": "k-1", "revision": 1, "order": 1, "fields": []});
+        let arrivals = [
+            Ok(Arrival {
+                line: Some(list.into_bytes()),
+                at: now,
+            }),
+            tool_call(2, "memory_write", refer, now),
+            tool_call(3, "memory_write", no_form, now),
+        ];
+        let mut bind = bind_request("b-1", &[2], "ws-alpha", "p-1");
+        bind.operations = vec!["find".to_owned(), "read".to_owned()];
+        bind.operations.extend(writes.then(|| "write".to_owned()));
+        let (served, replies, log) = tool_replies_to(&mut fixture, bind, arrivals).await;
+        assert_eq!(served, Some(Served::Ended));
+        assert_eq!(fixture.calls(), [Call::Open]);
+        let listed = replies[0]["result"]["tools"].as_array().map(Vec::len);
+        assert_eq!(listed, Some(if writes { 3 } else { 2 }));
+        let refused = |call: u64, fault: Value| {
+            let mut note = called(call, "malformed_request", 0, 0);
+            note["fault"] = fault;
+            note
+        };
+        let logged = if writes {
+            for reply in &replies[1..] {
+                let answer = &reply["result"]["structuredContent"];
+                assert_eq!(answer["refusal"], "malformed_request", "{reply}");
+            }
+            vec![
+                refused(1, json!({"what": "not_served", "member": "refer"})),
+                refused(2, json!({"what": "out_of_range"})),
+            ]
+        } else {
+            for reply in &replies[1..] {
+                assert_eq!(reply["error"]["message"], "Unknown tool", "{reply}");
+            }
+            vec![]
+        };
+        assert_eq!(log[1..log.len() - 1], logged);
+    }
+}
+
 /// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
 /// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
 /// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
@@ -6094,7 +6155,7 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
         let both = json!([
-            {"source": "memory", "operations": ["find", "read", "write"]},
+            {"source": "memory", "operations": ["find", "read", "capture", "write"]},
             {"source": "host_records", "operations": ["find"], "candidates": true},
         ]);
         assert_eq!(bound["capabilities"], both, "{text}");

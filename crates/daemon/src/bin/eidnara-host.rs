@@ -8,7 +8,7 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! `gateway` serves the portable contract on standard input and output, or its Find, Read and `write` as tools there, or
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
@@ -1446,7 +1446,8 @@ usage: eidnara-host <command>
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]...
-      (stores the memories of an exported file under their keys and revisions; a memory kept for one person
+      (stores the memories of an exported file with their revisions, under their keys where the workspace is
+       the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]

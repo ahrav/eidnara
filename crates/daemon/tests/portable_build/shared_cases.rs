@@ -42,7 +42,8 @@ fn carried(case: &Case) -> bool {
         Step::Find(find) => find.extra.is_empty() && valid(find.deadline_ms),
         Step::Read(read) => read.extra.is_empty() && valid(read.deadline_ms),
         Step::Caution(_) | Step::Hide(_) | Step::Reach(_) | Step::End(_) => false,
-        Step::Erase(_) | Step::Delete(_) | Step::Write(_) | Step::Capture(_) => false,
+        Step::Erase(_) | Step::Delete(_) | Step::Write(_) => false,
+        Step::Capture(_) | Step::Lapse(_) => false,
         Step::Store(state) => !matches!(state, StoreState::Behind { .. }),
         Step::Workspace(_) | Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Close(_) => {
             true
@@ -78,7 +79,9 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
             steps: case.steps,
             unmasked: sequences::Unmasked::default(),
         };
-        let mut scripted = ScriptedProvider::both_versions().with_write();
+        let mut scripted = ScriptedProvider::both_versions()
+            .with_capture()
+            .with_write();
         if let Err(difference) = sequences::run(seed, &sequence, &mut scripted, &mut real) {
             panic!("{}\n{difference}", case.name);
         }

@@ -2931,7 +2931,8 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
-        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
+        let tools = binding.config.transient_tools.clone();
+        let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
@@ -2964,7 +2965,7 @@ impl HandlerCore {
                 CaptureWord::Failed => {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
-                _ => return word.refusal(),
+                _ => return word.refusal(&binding),
             };
             let Some(read_from) = last_restore.floor(read_from) else {
                 return respond(json!({"state":"disabled"}));
@@ -6461,7 +6462,7 @@ fn checked_capture_target(
 }
 
 /// The fields of a capture decision's rationale that later captures and the
-/// block renderer read.
+/// block renderer read. `anew` of the gateway's `import.rs` changes each that holds a memory's id.
 #[derive(Default, Deserialize)]
 pub(crate) struct CaptureRationale {
     /// The memory this user statement was recorded beside.
@@ -9234,6 +9235,7 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
+            retry_at_ms: 0,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -16682,6 +16684,7 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
+            retry_at_ms: 0,
         }
     }
 
