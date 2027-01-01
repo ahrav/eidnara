@@ -298,7 +298,7 @@ impl<D: Daemon> Sending<'_, D> {
             let is_unkept = change.content.is_some()
                 && cannot_keep(change.revision, provenance, self.writer.principal);
             // The commit would write the same content again as a revision with a label of its own, `inferred`: the mark
-            // of a person would come off though no word changed. The memory tool writes nothing for such a call.
+            // would come off though no word changed. The memory tool writes nothing for such a call.
             let is_marked = matches!(provenance.label, Some(Label::Outdated | Label::Disputed));
             let is_restated = is_marked && change.content == Some(content);
             is_protected = is_unkept || is_restated || is_of_capture(&provenance.lineage);
