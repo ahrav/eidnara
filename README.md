@@ -643,10 +643,12 @@ runs on; run `eidnara daemon stop` then, and open the harness.
 To be able to go back to the earlier build with the store as it was, take step 3 in any case, see `eidnara daemon status`
 say `stopped (not_running)` ahead of the install, and then keep a copy of `$XDG_DATA_HOME/eidnara/context`, which is
 under `~/.local/share` where that variable is not set, as [the pinned build's section](#the-contract-releases-pinned-build)
-says. Without the copy, the steps of the way back below bring back the earlier packages and not the earlier store; where
-the baselines differ, the earlier build refuses the store that the later one left. The second copies of what was said
-that the later build deletes in the background are read by no session, and that they are gone keeps no earlier build of
-an equal baseline from opening the store.
+says. Where you installed the admission records of the search index, which a standard installation does not have, that
+copy alone is not enough: the rollback rule in [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md)
+says what to copy then. Without the copy, the steps of the way back below bring back the earlier packages and not the
+earlier store; where the baselines differ, the earlier build refuses the store that the later one left. The second
+copies of what was said that the later build deletes in the background are read by no session, and that they are gone
+keeps no earlier build of an equal baseline from opening the store.
 
 Behind an update from `eidnara-2026.12.27.2` or an older release, Eidnara also reads for memory what you typed in
 OpenCode as an answer to the agent's question and as a comment on a line, and of a session that goes on what you typed
