@@ -1,0 +1,4 @@
+> {"read":{"request_id":"read-2562","handle":"7faaa444215aef929421c9c4ac0a4ce0d540c8a545f21d488e3d794f56ce37ee","source":"memory","key":"mem_2a7b1bee4f35706960c513f320bab74b","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2562","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 61410.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}
+> {"read":{"request_id":"read-2563","handle":"7faaa444215aef929421c9c4ac0a4ce0d540c8a545f21d488e3d794f56ce37ee","source":"memory","key":"mem_9f8cb8aab50849f1b533d2b4ed038986","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2563","outcome":"missing"}

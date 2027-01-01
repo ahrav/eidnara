@@ -1,0 +1,4 @@
+> {"read":{"request_id":"read-2562","handle":"503cfba83194c322efa18e1e9486363b079d090f7b6582e95cdfec519eaf701b","source":"memory","key":"mem_4a263297a86c0c9cc9bfcff03ca47d26","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2562","outcome":"missing"}
+> {"read":{"request_id":"read-2563","handle":"503cfba83194c322efa18e1e9486363b079d090f7b6582e95cdfec519eaf701b","source":"memory","key":"mem_ae6363cbb2732be57b76340917dcb998","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2563","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 16101.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}

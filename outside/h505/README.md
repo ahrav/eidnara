@@ -22,8 +22,12 @@ tests and `docs/portable-contract.md`.
 | `driver.ts` | Sends a Bind and the request lines of a file, and prints each line sent and each answer line. |
 | `factworld.ts` | Writes the evaluator's stale-fact world into one workspace by `put`, one a turn, and asks each of its 128 subjects in five wordings at four limits. |
 | `alternate.sh` | Asks the same 2,560 Finds of the tip's build and of the prototype's, in turns, four times each, over one store. |
+| `tidy.ts`, `tidy-all.sh` | A host that tidies a workspace through the contract alone: one Find a subject, a Read of each result, and a `retire` of one of two statements of the subject, by the list's order or by `recency`. |
 | `world.json` | `fact_world(0x5EED_B000_0000_0002, 128)` of `crates/eval-core/src/stale.rs`, printed by `crates/eval-core/examples/fact_world_json.rs` on this branch. |
 | `keys-fw-1.json` | The key and the revision that each of the 384 `put`s answered, in the order of the turns. |
+| `keys-tidy-<cell>.json` | The same for the workspace of each tidying. |
+| `runs/tidy-<cell>-tidy-*` | One tidying: a row a pair (what was kept, what was retired), the counts, and the first pair's lines. |
+| `runs/tidy-<cell>-after-*` | The 2,560 Finds asked of the tidied workspace. |
 | `runs/<run>-rows.tsv` | One row a Find: wording, limit, subject, results, the place of the earlier and of the later statement, their `recency`, which one a caller meets first, which one `recency` names, the source's outcome and freshness, the time. |
 | `runs/<run>-summary.tsv` | The counts of a run by wording and limit. |
 | `runs/tip-1-lines.jsonl.gz`, `runs/proto-2-lines.jsonl.gz` | Every request line and answer line of one run on each build. |
@@ -37,6 +41,10 @@ ahead of `cargo fmt` and of its tests), `proto-2` (the build of the prototype's 
 `tip-imported-1` (the tip's build on a second data root that took the workspace by `workspace export` and
 `workspace import`; rows equal to `tip-1` in every column but the time, and its results name no author, as the
 README says of an import that names no person).
+
+The tidyings: `oq` (by the list's order, the world's own question), `os` (by the list's order, the question of a
+caller that holds the earlier value), `rq` and `rs` (the same two wordings by `recency`), all four on the prototype's
+build; `os-tip` and `rs-tip` on the tip's build, where `rs-tip` is the control that decides nothing.
 
 ## To run it again
 
