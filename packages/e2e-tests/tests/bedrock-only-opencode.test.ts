@@ -210,6 +210,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         });
         const fixtureBin = await buildDirectHostFixture();
         env = createIsolatedEnv();
+        noteFixtureRoot(dirname(env.workdir));
         // The user's config registers no plugin; the repository's does.
         writeFileSync(
             join(env.workdir, "opencode.json"),
@@ -289,9 +290,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     }, 600_000);
 
     afterAll(async () => {
-        await opencode?.kill().catch(() => undefined);
+        const isLeft = await opencode?.kill().catch(() => true);
         await host?.stop().catch(() => undefined);
         await stopPeers(peers);
+        if (env && !isLeft) removeFixtureRoot(dirname(env.workdir));
         if (runtimeDir) rmSync(runtimeDir, { recursive: true, force: true });
         restoreEnv();
     });

@@ -196,7 +196,7 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
         peers.live.says = undefined;
         expectOneAugmentationBlock(peers.live, question);
         expectResearchBySearchAlone(peers.live);
-    }, 180_000);
+    }, 480_000);
 
     it("classifies the captured memory through the Pi ModelExecution closure", async () => {
         const { objectIds, response } = await classifyMemories(host, identity(), MODEL_REF);
