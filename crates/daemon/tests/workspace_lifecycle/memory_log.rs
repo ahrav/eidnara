@@ -200,11 +200,13 @@ async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
 }
 
 /// A pass holds the store's own connection when the call comes to the Memory Store's log. One that ends by itself within
-/// both bounds of the wait leaves the first call `done`. One that outlasts the wait's own bound by four seconds, counted
-/// from the start of the Kernel's checkpoint, which stands between the try at the Memory Store's log and the wait for it,
-/// or the deadline of a request whose time is spent in that checkpoint, leaves it `pending` while the connection is still
-/// taken: the pass ends at the answer. It rejects a try that gives up at a taken connection, a wait with no bound, with one
-/// of the two alone or of twice its length, and a connection that stayed taken read as an emptied log.
+/// both bounds of the wait leaves the first call `done`. One that outlasts the wait's own bound by four seconds, or the
+/// deadline of a request whose time is spent in the Kernel's checkpoint, leaves it `pending` while the connection is still
+/// taken: the pass ends at the answer. That checkpoint stands between the try at the Memory Store's log and the wait for
+/// it, and the four seconds count from a message of its hook, which has emptied the Kernel's log itself by then: the
+/// call's own checkpoint copies nothing, so the answer has those seconds alone. It rejects a try that gives up at a taken
+/// connection, a wait with no bound, with one of the two alone or of twice its length, and a connection that stayed taken
+/// read as an emptied log.
 #[tokio::test]
 async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
     for (deadline_ms, spent_ahead, from_the_wait, held_for, answer) in [
@@ -219,7 +221,11 @@ async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
         let from = from_the_wait.then_some(from);
         let (answered, by_the_answer) = pass_over(daemon.memory_store().unwrap(), held_for, from);
         let spent = Instant::now() + Duration::from_millis(deadline_ms + 500);
-        at_the_next_checkpoint(&daemon.store(), move |_| {
+        at_the_next_checkpoint(&daemon.store(), move |store| {
+            if from_the_wait {
+                let emptied = store.checkpoint_truncate(Instant::now() + held_for);
+                assert_eq!(emptied, Ok(true), "the hook's own checkpoint");
+            }
             let _ = at_the_wait.send(());
             if spent_ahead {
                 std::thread::sleep(spent.saturating_duration_since(Instant::now()));
