@@ -209,12 +209,18 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         // The command names a project by its path while the store keeps a session's row for it.
         for (const at of [folder, root]) await h.sendPrompt(await h.createSession(at), TYPED);
         const out: string[] = [];
-        const code = await runProjectsCommand([], {
-            connect: (connectionFile) => dialDaemon({ connectionFile, requestTimeoutMs: 5_000 }),
-            env: { XDG_DATA_HOME: h.env.dataDir },
-            stdout: (text) => out.push(...text.split("\n")),
-            stderr: (text) => out.push(text),
-        });
+        let code = 1;
+        // A read of the daemon's that takes more than a second says to run the command again.
+        for (let run = 0; run < 3 && code !== 0; run++) {
+            if (out.length > 0) expect(out.splice(0).join()).toContain("Run the command again");
+            code = await runProjectsCommand([], {
+                connect: (connectionFile) =>
+                    dialDaemon({ connectionFile, requestTimeoutMs: 5_000 }),
+                env: { XDG_DATA_HOME: h.env.dataDir },
+                stdout: (text) => out.push(...text.split("\n")),
+                stderr: (text) => out.push(text),
+            });
+        }
         const listed = out.filter((line) => line.startsWith(root));
         expect([code, listed.map((line) => line.split("  ", 1)[0])]).toEqual([0, [root, folder]]);
         for (const line of listed) expect(line).toContain("  memories stored: 1  ");
