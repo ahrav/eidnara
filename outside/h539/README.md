@@ -79,4 +79,5 @@ Added at the seat's end:
   `outside/h539/records/both-parts/h539-lib-table-with-discovery-run1.txt` to `run3.txt`: the lines of three runs of
   the five tests (519 lines each, the same byte for byte; the last 485 are the lines of
   `h539-lib-table-both-parts-run*.txt`).
-- One more request stands in `outside/h539/requests/`: `OUTSIDE-explore-listed-the-scratch-root`.
+- Two more requests stand in `outside/h539/requests/`: `OUTSIDE-explore-listed-the-scratch-root` and
+  `OUTSIDE-explore-sweep-of-the-campaigns-branches`.
