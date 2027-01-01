@@ -1691,7 +1691,8 @@ pub struct TransformTimings {
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
 /// CK from its native window, a span inside `lane_gate_and_decode`'s bracket that the ledger
-/// reports apart from it; a CK profile derives nothing and reports `None`.
+/// reports apart from it; a CK profile derives nothing and reports `None`. Where a tool is listed as transient, that bracket
+/// also holds the look for repeated lines ([`crate::repeated_lines`]).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DaemonStageLedger {
     pub admit_us: u64,
@@ -5765,7 +5766,7 @@ fn apply_once(
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
                     || !(req.transient_answers.is_an_answer(&message.mid)
-                        || req.transient_answers.repeated_words(&message.mid).is_some()))
+                        || req.transient_answers.cuts_of(&message.mid).is_some()))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -8823,7 +8824,7 @@ fn covered_system_messages_for_coverage(
         // A result that stays withheld under another list is one of a tool that this one does not name.
         // So is one that repeats a line of a transient result.
         let answers = &req.transient_answers;
-        let is_cut = answers.repeated_words(&message.mid).is_some();
+        let is_cut = answers.cuts_of(&message.mid).is_some();
         let every = (is_cut || answers.include(&message.mid)).then(TransientTools::every);
         let tools = every.as_ref().unwrap_or(tools);
         let Some(content) = system_content_for_m0(&message.ck, tools) else {
@@ -9514,7 +9515,7 @@ fn anchor_folded_by_coverage(
         })
 }
 
-/// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
+/// Whether the newest to-do call of the tail stands in a transient answer or repeats a line of a transient result. The daemon does not know its list, only that each
 /// older one is superseded, so no pass shows the model one of those behind it.
 fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
     let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));

@@ -15,6 +15,11 @@ pub use sidecar::{DecodeSidecar, DecodedHarnessMessages, ExtractedBoundary};
 /// server's tool or a script, in the temporary directory.
 pub(crate) const SAVED_RESULT: &str = r"/opencode/tool-output/tool_[0-9A-Za-z]+|/pi-(?:bash|powershell|mcp|codemode)-[0-9a-f]{16}\.[0-9a-z]+";
 
+/// The words with which a harness names such a file in the result itself, as Pi's `[... Full output: <path>]` and OpenCode's
+/// `Full output saved to: <path>`.
+pub(crate) const SAVED_NOTICE: &str =
+    r"[Ff]ull (?:output|content)(?::| saved to:?) (?<path>/[^\n]*)";
+
 /// The bytes a native window's CK derivation may allocate, its derived CK included, charged
 /// to the pass before the derivation runs. `crates/daemon/tests/derivation_charge.rs` measures
 /// the derivation's heap peak over text-, tool-, extras-, and structure-heavy windows of both

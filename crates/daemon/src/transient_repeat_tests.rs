@@ -2,10 +2,11 @@
 //! cell below the data home and each request to the summarizer are searched for it. Each planted value is made-up text.
 
 use super::transient_tests::{
-    AT_MS, VAULT, copy_each_retained_publication, found_below, keeping, listed, opencode_row,
-    opencode_turn, pi_row, pi_turn, settled,
+    AT_MS, VAULT, copy_each_retained_publication, each_below, found_below, keeping, listed,
+    opencode_row, opencode_turn, pi_row, pi_turn, settled,
 };
 use super::*;
+use memory_store::TagRow;
 
 /// These runs have a session of their own: a test of the tree arms a failure for the next pass of `ses`.
 const MINE: &str = "repeat";
@@ -176,7 +177,7 @@ struct Stage {
     project: PathBuf,
     producer: Arc<ProducerState>,
     /// What each pass served.
-    served: String,
+    served: Vec<String>,
     /// Whether the passes compress each text of the window that is older than the newest.
     compresses: bool,
 }
@@ -199,7 +200,7 @@ impl Stage {
         );
         (handler.memory_reviewer_status)
             .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
-        let (served, compresses) = (String::new(), false);
+        let (served, compresses) = (Vec::new(), false);
         let stage = Self {
             harness,
             handler,
@@ -264,7 +265,7 @@ impl Stage {
             }
         }
         settled(&self.handler).await;
-        self.served += &response.to_string();
+        self.served.push(response.to_string());
     }
 
     /// Offers `messages` for memory as a plugin does.
@@ -366,13 +367,14 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
                     .map(|places| format!("{harness}: {road}: {places:#?}")),
             );
         }
+        // The pass ahead of the last request is given the whole turn, and it serves each line at least as often as the harness sent it.
+        let (rows, windows) = rows_of(harness, &each_road());
+        let (sent, served) = (json!(rows).to_string(), &stage.served[windows.len() - 1]);
         for line in lines {
-            assert!(
-                stage.served.contains(line),
-                "{harness}: the model gets {line}"
-            );
+            let times = |text: &str| text.matches(line).count();
+            assert!(times(served) >= times(&sent), "{harness}: {line}");
         }
-        assert!(!stage.served.contains(MARK), "{harness}");
+        assert!(!stage.served.concat().contains(MARK), "{harness}");
         for line in KEPT {
             let places = ["tags.source_bytes", "to the summarizer", "kernel/artifacts"];
             let queue = (line == BESIDE_SAID).then_some("memory_capture_jobs.text");
@@ -438,7 +440,7 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
             rows[6]["message"]["content"] = json!("Thank you.");
             rows[7]["message"]["content"] = json!(format!("{BESIDE_READ}\n{READ}"));
         }
-        let (_, answers, _) = walked(harness, &rows, &BTreeMap::new(), &Default::default(), false);
+        let (_, answers, _) = first_walk(harness, &rows);
         let window = rows.iter().cloned().map(Arc::new).collect();
         let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
         let (kept, rows) = (json!(kept), json!(rows));
@@ -460,15 +462,42 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
 }
 
 type Known = BTreeMap<String, Vec<memory_store::BlockIdentity>>;
+/// What the daemon keeps of a window, and the identities that it stores.
+type Window = (Vec<wire::FlatBlock>, TransientAnswers, Known);
 
-/// The window of `rows`, what the daemon keeps of it behind a pass that left `known` and `looked`, and the identities that it stores.
+/// [`walked`] at a session's first pass.
+fn first_walk(harness: &str, rows: &[Value]) -> Window {
+    walked(
+        harness,
+        rows,
+        &BTreeMap::new(),
+        &Default::default(),
+        false,
+        &[],
+    )
+}
+
+/// [`walked`] in a new process behind the pass that left `before`.
+fn walked_anew(harness: &str, rows: &[Value], before: &Window, history: &[TagRow]) -> Window {
+    walked(
+        harness,
+        rows,
+        &before.2,
+        &Default::default(),
+        false,
+        history,
+    )
+}
+
+/// The window of `rows` behind a pass that left `known` and `looked` beside the stored `history`.
 fn walked(
     harness: &str,
     rows: &[Value],
     known: &Known,
     looked: &repeated_lines::Looked,
     waits: bool,
-) -> (Vec<Arc<IngressMessage>>, TransientAnswers, Known) {
+    history: &[TagRow],
+) -> Window {
     let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
     let messages = match harness {
         "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
@@ -476,15 +505,8 @@ fn walked(
             .unwrap(),
     };
     let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
-    // The pass ahead of this one began with the first message of the turn, or with the same summary of the harness's own.
-    let first = &messages[0];
-    let is_a_summary = codec::pi::is_reserved_id(&first.mid);
-    let first = if is_a_summary { &first.mid } else { "m0" };
-    let (tools, first) = (listed(&[VAULT]), injection::id_digest(first));
-    let last = transient::LastWindow {
-        first: Some(&first),
-        ..Default::default()
-    };
+    let tools = listed(&[VAULT]);
+    let (last, waits) = (Default::default(), |_: &str| waits);
     let answers = TransientAnswers::walk(
         &messages,
         &rows,
@@ -492,34 +514,32 @@ fn walked(
         known,
         last,
         looked,
-        &|_| waits,
-        &|_| false,
+        &waits,
+        &|| history,
     );
     let window = wire::MessageProjection::new(&messages).with_answers(&answers);
-    let identities = window.project(&tools).unwrap().identity_by_mid;
-    (messages, answers, identities)
+    let window = window.project(&tools).unwrap();
+    (window.blocks, answers, window.identity_by_mid)
 }
 
 /// What the daemon keeps of the block at `index` of `mid`.
-fn kept_of(
-    (messages, answers, _): &(Vec<Arc<IngressMessage>>, TransientAnswers, Known),
-    mid: &str,
-    index: usize,
-) -> Value {
-    let message = messages.iter().find(|message| message.mid == mid).unwrap();
-    let block = &message.ck.content()[index];
-    assert!(!answers.include(mid), "{mid} is withheld");
-    let words = answers
-        .repeated_words(mid)
-        .filter(|_| answers.is_cut(mid, index));
-    let kept = words.map(|words| repeated_lines::block_without(words, block));
-    json!(kept.as_ref().unwrap_or(block).kind())
+fn kept_of((blocks, ..): &Window, mid: &str, index: usize) -> Value {
+    let id = wire::block_id(mid, index);
+    let block = blocks.iter().find(|block| block.id == id).unwrap();
+    assert!(!block.transient, "{id} is withheld");
+    json!(block.kept_wire().kind())
+}
+
+fn text_of(window: &Window, mid: &str, index: usize) -> String {
+    kept_of(window, mid, index)["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 
 /// [`kept_of`] in the window of `turn` in Pi, at its first pass.
 fn first_kept(turn: &Value, mid: &str, index: usize) -> Value {
-    let (rows, none) = (rows_of("pi", turn).0, BTreeMap::new());
-    let window = walked("pi", &rows, &none, &Default::default(), false);
+    let window = first_walk("pi", &rows_of("pi", turn).0);
     kept_of(&window, mid, index)
 }
 
@@ -600,12 +620,8 @@ fn many_lines_are_cut_in_one_scan() {
         .map(|row| format!("| the made row number {row:>6} |"))
         .collect();
     let near = (24..256).map(|length| "b".repeat(length) + "a");
-    let result: Vec<_> = rows
-        .iter()
-        .cloned()
-        .chain([border.clone(), "c".repeat(24)])
-        .chain(near)
-        .collect();
+    let others = [border.clone(), "c".repeat(24)].into_iter().chain(near);
+    let result: Vec<_> = rows.iter().cloned().chain(others).collect();
     let near_run = "b".repeat(100_000);
     let table = |border: &str, rows: &[String], run: &str| {
         let borders = format!("{border}\n").repeat(20);
@@ -618,76 +634,159 @@ fn many_lines_are_cut_in_one_scan() {
     assert!(first_kept(&turn, "m3", 0)["text"] == json!(expected));
 }
 
-/// A result tells of what stands behind it alone. A look over the whole window would cut a block at a later pass that an
-/// earlier one kept whole.
-#[test]
-fn a_block_ahead_of_the_result_keeps_the_line() {
-    let says = format!("I know: {SAID}");
-    let turn = json!([{ "types": "count" }, { "says": says, "call": [VAULT, {}, SAID] }, { "says": "Done." },
-        { "types": "again" }, { "says": says }]);
-    assert_eq!(first_kept(&turn, "m1", 0)["text"], json!(says));
-    assert_eq!(
-        first_kept(&turn, "m4", 0)["text"],
-        json!(format!("I know: {MARK}"))
-    );
+fn tag_row(block_id: &str, text: &str) -> TagRow {
+    TagRow {
+        tag_number: 1,
+        block_id: block_id.to_owned(),
+        kind: "message".to_owned(),
+        token_count: 1,
+        created_at_ms: 1,
+        source_bytes: text.as_bytes().to_vec(),
+    }
 }
 
-/// A block that lost a line keeps the words around it at each later pass, but for a new process whose window has lost the
-/// result: that one cuts each text whole that is long enough to have held a line. In none does it turn what stands behind it
-/// into an answer, as a block that is withheld for its result does.
+/// A block that lost a line keeps the words around it at each later pass, but for a new process that cannot tell by the stored
+/// history that it found each line: that one cuts each text whole that is long enough to have held one. In none does it turn
+/// what stands behind it into an answer, as a block that is withheld for its result does.
 #[test]
 fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
     for harness in ["pi", "opencode"] {
         let rows = rows_of(harness, &each_road()).0;
-        let first = walked(harness, &rows, &BTreeMap::new(), &Default::default(), false);
+        let first = first_walk(harness, &rows);
         let says = |row: &Value| row.to_string().contains(BESIDE_SAID);
         let at = rows.iter().position(says).unwrap();
-        for (rows, looked, knows) in [
-            (&rows[..], &*first.1.looked, true),
-            (&rows, &Default::default(), true),
-            (&rows[at..], &first.1.looked, true),
-            (&rows[at..], &Default::default(), false),
+        let index = usize::from(harness == "opencode");
+        let left = kept_of(&first, "m3", index)["text"].clone();
+        let stored = [tag_row(&format!("m3#{index}"), left.as_str().unwrap())];
+        for (rows, looked, history, knows) in [
+            (&rows[..], &*first.1.looked, &[][..], true),
+            (&rows, &Default::default(), &stored, true),
+            (&rows, &Default::default(), &[], false),
+            (&rows[at..], &first.1.looked, &[], true),
+            (&rows[at..], &Default::default(), &stored, false),
         ] {
-            let later = walked(harness, rows, &first.2, looked, false);
-            let said = if knows {
-                format!(
-                    "<system-reminder>made</system-reminder>\nThe vault says: {MARK}.\n{BESIDE_SAID}"
-                )
-            } else {
-                MARK.to_owned()
-            };
-            let index = usize::from(harness == "opencode");
-            assert_eq!(
-                kept_of(&later, "m3", index)["text"],
-                json!(said),
-                "{harness}"
-            );
+            let later = walked(harness, rows, &first.2, looked, false, history);
+            let said = if knows { left.as_str().unwrap() } else { MARK };
+            assert_eq!(text_of(&later, "m3", index), said);
             for (mid, identities) in &later.2 {
                 assert_eq!(identities, &first.2[mid], "{harness}: {mid}");
             }
-            assert_eq!(
-                kept_of(&later, "m6", index)["text"],
-                json!("All done."),
-                "{harness}"
-            );
+            assert_eq!(text_of(&later, "m6", index), "All done.");
         }
     }
 }
 
-/// Behind a compaction a new process sees a window that begins as at the last pass and holds one of two results. A look over it
-/// finds the line of that one alone, so the whole text is withheld.
+/// A new process can find a part of what was cut: the harness took the other result by a compaction, or cleared its text. A look
+/// that takes what it finds for all keeps the other line.
 #[test]
-fn a_line_of_a_result_that_a_compaction_took_stays_out() {
+fn a_line_of_a_result_that_has_gone_stays_out() {
     let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "call": [VAULT, {}, READ] }, { "says": "I did." },
         { "says": format!("It is {SAID} and {READ}") }]);
-    let mut rows = rows_of("pi", &turn).0;
-    let first = walked("pi", &rows, &BTreeMap::new(), &Default::default(), false);
+    let rows = rows_of("pi", &turn).0;
+    let first = first_walk("pi", &rows);
     let both = format!("It is {MARK} and {MARK}");
-    assert_eq!(kept_of(&first, "m4", 0)["text"], json!(both));
+    assert_eq!(text_of(&first, "m4", 0), both);
     let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
-    rows.splice(..3, [pi_row("eidnara:made", summary)]);
-    let later = walked("pi", &rows, &first.2, &Default::default(), false);
-    assert_eq!(kept_of(&later, "m4", 0)["text"], json!(MARK));
+    let (mut compacted, mut cleared) = (rows.clone(), rows.clone());
+    compacted.splice(..3, [pi_row("eidnara:made", summary)]);
+    cleared[2]["message"]["content"][0]["text"] = json!("[cleared]");
+    let stored = [tag_row("m4#0", &both)];
+    for (window, kept) in [(rows, &*both), (compacted, MARK), (cleared, MARK)] {
+        let later = walked_anew("pi", &window, &first, &stored);
+        assert_eq!(text_of(&later, "m4", 0), kept);
+    }
+}
+
+/// What a pass remembers of a block holds as long as the results ahead of it do. A line that comes into one of them is cut in
+/// the blocks that were searched before, whether they had lost another line or none, and one that leaves it stays out.
+#[test]
+fn a_line_that_comes_into_an_earlier_result_is_cut_in_a_known_block() {
+    let window = |result: &str| {
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+            { "says": format!("It is {SAID} and {READ}") }, { "says": format!("It is {READ}") }]);
+        rows_of("pi", &turn).0
+    };
+    let first = first_walk("pi", &window(SAID));
+    let other = format!("It is {MARK} and {READ}");
+    assert_eq!(text_of(&first, "m3", 0), other);
+    let edited = window(&format!("{SAID}\n{READ}"));
+    let second = walked("pi", &edited, &first.2, &first.1.looked, false, &[]);
+    let third = walked(
+        "pi",
+        &window("made"),
+        &second.2,
+        &second.1.looked,
+        false,
+        &[],
+    );
+    for later in [second, third] {
+        let both = format!("It is {MARK} and {MARK}");
+        assert_eq!(text_of(&later, "m3", 0), both);
+        assert_eq!(text_of(&later, "m4", 0), format!("It is {MARK}"));
+    }
+}
+
+/// An edit can leave a cut block too short to hold a line, and a later one bring the line back. The stored word outlives the
+/// short text, which is kept as it is. Behind a message that came with nothing the text is withheld with no mark.
+#[test]
+fn a_short_edit_does_not_make_a_block_forget_its_cut() {
+    let window = |says: &str| {
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
+        rows_of("pi", &turn).0
+    };
+    let first = first_walk("pi", &window(SAID));
+    let short = walked_anew("pi", &window("No.")[3..], &first, &[]);
+    assert_eq!(text_of(&short, "m3", 0), "No.");
+    let back = walked_anew("pi", &window(SAID)[3..], &short, &[]);
+    assert_eq!(text_of(&back, "m3", 0), MARK);
+    let mut empty = window("");
+    empty[3]["message"]["content"] = json!([]);
+    let empty = walked_anew("pi", &empty[3..], &first, &[]);
+    let back = walked_anew("pi", &window(SAID)[3..], &empty, &[]);
+    assert!(back.0[0].transient);
+}
+
+/// A result tells of what stands behind it alone. One message of OpenCode's can hold a listed result between two texts. In the history each loses the lines of the results
+/// ahead of it alone. A cut by the lines of the whole message takes the later result's out of the earlier text.
+#[test]
+fn each_block_of_a_message_loses_its_own_lines() {
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." },
+        { "says": format!("It is {SAID}, and I know {READ}"), "call": [VAULT, {}, READ] }]);
+    let mut rows = rows_of("opencode", &turn).0;
+    let parts = rows[3]["parts"].as_array_mut().unwrap();
+    let text = |text: &str| json!({ "type": "text", "text": text });
+    let step = || json!({ "type": "step-start" });
+    parts.extend([step(), text("I did."), step(), text(READ)]);
+    let window = first_walk("opencode", &rows);
+    let last = window.2["m3"].len() - 1;
+    assert_eq!(
+        text_of(&window, "m3", 1),
+        format!("It is {MARK}, and I know {READ}")
+    );
+    assert_eq!(text_of(&window, "m3", last), MARK);
+}
+
+/// A source loses a line in the texts of a part alone. What the part is known by stays, as its tool's name and its call's id,
+/// and the word `question` spares no part but a call of that tool. The error that a source is made of is looked at too, where
+/// the model is shown another text.
+#[test]
+fn a_cut_source_keeps_what_its_parts_are_known_by() {
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, format!("{SAID}\n{FAILED}")] }, { "says": "I did." },
+        { "says": SAID, "call": [SAID, {}, "made"] }, { "call": ["bash", {}, FAILED], "error": true }]);
+    let mut rows = rows_of("opencode", &turn).0;
+    rows[3]["parts"][1]["tool"] = json!("question");
+    rows[3]["parts"][2]["callID"] = json!(SAID);
+    rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
+    let (_, answers, _) = first_walk("opencode", &rows);
+    let window = rows.into_iter().map(Arc::new).collect();
+    let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
+    let parts = |row: usize, part: usize| &kept[row]["parts"][part];
+    assert_eq!(parts(3, 1)["text"], MARK);
+    assert_eq!(
+        (&parts(3, 2)["tool"], &parts(3, 2)["callID"]),
+        (&json!(SAID), &json!(SAID))
+    );
+    assert_eq!(parts(4, 1)["state"]["error"], MARK);
 }
 
 /// The same window leaves the same rows in the same process and in a new one, and behind the harness's own compaction too,
@@ -764,62 +863,10 @@ fn leaves_below(root: &Path) -> BTreeMap<(String, String), usize> {
         }
     }
     let mut found = Vec::new();
-    let mut directories = vec![root.to_path_buf()];
-    while let Some(path) = directories.pop() {
-        if path.is_dir() {
-            directories.extend(
-                std::fs::read_dir(path)
-                    .unwrap()
-                    .map(|entry| entry.unwrap().path()),
-            );
-            continue;
-        }
-        let name = path.strip_prefix(root).unwrap().display().to_string();
-        if !std::fs::read(&path)
-            .unwrap()
-            .starts_with(b"SQLite format 3")
-        {
-            found.push((name, String::new()));
-            continue;
-        }
-        let store = rusqlite::Connection::open(&path).unwrap();
-        let mut tables = store
-            .prepare("SELECT name FROM sqlite_master WHERE type='table'")
-            .unwrap();
-        let tables = tables
-            .query_map([], |row| row.get::<_, String>(0))
-            .unwrap()
-            .map(Result::unwrap);
-        for table in tables.collect::<Vec<_>>() {
-            // A virtual table of a module that this connection lacks shows its content in tables of its own.
-            let Ok(mut all) = store.prepare(&format!("SELECT * FROM \"{table}\"")) else {
-                continue;
-            };
-            let columns: Vec<_> = all.column_names().into_iter().map(str::to_owned).collect();
-            let mut rows = all.query([]).unwrap();
-            while let Ok(Some(row)) = rows.next() {
-                for (index, column) in columns.iter().enumerate() {
-                    let value = match row.get::<_, rusqlite::types::Value>(index).unwrap() {
-                        rusqlite::types::Value::Blob(blob) => {
-                            let mut inflated = String::new();
-                            let mut deflated = flate2::read::DeflateDecoder::new(&*blob);
-                            match std::io::Read::read_to_string(&mut deflated, &mut inflated) {
-                                Ok(1..) => inflated,
-                                _ => String::from_utf8_lossy(&blob).into_owned(),
-                            }
-                        }
-                        rusqlite::types::Value::Text(text) => text,
-                        value => format!("{value:?}"),
-                    };
-                    leaves(
-                        &format!("{name}:{table}.{column}"),
-                        &json!(value),
-                        &mut found,
-                    );
-                }
-            }
-        }
-    }
+    each_below(root, |place, bytes| match place.contains(':') {
+        true => leaves(place, &json!(String::from_utf8_lossy(bytes)), &mut found),
+        false => found.push((place.to_owned(), String::new())),
+    });
     found
         .into_iter()
         .fold(BTreeMap::new(), |mut counted, leaf| {
@@ -841,7 +888,7 @@ async fn keys_that_differ(
         let turn = json!([
             { "types": "count the coins" },
             { "call": [VAULT, {}, result] },
-            { "says": "I did.", "call": ["bash", { "command": "true" }, format!("{line}\n{PLAIN}")] },
+            { "says": "I did.", "call": ["bash", { "command": "true" }, format!("{line}\n{PLAIN}")], "error": true },
             { "says": format!("It said: {line}."), "call": ["bash", { "command": format!("echo {line}") }, "exit 1"], "error": true },
             { "thinks": format!("It was {line}"), "says": "All done." },
         ]);
@@ -903,12 +950,17 @@ async fn an_offered_fragment_loses_the_line() {
         let filler = "word ".repeat(3_273);
         let long = format!("{filler}{SAID}\n{BESIDE_SAID}");
         let said = format!("It said: {SAID}.");
-        let endless = "x".repeat(300) + &"and on ".repeat(25_000);
-        let result = format!("{SAID}\n{}y", "x".repeat(300));
+        let endless = "x".repeat(300) + &"and on ".repeat(25_000) + "\n" + PLAIN;
+        let result = format!("{SAID}\n{READ}\n{}y", "x".repeat(300));
         let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
             { "types": "say it" }, { "says": long }, { "types": "and again" }, { "says": said },
-            { "types": "and on" }, { "says": endless }, { "types": "stop" }]);
-        let (mut rows, _) = rows_of(harness, &turn);
+            { "types": "and on" }, { "says": endless }, { "says": READ }, { "types": "stop" }]);
+        // A message can have the id of another one's part. The part loses the lines of both.
+        let hash = crate::sha256_hex(b"m4");
+        let turn = json!(rows_of(harness, &turn).0)
+            .to_string()
+            .replace("\"m9\"", &format!("\"{hash}:0\""));
+        let mut rows: Vec<Value> = serde_json::from_str(&turn).unwrap();
         let at = rows
             .iter()
             .position(|row| row.to_string().contains(&said))
@@ -926,20 +978,29 @@ async fn an_offered_fragment_loses_the_line() {
             "{harness}"
         );
 
-        let hash = crate::sha256_hex(b"m4");
         let (head, tail) = long.split_at(16 * 1024);
         assert!(!head.contains(SAID) && !tail.contains(SAID));
         let (first, second) = (format!("{hash}:0"), format!("{hash}:{}", head.len()));
         let parts = json!([{ "id": first, "role": "assistant", "text": head, "tail": tail },
             { "id": second, "role": "assistant", "text": tail, "lead": head }]);
         stage.offer(parts).await;
-        assert_eq!(
-            stage.queued(&first),
-            [format!("{filler}{MARK}")],
-            "{harness}"
-        );
+        // Pi's own window has queued the other message of that id.
+        let (queued, part) = (stage.queued(&first), format!("{filler}{MARK}"));
+        let is_cut = queued.contains(&part) && !queued.concat().contains(SAID);
+        assert!(is_cut, "{harness}: {queued:?}");
         assert_eq!(
             stage.queued(&second),
+            [format!("{MARK}\n{BESIDE_SAID}")],
+            "{harness}"
+        );
+
+        // A part that comes with too little of what stands ahead of it can begin within the line.
+        let (_, tail) = long.split_at(16 * 1024 + 9);
+        let id = format!("{hash}:{}", 16 * 1024 + 9);
+        let part = json!({ "id": id, "role": "assistant", "text": tail, "lead": "fer" });
+        stage.offer(json!([part])).await;
+        assert_eq!(
+            stage.queued(&id),
             [format!("{MARK}\n{BESIDE_SAID}")],
             "{harness}"
         );
@@ -948,8 +1009,12 @@ async fn an_offered_fragment_loses_the_line() {
         let hash = crate::sha256_hex(b"m8");
         let (lead, rest) = endless.split_at(70_000);
         let (part, tail) = rest.split_at(16 * 1024);
+        let end = &endless[endless.len() - 10_000..];
+        let end = json!({ "id": format!("{hash}:165340"), "role": "assistant", "text": end, "lead": "on and on" });
         let part = json!({ "id": format!("{hash}:70000"), "role": "assistant", "text": part, "lead": &lead[10_000..], "tail": &tail[..60_000] });
-        stage.offer(json!([part])).await;
+        stage.offer(json!([part, end])).await;
+        let of_the_end = stage.queued(&format!("{hash}:165340"));
+        assert_eq!(of_the_end, [format!("{MARK}\n{PLAIN}")], "{harness}");
         assert!(
             !stage.queued(&hash).concat().contains("and on"),
             "{harness}"
@@ -998,7 +1063,14 @@ fn read_back(harness: &str, output: &str, names_it: bool, more: Value) -> Vec<Va
 #[test]
 fn a_saved_file_of_an_unknown_result_is_withheld() {
     let withheld = |harness: &str, rows: &[Value], waits: bool| {
-        let (_, answers, _) = walked(harness, rows, &BTreeMap::new(), &Default::default(), waits);
+        let (_, answers, _) = walked(
+            harness,
+            rows,
+            &BTreeMap::new(),
+            &Default::default(),
+            waits,
+            &[],
+        );
         answers.mids().collect::<Vec<_>>().join(" ")
     };
     for (harness, both) in [("pi", "m4 r3"), ("opencode", "m3 m4")] {
@@ -1006,6 +1078,42 @@ fn a_saved_file_of_an_unknown_result_is_withheld() {
             let rows = read_back(harness, saved_file(harness), names_it, Value::Null);
             assert_eq!(withheld(harness, &rows, false), expected, "{harness}");
         }
+    }
+    // What names the file, and whether the read is then kept. Each result but the last stands in Pi's window alone.
+    let file = saved_file("pi");
+    let notice = format!("made\n[Full output: {file}]");
+    for (case, tool, output, record, is_kept) in [
+        ("its record", "bash", "made", file, true),
+        (
+            "another directory",
+            "bash",
+            "made",
+            "/tmp/pi-bash-0123456789abcdef.log",
+            false,
+        ),
+        (
+            "a shell's notice, as behind a timeout",
+            "bash",
+            &*notice,
+            "",
+            true,
+        ),
+        ("a text that quotes a notice", "read", &notice, "", false),
+        ("a line that she ran", "", "made", file, true),
+    ] {
+        let mut rows = read_back("pi", output, false, Value::Null);
+        if tool.is_empty() {
+            let ran = json!({ "role": "bashExecution", "command": "made", "output": output, "exitCode": 0, "cancelled": false,
+                "truncated": true, "fullOutputPath": record, "timestamp": AT_MS });
+            rows.splice(1..3, [pi_row("b1", ran)]);
+        } else {
+            rows[1]["message"]["content"][0]["name"] = json!(tool);
+            rows[2]["message"]["toolName"] = json!(tool);
+            if !record.is_empty() {
+                rows[2]["message"]["details"]["fullOutputPath"] = json!(record);
+            }
+        }
+        assert_eq!(withheld("pi", &rows, false).is_empty(), is_kept, "{case}");
     }
     let report = json!(["task", {}, format!("See {}", saved_file("opencode"))]);
     let mut rows = read_back("opencode", "made", true, report);
@@ -1019,15 +1127,20 @@ fn a_saved_file_of_an_unknown_result_is_withheld() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_kept_results_file_is_read_back_behind_a_fold() {
     for harness in ["pi", "opencode"] {
-        let output = format!("made\n[Full output: {}]", saved_file(harness));
+        let file = saved_file(harness);
+        let output = match harness {
+            "pi" => format!("made\n[Full output: {file}]"),
+            _ => format!("... output truncated; full content saved to {file} ...\nmade"),
+        };
         let rows = read_back(harness, &output, true, Value::Null);
         let at = if harness == "pi" { 3 } else { 2 };
-        // A result that lists the directory, as a subagent can, names no file while it stands in the window.
+        // A result that lists the directory, as a subagent can, names no file as its own.
         let listing = read_back(harness, saved_file(harness), false, Value::Null);
         for (rows, seen, from, is_known) in [
             (&rows, Some(at), at, true),
             (&rows, None, at, false),
             (&listing, Some(at), 0, false),
+            (&listing, Some(at), at, false),
         ] {
             let mut stage = Stage::open(harness).await;
             if let Some(seen) = seen {

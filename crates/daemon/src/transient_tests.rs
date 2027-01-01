@@ -407,11 +407,16 @@ pub(super) fn hex(bytes: &[u8]) -> String {
 pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
     let search = AhoCorasick::new(needles.iter().map(|(_, bytes)| bytes)).unwrap();
     let mut found = BTreeSet::new();
-    let mut look = |place: &str, bytes: &[u8]| {
+    each_below(root, |place, bytes| {
         for hit in search.find_overlapping_iter(bytes) {
             found.insert(format!("{place}: {}", needles[hit.pattern().as_usize()].0));
         }
-    };
+    });
+    found
+}
+
+/// Calls `look` with the path and the bytes of each file below `root`, and as `path:table.column` with each cell of a store.
+pub(super) fn each_below(root: &Path, mut look: impl FnMut(&str, &[u8])) {
     let mut directories = vec![root.to_path_buf()];
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(directory).unwrap() {
@@ -432,7 +437,6 @@ pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSe
             }
         }
     }
-    found
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.

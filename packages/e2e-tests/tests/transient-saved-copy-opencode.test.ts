@@ -16,6 +16,7 @@ import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
+    findToolResultText,
     publishedToolName,
     runScriptedToolCall,
     DEFAULT_SCRIPTED_TOOL_USAGE as usage,
@@ -137,7 +138,11 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
                 h.mock.setDefault({ text: "I had it read.", usage });
                 await h.sendPrompt(sessionId, prompt);
                 expect(isHanded).toEqual({ task: true, read: true });
-                expect(JSON.stringify(h.mock.lastRequest()?.body)).toContain(PLANTED);
+                // The parent is given the report, and the child's session stored a pass.
+                expect(findToolResultText(h, "toolu_task")).toContain(PLANTED);
+                await h.host.settledSourceCapture();
+                const stored = filesWith(managedSubtreePath(h.env.dataDir), handed.prompt);
+                expect(stored.some((file) => file.includes("/store.db"))).toBeTrue();
             }
             // The pass that brings the read can find the job of the one ahead of it still at work.
             await closeSession(h, sessionId);

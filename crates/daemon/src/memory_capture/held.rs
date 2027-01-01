@@ -14,7 +14,7 @@ use host_runtime::wire::ByteBudget;
 
 use super::*;
 use crate::harness_sources::QUESTION_ANSWER_ID;
-use crate::repeated_lines::{self, Lines};
+use crate::repeated_lines::{self, CUT_LINE, Cut, Cuts, Lines, MOST_BYTES, Reach};
 use crate::tool_vocabulary::QUESTION_TOOL;
 
 /// The most that one route holds, in fragments and in the bytes of their texts and of what stands beside them.
@@ -45,11 +45,26 @@ impl Offered {
         store: &MemoryStore,
         shown: &Shown,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        let words = keys_of(&self.message.id).find_map(|key| shown.repeated.get(&key));
-        let (lead, tail) = (&self.beside.lead, &self.beside.tail);
-        let cut = words.map(|words| {
-            let whole = format!("{lead}{}{tail}", self.message.text);
-            Lines::of_words(words).cut(&whole, lead.len()..whole.len() - tail.len())
+        let cuts = keys_of(&self.message.id).filter_map(|key| shown.repeated.get(&key));
+        let cuts: Vec<&Cut> = cuts.flat_map(|cuts| cuts.values().flatten()).collect();
+        let (lead, text, tail) = (&self.beside.lead, &self.message.text, &self.beside.tail);
+        let cut = (!cuts.is_empty()).then(|| {
+            // A cut that goes on in the part can begin ahead of what stands beside it, where that is not all.
+            let id = Some(self.message.id.as_str()).filter(|id| cite::is_hashed_source_id(id));
+            let ahead = id.and_then(|id| id.split_once(':')?.1.parse().ok());
+            let furthest = cuts.iter().map(|(_, reach)| *reach).max();
+            let hidden = match furthest.filter(|_| ahead.unwrap_or(0) > lead.len()) {
+                Some(Reach::TextsEnd) => Some(text.len()),
+                Some(reach)
+                    if !lead.contains('\n') && (lead.len() < MOST_BYTES || reach > Reach::Line) =>
+                {
+                    Some(text.find('\n').unwrap_or(text.len()))
+                }
+                _ => None,
+            };
+            let whole = format!("{lead}{text}{tail}");
+            let at = lead.len() + hidden.unwrap_or(0)..whole.len() - tail.len();
+            hidden.map_or("", |_| CUT_LINE).to_owned() + &Lines::of_cuts(cuts).cut(&whole, at)
         });
         store.enqueue_memory_capture_fragment(
             CaptureSource {
@@ -61,7 +76,7 @@ impl Offered {
                     CaptureRole::User => "user",
                     CaptureRole::Assistant => "assistant",
                 },
-                text: cut.as_ref().unwrap_or(&self.message.text),
+                text: cut.as_ref().unwrap_or(text),
             },
             BesideFragment { lead, tail },
             self.beside.said_at_ms,
@@ -103,8 +118,8 @@ pub(crate) struct Hold {
 pub(crate) struct Shown {
     /// Whether an assistant's or a person's message is a transient answer, by [`key`] of its id. One that has left the window and repeated a line of a transient result counts as one.
     is_transient: HashMap<u128, bool>,
-    /// The words of such lines in the messages of the window, by the same keys.
-    repeated: HashMap<u128, Arc<[String]>>,
+    /// What is cut out of the messages of the window, by the same keys.
+    repeated: HashMap<u128, Arc<Cuts>>,
     /// What the pass's look for them found.
     pub(crate) looked: Arc<repeated_lines::Looked>,
     /// When the oldest message of the window was made. No later pass shows one from before it.
@@ -137,11 +152,14 @@ impl Shown {
         let said = request.messages.iter();
         let said = said.filter(|message| message.ck.role == "assistant");
         let said = said.map(|message| &message.mid);
-        let said = said.filter_map(|mid| Some((mid, answers.repeated_words(mid)?)));
+        let said = said.filter(|mid| !answers.is_an_answer(mid));
+        let said = said.filter_map(|mid| Some((mid, answers.cuts_of(mid)?)));
         let said: BTreeMap<_, _> = said.collect();
-        let words = said.values().flat_map(|words| words.iter());
+        let cuts = said
+            .values()
+            .map(|cuts| repeated_lines::heap_bytes_of(cuts));
         let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>()
-            + words.map(|word| 32 + word.len()).sum::<usize>()
+            + cuts.sum::<usize>()
             + repeated_lines::heap_bytes(&answers.looked);
         let Some(charge) = budget.try_charge(bytes) else {
             return Self::default();
@@ -152,12 +170,9 @@ impl Shown {
         let mut repeated = HashMap::new();
         for message in &request.messages {
             let id = key(&crate::sha256_hex(message.mid.as_bytes()));
-            let words = said.get(&message.mid);
-            repeated.extend(words.map(|words| (id, Arc::clone(words))));
-            // What stands beside a fragment does not show a longer word, so a message that holds one is passed over too.
-            let is_shown = |word: &String| word.len() <= FRAGMENT_CONTEXT_BYTES;
-            let is_an_answer = answers.is_an_answer(&message.mid)
-                || words.is_some_and(|words| !words.iter().all(is_shown));
+            let cuts = said.get(&message.mid);
+            repeated.extend(cuts.map(|cuts| (id, Arc::clone(cuts))));
+            let is_an_answer = answers.is_an_answer(&message.mid);
             // A message whose step has not ended can still come to hold an answer.
             if is_an_answer || !answers.is_not_ended(&message.mid) {
                 is_transient.insert(id, is_an_answer);

@@ -61,7 +61,7 @@ use super::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
-use crate::repeated_lines::Lines;
+use crate::repeated_lines::{Cuts, Lines};
 use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
 use crate::transient::{TransientAnswers, TransientTools};
@@ -244,7 +244,7 @@ struct Candidate<'a> {
     /// The result is a transient one or is withheld itself, or the call stands in the answer to one, so its command is of what that withholds.
     is_withheld: bool,
     /// What the output repeats of a transient result. A command that repeats such a line counts as withheld: two that differ in the line alone would be one command here.
-    repeated: Option<&'a Arc<[String]>>,
+    repeated: Option<&'a Arc<Cuts>>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
@@ -257,7 +257,7 @@ struct Readable<'a> {
     command: &'a str,
     /// The text of a result the harness marked.
     marked: Option<&'a str>,
-    repeated: Option<&'a Arc<[String]>>,
+    repeated: Option<&'a Arc<Cuts>>,
     called_at_ms: Option<i64>,
     at_ms: i64,
 }
@@ -1498,7 +1498,7 @@ fn command_results<'a>(
                             is_withheld: waiting.is_withheld
                                 || tools.marks(block)
                                 || answers.hold(&message.mid, index),
-                            repeated: answers.repeated_words(&message.mid),
+                            repeated: answers.cuts_of(&message.mid),
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1685,7 +1685,7 @@ impl Readable<'_> {
 
     fn copied(&self) -> Input {
         let kept = |text: &str| match self.repeated {
-            Some(words) => Lines::of_words(words).cut(text, 0..text.len()),
+            Some(cuts) => Lines::of_cuts(cuts.values().flatten()).cut(text, 0..text.len()),
             None => text.to_owned(),
         };
         Input {

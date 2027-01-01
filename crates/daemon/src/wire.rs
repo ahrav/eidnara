@@ -193,7 +193,7 @@ impl FlatBlock {
         self.transient || self.cut.is_some()
     }
 
-    /// The block as a reader that keeps its words is given them.
+    /// The block without the lines that it repeats. Of one that is transient it is the whole block still, and the reader withholds that itself.
     pub(crate) fn kept_wire(&self) -> &WireBlock {
         self.cut.as_deref().unwrap_or(&self.wire)
     }
@@ -488,10 +488,10 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
-            let words = ingress.answers.repeated_words(&msg.mid);
-            let words = words.filter(|_| ingress.answers.is_cut(&msg.mid, index));
-            flat.cut = words.map(|words| Box::new(block_without(words, &flat.wire)));
-            let word = words.map(|_| REPEATS.to_owned());
+            let cuts = ingress.answers.cuts_of(&msg.mid);
+            let cuts = cuts.and_then(|cuts| cuts.get(&index));
+            flat.cut = cuts.map(|cuts| Box::new(block_without(cuts, &flat.wire)));
+            let word = cuts.map(|_| REPEATS.to_owned());
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),

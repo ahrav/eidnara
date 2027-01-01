@@ -1552,6 +1552,11 @@ pub(crate) fn input<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m V
     tool_part(message, call)?.pointer("/state/input")
 }
 
+/// The error of `call` in the row `message`. A source is made of it also where the model is shown another text.
+pub(crate) fn error<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m str> {
+    tool_part(message, call)?.pointer("/state/error")?.as_str()
+}
+
 /// The file that OpenCode names in the row `message` as that of the whole result of `call`. It names one also for a result
 /// that it did not shorten.
 pub(crate) fn saved_copy<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m str> {

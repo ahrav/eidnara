@@ -647,7 +647,7 @@
         {
             "path": "tests/transient-saved-copy-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent, or a subagent in a session of its own, then reads from that file with another tool (#2396, #2627); with no tool listed, or with another tool alone, one does",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent, or a subagent in a session of its own, then reads from that file with another tool (#2396, #2627); with no tool listed one does, and with another tool alone the agent's read does and the subagent's does not",
             "contract_refs": [
                 "U5-PORT"
             ]

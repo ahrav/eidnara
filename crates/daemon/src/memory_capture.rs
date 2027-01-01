@@ -64,7 +64,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::repeated_lines::Lines;
+use crate::repeated_lines::{self, Cuts, Lines};
 use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
@@ -2425,6 +2425,8 @@ impl Drop for MemoPin {
 /// The whole text of a message with a fragment to store, shared by its fragments.
 struct PendingText {
     text: String,
+    /// What is cut out of it ([`crate::repeated_lines`]).
+    repeated: Option<Arc<Cuts>>,
     // Dropped with the text, after the store owns its bytes.
     _charge: ByteCharge,
 }
@@ -2434,9 +2436,11 @@ impl PendingText {
     fn of(
         message: &crate::wire::IngressMessage,
         bytes: usize,
+        repeated: Option<&Arc<Cuts>>,
         reserve: &dyn ResidentReserve,
     ) -> Option<Arc<Self>> {
-        let charge = reserve.try_reserve(Self::retained_bytes(bytes))?;
+        let beside = repeated.map_or(0, |cuts| repeated_lines::heap_bytes_of(cuts));
+        let charge = reserve.try_reserve(Self::retained_bytes(bytes) + beside)?;
         let mut text = String::with_capacity(bytes);
         for (index, block) in native_texts(message).enumerate() {
             if index > 0 {
@@ -2446,6 +2450,7 @@ impl PendingText {
         }
         Some(Arc::new(Self {
             text,
+            repeated: repeated.cloned(),
             _charge: charge,
         }))
     }
@@ -2465,8 +2470,6 @@ struct PendingFragment {
     /// Where the fragment stands in the source text.
     range: Range<usize>,
     said_at_ms: Option<i64>,
-    /// What is cut out of it ([`crate::repeated_lines`]).
-    repeated: Option<Arc<[String]>>,
     digest: FragmentDigest,
     // Dropped with the fragment, after the store owns its bytes.
     _charge: ByteCharge,
@@ -2635,8 +2638,9 @@ impl CaptureCheckpoint {
                 }
                 enqueued += 1;
                 let (whole, range) = (&fragment.source.text, fragment.range.clone());
-                let words = fragment.repeated.as_ref();
-                let cut = words.map(|words| Lines::of_words(words).cut(whole, range.clone()));
+                let lines = fragment.source.repeated.as_ref();
+                let lines = lines.map(|cuts| Lines::of_cuts(cuts.values().flatten()));
+                let cut = lines.map(|lines| lines.cut(whole, range.clone()));
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
@@ -2770,16 +2774,16 @@ impl HandlerCore {
                     unseen.push((id.to_owned(), range, digest, charge));
                     Ok(())
                 });
+                let repeated = request.transient_answers.cuts_of(&message.mid);
                 let source = match streamed {
                     Ok(()) if unseen.is_empty() => continue,
-                    Ok(()) => PendingText::of(message, offset, reserve),
+                    Ok(()) => PendingText::of(message, offset, repeated, reserve),
                     Err(_) => None,
                 };
                 let Some(source) = source else {
                     refused = true;
                     break;
                 };
-                let repeated = request.transient_answers.repeated_words(&message.mid);
                 fragments.extend(unseen.into_iter().map(|(id, range, digest, charge)| {
                     PendingFragment {
                         id,
@@ -2787,7 +2791,6 @@ impl HandlerCore {
                         source: Arc::clone(&source),
                         range,
                         said_at_ms: message.ck.meta.created_at_ms,
-                        repeated: repeated.cloned(),
                         digest,
                         _charge: charge,
                     }
