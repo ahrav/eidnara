@@ -39,7 +39,8 @@ export interface CaptureMessage {
     /**
      * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
      * before the last change of the user's own file and, once it has seen capture off, what was said
-     * before capture was on again and a message that names no time.
+     * before capture was on again and a message that names no time. Of a session that was deleted it passes over what was
+     * said ahead of the delete.
      */
     created_at_ms?: number;
 }
@@ -553,13 +554,18 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
  * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
  * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
- * which {@link memoryStatusText} tells.
+ * which {@link memoryStatusText} tells. Capture that is on says whom it keeps things for where the session `isUnnamed`: its
+ * route names nobody, and no {@link newNameLine} stands beside this, which says so too and can name one by now.
  */
-export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+export function captureStatusText(
+    status: unknown,
+    offers: boolean,
+    isUnnamed: boolean,
+): string | undefined {
     if (!offers) return undefined;
     const capture = record(status)?.capture;
     if (capture === "on")
-        return "Capture is on: Eidnara takes in what you say in this session for memory.";
+        return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return captureRefusalText(status, offers);
@@ -2067,7 +2073,12 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent. */
+ * closed mid-checkpoint, and the remaining batches were never sent.
+ * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
+ * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
+ * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
+ * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
+ * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2083,6 +2094,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
+        let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2141,7 +2153,11 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                Object.assign(refusal, { code });
+                if (code !== "project_mismatch") throw refusal;
+                mismatch = refusal;
+                // What was refused is not acknowledged.
+                batchKeys = [];
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
@@ -2175,6 +2191,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
         }
         await send();
-        return disabled ? "disabled" : stopped ? "stopped" : "accepted";
+        if (disabled) return "disabled";
+        if (stopped) return "stopped";
+        if (mismatch) throw mismatch;
+        return "accepted";
     };
 }

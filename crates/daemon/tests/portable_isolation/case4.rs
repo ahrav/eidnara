@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written};
 use serde_json::json;
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
@@ -26,12 +26,8 @@ async fn case4_a_shared_project() {
     let mut table = Table::new("4", "a shared project");
     let project = one.project("harbor-app");
     let rule: BTreeSet<String> = ["mem-release-rule".to_owned()].into();
-    (one.plugin_put(
-        &project,
-        "mem-release-rule",
-        "the harbor app deploys from the release branch only",
-    ))
-    .await;
+    let release = "the harbor app deploys from the release branch only";
+    one.plugin_put(&project, "mem-release-rule", release).await;
     let (alice, bob) = (
         Who::new("acme/alice", "alice"),
         Who::new("globex/bob", "bob"),
@@ -99,10 +95,15 @@ async fn case4_a_shared_project() {
     ended(own);
     let (mut hers3, handle3) = one.bound(3, &carol.mapped(&project)).await;
     assert_eq!(found(&mut hers3, &handle3, "release"), rule);
+    let written = Written {
+        object_id: "mem-release-rule".to_owned(),
+        revision: 1,
+    };
+    content(&mut hers3, &handle3, &written, release);
     table.same(
         "4.5",
         "carol, a member of nothing, maps `initech/carol` to the directory",
-        "bound, and the rule found",
+        "bound, and the rule found and read",
         &format!("the host's duty in this case, to map the directory for a member alone, since the contract leaves the mapping to it: \"{HOST_SETS_THE_DIRECTORY}\""),
     );
     for process in [hers, his, hers3] {

@@ -12,8 +12,9 @@ render precedents.
 - `crates/daemon/src/packing/mod.rs` `ClaudeTokens(u64)` with two `compile_fail`
   doctests; `from_budget` refuses each malformed shape with a `BudgetRefusal`
   variant.
-- `crates/daemon/src/m0_compose.rs` `trim_user_profile_to_budget` clamps
-  `budget_tokens.max(1.0)`; the packer test runs it with NaN, negative, and
+- `crates/daemon/src/m0_compose.rs#trim_memories_to_budget_charged` clamps
+  `budget_tokens.max(1.0)`; the packer test runs it, through the test-only
+  wrapper `crates/daemon/src/m0_compose.rs#trim_memories_to_budget`, with NaN, negative, and
   negative-infinite budgets and shows it answering as if the budget were one.
 - `crates/retrieval/src/packing/required.rs` `TokenCount` is the integer
   trait the pure layer sums through `checked_add`.

@@ -811,6 +811,31 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    // Rejects a refusal that ends at the discovery as a pass without an answer does, of which Pi says nothing.
+    it("tells a session whose discovery the daemon refuses that it is not open on this route, and sends no pass", async () => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon(additive);
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        call.mockImplementation((async (input: Json) => {
+            if (input.method !== "transform.boundary") return answers(input);
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        }) as never);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            for (const prompt of ["first", "second"]) await harness.session.prompt(prompt);
+            const said = notices.filter((notice) => notice.includes("session_unresolved"));
+            expect(said).toEqual([`${SESSION_UNRESOLVED_NOTICE} start anew.`]);
+            expect(transforms).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
         writeUserConfig(CHAIN);
         let failure: string | undefined;
