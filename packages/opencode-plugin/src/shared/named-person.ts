@@ -16,7 +16,7 @@ export function namedPerson(name: string | undefined, file: string): NamedPerson
 /** What a surface shows at most of a name or of the words that a person looks for. */
 export const MAX_SHOWN_WORDS_CHARS = 60;
 
-export function shownPersonName({ name }: NamedPerson): string {
+export function shownPersonName({ name }: Pick<NamedPerson, "name">): string {
     return shownPlainText(name, MAX_SHOWN_WORDS_CHARS);
 }
 

@@ -75,6 +75,7 @@ import {
     userFileMark,
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
+import { newNameText } from "@eidnara/opencode/shared/changed-name";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
     createRouteNotices,
@@ -171,7 +172,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { noteOpened } from "./opened-sessions";
+import { goneNotice, noteGoneTold, noteOpened, untoldGoneSessions } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -353,6 +354,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
 
 /** As the ones above, for the notice of a list of transient tools that cannot be read. */
 const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
+
+/** As the ones above, for the notice that the user's file names another person than the session goes by. */
+const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -1217,6 +1221,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
         }
     });
+    /** Says it with what the user has just typed, and not where Eidnara is off in the project. A notice that failed is tried
+     * again at the next prompt, and nothing is logged of it: an error can quote the names. */
+    const tellNewName = (sessionId: string, ctx: ExtensionContext): void => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_NEW_NAME_NOTICE_SHOWN] === true) return;
+        try {
+            const person = moduleClient.personOf?.(sessionId, resolveProjectRootDirectory(ctx.cwd));
+            const text = newNameText(person, ctx.mode);
+            if (text === undefined || typeof resolveProjectDepsOrRefusal(ctx) === "string") return;
+            ctx.ui.notify(text, "warning");
+            shown[PI_NEW_NAME_NOTICE_SHOWN] = true;
+        } catch {}
+    };
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
@@ -1544,7 +1561,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
         contextInUse = ctx;
-        scheduleMemoryDrainFor(ctx);
+        scheduleMemoryDrainFor(ctx, event.messageType !== "custom");
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
         if (memoryLeftOut) markMemoryToolLeftOut(pi, ctx);
         // Last, so that an interface that fails costs the prompt nothing.
@@ -1808,6 +1825,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
+            if (source) tellNewName(sessionId, ctx);
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
@@ -2278,10 +2296,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         capture.latest.ctx = ctx;
         capture.drain.schedule(scope);
     }
-    function scheduleMemoryDrainFor(ctx: ExtensionContext): void {
+    function scheduleMemoryDrainFor(ctx: ExtensionContext, isPrompt: boolean): void {
         try {
             const scope = captureScope(ctx);
-            if (scope) scheduleMemoryDrain(ctx, scope);
+            // A run that an extension started with a message of its own is no prompt: it leaves a held queue as it is.
+            if (scope && (isPrompt || !toldAtOpening.has(scope.sessionId))) {
+                scheduleMemoryDrain(ctx, scope);
+                endHoldForGone(scope);
+            }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
         }
@@ -2297,6 +2319,39 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function dropOpeningDrains(): void {
         for (const timer of openingDrains.splice(0)) clearTimeout(timer);
     }
+    /** What the opening of a session told of, by {@link holdsQueueForGone}, until that session's first prompt. */
+    const toldAtOpening = new Map<string, string[]>();
+    /**
+     * A session that the user deleted in Pi can still have messages in the queue, and an opening hands what waits to a
+     * model before the user can type `/eidnara-forget`, which takes them. So an opening behind such a deletion leaves
+     * the queue alone and says so, until a prompt has come behind one that did.
+     */
+    function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
+        if (toldAtOpening.has(scope.sessionId)) return true;
+        // The command deletes nothing in a named daemon, and without a screen nobody could be told.
+        if (!ctx.hasUI || daemonSessionDeps.isNamedDaemon === true) return false;
+        const { projectRoot, sessionId } = scope;
+        const person = moduleClient.personOf?.(sessionId, projectRoot)?.name;
+        const untold = untoldGoneSessions(projectRoot, sessionId, person);
+        if (untold.length === 0) return false;
+        ctx.ui.notify(goneNotice(untold.length), "warning");
+        toldAtOpening.set(scope.sessionId, untold);
+        return true;
+    }
+    /**
+     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark and a later opening
+     * reads the queue again. An opening that ends with no prompt leaves no mark: the next one holds and tells again.
+     */
+    function endHoldForGone({ sessionId, projectRoot }: MemoryCaptureScope): void {
+        const told = toldAtOpening.get(sessionId);
+        toldAtOpening.delete(sessionId);
+        try {
+            const person = moduleClient.personOf?.(sessionId, projectRoot)?.name;
+            if (told) noteGoneTold(projectRoot, sessionId, person, told);
+        } catch (error) {
+            warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
+        }
+    }
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
      * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
@@ -2311,7 +2366,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 const { config, admission } = resolveCurrentProjectDeps(ctx);
                 if (memoryExtractionNotice(config, admission)) return;
                 const scope = captureScope(ctx);
-                if (scope) scheduleMemoryDrain(ctx, scope);
+                if (scope && !holdsQueueForGone(ctx, scope)) scheduleMemoryDrain(ctx, scope);
             } catch (error) {
                 warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
             }
@@ -2431,7 +2486,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     async function checkpointAndDrainMemory(ctx: ExtensionContext, turn?: Turn): Promise<void> {
         const scope = await checkpointMemory(ctx, turn);
-        if (scope && !turn?.stop?.()) scheduleMemoryDrain(ctx, scope);
+        // A compaction ahead of the first prompt behind a deletion's notice leaves the queue alone, as the opening did.
+        if (scope && !turn?.stop?.() && !toldAtOpening.has(scope.sessionId))
+            scheduleMemoryDrain(ctx, scope);
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a

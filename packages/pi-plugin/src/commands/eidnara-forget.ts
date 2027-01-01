@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
-import { goneSessions, noteFile } from "../opened-sessions";
+import { goneSessions, noteFile, toldFile } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
 
@@ -72,7 +72,10 @@ async function forget(
             return false;
         });
         outcome = `Deleted: ${line}`;
-        if (isAsShown()) for (const place of places) rmSync(noteFile(place), { force: true });
+        if (isAsShown()) {
+            for (const place of places) rmSync(noteFile(place), { force: true });
+            rmSync(toldFile(sessionId, name), { force: true });
+        }
     } catch (error) {
         sessionLog.warn(sessionId, "its deletion is not confirmed:", error);
     } finally {
