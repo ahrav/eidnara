@@ -1,5 +1,7 @@
 # Cited capture anchors: existing checks
 
+<!-- line anchors: pinned -->
+
 Every check below has status `unaudited`. A listed check is evidence that a
 claim is exercised, not a verdict that it is adequate; adequacy belongs to
 `/testing:invariant-test-review` for tests and
@@ -25,7 +27,7 @@ part.
 | Job identity | `crates/memory-store/src/memory_capture.rs:138` (`job_id`) | job id derives from the source tuple and redacted text | unaudited |
 | Hashed fragment id | `crates/daemon/src/memory_capture.rs:1631` (`native_capture_fragments`) | out-of-grammar or oversized ids become `{sha256}:{offset}` | unaudited |
 | Capture commit gate | `crates/daemon/src/memory_capture.rs:2455`; `crates/daemon/src/lib.rs:7205`; `crates/daemon/src/memory_capture/failures.rs:1829` | publish, checkpoint, source publish, failed-command judgment, and delete serialize | unaudited |
-| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session, or while the delete holds the gate, writes nothing after it | unaudited |
+| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session that raises the fence, or while that delete holds the gate, writes nothing after it | unaudited |
 | Message unit identity | `crates/daemon/src/harness_sources.rs:214` (`SessionIdentity::message_unit`) | one unit per text block | unaudited |
 | Evidence id from receipt key | `crates/daemon/src/harness_sources.rs:1066` (`evidence_request`) | `srcev:` plus the unit key | unaudited |
 | Isolated bounded open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | isolation, replacement refs ignored, allocation limit; `open_with_slots` sizes the pack index slot map and, for a given size, refuses the repositories the default sizing refuses | unaudited |
@@ -65,9 +67,9 @@ part.
 | `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` | same (the class that the scope's project gave the same bytes) | unaudited |
 | `crates/kernel/tests/kernel_slice.rs#a_correction_cannot_relabel_a_predecessor_below_its_class` | same (the class of the row that a correction replaces, on rows that cite no evidence) | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
-| `crates/daemon/tests/harness_sources.rs:3799` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
-| `crates/kernel/src/local_file.rs:806` `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |
-| `crates/kernel/src/local_file.rs:904` `a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | same | unaudited |
+| `crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
+| `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |
+| `crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | same | unaudited |
 | `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores` | same, for the deletion of a session | unaudited |
 | `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_capture_that_two_memories_cite_ends_with_the_second_erase`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_sent_again_behind_done_commits_nothing`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done`; `crates/daemon/tests/workspace_lifecycle/evidence.rs#an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed` | same, for the erase of a record | unaudited |
 | `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_projects_delete_ends_each_capture_that_only_its_records_cite` | same, for the delete of a project's records | unaudited |

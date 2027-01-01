@@ -12,6 +12,7 @@ import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
 import { deriveWindowGeometry } from "../../shared/window-geometry";
+import { asksOfFolder, checkoutTree, folderCounts } from "../../testing/checkout-tree";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import * as editRecipe from "./edit-recipe";
 import * as eventResolvers from "./event-resolvers";
@@ -32,6 +33,7 @@ import {
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
+import { folderUse } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import {
     defaultTransformCaptureAdmission,
@@ -2225,7 +2227,7 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-b");
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-b"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
         const afterClear = makeMessages(sessionId);
         await transform.run(sessionId, { messages: [...afterClear] });
@@ -2316,13 +2318,13 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-c");
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-c"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
 
         const other = `${sessionId}-launch-dir`;
         transform.clearSession(other);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project");
+        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project", expect.any(Function));
     });
 
     it("supersedes an older pass that finishes preflight after a newer pass starts", async () => {
@@ -5898,5 +5900,123 @@ describe("the summaries' budget that OpenCode sends", () => {
             effective_execute_threshold: 65,
             history_budget_tokens: 14_625,
         });
+    });
+});
+
+describe("a request that is too long, in a folder of a checkout", () => {
+    it("goes out folded once the daemon has come up and has said whose the folder is", async () => {
+        const tree = checkoutTree();
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        let isUp = false;
+        const roots: string[] = [];
+        const client = {
+            hasSessionRoute: () => false,
+            async call({ method, body, projectRoot }: Parameters<RustModeModuleClient["call"]>[0]) {
+                if (!isUp) throw Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+                if (asksOfFolder(method, body)) return folderCounts(method);
+                if (method === "transform.boundary") return { anchors: [] };
+                if (method !== "transform") return { ok: true };
+                roots.push(projectRoot);
+                const sent = body as { base_revision: string; native_messages: unknown[] };
+                const count = sent.native_messages.length;
+                return {
+                    base_revision: sent.base_revision,
+                    output_revision: "out-1",
+                    operations: [{ op: "keep", source: "input", start: 0, count }],
+                };
+            },
+        } as RustModeModuleClient;
+        const directory = tree.below;
+        const transform = createRustModeTransform(
+            {
+                client: { session: { get: async () => ({ data: { directory } }) } },
+                contextUsageMap: new BoundedSessionMap(8),
+                protectedTags: 4,
+                clearReasoningAge: 50,
+                cacheTtl: "5m",
+                directory,
+                sessionDirectoryBySession: new Map(),
+                projectRootBySession: new Map(),
+                isFolderUsed: folderUse(client),
+                // The user is told of the wait behind the first try, so the daemon comes up for a later one.
+                onSummaryWait: () => {
+                    isUp = true;
+                },
+                isSubagentSession: () => false,
+                systemPromptHashFor: () => "",
+            } as never,
+            { moduleClient: client },
+        );
+        const sessionID = "ses-too-long";
+        const model = { providerID: "anthropic", modelID: "claude-sonnet-4-5" };
+        const messages = Array.from({ length: 4 }, (_, i) => ({
+            info: { id: `m-${i}`, role: "user", sessionID, ...(i === 3 && { model }) },
+            parts: [{ type: "text", text: i === 1 ? "word ".repeat(1_100) : `message ${i}` }],
+        }));
+        try {
+            await transform.run(sessionID, { messages });
+            expect(roots).toEqual([tree.first]);
+        } finally {
+            limitSpy.mockRestore();
+            tree.remove();
+        }
+    }, 20_000);
+});
+
+describe("a session that OpenCode compacted", () => {
+    // Rejects an adapter by whose rows the two requests do not begin with the same row of OpenCode's compaction. By its
+    // bytes, which are more than 28,571 tokens with the headroom, the second one stays without the block as well. A start
+    // of the plugin, which knows of no request, leaves it out: that rejects an adapter that does not see the compaction.
+    // OpenCode folds the session itself.
+    it("puts the block back behind a compaction by the count of the request that went out without it", async () => {
+        const sessionId = `rust-compacted-count-${Date.now()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(5));
+        const row = (id: string, info: object, text: string): MessageLike => ({
+            info: { id, sessionID: sessionId, ...info } as MessageLike["info"],
+            parts: [{ type: "text", text }],
+        });
+        const model = { providerID: "eidnara-test", modelID: "gated-window" };
+        const user = { role: "user", model };
+        const answer = {
+            role: "assistant",
+            ...model,
+            finish: "stop",
+            time: { created: 2, completed: 3 },
+            tokens: { input: 16_227, output: 5 },
+        };
+        const messages = [
+            row("m-1", user, "What did we do so far?"),
+            row("m-2", { ...answer, summary: true }, "The pier is painted."),
+            row("m-3", user, "word ".repeat(16_000)),
+        ];
+        const block = {
+            info: { role: "user" },
+            parts: [{ type: "text", text: "r".repeat(1_750) }],
+        };
+        const { client } = recordingClient((request) =>
+            recipeResponse(request, [block, ...messages], LEFT_TO_OPENCODE),
+        );
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
+            27_904,
+        );
+        try {
+            const started = () => {
+                const deps = { ...makeDeps(), compactionOff: true };
+                const transform = createRustModeTransform(deps, { moduleClient: client });
+                return async () => {
+                    const output = { messages: [...messages] as unknown[] };
+                    await transform.run(sessionId, output);
+                    return output.messages;
+                };
+            };
+            const send = started();
+            expect(await send()).toEqual(messages);
+            messages.push(row("m-4", answer, "ok"), row("m-5", user, "go on"));
+            expect(await send()).toEqual([block, ...messages]);
+            expect(await started()()).toEqual(messages);
+        } finally {
+            limitSpy.mockRestore();
+        }
     });
 });

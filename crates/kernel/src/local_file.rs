@@ -228,9 +228,9 @@ impl Envelope<'_> {
 }
 
 impl KernelStore {
-    /// Retires the capture observation and evidence of every MemoryReviewer capture whose `retain_until` has passed and that no live hold still pins, at most [`MAX_EXPIRED_CAPTURES_PER_CALL`] per call, one commit per capture keyed by `now` and the evidence id. A capture that some other live row still cites keeps its evidence: its own observation is retired, and the capture leaves the sweep until that citation is gone, so a retained capture costs nothing on later calls and never displaces a newer expired one from the page. Ownership ends here; the artifact bytes are reclaimed later only if no other live reference names the digest. Returns how many captures were retired outright and how many were retained for a citation; either is work done, and a call that did neither found nothing to do in the page.
+    /// Retires the capture observation and evidence of every MemoryReviewer capture whose `retain_until` has passed and that no live MemoryReviewer hold still pins, at most [`MAX_EXPIRED_CAPTURES_PER_CALL`] per call, one commit per capture keyed by `now` and the evidence id. A capture that some other live row still cites keeps its evidence: its own observation is retired, and the capture leaves the sweep until that citation is gone, so a retained capture costs nothing on later calls and never displaces a newer expired one from the page. Ownership ends here; the artifact bytes are reclaimed later only if no other live reference names the digest. Returns how many captures were retired outright and how many were retained for a citation; either is work done, and a call that did neither found nothing to do in the page.
     ///
-    /// Candidates are chosen under a reader lock; each commit re-evaluates the expiry and pin predicate under the writer, so a hold acquired or extended over a candidate in between keeps it. A capture whose retirement the store refuses (`NotFound`, `Conflict`, or `InvalidInput` from its own commit) is skipped and the sweep continues, so one such row cannot hold every capture behind it in the page; a row whose registry object is not a live evidence object can never be retired and is not a candidate at all. Receipts are written under a reserved producer, so no caller can seat a receipt under an expiry key and have it replayed in place of the retirement.
+    /// Candidates are chosen under a reader lock; each commit re-evaluates the expiry and pin predicate under the writer, so a MemoryReviewer hold acquired or extended over a candidate in between keeps it. A capture whose retirement the store refuses (`NotFound`, `Conflict`, or `InvalidInput` from its own commit) is skipped and the sweep continues, so one such row cannot hold every capture behind it in the page; a row whose registry object is not a live evidence object can never be retired and is not a candidate at all. Receipts are written under a reserved producer, so no caller can seat a receipt under an expiry key and have it replayed in place of the retirement.
     ///
     /// # Errors
     ///
@@ -239,7 +239,7 @@ impl KernelStore {
         self.expire_captures(&MEMORY_REVIEWER_CAPTURES, now)
     }
 
-    /// Retires the source descriptors and evidence of every harness capture (`harness_capture` evidence) whose `retain_until` has passed and that no live hold pins, by the same rules as [`Self::expire_local_file_captures`]: at most [`MAX_EXPIRED_CAPTURES_PER_CALL`] captures per call, oldest deadline first, each rechecked for its deadline and pins under the writer and recorded under its own receipt keyed by `now` and its evidence id. The page commits once. A capture a hold pinned since selection is skipped inside that commit; when the store refuses any other step of a capture, the commit rolls back and the sweep commits the page again without that capture, so the rest of its page proceeds. Each capture retires its live descriptors first and its evidence second; evidence another live row still cites is kept and leaves the sweep until that citation is gone. The bound counts captures, not time. Canonical, git, and every other retention class are untouched.
+    /// Retires the source descriptors and evidence of every harness capture (`harness_capture` evidence) whose `retain_until` has passed and that no live MemoryReviewer hold pins, by the same rules as [`Self::expire_local_file_captures`]: at most [`MAX_EXPIRED_CAPTURES_PER_CALL`] captures per call, oldest deadline first, each rechecked for its deadline and pins under the writer and recorded under its own receipt keyed by `now` and its evidence id. The page commits once. A capture such a hold pinned since selection is skipped inside that commit; when the store refuses any other step of a capture, the commit rolls back and the sweep commits the page again without that capture, so the rest of its page proceeds. Each capture retires its live descriptors first and its evidence second; evidence another live row still cites is kept and leaves the sweep until that citation is gone. The bound counts captures, not time. Canonical, git, and every other retention class are untouched.
     ///
     /// # Errors
     ///
@@ -276,7 +276,7 @@ impl KernelStore {
                     for (index, (evidence_id, evidence_object)) in batch.iter().enumerate().skip(1)
                     {
                         refused = index;
-                        // A hold acquired since selection keeps the capture; the check only reads.
+                        // A MemoryReviewer hold acquired since selection keeps the capture; the check only reads.
                         if !still_expired(envelope, class, now, evidence_id)? {
                             continue;
                         }
@@ -474,7 +474,7 @@ fn retire_expired_capture(
     retire_capture(envelope, class, evidence_id, evidence_object)
 }
 
-/// Whether `evidence_id` is still a live `class` capture past its deadline at `now` that no live hold pins, judged by the candidate predicate inside the writer's transaction. Reads only.
+/// Whether `evidence_id` is still a live `class` capture past its deadline at `now` that no live MemoryReviewer hold pins, judged by the candidate predicate inside the writer's transaction. Reads only.
 fn still_expired(
     envelope: &Envelope<'_>,
     class: &ExpiringClass,
@@ -521,17 +521,18 @@ fn is_relative_path(path: &str) -> bool {
             .all(|component| !matches!(component, "" | "." | ".."))
 }
 
-/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live hold pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. The candidate query and the per-capture recheck evaluate this same text.
+/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live MemoryReviewer hold pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. A search projection's source hold and a backup's pin keep no row past its deadline: they need the artifact's bytes alone, which the collector keeps while either names the row. The candidate query and the per-capture recheck evaluate this same text.
 const EXPIRED_UNPINNED_SQL: &str = "e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
            AND e.retain_until IS NOT NULL AND e.retain_until<=?2
            AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r
                             JOIN capture_pins p ON p.capture_pin_id=r.capture_pin_id
                             WHERE r.evidence_id=e.evidence_id
+                              AND p.pin_kind IN ('curator_execution','curator_review')
                               AND r.released_at IS NULL AND p.released_at IS NULL
                               AND p.purge_degraded_at IS NULL
                               AND (p.expires_at IS NULL OR p.expires_at>?2))";
 
-/// Live rows of `class` whose `retain_until` has passed at `now`, that no live hold pins, whose registry object is a live evidence object, and that the sweep still has work for: `(evidence_id, evidence object id)`, oldest expiry first. A capture whose owning observations are already retired and whose evidence another live row cites has nothing left to retire until that citation goes, so it is not a candidate. The query reads such retained rows, and rows a live hold pins, on every call before it fills its page, so a call's read work grows with the retained and held rows ahead of the page while its writes stay bounded by the page.
+/// Live rows of `class` whose `retain_until` has passed at `now`, that no live MemoryReviewer hold pins, whose registry object is a live evidence object, and that the sweep still has work for: `(evidence_id, evidence object id)`, oldest expiry first. A capture whose owning observations are already retired and whose evidence another live row cites has nothing left to retire until that citation goes, so it is not a candidate. The query reads such retained rows, and rows such a hold pins, on every call before it fills its page, so a call's read work grows with the retained and held rows ahead of the page while its writes stay bounded by the page.
 fn expired_captures(
     connection: &rusqlite::Connection,
     class: &ExpiringClass,
@@ -625,6 +626,7 @@ mod tests {
     use crate::schema::apply_kernel_schema;
     use crate::{
         ArtifactIngestRequest, CommitIntent, DomainSpec, KernelError, KernelStore,
+        MEMORY_REVIEWER_EXECUTION_HOLD_KIND, MEMORY_REVIEWER_REVIEW_HOLD_KIND,
         MemoryReviewerHoldBinding, ProviderEgress, Sensitivity,
     };
 
@@ -803,7 +805,7 @@ mod tests {
         assert!(store.local_file_capture("cap").unwrap().is_none());
     }
 
-    /// F12 for the harness class: a pin taken on an expired `harness_capture` row after the sweep selected it is seen by the writer recheck, so the row is kept; without the pin the same commit retires it.
+    /// F12 for the harness class: a MemoryReviewer hold taken on an expired `harness_capture` row after the sweep selected it is seen by the writer recheck, so the row is kept, up to the time at which the hold lapses; without the hold the same commit retires it, and so it does under a live search projection's source hold and under a live backup's pin.
     #[test]
     fn a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept() {
         let root = tempfile::tempdir().unwrap();
@@ -860,27 +862,66 @@ mod tests {
             [("harness".to_string(), "harness-object".to_string())],
             "only the harness row is a harness candidate"
         );
-        let outcome = store.commit(intent("pinned"), |envelope| {
-            // A hold lands between the reader's selection and this writer commit.
-            envelope
-                .tx
-                .execute_batch(
-                    "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
-                         writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
-                     VALUES ('pin','source_hold','owner',1,1,1,0,NULL,NULL,NULL,NULL);
-                     INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
-                     VALUES ('pin','harness',NULL);",
-                )
-                .unwrap();
-            retire_expired_capture(envelope, &HARNESS_CAPTURES, NOW, "harness", "harness-object")
-        });
-        assert_eq!(
-            outcome,
-            Err(KernelError::Conflict),
-            "the recheck sees the pin"
-        );
-        // The MemoryReviewer sweep retires its own lapsed capture and never the harness row.
+        // A hold of `kind` that lapses at `expires_at` lands between the reader's selection and this writer commit, which rolls back whatever it did.
+        let retired_under = |kind: &str, expires_at: Option<i64>| {
+            let mut outcome = None;
+            let rolled_back = store.commit(intent(kind), |envelope| {
+                let pin = "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
+                               writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
+                           VALUES ('pin',?1,'owner',1,1,1,0,?2,NULL,NULL,NULL)";
+                envelope.tx.execute(pin, params![kind, expires_at]).unwrap();
+                let names = "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
+                             VALUES ('pin','harness',NULL)";
+                envelope.tx.execute(names, []).unwrap();
+                outcome = Some(retire_expired_capture(
+                    envelope,
+                    &HARNESS_CAPTURES,
+                    NOW,
+                    "harness",
+                    "harness-object",
+                ));
+                Err(KernelError::Deadline)
+            });
+            assert_eq!(rolled_back, Err(KernelError::Deadline));
+            outcome.unwrap()
+        };
+        for review in [
+            MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
+            MEMORY_REVIEWER_REVIEW_HOLD_KIND,
+        ] {
+            for lapses in [None, Some(NOW + 1)] {
+                assert_eq!(
+                    retired_under(review, lapses),
+                    Err(KernelError::Conflict),
+                    "the recheck sees the {review} hold that lapses at {lapses:?}"
+                );
+            }
+            assert_eq!(
+                retired_under(review, Some(NOW)),
+                Ok("retired".to_string()),
+                "a {review} hold that lapses at the sweep's time keeps nothing"
+            );
+        }
+        for bytes_alone in ["source_hold", "backup", "a_kind_of_a_later_day"] {
+            assert_eq!(
+                retired_under(bytes_alone, None),
+                Ok("retired".to_string()),
+                "a {bytes_alone} pin keeps no message past its deadline"
+            );
+        }
+        // The MemoryReviewer sweep retires its own lapsed capture, also under a backup's pin that lives at the sweep, and never the harness row.
         let far = crate::current_time_ms() + 120_000;
+        let pinned = store.commit(intent("backup"), |envelope| {
+            let pin = "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
+                           writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
+                       VALUES ('backup','backup','owner',1,1,1,0,NULL,NULL,NULL,NULL)";
+            envelope.tx.execute(pin, []).unwrap();
+            let names = "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
+                         VALUES ('backup','cap',NULL)";
+            envelope.tx.execute(names, []).unwrap();
+            Ok(String::new())
+        });
+        pinned.unwrap();
         let curator = store.expire_local_file_captures(far).unwrap();
         assert_eq!((curator.retired, curator.retained), (1, 0));
         assert_eq!(
@@ -1095,7 +1136,7 @@ mod tests {
                  delete_commit_seq,created_at,completed_at) VALUES ('barrier','live','object',2,0,NULL);
              INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,writer_epoch,
                  created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
-             VALUES ('pin','memory_reviewer_execution_hold','owner',1,1,1,0,1000000,NULL,5,'barrier');
+             VALUES ('pin','curator_execution','owner',1,1,1,0,1000000,NULL,5,'barrier');
              INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at) VALUES ('pin','live',1000000);",
         )
         .unwrap();
@@ -1230,5 +1271,90 @@ mod tests {
         });
         assert_eq!(first, Err(ArtifactErrorKind::ReferenceUnavailable));
         assert_eq!(second, Ok(b"made up words second".to_vec()));
+    }
+
+    /// Expiry during a review: a review takes its hold on a capture between the sweep's selection and its check of the row, and the sweep itself keeps that capture, with its bytes still read and no receipt, while it retires the capture beside it. The held harness capture stands once as the first of its page, whose commit rolls back and is made again without it, and once behind the first, where the commit passes over it; the review's own class commits one capture at a time. A trigger on the store's writer takes the hold as the commit opens. It rejects a sweep that checks no row again under the writer, in either place of a page or for either class.
+    #[test]
+    fn a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep() {
+        use crate::ArtifactErrorKind;
+        let held_at_the_commit = |store: &KernelStore, held: &str| {
+            let takes_the_hold = format!(
+                "CREATE TEMP TRIGGER review AFTER INSERT ON commit_log BEGIN
+                   INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
+                       writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
+                   VALUES ('late','{MEMORY_REVIEWER_REVIEW_HOLD_KIND}','owner',NEW.commit_seq,1,1,0,NULL,NULL,NULL,NULL);
+                   INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
+                   VALUES ('late','{held}',NULL);
+                 END"
+            );
+            let writer = store.lock_writer().unwrap();
+            writer.execute_batch(&takes_the_hold).unwrap();
+        };
+        let root = tempfile::tempdir().unwrap();
+        let (store, _, lapses_at) = store_with_lapsing_capture(root.path());
+        held_at_the_commit(&store, "cap");
+        assert_eq!(
+            store.expire_local_file_captures(lapses_at + 1).unwrap(),
+            CaptureExpiry::default()
+        );
+        assert!(store.local_file_capture("cap").unwrap().is_some());
+        for held in ["first", "second"] {
+            let root = tempfile::tempdir().unwrap();
+            let (store, _, _) = store_with_lapsing_capture(root.path());
+            let captures = ["first", "second"].map(|id| {
+                store
+                    .ingest_exact_artifact(ArtifactIngestRequest {
+                        intent: intent(id),
+                        payload: format!("made up words {id}").into_bytes(),
+                        evidence_id: id.to_string(),
+                        object_id: format!("{id}-object"),
+                        object_kind: "evidence".to_string(),
+                        domain_id: "domain".to_string(),
+                        source_kind: "messages".to_string(),
+                        source_id: id.to_string(),
+                        source_revision: 1,
+                        media_type: "text/plain".to_string(),
+                        retention_class: HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+                        retain_until: Some(NOW),
+                        asserted_sensitivity: Sensitivity::Sensitive,
+                        provider_egress: ProviderEgress::LocalOnly,
+                        provenance: None,
+                    })
+                    .unwrap()
+            });
+            held_at_the_commit(&store, held);
+            assert_eq!(
+                store.expire_harness_captures(NOW).unwrap(),
+                CaptureExpiry {
+                    retired: 1,
+                    retained: 0
+                },
+                "with {held} held"
+            );
+            let writer = store.lock_writer().unwrap();
+            writer.execute_batch("DROP TRIGGER review").unwrap();
+            drop(writer);
+            let conn = Connection::open_with_flags(
+                root.path().join("kernel.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            for (id, capture) in ["first", "second"].into_iter().zip(captures) {
+                let read = store.read_artifact(&capture);
+                let read = read.map_err(|error| error.kind());
+                let receipts = conn.query_row(
+                    "SELECT COUNT(*) FROM operation_receipts WHERE operation_key=?1",
+                    [expiry_intent(&HARNESS_CAPTURES, NOW, id).operation_key],
+                    |row| row.get(0),
+                );
+                if id == held {
+                    assert_eq!(read, Ok(format!("made up words {id}").into_bytes()));
+                    assert_eq!(receipts, Ok(0), "no receipt for the held {id}");
+                } else {
+                    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+                    assert_eq!(receipts, Ok(1), "one receipt for {id}");
+                }
+            }
+        }
     }
 }

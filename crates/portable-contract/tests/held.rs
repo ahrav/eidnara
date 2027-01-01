@@ -8,10 +8,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Attribution, BindReply, BindRequest, Candidate, Client, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, HeldContent, Label, MemoryContent,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, Request, Scope, decode_request,
+    Attribution, BindReply, BindRequest, Candidate, Client, CorrectForm, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, HeldContent, Label,
+    MemoryContent, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, ReferForm, Refusal, Reply, Request, RetireForm, Scope, WriteForm,
+    WriteRequest, decode_request,
 };
 use serde_json::{Value, json};
 
@@ -1186,6 +1187,90 @@ fn a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision()
         find_in(&mut client, &sources);
         assert_eq!(client.held(&at_eight), held("port 5556", None));
         others_stand(&client);
+        drop(client);
+        peer.join().unwrap();
+    }
+}
+
+/// Fails a client that still gives a record's content behind the `written` of its `retire` or a `missing` to a `write` of
+/// its key, at any revision that it holds; one that drops another key's with it, or that key's of another source; and one
+/// that drops it behind the `written` of its `correct` or `refer`, or a `denied`, which can be of the `write` alone. No
+/// conforming provider answers a Read of `host_references`, and the client keeps its rule behind one that does.
+#[test]
+fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
+    let retire = WriteForm::Retire(RetireForm {
+        key: "k-1".to_owned(),
+        revision: 4,
+        order: None,
+    });
+    let correct = WriteForm::Correct(CorrectForm {
+        key: "k-1".to_owned(),
+        revision: 4,
+        content: held("port 5556", None).expect("a content").content,
+    });
+    let refer = WriteForm::Refer(ReferForm {
+        key: "k-1".to_owned(),
+        revision: 4,
+        order: 1,
+        fields: vec![],
+    });
+    let pair = |word: &str, revision| json!({"outcome": word, "key": "k-1", "revision": revision});
+    let word = |word: &str| json!({"outcome": word});
+    let references = "host_references";
+    for (source, form, answer, is_gone) in [
+        ("memory", &retire, pair("written", 4), true),
+        ("memory", &retire, word("missing"), true),
+        ("memory", &correct, word("missing"), true),
+        (references, &refer, word("missing"), true),
+        (references, &refer, pair("written", 4), false),
+        ("memory", &correct, pair("written", 5), false),
+        ("memory", &correct, pair("changed", 8), false),
+        ("memory", &retire, word("denied"), false),
+        ("memory", &retire, word("unavailable"), false),
+        (
+            "memory",
+            &retire,
+            json!({"refusal": "write_id_reused"}),
+            false,
+        ),
+    ] {
+        let [at_four, at_eight] = [4, 8].map(|revision| result(source, "k-1", revision, None));
+        let other = result(source, "k-10", 4, None);
+        let elsewhere = result("team", "k-1", 4, None);
+        let sources = [source, "team"];
+        let (mut client, peer) = connect(vec![
+            content(4, "port 4321"),
+            content(8, "port 5555"),
+            content(4, "another key"),
+            content(4, "another source"),
+            found_in(
+                &sources,
+                &[at_four.clone(), other.clone(), elsewhere.clone()],
+            ),
+            answer.clone(),
+            found_in(&sources, std::slice::from_ref(&at_eight)),
+        ]);
+        for pair in [&at_four, &at_eight, &other, &elsewhere] {
+            let _ = read_from(&mut client, &pair.source, &pair.key, pair.revision);
+        }
+        find_in(&mut client, &sources);
+        assert_eq!(client.held(&at_four), held("port 4321", None));
+        let reply = client.write(WriteRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: source.to_owned(),
+            write_id: "a-lamp".to_owned(),
+            deadline_ms: 5000,
+            form: form.clone(),
+        });
+        assert!(matches!(reply, Reply::Answer(_)), "{answer}: {reply:?}");
+        let stands = |summary| held(summary, None).filter(|_| !is_gone);
+        assert_eq!(client.held(&at_four), stands("port 4321"), "{answer}");
+        for (stays, summary) in [(&other, "another key"), (&elsewhere, "another source")] {
+            assert_eq!(client.held(stays), held(summary, None), "{answer}");
+        }
+        find_in(&mut client, &sources);
+        assert_eq!(client.held(&at_eight), stands("port 5555"), "{answer}");
         drop(client);
         peer.join().unwrap();
     }

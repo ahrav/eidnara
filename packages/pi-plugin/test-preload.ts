@@ -3,13 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as shmNative from "@eidnara/shm-native";
-import { deterministicTestTokenCount } from "../test-token-counter";
+import { addonStandIn } from "../test-addon-stand-in";
 
 if (process.env.EIDNARA_SHM_NATIVE_CLAIMED_TARGET !== "1") {
-    mock.module("@eidnara/shm-native", () => ({
-        ...shmNative,
-        estimateTokens: deterministicTestTokenCount,
-    }));
+    const standIn = addonStandIn(shmNative, import.meta.dir);
+    mock.module("@eidnara/shm-native", () => standIn);
 }
 
 const isolatedDataHome = mkdtempSync(join(tmpdir(), "eidnara-pi-test-xdg-"));
@@ -17,6 +15,9 @@ const isolatedDataHome = mkdtempSync(join(tmpdir(), "eidnara-pi-test-xdg-"));
 // `getEidnaraStorageDir` falls back to EIDNARA_TEST_DATA_DIR once a test unsets XDG_DATA_HOME.
 process.env.EIDNARA_TEST_DATA_DIR = isolatedDataHome;
 process.env.XDG_DATA_HOME = isolatedDataHome;
+process.env.HOME = isolatedDataHome;
+// No settings file stands there, so no test reads the developer's own.
+process.env.XDG_CONFIG_HOME = join(isolatedDataHome, "config");
 delete process.env.AWS_PROFILE;
 delete process.env.AWS_CONFIG_FILE;
 delete process.env.AWS_SHARED_CREDENTIALS_FILE;

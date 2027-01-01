@@ -25,6 +25,8 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
+import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as atomicWrite from "../lib/atomic-write";
 import * as paths from "../lib/paths";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
@@ -295,6 +297,27 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain(
             `info:This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${QUALIFIED_OPENCODE_VERSION} from before.`,
         );
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const run = async () => {
+            const prompts = new EnterPrompts();
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            expect(prompts.messages.join("\n")).not.toContain(DISABLED_LINE);
+            return prompts.messages.flatMap(
+                (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
+            );
+        };
+        await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        process.env.RESEARCH_LEVEL = "connection_file";
+        for (const [key, value, lines] of [
+            ["connection_file", "/srv/x/connection.json", 0],
+            ["{env:RESEARCH_LEVEL}", "/srv/x/connection.json", 0],
+            ["connection_file", " ", 1],
+        ] as const) {
+            writeFileSync(eidnaraConfig, JSON.stringify({ host: { [key]: value } }));
+            expect(await run()).toHaveLength(lines);
+        }
     });
 
     it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
@@ -1116,9 +1139,12 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
-        expect(prompts.messages).toContain(
+        const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
+        expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
-        );
+            `info:${DISABLED_LINE}`,
+        ]);
+        expect(prompts.messages.filter((line) => line.includes(DISABLED_LINE))).toHaveLength(1);
         expect(prompts.messages).toContain(
             "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",
         );

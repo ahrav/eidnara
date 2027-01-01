@@ -133,7 +133,7 @@ selected family needs a replacement:
 | `CatchUpHoldLost` | The catch-up episode cannot extend the family's source hold: the hold is bound to an earlier kernel lease (`SourceHoldError::BindingMismatch`), or it is missing, released, expired, purge-degraded, or missing bytes (`SourceHoldError::Invalid`). Hold errors a retry may clear end the episode without a rebuild. A slice also asks whether the family's hold was captured under the running lease, since for a family at the kernel tip and acknowledged no episode runs, and one that is refused earlier never asks for the hold; so a daemon restart reports this cause in the first slice over the family, also where no commit has landed since. |
 | `Corruption` | The selected family is quarantined, its coverage observation fails with an integrity failure of its own store, connection, or rows, or its reopen fails with an integrity failure of its own store, connection, or rows, or with a stored prefix that contradicts the kernel's census of it (`BuildError::FamilyPrefix`: its checkpoint, its consumer's acknowledgement, or its per-class live inventory). Kernel errors and operator-repair refusals report the slice blocked. A coverage observation that finds a class over the family's coverage bounds (`CoverageUnavailable::OverBound` or `TombstonedOverBound`) also reports the slice blocked and leaves the family unquarantined, so a manifest that raises those bounds serves the same family again. |
 | `SchemaMismatch`, `AnalysisMismatch`, `TokenizerMismatch`, `EmbeddingModelMismatch`, `ProjectionPolicyMismatch`, `IdentityContractMismatch`, `LimitProtocolMismatch` | The selected seed was built under an identity that differs from the running identity in that dimension, checked in this order. The embeddings lane supplies the tokenizer, model, dimension, and table epoch; the schema, analysis, policy, and contract versions are constants of the build; the installed manifest supplies the limit protocol version. |
-| `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. |
+| `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. A store that was restored, or put back from a copy, while no daemon ran is not told this way: the next start reports `Corruption` where the family's stored prefix contradicts that store, and the rebuild does not complete where that store lacks the family's consumer or holds again one that was retired since. |
 
 A family built over another kernel incarnation earns no rebuild; the slice
 reports it blocked. A slice that finds the selected family quarantined
@@ -152,6 +152,8 @@ replacement is selected, and retirement releases the old consumer.
 Kernel source holds belong to one lease, so a daemon restart reports
 `Rebuild(CatchUpHoldLost)` in the first slice over the family, also where no
 commit has landed since, and rebuilds the projection under a fresh capture.
+
+A source hold keeps the bytes of what the projection was built from, and it keeps no captured message past its deadline; the projection's own files keep the text of an ended message until the projection is built anew, at a start, at an asked rebuild, or at the next commit behind the lapse of the hold, and no search serves it meanwhile.
 
 Retirement certifies the old consumer through the replacement's recorded
 target: it removes the old family, records the retirement receipt, and
@@ -372,7 +374,12 @@ An exact proof records egress
 eligibility only. Surface
 permission and claim state come from claim classification at use, so a
 quarantined or stale claim object can hold an exact proof and still be hidden
-or stale on every surface.
+or stale on every surface. `retrieval.query` leaves a rejected approach out in
+the same way once the portable contract's rule calls it expired at the instant
+the request arrived: its row stays in the index and takes no place in the
+answer. The Kernel reads the approach's stored text for this under a bound of its
+own, 16 MiB, which is more than a commit stores: a longer one, as one that does
+not decode, is a damaged row, and the search answers `lane_unavailable`.
 
 ## Exact routing on `retrieval.query`
 
@@ -485,6 +492,12 @@ envelope. `SearchLifecycleOwner::request` with `Transition::AuthorizedRecovery`
 and an authorization reference reopens a Disabled record. Restart and elapsed
 time grant no authorization.
 
+The authorization reference is the operator's own label for the recovery; no
+authority verifies it, and its form is 1 to 128 ASCII letters, digits, `-`, `_`,
+`.` or `:`. Repeat a recovery whose answer was lost under the same label: while
+that recovery is still in work it answers `replayed`, and another label answers
+`not_disabled`.
+
 The operator drives these through `eidnara-host search`, which sends the
 `search.lifecycle.*` methods of context application protocol 4 (Section 7.8 of
 `docs/host-wire-protocol.md`) over a route bound with harness `cli`:
@@ -496,6 +509,16 @@ The operator drives these through `eidnara-host search`, which sends the
 | `eidnara-host search disable` | Closes admission and reconciles the consumer. |
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
 | `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
+
+A rebuild answers `not_current` over every record but a current one and an
+operator's rebuild that is already recorded; a disabled one is reopened by
+`search recover`.
+
+A disable keeps the selected family's file, with its text, until a recovery has
+replaced it and removed it. While it stands, an erase made since it was built
+stays `pending`, but for the delete of a project of which the store holds nothing
+(Section 7.17 of `docs/host-wire-protocol.md`). Repeat the erase behind the
+recovery; its own answer says whether it is `done`.
 
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.

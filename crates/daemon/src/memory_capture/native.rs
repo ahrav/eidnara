@@ -11,7 +11,25 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+// A `work` answer says nothing of the lease's length, and the portable gateway tells its hosts this one.
+const _: () = assert!(LEASE_DURATION.as_millis() == portable_gateway::LEASE_MS as u128);
+/// How long a claim waits for a Kernel store that is still opening. An OpenCode that closes waits for a claim under way, and
+/// its terminal ends it five seconds into a quit. Behind this the message waits for a later claim.
+const STORE_OPENING_WAIT: Duration = Duration::from_secs(3);
+/// What a preparation says that met the Kernel store while it was opening. No other failure of it is waited for.
+pub(super) const STORE_OPENING: &str = "kernel_store_opening";
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
+// The gateway hands these on as they stand, within the contract's bounds of an `offer`, a `work` and a `result`.
+const _: () = {
+    use super::reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+    assert!(portable_contract::MAX_OFFER_PARTS <= MAX_CAPTURE_MESSAGES);
+    assert!(portable_contract::MAX_OFFER_TEXT_BYTES <= MAX_CAPTURE_INPUT_BYTES);
+    assert!(portable_contract::MAX_WORK_OUTPUT_BYTES <= MAX_CAPTURE_OUTPUT_BYTES);
+    assert!(MAX_NATIVE_PROMPT_BYTES <= portable_contract::MAX_WORK_PROMPT_BYTES);
+    assert!(CAPTURE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_READING_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_CHANGE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+};
 
 mod compact_references;
 use compact_references::ReferenceIds;
@@ -40,7 +58,8 @@ pub(crate) struct NativeCaptureState {
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
-    /// The links that the last parse of a source dropped, each behind the source's row and session, until it commits.
+    /// The links that the last parse of a source dropped, each behind the source's row and its session, given by
+    /// [`session_in`], until it commits.
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
@@ -112,7 +131,7 @@ impl NativeCaptureState {
     /// go.
     pub(super) fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
         self.unlinked.retain(|held| held.0 != job.rowid);
-        let of_job = |link| (job.rowid, job.session_id.clone(), link);
+        let of_job = |link| (job.rowid, session_in(&job.project, &job.session_id), link);
         self.unlinked.extend(links.into_iter().map(of_job));
         let over = self.unlinked.len().saturating_sub(MAX_HELD_IDS);
         self.unlinked.drain(..over);
@@ -221,13 +240,18 @@ impl NativeCaptureState {
         }
     }
 
-    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer and their
-    /// dropped links, and the memories it was to be told of.
-    pub(crate) fn forget_session(&mut self, session_id: &str) {
-        self.readings.forget_session(session_id);
-        self.unanswered.forget_session(session_id);
-        self.unlinked.retain(|held| held.1 != session_id);
-        self.held.retain(|held| held.session != session_id);
+    /// Releases what is held for a deleted session in each of `projects`, which its deletion was for: its sources' readings,
+    /// their ends without an answer and their dropped links, and the memories it was to be told of, of each person of the
+    /// project.
+    pub(crate) fn forget_session(&mut self, session_id: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session_id);
+            self.readings.forget_session(&session);
+            self.unanswered.forget_session(&session);
+            self.unlinked.retain(|held| held.1 != session);
+            self.held
+                .retain(|held| session_in(&held.key.0, &held.session) != session);
+        }
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -286,6 +310,12 @@ impl NativeCaptureState {
     pub(crate) fn expire_all_for_test(&mut self) {
         for lease in self.leases.values_mut() {
             lease.expires = Instant::now();
+        }
+    }
+
+    pub(crate) fn age_leases_for_test(&mut self, by: Duration) {
+        for lease in self.leases.values_mut() {
+            lease.expires -= by;
         }
     }
 
@@ -491,6 +521,18 @@ struct LeaseGuard {
     decided: Option<CancellationToken>,
 }
 
+impl LeaseGuard {
+    /// Puts `plan`, which an answer had taken, back under the lease, which then stands to its end as if none had come.
+    fn give_back(&mut self, plan: NativePlan) {
+        let mut state = self.state.lock().expect("native capture leases mutex");
+        let lease = state.leases.get_mut(&self.key);
+        if let Some(lease) = lease.filter(|lease| lease.token == self.token) {
+            lease.plan = Some(plan);
+        }
+        self.retained = true;
+    }
+}
+
 impl Drop for LeaseGuard {
     /// Runs also while a holder that met the poisoned leases unwinds, where a second panic would end the process.
     fn drop(&mut self) {
@@ -549,6 +591,8 @@ impl Drop for DeliveryWatch {
 enum NextStep {
     Work(Box<NativePlan>, String),
     Done(Value),
+    /// The preparation met the Kernel store while it was opening. The caller waits for the end of that.
+    StoreOpening,
 }
 
 impl HandlerCore {
@@ -653,13 +697,34 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        let answer = self.claim_native_capture(channel, request).await;
+        let met_opening = Arc::new(AtomicBool::new(false));
+        let mut answer = self
+            .claim_native_capture(channel, request, &met_opening)
+            .await;
+        // At a daemon's first start a message can come ahead of the store, and no harness asks again before the next
+        // message. The first claim has given its lease back, so another one of the queue finds none in its way.
+        if met_opening.load(Ordering::Acquire) {
+            let _ = tokio::time::timeout(STORE_OPENING_WAIT, self.kernel.open_ended()).await;
+            if self.kernel.state() == kernel_routes::KernelState::Ready {
+                answer = self
+                    .claim_native_capture(channel, request, &met_opening)
+                    .await;
+            } else {
+                reportln!("daemon: native memory capture preparation failed: kernel_unavailable");
+            }
+        }
         self.telling_of_given_up(answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
     /// replaced; stale replies cannot publish against the replacement lease.
-    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    /// Sets `met_opening` where the preparation met the Kernel store while it was opening, and answers `pending` then.
+    async fn claim_native_capture(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        met_opening: &Arc<AtomicBool>,
+    ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -763,6 +828,7 @@ impl HandlerCore {
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
+        let met_opening = Arc::clone(met_opening);
         // The guard travels with the blocking work: a request future dropped
         // mid-claim keeps the reservation until that work has finished, and
         // the batch's model dispatch is recorded only once the work is
@@ -783,11 +849,15 @@ impl HandlerCore {
             }
             let word = consent.word();
             let Some(named) = word.models() else {
-                return word.refusal();
+                return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
+                NextStep::StoreOpening => {
+                    met_opening.store(true, Ordering::Release);
+                    return respond(work.left_waiting());
+                }
                 // A caller that went away, or whose drain failed, is told nothing, so its repeats
                 // stay held.
                 NextStep::Done(answer)
@@ -926,7 +996,7 @@ impl HandlerCore {
                     }
                 }
                 return if !word.is_yes() {
-                    word.refusal()
+                    word.refusal(&work.binding)
                 } else if !is_open {
                     respond(json!({"state":"disabled"}))
                 } else if is_stale {
@@ -1005,6 +1075,10 @@ impl HandlerCore {
                 "native capture requires bounded output or a recognized error",
             );
         }
+        // A contract host's binding that has no capture ends no lease of another one's.
+        if binding.is_observational() && !capture_enabled(&binding) {
+            return respond(json!({"state":"disabled"}));
+        }
         let key = (capture_project(&binding), binding.harness.clone());
         let plan = loop {
             let decided = {
@@ -1026,7 +1100,8 @@ impl HandlerCore {
                         );
                     }
                     let Some(plan) = lease.plan.take() else {
-                        return respond(json!({"state":"pending"}));
+                        // An earlier answer under the lease is still being settled, and this one is dropped.
+                        return respond(json!({"state":"pending","settling":true}));
                     };
                     break plan;
                 }
@@ -1075,11 +1150,16 @@ impl HandlerCore {
         // outlives a dropped request future for as long as this work runs.
         let consent = self.capture_consent.clone();
         match kernel_routes::blocking(move || {
-            let _guard = guard;
+            let mut guard = guard;
             // The model has answered, and nothing of the answer is kept behind a no.
             let word = consent.word();
             if !word.is_yes() {
-                return word.refusal();
+                let is_host = work.binding.is_observational();
+                if is_host && matches!(word, CaptureWord::Unanswered) {
+                    // Nothing is settled, so the host can send the same answer again.
+                    guard.give_back(plan);
+                }
+                return word.refusal(&work.binding);
             }
             work.settle(
                 plan,
@@ -1296,7 +1376,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
-/// approved, is neither contested nor work in progress, and is one that the route's capture may change. The memory
+/// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
+/// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
@@ -1317,7 +1398,9 @@ fn held_repeats(
         let quote = forms
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
-        let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
+        let alone = super::statement_text(text) == super::statement_text(stored);
+        let stands =
+            row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
         (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),
@@ -1325,6 +1408,7 @@ fn held_repeats(
             quote: quote.to_owned(),
             duplicate_of: Some(row.id.clone()),
             speaker: Some(super::Speaker::User),
+            lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
         })
     };
@@ -1746,6 +1830,7 @@ impl CaptureWork {
 
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
+            Err(STORE_OPENING) => NextStep::StoreOpening,
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -1771,13 +1856,26 @@ impl CaptureWork {
             }),
             Err(code) => {
                 reportln!("daemon: native memory capture preparation failed: {code}");
-                NextStep::Done(json!({"state": if code == "store_failed" {
-                    "store_failed"
+                NextStep::Done(if code == "store_failed" {
+                    json!({"state": "store_failed"})
                 } else {
-                    "pending"
-                }}))
+                    self.left_waiting()
+                })
             }
         }
+    }
+
+    /// `pending` with what the queue holds, for a claim that read the queue and prepared nothing of it.
+    fn left_waiting(&self) -> Value {
+        let Ok(status) = self.store.memory_capture_status(&self.project()) else {
+            return json!({"state":"store_failed"});
+        };
+        let mut answer = json!({"state":"pending", "pending":status.pending,
+            "failed":status.failed, "completed":status.completed});
+        if self.binding.config.model_chain.is_empty() {
+            self.date_what_waits(&mut answer);
+        }
+        answer
     }
 
     fn settle(
@@ -2148,10 +2246,18 @@ impl CaptureWork {
         // the extraction window by that budget at most. A plan the budget
         // does not reach stays ripe for the next call.
         let budget = Instant::now() + self.plan_commit_budget;
+        // While the store opens they are left for the claim behind that, which has the whole budget then.
+        let is_opening = self.kernel.state() == kernel_routes::KernelState::Starting;
+        let leaves_plans = is_opening && jobs.iter().any(|job| job.prepared.is_some());
+        let nothing_new = if leaves_plans {
+            Err(STORE_OPENING)
+        } else {
+            Ok(None)
+        };
         for job in jobs {
             if job.prepared.is_none() {
                 unprepared.push(job);
-            } else if Instant::now() < budget {
+            } else if !is_opening && Instant::now() < budget {
                 // A replayed plan reads its session's record without waiting.
                 let settlement = super::cite::settlement_key(&job)
                     .map_or(SettlementOutcome::Settled, |key| {
@@ -2162,7 +2268,7 @@ impl CaptureWork {
             }
         }
         if unprepared.is_empty() {
-            return Ok(None);
+            return nothing_new;
         }
         // Only the configured summarizer chain reads captured text. An empty
         // chain leaves unprepared sources queued, but for those of an
@@ -2170,7 +2276,7 @@ impl CaptureWork {
         // the summarizer off. `claim` reports `pending` when the store reports
         // pending work.
         if self.models.is_empty() && !self.runs_its_own {
-            return Ok(None);
+            return nothing_new;
         }
         // A source that goes behind the others waits while there are any, so such
         // sources come to be the oldest and can fill the window. Then a window of
@@ -2191,7 +2297,11 @@ impl CaptureWork {
             let unanswered = &state.unanswered;
             // One that goes behind the others joins none of them either.
             let turn = |job: &CaptureJob| (unanswered.goes_behind(job), unanswered.stage(job));
-            unprepared.sort_by_key(|job| turn(job).0);
+            // Among those the one tried longest ago leads: one that gets no answer ever would else lead each time. A wait
+            // that ends ahead of the clock was stored by a later clock, and tells nothing.
+            let tried =
+                |job: &CaptureJob| Some(job.retry_at_ms).filter(|at| turn(job).0 && *at <= now);
+            unprepared.sort_by_key(|job| (turn(job).0, tried(job)));
             let first = turn(&unprepared[0]);
             unprepared.retain(|job| turn(job) == first);
             first.1
@@ -2224,7 +2334,7 @@ impl CaptureWork {
                     // extractor's proposals alone.
                     || !state
                         .readings
-                        .reserve(job.rowid, queue, &job.session_id)
+                        .reserve(job.rowid, queue, &session_in(&job.project, &job.session_id))
                 {
                     continue;
                 }
@@ -2397,6 +2507,12 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let prompt = match reference_ids {
+            ReferenceIds::Canonical if self.binding.is_observational() => {
+                compact_references::render_with_no_position(&messages, &existing)?
+            }
+            _ => prompt,
+        };
         Ok(Some((
             NativePlan {
                 reference_ids,
@@ -3531,3 +3647,56 @@ pub(super) fn run_copy(
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
 pub(super) mod pasted_text;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The daemon adds a repeat only of a statement of the user. A row that is
+    /// served on `auto_inject`, that the route may change and whose text is the
+    /// whole message, but that has no label of the user's, gives none.
+    #[test]
+    fn a_row_without_the_users_label_has_no_held_repeat() {
+        let words = "Next, move the retry budget into the client config.";
+        let repeats = |content: String| {
+            let messages = vec![CaptureMessage {
+                id: "m1".into(),
+                role: CaptureRole::User,
+                text: words.into(),
+                own_id: true,
+            }];
+            let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
+                "id": "mem_plan",
+                "category": "PROJECT_RULES",
+                "content": content,
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+                "user_statement": true,
+                "current_work": true,
+            }))
+            .unwrap();
+            let plan = NativePlan {
+                reference_ids: ReferenceIds::Canonical,
+                jobs: Vec::new(),
+                messages,
+                existing: vec![row],
+                withheld: None,
+                model: None,
+                kind: PlanKind::Extraction,
+                last_attempt: Vec::new(),
+                read: Vec::new(),
+            };
+            held_repeats(&plan, 0, [&[], &[]])
+        };
+        assert!(repeats(words.to_owned()).is_empty());
+        let held = repeats(format!("{}: {words}", super::super::USER_STATED));
+        let [held] = held.as_slice() else {
+            panic!("the user's own statement has one, and not {}", held.len());
+        };
+        assert_eq!(
+            (held.duplicate_of.as_deref(), held.lifetime),
+            (Some("mem_plan"), Some(Lifetime::CurrentWork))
+        );
+    }
+}

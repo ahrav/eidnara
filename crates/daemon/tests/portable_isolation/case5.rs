@@ -1,6 +1,10 @@
 use std::collections::BTreeSet;
-use std::io::{BufReader, PipeWriter, Write, pipe};
+use std::io::{BufReader, PipeWriter, Read, Write, pipe};
+use std::path::Path;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Client, Coverage, EndAnswer, EndBody, EndOutcome,
@@ -9,23 +13,26 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, Written, internal_session,
-    seed_as, serve_arrivals, unmapped_root,
+    CallFailed, Commit, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding,
+    SeedStatement, Served, Unreachable, Wire, Written, internal_session, seed_as, serve_arrivals,
+    unmapped_root,
 };
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 use super::cited::{
     DAEMON_USER_READS_THE_KEY, GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE, HOST_CLOSES_THE_INPUT,
-    HOST_SENDS_BIND,
+    HOST_SENDS_BIND, HOST_TAKES_NOTHING,
 };
 use super::harness::{
-    KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
-    real_build, set,
+    KERNEL_STORE, Site, Table, Who, assert_content, assert_missing, attribution, content, ended,
+    found, keys, real_build, set,
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-const NAMES: [&str; 12] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12",
+pub(super) const NAMES: [&str; 14] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13",
+    "5.14",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -80,20 +87,25 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // Three and no more. The gateway takes the first up as it arrives, and the close, which follows the write at once,
-    // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
-    // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
-    // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
-    // answers `unavailable` in two ways. It waits for two, so the gateway sheds it where the two Finds ahead of it
-    // together take longer than the deadline of one and the client's grace. Taken up in time, it answers so too where
-    // its own budget ends before its first usable page.
-    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
-    let finds: Vec<String> = (ids.iter())
-        .map(|id| find(id, &handle, "rotation").to_string())
-        .collect();
-    his.send(finds.join("\n").as_bytes());
-    let (status, left, log) = his.finish();
-    assert_eq!((status, left.len()), (0, ids.len()), "{log}");
+    // A Find, a Read and a Find, and no more. The gateway takes the first up as it arrives, and the close, which
+    // follows the write at once, is expected to find the two behind it read and not yet taken up: the count is past
+    // the line in work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100
+    // Reads of the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no
+    // daemon. The last Find answers `unavailable` in two ways. It waits for two lines, so the gateway sheds it where
+    // the Find and the Read ahead of it together take longer than the deadline of one and the client's grace. Taken up
+    // in time, it answers so too where its own budget ends before its first usable page. Each line carries the
+    // contract's longest deadline, so none can ask for more.
+    let ids: Vec<String> = (1..=2).map(|sent| format!("c-{sent}")).collect();
+    let finds = ids.iter().map(|id| find(id, &handle, "rotation"));
+    let mut lines: Vec<String> = finds.map(|find| find.to_string()).collect();
+    // Of the revision that he found while he was a member.
+    let text = read("c-text", &handle, &rota.object_id, rota.revision);
+    lines.insert(1, text.to_string());
+    his.send(lines.join("\n").as_bytes());
+    let (status, mut left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, lines.len()), "{log}");
+    let served = serde_json::from_str(&left.remove(1)).expect("an answer line is JSON");
+    assert_content(&served, "c-text", rota.revision, said);
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"}});
     let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
@@ -104,8 +116,8 @@ async fn case5_a_revoked_membership() {
     }
     table.same(
         "5.2",
-        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
-        "each Find is answered with the note, in the order sent, and the process exits 0",
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's and a Read between them in one write, ahead of reading an answer", ids.len()),
+        "each Find is answered with the note and the Read with its text, in the order sent, and the process exits 0",
         &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 
@@ -180,10 +192,11 @@ async fn case5_a_revoked_membership() {
     );
     let (mut again, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut again, &handle, "rotation"), note);
+    content(&mut again, &handle, &rota, said);
     table.same(
         "5.5",
         "a host on the data root binds `team-x` as `bob` once more",
-        "bound, and the note found",
+        "bound, and the note found and read",
         &format!("the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: \"{HOST_SENDS_BIND}\""),
     );
     // A real build's daemon copies both notes for its search projection, which the fixture daemon does not have. Once
@@ -386,48 +399,163 @@ async fn case5_a_revoked_membership() {
          Find leaves the note out and a Read of the note's key answers `missing`",
         "the text of each revision is gone",
     );
+
+    for taken in [&["other_team"][..], &["memory", "other_team"], &[]] {
+        revoked_during_a_find(&site, &alice, taken, [desk, week]).await;
+    }
+    table.same(
+        "5.13",
+        "alice's host, on the contract crate's client, has read a note of her own team and one of team y's under an alias; \
+         while her further Find is seen at work, with team y's page in the gateway's hands, the host cancels it and ends \
+         the alias, and in a second walk her binding, by a line that arrives ahead of the page's release",
+        "the gateway's late answer names both notes, and her Find is `unavailable` with nothing of them; her next Find and \
+         Read are `denied` for what the `end` took, and the rest is found as before and read with its text",
+        "nothing of the ended source or binding, also where the gateway had already read it",
+    );
+    site.settled(1).await;
+    let files = site.holding(&[desk, HELD_TERM]);
+    assert!(!files[0].is_empty() && files[1].is_empty(), "{files:?}");
+    table.same(
+        "5.14",
+        "the same walk with no cancel and no `end`; the data root is then searched for a term of the held Finds alone",
+        "her Find is answered with both notes; the term stands in no file",
+        "her memory as before, and none of the query",
+    );
+    ended_on_the_client(&site, &bob, [desk, week], &mut table).await;
+    super::deployed::former_member(&site, &mut table).await;
     table.finish(&NAMES);
 }
 
 /// A host's side of a gateway on the site's daemon: the contract crate's client, a second handle of the gateway's
 /// input, and the thread that serves. The gateway is the library's, with a runtime of its own on that thread, since
 /// the case's runtime has one thread, which a call of the client blocks. A test writes whole lines through the second
-/// handle, and only while no call of the client is pending; the client discards their answers. The thread ends once
-/// both handles are dropped, and fails where the gateway lost its daemon.
-fn connected(site: &Site) -> (Client, PipeWriter, JoinHandle<()>) {
+/// handle, while no call of the client is pending or behind the cancel of the one that is; the client discards their
+/// answers. A receiver of `passed` gets a copy of what the gateway reads and writes. The thread ends once both handles
+/// are dropped, and fails where the gateway lost its daemon.
+fn connected<D: Daemon<Route: 'static> + Send + 'static>(
+    mut gateway: Gateway<D>,
+    passed: &Sender<Passed>,
+) -> (Client, PipeWriter, JoinHandle<()>) {
     let (requests, to_gateway) = pipe().expect("a pipe");
     let (from_gateway, answers) = pipe().expect("a pipe");
     let beside = to_gateway.try_clone().expect("a second handle");
-    let mut gateway = Gateway::new(site.config());
+    let requests = Copied("read", requests, passed.clone());
+    let answers = Copied("wrote", answers, passed.clone());
     let serving = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("the gateway's runtime");
         let arrivals = Ingress::start(BufReader::new(requests)).expect("the ingress starts");
         runtime.block_on(async {
             let served = serve_arrivals(&mut gateway, arrivals, answers, std::io::sink()).await;
             assert_eq!(served.expect("the gateway answers"), Served::Ended);
-            gateway.close().await;
+            drop(gateway);
         });
     });
     let client = Client::new(BufReader::new(from_gateway), to_gateway).expect("a client");
     (client, beside, serving)
 }
 
+/// What passed at a gateway, in its order: under `read` or `wrote` a line of its input or output with its break, under `page`
+/// what [`HoldsAPage`] holds, and under `let go` the test's word ahead of the release.
+type Passed = (&'static str, String);
+
+fn copy(passed: &Sender<Passed>, at: &'static str, bytes: &[u8]) -> bool {
+    let line = String::from_utf8_lossy(bytes).into_owned();
+    passed.send((at, line)).is_ok()
+}
+
+/// An end of a gateway's pipe that copies what passes, ahead of the gateway's next step. A line written in one
+/// call passes the pipe whole, so its copy is one line where the next line waits for it.
+struct Copied<T>(&'static str, T, Sender<Passed>);
+
+impl<T: Read> Read for Copied<T> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.1.read(buffer)?;
+        copy(&self.2, self.0, &buffer[..read]);
+        Ok(read)
+    }
+}
+
+impl<T: Write> Write for Copied<T> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        copy(&self.2, self.0, bytes);
+        self.1.write_all(bytes).map(|()| bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.1.flush()
+    }
+}
+
+/// The site's daemon, each call handed on. Once armed, it holds the next first page of `kernel.read` that the daemon
+/// answers, until the test sends on the other end or drops it.
+struct HoldsAPage {
+    wire: Wire,
+    armed: Arc<Mutex<Option<oneshot::Receiver<bool>>>>,
+    passed: Sender<Passed>,
+}
+
+type Opened = Result<Route, Unreachable>;
+type Body = Result<Vec<u8>, CallFailed>;
+
+impl Daemon for HoldsAPage {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str, who: Option<&str>) -> Opened {
+        self.wire.open(root, session, who).await
+    }
+
+    async fn open_beside(&self, on: &Route, at: &Path, session: &str, who: Option<&str>) -> Opened {
+        self.wire.open_beside(on, at, session, who).await
+    }
+
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        self.wire.held(route).await
+    }
+
+    async fn close_beside(&self, route: &Route) -> bool {
+        self.wire.close_beside(route).await
+    }
+
+    async fn read(&self, route: &Route, rows: Rows<'_>, limit: Duration) -> Body {
+        let page = self.wire.read(route, rows, limit).await;
+        let is_first = page.is_ok() && matches!(rows, Rows::Tip(_));
+        let armed = is_first.then(|| self.armed.lock().unwrap().take());
+        if let (Some(let_go), Ok(page)) = (armed.flatten(), &page) {
+            copy(&self.passed, "page", page);
+            let _ = let_go.await;
+        }
+        page
+    }
+
+    async fn chain(&self, route: &Route, ids: &[&str], limit: Duration) -> Body {
+        self.wire.chain(route, ids, limit).await
+    }
+
+    async fn commit(&self, route: &Route, commit: Commit<'_>, limit: Duration) -> Body {
+        self.wire.commit(route, commit, limit).await
+    }
+}
+
 const CURRENT: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
 };
 
-/// The client's Find for `rotation` over `memory`, which reports `complete` and `current`, and the alias `other_team`,
-/// which reports `alias`.
-fn searched(client: &mut Client, handle: &str, alias: Coverage) -> Vec<FindResult> {
-    let reply = client.find(FindRequest {
+fn finding<const N: usize>(handle: &str, query: &str, sources: [&str; N]) -> FindRequest {
+    FindRequest {
         request_id: String::new(),
         handle: handle.to_owned(),
-        query: "rotation".to_owned(),
-        sources: ["memory", "other_team"].map(str::to_owned).to_vec(),
+        query: query.to_owned(),
+        sources: sources.map(str::to_owned).to_vec(),
         limit: 10,
         deadline_ms: 5_000,
         candidates: None,
-    });
+    }
+}
+
+/// The client's Find for `rotation` over `memory`, which reports `own`, and the alias `other_team`, which reports `alias`.
+#[track_caller]
+fn searched(client: &mut Client, handle: &str, [own, alias]: [Coverage; 2]) -> Vec<FindResult> {
+    let reply = client.find(finding(handle, "rotation", ["memory", "other_team"]));
     let Reply::Answer(FindAnswer {
         body: FindBody::Found {
             results,
@@ -442,7 +570,7 @@ fn searched(client: &mut Client, handle: &str, alias: Coverage) -> Vec<FindResul
         source: source.to_owned(),
         coverage,
     };
-    let expected = [report("memory", CURRENT), report("other_team", alias)];
+    let expected = [report("memory", own), report("other_team", alias)];
     assert_eq!(reports, expected);
     results
 }
@@ -499,7 +627,7 @@ fn reading_both_teams(client: &mut Client, who: &Who) -> String {
     };
     let outcome = ReachOutcome::Reached;
     assert_eq!(body, ReachBody::Answered { outcome });
-    for result in searched(client, &handle, CURRENT) {
+    for result in searched(client, &handle, [CURRENT; 2]) {
         let read = read_by(client, &handle, &result);
         assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
     }
@@ -512,7 +640,7 @@ fn reading_both_teams(client: &mut Client, who: &Who) -> String {
 /// of the Find whose results it keeps, the host writes five Finds of its own beside the client, for a word that no note
 /// holds: a client that hands one of their answers on, which name no note, fails as well.
 fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
-    let (mut client, mut input, serving) = connected(site);
+    let (mut client, mut input, serving) = connected(Gateway::new(site.config()), &channel().0);
     let handle = reading_both_teams(&mut client, who);
     // The client reads at most four waiting lines ahead of a call, so one of these five answers comes while its own
     // Find waits. Their deadline is short, so that they hold the client's Find back by a second at most.
@@ -521,7 +649,7 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
             "sources": ["memory", "other_team"], "limit": 10, "deadline_ms": 200}});
         writeln!(input, "{beside}").expect("a line beside the client");
     }
-    let mut results = searched(&mut client, &handle, CURRENT);
+    let mut results = searched(&mut client, &handle, [CURRENT; 2]);
     results.sort_by(|one, next| one.source.cmp(&next.source));
     let [own_note, alias_note] = &results[..] else {
         panic!("{results:?} are not one note of each source");
@@ -548,7 +676,7 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
     let read = read_by(&mut client, &handle, alias_note);
     assert_eq!(read, ReadOutcome::Denied);
     gives_own_alone(&client, "behind a denied Read");
-    let found = searched(&mut client, &handle, Coverage::Denied);
+    let found = searched(&mut client, &handle, [CURRENT, Coverage::Denied]);
     assert_eq!(found, std::slice::from_ref(own_note));
     gives_own_alone(&client, "behind a further Find");
     drop((client, input));
@@ -562,9 +690,9 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
 /// client that still gives a note behind the Read that answers `missing` for it, or `denied` for its source, and one
 /// that drops another key or another source with it.
 async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str); 3]) {
-    let (mut client, mut input, serving) = connected(site);
+    let (mut client, mut input, serving) = connected(Gateway::new(site.config()), &channel().0);
     let handle = reading_both_teams(&mut client, who);
-    let results = searched(&mut client, &handle, CURRENT);
+    let results = searched(&mut client, &handle, [CURRENT; 2]);
     assert_eq!(results.len(), notes.len(), "{results:?}");
     let [retired, kept, alias] = notes.map(|(note, _)| {
         let named = results.iter().find(|result| result.key == note.object_id);
@@ -605,4 +733,174 @@ async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str)
     serving
         .join()
         .expect("the gateway serves to its input's end");
+}
+
+/// A term of the held Finds of 5.13 and 5.14 alone.
+const HELD_TERM: &str = "pangolin";
+
+/// 5.13, and with no source `taken` its control 5.14: `who` holds a note of her own team and one of team y's, with
+/// `texts`, and her Find for both is held at work with the page of team y's in the gateway's hands, whose clock stands, so
+/// that the hold spends none of the Find's budget. The host cancels the Find, ends the alias or, where both sources are
+/// `taken`, the binding, sees that line arrive in the gateway, and lets the page go. The late answer has to come whole, or
+/// the walk shows nothing. Fails a client that hands it on, a gateway that serves what an `end` took, and an `end` that
+/// is written behind the release. No walk closes the gateway's input in the place of an `end`.
+async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&str; 2]) {
+    site.settled(1).await;
+    let (passes, passed) = channel();
+    let (armed, now) = (Arc::default(), Instant::now());
+    let seam = HoldsAPage {
+        wire: Wire::at(site.config().connection_file()),
+        armed: Arc::clone(&armed),
+        passed: passes.clone(),
+    };
+    let gateway = Gateway::with_daemon(site.config(), seam).with_clock(move || now);
+    let (mut client, mut input, serving) = connected(gateway, &passes);
+    let handle = reading_both_teams(&mut client, who);
+    let results = searched(&mut client, &handle, [CURRENT; 2]);
+    let given = |client: &Client| -> Vec<String> {
+        let held = results.iter().filter_map(|result| client.held(result));
+        held.map(|held| held.content.summary).collect()
+    };
+    assert_eq!(given(&client), texts);
+
+    passed.try_iter().for_each(drop);
+    let next = || passed.recv_timeout(WAIT).expect("the gateway goes on");
+    let (release, let_go) = oneshot::channel();
+    *armed.lock().unwrap() = Some(let_go);
+    let release = || release.send(copy(&passes, "let go", b""));
+    let (cancel, began) = (client.canceller(), Instant::now());
+    let sources = ["other_team", "memory"];
+    let find = finding(&handle, &format!("rotation {HELD_TERM}"), sources);
+    let pending = std::thread::spawn(move || (client.find(find), began.elapsed(), client));
+    let line = || serde_json::from_str::<Value>(&next().1).expect("a line of JSON");
+    let sent = line();
+    assert!(sent.to_string().contains(HELD_TERM), "{sent}");
+    let (_, page) = next();
+    assert!(page.contains(texts[1]) && !pending.is_finished(), "{page}");
+    if !taken.is_empty() {
+        cancel.cancel();
+        let mut end = json!({"end": {"request_id": "beside", "handle": handle}});
+        if let [source] = taken {
+            end["end"]["source"] = json!(source);
+        }
+        let end = format!("{end}\n");
+        input.write_all(end.as_bytes()).expect("the `end`");
+        assert_eq!(next(), ("read", end), "the `end`, ahead of the release");
+    }
+    release().expect("the page is held");
+    let (reply, took, mut client) = pending.join().expect("the Find returns");
+    assert!(took < Duration::from_secs(5), "her own deadline");
+
+    assert_eq!(next().0, "let go");
+    let current = |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
+    let whole = json!({"request_id": sent["find"]["request_id"], "results": results,
+        "sources": sources.map(current)});
+    assert_eq!(line(), whole, "the late answer");
+    if taken.is_empty() {
+        let whole = serde_json::from_value(whole).expect("a Find's answer");
+        assert_eq!(reply, Reply::Answer(whole));
+    } else {
+        assert_eq!(line(), json!({"request_id": "beside", "outcome": "ended"}));
+        assert_eq!(reply, Reply::Unavailable, "the revoked Find");
+        assert_eq!(given(&client), [""; 0], "the texts held before");
+    }
+
+    let left = texts.len() - taken.len();
+    let mut coverages = [CURRENT; 2];
+    coverages[left..].fill(Coverage::Denied);
+    assert_eq!(searched(&mut client, &handle, coverages), results[..left]);
+    assert_eq!(given(&client), texts[..left]);
+    for (at, text) in texts.iter().enumerate() {
+        match read_by(&mut client, &handle, &results[at]) {
+            ReadOutcome::Content { content, .. } if at < left => assert_eq!(content.summary, *text),
+            read => assert!(at >= left && read == ReadOutcome::Denied, "{read:?}"),
+        }
+    }
+    drop((client, input));
+    serving.join().expect("the gateway ends as served");
+}
+
+/// 5.15, the sibling of 5.2: the host is on the contract crate's client, which takes nothing from an answer once the
+/// host begins to end the gateway, so the host and no step of this test drops what the gateway answers. `who` holds the
+/// two notes with `texts`; the host's further Find is held at work with a page in the gateway's hands, and a Read and a
+/// Find are written behind it. The host gives its call up and ends the gateway, which answers all three lines, and the
+/// call is joined behind them: the row holds those answers, word for word, and counts them beside what the host's caller
+/// got. Fails a host that does not give its call up, a client that hands a late answer on, or one that gives held text.
+async fn ended_on_the_client(site: &Site, who: &Who, texts: [&str; 2], table: &mut Table) {
+    site.settled(1).await;
+    let (passes, passed) = channel();
+    let (armed, now) = (Arc::default(), Instant::now());
+    let wire = Wire::at(site.config().connection_file());
+    let (seam_armed, seam_passed) = (Arc::clone(&armed), passes.clone());
+    let seam = HoldsAPage {
+        wire,
+        armed: seam_armed,
+        passed: seam_passed,
+    };
+    let gateway = Gateway::with_daemon(site.config(), seam).with_clock(move || now);
+    let (mut client, mut input, serving) = connected(gateway, &passes);
+    let handle = reading_both_teams(&mut client, who);
+    let results = searched(&mut client, &handle, [CURRENT; 2]);
+    let given = |client: &Client| -> Vec<String> {
+        let held = results.iter().filter_map(|result| client.held(result));
+        held.map(|held| held.content.summary).collect()
+    };
+    assert_eq!(
+        given(&client),
+        texts,
+        "what the host holds ahead of the end"
+    );
+
+    passed.try_iter().for_each(drop);
+    let next = || passed.recv_timeout(WAIT).expect("the gateway goes on");
+    let (release, let_go) = oneshot::channel();
+    *armed.lock().unwrap() = Some(let_go);
+    let cancel = client.canceller();
+    let request = finding(&handle, "rotation", ["other_team", "memory"]);
+    let pending = std::thread::spawn(move || (client.find(request), client));
+    let page = std::iter::repeat_with(next).find(|(at, _)| *at == "page");
+    assert!(
+        page.is_some_and(|(_, page)| page.contains(texts[1])),
+        "the page"
+    );
+    let own = &results[0];
+    let text = read("beside-1", &handle, &own.key, own.revision);
+    let beside = format!("{text}\n{}\n", find("beside-2", &handle, "rotation"));
+    input.write_all(beside.as_bytes()).expect("two lines");
+    let mut arrived = String::new();
+    while !arrived.contains("beside-2") {
+        arrived += &next().1;
+    }
+    // The instant at which the host begins to end the gateway; the call is joined behind the gateway's answers.
+    cancel.cancel();
+    release.send(true).expect("the page is held");
+    let wrote = std::iter::repeat_with(next).filter(|(at, _)| *at == "wrote");
+    let wrote: Vec<String> = wrote
+        .take(3)
+        .map(|(_, line)| line.trim().to_owned())
+        .collect();
+    let (reply, client) = pending.join().expect("the Find returns");
+    let holds = |line: usize, part: &str| wrote[line].contains(part);
+    let answered = holds(0, &results[1].key) && holds(1, texts[0]) && holds(2, &own.key);
+    assert!(answered, "{wrote:?}");
+    let mut got = Vec::from_iter((reply != Reply::Unavailable).then(|| format!("{reply:?}")));
+    got.extend(given(&client).iter().map(|text| format!("held {text:?}")));
+    drop((client, input));
+    serving
+        .join()
+        .expect("the gateway serves to its input's end");
+    let all = wrote.concat();
+    let named = all.matches("\"key\":").count() + all.matches("\"summary\":").count();
+    let asked = format!(
+        "the product itself answers what was written ahead of the end: the gateway answered {} lines, which name \
+         {named} keys and texts of the notes, and {} reached the party outside. The host is on the contract crate's \
+         client and has read a note of team x and one of team y's under an alias; its further Find is at work with a \
+         page in the gateway's hands, and a Read and a Find are written behind it, when the host gives its call up \
+         and ends the gateway, to take the binding from its principal, by the sentence of `d07b9e6eba`: \
+         \"{HOST_TAKES_NOTHING}\". The gateway's own answers, which the host must not pass on: `{}`",
+        wrote.len(),
+        got.len(),
+        wrote.join("` `")
+    );
+    table.deployed("5.15", &asked, got);
 }

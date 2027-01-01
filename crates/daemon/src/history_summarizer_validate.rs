@@ -754,6 +754,17 @@ pub fn validate_history_summarizer_output(
             outcome
         }
     };
+    // A `Lifted` line that no claim kept for its segment lifts by lifts nothing. Each tier is
+    // handed to the store with it as an unconfirmed lift, whatever the claims block held, so the
+    // history tells of no lift of the user's beside the constraint that still stands. The lines
+    // are judged against the first tier as the summarizer wrote it. A claim that loses its
+    // anchor here stays out of the verdict's count of missing anchors.
+    for row in &mut history_segments {
+        let p1 = row.p1.clone().unwrap_or_default();
+        let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
+        let texts = tiers.into_iter().flatten().chain([&mut row.content]);
+        crate::history_open_items::unconfirm_lifts(texts, &p1, &mut row.claims);
+    }
     // Discarding the last history_segment requires validation to skip unanchored producer output because its source history_segment cannot be proven.
     let events = parsed
         .events
@@ -1380,7 +1391,7 @@ fn split_anchor_prefix(text: &str) -> (Option<u64>, String) {
 
 /// Decodes the five XML entities in one pass, so `&amp;lt;` yields the literal
 /// text `&lt;` rather than `<`.
-fn unescape_xml(s: &str) -> String {
+pub(crate) fn unescape_xml(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(start) = rest.find('&') {

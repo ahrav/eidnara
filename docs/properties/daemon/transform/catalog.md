@@ -1065,11 +1065,12 @@ which is why both carry the same unresolved question pointing at Part 4a.
 Type: liveness
 Reachability: default-production
 Status: active
-Exercised: not yet - no test bounds the work of one firing.
-Guarantee: One transform request performs at most nine `apply_once` invocations and then
-returns, so the handler cannot be pinned by the retry loop.
+Exercised: partial - the tests that the evidence file names count the attempts of a run that
+resets; no test drives nine `apply_once` conflicts.
+Guarantee: One run of the engine's retry loop performs at most nine `apply_once` invocations
+and then returns, so the handler cannot be pinned by it.
 Check: `always` - instrument the loop at `:2274` and assert the attempt count never exceeds
-`MAX_CAS_RETRIES + 1 = 9` per firing. Then, for the liveness half: under a writer that forces
+`MAX_CAS_RETRIES + 1 = 9` in one run. Then, for the liveness half: under a writer that forces
 a CAS conflict on the first three attempts and is then stopped, poll until the firing returns
 and assert it returns within nine attempts. `always` for the bound, with the bounded
 fault-free window stated in attempts because attempts are the unit `:2284` actually bounds. No
@@ -1078,6 +1079,17 @@ Fault/timing angle: The loop is narrow and this record is scoped to it. Only
 `TransformError::Store(CasConflict)` re-enters it (`:2283-2284`); every other error returns
 immediately (`:2298`); each re-entry re-reads all state from scratch; and the only value
 carried across the reload is `boundary_divergence_retry`, accumulated with `|=` at `:2289`.
+
+A request runs the loop once, once more for each rerun behind a summarizer's firing, and again
+for a descent that another write overtakes: a person's first mark, a root's first lineage or
+another descent that writes, on any session and for a route that names a person or nobody
+(`crates/daemon/src/lib.rs#first_transform`, `crates/memory-store/src/lib.rs#first_marks`,
+#2454, #2528). A descent that stays overtaken has at least `LINEAGE_QUESTIONS` runs, and one more
+behind each run that began within `LINEAGE_WAIT`; behind that the request answers
+`store_unavailable`. `a_descent_that_first_marks_overtake_is_tried_again_and_ends` counts
+these runs. A pass that the lineage rule ends there leaves no receipt, an exception to the count
+of the latency audit's record
+`pass-trace-writes-count-every-pass-outside-the-cache-cas`.
 
 The scope is a refinement. This record previously carried the unbounded
 `load_cached_tags` loop as a second half, which duplicated
@@ -1164,11 +1176,12 @@ Reachability: default-production - the idle-TTL fire is the default drain path;
 Status: active
 Exercised: not yet - no test queues a drop, advances the clock past the TTL without taking a
 pass, and then issues one pass.
-Guarantee: A durably queued agent drop whose target stays in the live tail, and is no text of a
-message other than the assistant's, is applied within one cache-TTL interval of quiet, measured
-from the last observed response, and not deferred indefinitely. A drop of a user's text is refused:
+Guarantee: A durably queued agent drop whose target stays in the live tail, and is neither text of a
+message other than the assistant's nor the call or the result of a tool named `question`, is applied
+within one cache-TTL interval of quiet, measured from the last observed response, and not deferred
+indefinitely. A drop of either is refused:
 `split_user_text_drops` (`crates/daemon/src/transform.rs#split_user_text_drops`) keeps it from the
-selector, and the next transform that commits takes it out of the queue.
+selector, and the next full pass that commits with the target in its window takes it out of the queue.
 Check: `sometimes` for the drain, with a bounded fault-free window: queue a drop, **advance
 the clock past `cache_ttl` without taking a pass**, then issue exactly one pass and assert the
 drop applied. The bound is stated in the unit the code bounds, `cache_ttl` milliseconds

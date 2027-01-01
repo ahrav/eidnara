@@ -60,8 +60,9 @@ validate-mode-manifest` passes `--mode rust` and prints the retained set
 instead, the manifest's own list, one file a line, with no quarantine.
 `run-test-selection.ts --part payload` runs the files that name
 `PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
-every other one, so a new file belongs to exactly one part. CI gives each part
-a runner of its own. `--jobs 3`, which `test:rust` passes, runs three files at
+every other one, so a new file belongs to exactly one part. `--part fixture-1` takes
+the first file in start order and every other file after it. `--part fixture-2`
+takes the rest. `--jobs 3`, which `test:rust` passes, runs three files at
 once, each in a process of its own. So a test writes to directories and ports
 of its own alone, and changes no build that other files load.
 `rust-stale-preference` runs only
@@ -209,7 +210,7 @@ speaker of a user's message, and another for the quotation, so what a real model
 session has to be given the typed sentence as the user's, in its block and by its search, and none of the other six so.
 Three more sentences are typed after the same words came in the model's answer, in its plain write or in a quotation of
 somebody else, and each has to stand in the block and be found as the user's. The shared part is
-`src/statement-roads.ts`. It scripts the Anthropic mock, since the Bedrock peer makes no tool call.
+`src/statement-roads.ts`. It scripts the Anthropic mock.
 
 `two-people-pi` and `two-people-opencode` check that a named person's words stay that person's. Two homes name a person
 each in the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name.
@@ -219,7 +220,9 @@ the fact, by its search, in its list and by a `get` of each id; what was typed o
 other's. The second person's first session, ahead of its own rule, and a later session of the home that names nobody are
 read the same way and have to be given the project's alone. Each list is read ahead of the session's first message, and
 each search and `get` behind a route that the run opened last in the first person's name. No request of the second
-person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
+person's sessions, capture's included, may hold a preference of the first. In Pi a message of the first person also names
+a file that the agent then reads: her later session's block has to list it, and neither another reader's block nor a
+request of the second person's sessions may name it. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
@@ -239,13 +242,14 @@ A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
 
-Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with five
 exceptions that are gated on the payload variable alone: the payload suites
-(`installed-start`, `payload-fused-search`, `payload-gateway-memory`) and
-`fixture-production-search`. They skip only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
+(`installed-start`, `payload-fused-search`, `payload-gateway-memory`),
+`fixture-production-search` and `retention-scan-admission`. They skip only while
+`EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
 empty value names no payload and skips them as an unset one does). Once it names a directory, a
-missing payload file or a missing Rust prerequisite fails each of the four in `beforeAll`, and a
-missing OpenCode or Pi fails the payload suites.
+missing payload file or a missing Rust prerequisite fails each of the five in `beforeAll`, and a
+missing OpenCode or Pi fails the payload suites and `retention-scan-admission`.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -266,10 +270,11 @@ at or above the floor `packages/pi-plugin/package.json` declares in
 `engines.node` (Pi's CLI runs under Node and loads the extension into it),
 and the built Pi extension. With
 `EIDNARA_E2E_REQUIRE_PI=1` an unmet prerequisite fails the file instead of
-skipping it; the `fixture` part of the `native-addon` job sets it because it provides
+skipping it; both fixture runners of the `native-addon` job set it because they provide
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
+The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi`, `compare-scripted`,
+`retention-scan` and `retention-scan-admission` also need
 the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
@@ -290,7 +295,8 @@ the prefix when the cache has none. A later run uses the prefix while it is
 private and every file the closure pins from it matches its pin; any other
 prefix stops the run with the path to delete. A different binary skips these
 files, but for the tests of `compare-scripted` that score laid-out stages and
-need the Rust-mode prerequisites alone, and `EIDNARA_E2E_REQUIRE_PI=1` turns that
+need the Rust-mode prerequisites alone, and for `retention-scan-admission`, which it fails once a payload is named.
+`EIDNARA_E2E_REQUIRE_PI=1` turns that
 skip into a failure.
 
 ## Commands
@@ -345,8 +351,11 @@ Environment:
   `target/debug/examples/eval_runner`, built on demand with the
   `direct-host-fixture` and `eval-runner` features). A set variable must name
   an executable file; a stale path fails the prerequisite check and the build
-  step rather than falling back to a build. `scripts/check-rust-prerequisites.ts
-  --build` builds whichever examples are not yet resolved.
+  step rather than falling back to a build. A runner built before
+  a change of the isolation record's form refuses the record at the report's
+  step: build it anew with
+  `cargo build -p daemon --example eval_runner --features eval-runner --locked`.
+  `scripts/check-rust-prerequisites.ts --build` builds whichever examples are not yet resolved.
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
 - `EIDNARA_E2E_PAYLOAD_DIR` names a built payload package, such as
@@ -373,6 +382,18 @@ Environment:
   through a `gateway` process of the payload's launcher, whose Find must leave
   out a memory of another workspace that the launcher's seeding mode wrote. It
   needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+- The same variable runs `tests/retention-scan-admission.test.ts`, the sessions of
+  `tests/retention-scan.test.ts` with a search index that the daemon builds over that payload's embedding model.
+  In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
+  first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
+  directory, and of what the programs printed, has to find it in the harness's own files alone, and with the tool
+  unlisted in the stores that `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs
+  the sessions of the second file there by one command, and behind them those of the first where a payload is built,
+  and prints each place that it finds. Its header says what `TMPDIR` has to be. Where the temporary directory
+  is none for a session (a data root below it would pass 82 bytes, or a directory at or above it is open to
+  another user's writes without being sticky, or holds a repository or a file that a harness reads),
+  `tests/retention-scan.test.ts` skips with that cause printed unless `EIDNARA_E2E_REQUIRE_PI=1` is set, which
+  fails it, and `tests/retention-scan-admission.test.ts` fails once a payload is named.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a
@@ -480,14 +501,15 @@ until the runtime can start the shared-memory channel.
 
 The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi, the same 1.10.0, for model execution. It runs twice, once for each part of the
-suite, builds the daemon examples the part needs, exports their paths through the variables
-above, and sets `EIDNARA_E2E_PAYLOAD_DIR` in both. The
-`payload` part runs `test:rust --part payload` and the mutation drills after its payload
-smoke built that directory. The `fixture` part builds no payload, so a file that dials one
-without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
-`EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `validate-mode-manifest` and
-`test:rust --part fixture`.
+closure's Pi, the same 1.10.0, for model execution. Each of the three runners builds the
+daemon examples it needs, exports their paths through the variables above and sets
+`EIDNARA_E2E_PAYLOAD_DIR`. The `payload` runner runs `test:rust --part payload` and
+the mutation drills after its payload smoke builds that directory.
+
+The other two run `test:rust --part fixture-1` and `test:rust --part fixture-2`.
+Both set `EIDNARA_E2E_REQUIRE_PI=1` and `EIDNARA_E2E_REQUIRE_FIDELITY=1`.
+Neither builds a payload, so a file that dials one without `PAYLOAD_DIR_ENV` fails.
+The first also runs `test:fixture-contract` and `validate-mode-manifest`.
 
 ## Eidnara on/off evaluation
 
@@ -601,7 +623,10 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
-It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
+Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a
+harness or a plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
+
+The command takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
@@ -616,12 +641,32 @@ a harness file of another release than the pinned one, and with labels, threshol
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+It also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
+without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
-where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
-a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
+where the isolation target failed, where the checkout or a binary changed during the run, where the isolation records are of
+the fixture daemon alone, where a case is short, or where two records of a cell differ in a fixed input; the scoring step
+refuses such records, and the command ends there with that step's line and status. But for the name of the directory in
+which a run of record sets their records aside, the report does not name a failed target or test: a case that left no record
+reads there as one that was never started, and the command's last lines name the failure.
+
+Where an arm ends the run, the command starts nothing more but the two steps over the records that stand: `broken-arm.txt`
+holds what ended the run, and such a run has no gate object. Its report prints the checkout's list of fault cases and says
+that it found no result of them. The command does not look for a changed checkout or binary there, and neither does a report
+that is made by hand over such a run. What the arms ahead of it lack stands in the report alone.
+Where the run's own files cannot be written there either, as on a full disk, the command prints two lines, starts neither
+step and ends with 1; the two steps over a copy of `records/` serve then too.
+Ahead of the first arm the scoring step runs once over the manifest alone. Where it refuses the labels or the thresholds, the
+command ends with its line and status, and the same `--out` serves again; labels with a task more or less than the workflow's
+are told behind the arms. A run that was stopped from outside, or that ended in one line behind its manifest, has no report.
+Copy its `records/` into a new directory, and run
+`eval_runner compare-score --run <new>/records --labels <file> [--thresholds <file>] --out <new>/scores.json` and
+`eval_runner compare-report --run <new> --scores <new>/scores.json --out <new>/report` with the run's own labels and
+thresholds. Such a report has no gate object and says that the fault cases are not stated; without the thresholds of a run
+that had them it says that no bound was given.
 
 Keep a run's report outside the repository.
 
