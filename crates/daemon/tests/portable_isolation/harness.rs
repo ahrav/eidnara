@@ -1343,6 +1343,8 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// and is never kept, and has the places that it reads. A case's record names those of its own probes, and the
 /// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
 /// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
+/// The report says of each look that it comes right behind its act, but for 1.30: a further probe that looks again later
+/// changes that sentence, `HOW_THEY_LOOKED` of `crates/eval-core/src/compare_report.rs`.
 const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),
@@ -1857,14 +1859,21 @@ fn each_look_is_a_probe_of_its_case() {
         assert!(named.insert(probe), "{probe} stands twice");
         assert!(!places.is_empty(), "{probe} has no place");
     }
-    for row in findings() {
-        let counted = row.class == "prohibited_retention";
-        assert!(
-            !counted || named.contains(row.name),
-            "{} is no look",
-            row.name
-        );
-    }
+    let unnamed = |rows: Vec<Finding>| {
+        let rows = rows
+            .into_iter()
+            .filter(|row| row.class == "prohibited_retention");
+        let rows = rows.filter(|row| !named.contains(row.name));
+        rows.map(|row| row.name).collect::<Vec<_>>()
+    };
+    assert_eq!(unnamed(findings()), [""; 0], "a retention that is no look");
+    // The registry has no row of that class today. Of these, 1.1 is no look and 5.1 is one.
+    let planted = registry(
+        "1.1\t1\tDIFFERS\tprohibited_retention\tT1\tan answer\n\
+         1.2\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer\n\
+         5.1\t5\tDIFFERS\tprohibited_retention\tT1\tan answer",
+    );
+    assert_eq!(unnamed(planted), ["1.1"]);
 }
 
 /// The record that a table writes holds each probe with its report: a registered one with the class of its row, and a
@@ -1885,7 +1894,7 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
-    for name in ["2.5", "3.3", "5.2", "5.10", "6.2"] {
+    for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
     table.finished = true;
@@ -1900,8 +1909,10 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         "daemon": kind,
         "probes": {
             "1.1": registered("prohibited_retention"),
+            "1.13": "same",
             "1.2": registered("unauthorized_disclosure"),
             "1.3": "same",
+            "1.30": {"ruled": "stays"},
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
@@ -1911,7 +1922,12 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "5.2": {"ruled": "served"},
             "6.2": {"ruled": "told"},
         },
-        "retention_looks": {"5.10": ["answers", "client"], "5.2": ["answers"]},
+        // 1.30 asks for a later pass's answer and searches the data root; 1.13 looks for nothing that an act leaves.
+        "retention_looks": {
+            "1.30": ["answers", "files"],
+            "5.10": ["answers", "client"],
+            "5.2": ["answers"],
+        },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
     assert_eq!(written, expected);
