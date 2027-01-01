@@ -641,9 +641,9 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         });
         assert!(text.contains("| calls_missing_a_figure | harness 1, product 0 | harness 1"));
     }
-    // The scores of an arm, its three names apart, and the count beside them, with the count of
-    // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 12);
+    // The scores of an arm, its three names apart, the count beside them and the misses by their
+    // tasks, with the count of unseen inputs in the row of the share that it is of.
+    assert_eq!(scores.len(), 2 + 13);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
@@ -817,6 +817,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
 /// Rejects a report that puts each miss of an arm without Eidnara at capture: the harness alone did
 /// not read a value that its own session held, and the keyed search answered nothing for two values
 /// that its log held. Rejects a miss counted at a stage ahead of the one where its evidence enters.
+/// Rejects a page that counts the misses and names no task, names a task that missed nothing, or
+/// names a miss at the stage where a replaced value entered in place of the one that lost its value.
 #[test]
 fn the_misses_of_every_arm_are_printed_by_their_stage() {
     let text = text_of(|run| {
@@ -850,6 +852,18 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
     // the value and did not answer it. The misses of the first and the third task are at capture.
     let expected = "| lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |";
     assert_eq!(lost("### invented-second, fresh"), expected);
+    // The same misses by their tasks. The second task has nothing settled and is no miss. The aged
+    // arm with Eidnara answered the first task with a replaced value that its capture held.
+    let misses = |title: &str| row_under(&text, title, "misses");
+    let expected =
+        "| misses | (task-1 at capture), (task-3 at capture), (task-4 at model_input) | none |";
+    assert_eq!(misses("### invented-harness, fresh"), expected);
+    let expected = "| misses | (task-1 at retrieval), (task-3 at retrieval) | \
+                    (task-1 at capture; a replaced value entered at capture), (task-3 at capture) |";
+    assert_eq!(misses("### invented-harness, aged"), expected);
+    let expected =
+        "| misses | (task-1 at capture), (task-3 at capture), (task-4 at final_action) |";
+    assert_eq!(misses("### invented-second, fresh"), expected);
 }
 
 /// Rejects a report that joins the cells or the records of two workflows, and one that names

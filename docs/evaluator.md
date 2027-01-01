@@ -4952,7 +4952,11 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
-by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
+by the names above, `unseen_inputs`, `lost`, `replaced_entered`, and `misses`. `misses`
+holds each miss in the order of the rows: its `task`, under `lost` the stage at which
+`lost` counts it or `indeterminate`, and under `replaced_entered` the stage at which
+that count holds it, left out where it holds none. A task's five stage texts stand in
+its row of the arm's record, under `stages`. `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 A means that was asked for and left no record has no entry. With a thresholds file
@@ -5033,7 +5037,8 @@ which they are not. It says of each arm what its head's `run` holds and which li
 share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
-prints the misses by stage as the scores count them, the fault registry's rows, the
+prints the misses by stage as the scores count them and each miss by its task with
+its stage, the fault registry's rows, the
 verdicts and the three counts. It takes no answer, no stage text, no label and no
 value of a bound from its inputs; the names, keys, reasons and open values that it
 prints are unscreened.

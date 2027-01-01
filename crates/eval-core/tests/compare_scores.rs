@@ -628,7 +628,8 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     // for a value. So one of four is correct, no input carries any of the three values, and the one
     // task with a value replaced in the fresh project does not name it. Of the three misses the
     // first is not in what was captured; the second can have been lost at the capture or the
-    // retrieval, which were not seen; the third enters at the model input and is not there.
+    // retrieval, which were not seen; the third enters at the model input and is not there. They
+    // are the first, the third and the fourth task, each named with its stage.
     // The times are 90, 120, 240 and a deadline of 300: rank 2 of 4 is 120, and rank 4 the deadline.
     // The five scores of cost are worked in `compare_record.rs`.
     let mut expected = json!({
@@ -651,6 +652,11 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
                 "capture": 0, "retrieval": 0, "selection": 0,
                 "model_input": 0, "final_action": 0, "indeterminate": 0,
             },
+            "misses": [
+                {"task": "task-1", "lost": "capture"},
+                {"task": "task-3", "lost": "indeterminate"},
+                {"task": "task-4", "lost": "model_input"},
+            ],
             "latency": {"n": 4, "censored": 1, "percentiles": [
                 {"p": 50, "value": 120, "n": 4, "censored": 1, "bound": "point"},
                 {"p": 95, "value": 300, "n": 4, "censored": 1, "bound": "lower"},

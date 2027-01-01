@@ -683,6 +683,13 @@ fn scores_of((record, scores): &Arm) -> Value {
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
     written["stale_answers"] = json!(share(quality.stale_answers));
+    let traced = quality.misses.iter().map(|miss| {
+        let entered = miss.replaced_entered.as_ref();
+        let entered = entered.map(|stage| format!("; a replaced value entered at {stage}"));
+        let entered = entered.unwrap_or_default();
+        format!("{} at {}{entered}", miss.task, miss.lost)
+    });
+    written["misses"] = json!(traced.collect::<Vec<_>>());
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
@@ -764,7 +771,9 @@ the tasks whose answer names a replaced value and neither the current one nor, w
 abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for \
 again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and \
 was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; \
-`indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks \
+`indeterminate` where no seen stage settles it. `misses`: the tasks that `lost` counts, each by its id with that \
+stage; the five stage texts of a task stand in its row of the arm's record under `records/`. \
+`calls_missing_a_figure`: the model calls of which the record lacks \
 a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.";
 
 /// What the same rules leave out, and the counts that are another's.

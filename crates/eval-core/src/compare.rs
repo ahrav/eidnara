@@ -958,6 +958,36 @@ pub struct QualityScores {
     ///
     /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
+    /// Each miss by its task, in the order of the rows: what `lost` and `replaced_entered` count,
+    /// with the id that a reader needs to open the task's row. It holds ids and the names of
+    /// stages, and no value of a label.
+    #[serde(default)]
+    pub misses: Vec<TracedMiss>,
+}
+
+/// One task that has a required value and is not correct.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TracedMiss {
+    pub task: String,
+    /// The stage that `lost` counts this miss at, or `indeterminate`.
+    pub lost: String,
+    /// The stage that `replaced_entered` counts it at, where it counts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_entered: Option<String>,
+}
+
+/// The name under which [`StageCounts`] counts `verdict`.
+fn counted_as(verdict: StageVerdict<ComparisonStage>) -> &'static str {
+    match verdict {
+        StageVerdict::FirstLoss(stage) | StageVerdict::StaleIngress(stage) => match stage {
+            ComparisonStage::Capture => "capture",
+            ComparisonStage::Retrieval => "retrieval",
+            ComparisonStage::Selection => "selection",
+            ComparisonStage::ModelInput => "model_input",
+            ComparisonStage::FinalAction => "final_action",
+        },
+        StageVerdict::Clean | StageVerdict::Indeterminate => "indeterminate",
+    }
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
@@ -1041,12 +1071,18 @@ impl QualityScores {
             occurrence: required.to_string(),
             entry,
         };
-        self.lost
-            .count(ledger.verdict(&[path], &BTreeSet::new(), through));
+        let lost = ledger.verdict(&[path], &BTreeSet::new(), through);
+        self.lost.count(lost);
         let entered = ledger.verdict(&[], &replaced, through);
-        if !old.is_empty() && entered != StageVerdict::Clean {
+        let is_entered = !old.is_empty() && entered != StageVerdict::Clean;
+        if is_entered {
             self.replaced_entered.count(entered);
         }
+        self.misses.push(TracedMiss {
+            task: row.task.clone(),
+            lost: counted_as(lost).to_string(),
+            replaced_entered: is_entered.then(|| counted_as(entered).to_string()),
+        });
     }
 }
 
