@@ -28,4 +28,8 @@ as the daemon crate's own tests make one) under a data root of the run's own.
   `run-all.sh` on fresh data roots. `table.tsv` of a run holds every case: id, name, the answer with its request id
   and handle taken out, and the gateway's log line with its request id and its two times taken out.
 
-The findings and the result table stand in the seat's requests to the lead (`OUTSIDE-use-*`).
+The findings, the result table in four parts and the result stand in the seat's requests to the lead (`OUTSIDE-use-*`);
+`requests/` holds them as they stood at the seat's end, with the lead's answers that had come. Further scripts: `run-one.sh`
+runs named sessions on a data root of its own (`o` from `mk-bounds.sh`, `q` from `mk-grid.sh` with `grid-table.sh`, `r1`
+to `r3`, `s`), and `out/run-o-*`, `out/run-q-*`, `out/run-r-1`, `out/run-s-1`, `out/tool-mode` and the release and
+prototype runs hold what they gave.
