@@ -23,11 +23,14 @@
 //! that refuses `openat2`.
 
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
 
 use rustix::fs::{Mode, OFlags};
 use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
+use crate::confined_path::{NamedFileAccess, open_named_file};
 use crate::kernel_routes::ProjectBinding;
 use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::memory_render::UNREAD_DOCS_SECTION;
@@ -39,9 +42,11 @@ pub(crate) const MAX_LISTED: usize = 3;
 const MAX_DIR_ENTRIES: usize = 256;
 /// Paths asked of git history after the directory listing is sorted.
 const HISTORY_ASK_CAP: usize = 56;
-/// How a directory is opened to be listed.
-const DIR_FLAGS: OFlags = OFlags::RDONLY
+/// How the root and `docs/` are held. Each is listed through the kernel's link
+/// to it, so a directory that cannot be read hides its own entries alone.
+const DIR_FLAGS: OFlags = OFlags::PATH
     .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
 
 /// A markdown file at the repository root or one level under `docs/` whose
@@ -88,7 +93,7 @@ pub(crate) fn lines(
     kept: Option<&KeptLists>,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
-    let Some(root) = open_own_root(project) else {
+    let Some(root) = open_own_root(project, open_dir) else {
         return Ok(Vec::new());
     };
     let paths = list_markdown(root.as_fd());
@@ -119,15 +124,23 @@ pub(crate) fn lines(
     Ok(rows(&choose(unread)))
 }
 
-/// The project's root, opened to be listed. `None` where the opened directory
+/// The project's root as `open` gives it. `None` where the opened directory
 /// is at neither the bound root nor the name noted for a root that was gone at
-/// the bind. The name is asked of the descriptor, behind the open, so no later
+/// the bind. The name is asked of the descriptor, behind the open, so no
 /// exchange of the path changes which directory the pass lists and samples.
-fn open_own_root(project: &ProjectBinding) -> Option<OwnedFd> {
-    let root = rustix::fs::open(project.root(), DIR_FLAGS, Mode::empty()).ok()?;
+fn open_own_root(
+    project: &ProjectBinding,
+    open: impl FnOnce(&Path) -> Option<OwnedFd>,
+) -> Option<OwnedFd> {
+    let root = open(project.root())?;
     let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
     let named = project.named.as_deref().map(ProjectBinding::root);
     (name == project.root() || named == Some(name.as_path())).then_some(root)
+}
+
+/// Opens the directory at `root`, and no link that has taken its place.
+fn open_dir(root: &Path) -> Option<OwnedFd> {
+    rustix::fs::open(root, DIR_FLAGS, Mode::empty()).ok()
 }
 
 /// The kernel's own link to the directory that `dir` holds, whatever stands at
@@ -171,7 +184,8 @@ fn oldest_row(
 /// The governed markdown paths of the root and of `docs/`: of the first
 /// [`MAX_DIR_ENTRIES`] entries of each directory, the [`HISTORY_ASK_CAP`]
 /// changed on disk last, a checkout or a pull setting that time, ties by
-/// path. The set is the same from pass to pass at an unchanged tree, so the
+/// path. One that the confinement beneath the root does not open, which no
+/// sample could read, takes no place. The set is the same from pass to pass at an unchanged tree, so the
 /// history reader's kept answers serve it, and a document changed last is
 /// asked about however its name sorts.
 fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
@@ -183,8 +197,9 @@ fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
     found.sort_by(|(left, left_ms), (right, right_ms)| {
         right_ms.cmp(left_ms).then_with(|| left.cmp(right))
     });
-    found.truncate(HISTORY_ASK_CAP);
-    found.into_iter().map(|(path, _)| path).collect()
+    let paths = found.into_iter().map(|(path, _)| path);
+    let opens = |path: &String| open_named_file(root, path, NamedFileAccess::Metadata).is_ok();
+    paths.filter(opens).take(HISTORY_ASK_CAP).collect()
 }
 
 fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &str) {
@@ -203,14 +218,10 @@ fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &s
         if kind.is_file() && is_governed_markdown(&path) {
             // `DirEntry::metadata` does not follow a link; a governed entry
             // is a regular file here.
-            let modified_ms = entry
-                .metadata()
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |since| {
-                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-                });
+            let modified_ms = entry.metadata().ok().map_or(i64::MIN, |meta| {
+                let ms = meta.mtime_nsec() / 1_000_000;
+                meta.mtime().saturating_mul(1_000).saturating_add(ms)
+            });
             found.push((path, modified_ms));
         }
     }
@@ -230,8 +241,7 @@ fn digest(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{MetadataExt as _, symlink};
-    use std::path::Path;
+    use std::os::unix::fs::symlink;
 
     /// One pass waits at most [`changes::WAIT`] for the history reader and can
     /// come back without an answer. A later pass at the same tree can list the
@@ -411,7 +421,7 @@ mod tests {
             .as_secs() as i64;
         let head = commit(&repo, now_s + 86_400, &[], &files);
         check_out(dir.path(), head, &files);
-        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
+        let candidates = list_markdown(open_own_root(&project, open_dir).unwrap().as_fd());
 
         let at = store.capture_commit_read_target().unwrap();
         let root = crate::named_files::open_root(project.root()).unwrap();
@@ -467,6 +477,20 @@ mod tests {
         assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
     }
 
+    thread_local! {
+        static SCRIPT: std::cell::RefCell<std::collections::VecDeque<rustix::io::Result<OwnedFd>>> =
+            std::cell::RefCell::default();
+    }
+
+    /// Sets when `file` changed on disk, in seconds from 1970.
+    fn aged(file: &Path, at_s: i64) {
+        let by = std::time::Duration::from_secs(at_s.unsigned_abs());
+        let epoch = std::time::UNIX_EPOCH;
+        let at = if at_s < 0 { epoch - by } else { epoch + by };
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(at).unwrap();
+    }
+
     /// A store and the project of `root` with a beginning in it.
     fn begun(root: &Path) -> (tempfile::TempDir, kernel::KernelStore, ProjectBinding) {
         let store_dir = tempfile::tempdir().unwrap();
@@ -518,8 +542,8 @@ mod tests {
     }
 
     /// The root is exchanged for a link while a pass opens `docs`, behind the
-    /// listing of the root. Rejects a second open of the root by its path for
-    /// the samples.
+    /// listing of the root. Rejects an unchecked second open of the root by its
+    /// path for the samples.
     #[test]
     fn a_root_exchanged_during_the_pass_lists_nothing_of_the_other_repository() {
         thread_local! {
@@ -556,47 +580,63 @@ mod tests {
         panic!("the history answered no pass");
     }
 
-    /// Rejects a look at the root's path ahead of an open by that path.
+    /// The root is exchanged for the other directory through a link above it
+    /// ahead of the open, and is back in its place behind it. Rejects a look at
+    /// the root's path on either side of the open.
     #[test]
-    fn a_root_exchanged_during_the_open_is_never_the_other_directory() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+    fn a_root_exchanged_during_the_open_is_not_taken() {
         let dir = tempfile::tempdir().unwrap();
         let at = |name: &str| dir.path().join(name);
-        std::fs::create_dir(at("own")).unwrap();
-        std::fs::create_dir(at("other")).unwrap();
-        symlink(at("other"), at("link")).unwrap();
-        let project = ProjectBinding::new(&at("own"));
-        let own = std::fs::metadata(at("own")).unwrap().ino();
-        let opened = || {
-            let root = open_own_root(&project)?;
-            Some(std::fs::File::from(root).metadata().unwrap().ino())
-        };
-        let done = AtomicBool::new(false);
-        std::thread::scope(|scope| {
-            let exchanges = scope.spawn(|| {
-                while !done.load(Ordering::Relaxed) {
-                    for (from, to) in [
-                        ("own", "moved"),
-                        ("link", "own"),
-                        ("own", "link"),
-                        ("moved", "own"),
-                    ] {
-                        std::fs::rename(at(from), at(to)).unwrap();
-                    }
-                }
-            });
-            // Counted by the opens that an exchange had refused.
-            let (mut refused, mut others) = (0, 0);
-            while refused < 40_000 && !exchanges.is_finished() {
-                match opened() {
-                    Some(ino) => others += u32::from(ino != own),
-                    None => refused += 1,
-                }
-            }
-            done.store(true, Ordering::Relaxed);
-            assert_eq!(others, 0);
+        std::fs::create_dir_all(at("above/own")).unwrap();
+        std::fs::create_dir_all(at("second/own")).unwrap();
+        let project = ProjectBinding::new(&at("above/own"));
+        let exchanged = open_own_root(&project, |root| {
+            std::fs::rename(at("above"), at("moved")).unwrap();
+            symlink(at("second"), at("above")).unwrap();
+            let opened = std::fs::File::from(open_dir(root).unwrap());
+            std::fs::remove_file(at("above")).unwrap();
+            std::fs::rename(at("moved"), at("above")).unwrap();
+            let second = std::fs::metadata(at("second/own")).unwrap();
+            assert_eq!(opened.metadata().unwrap().ino(), second.ino());
+            Some(opened.into())
         });
-        assert_eq!(opened(), Some(own));
+        assert!(exchanged.is_none());
+        assert!(open_own_root(&project, open_dir).is_some());
+
+        symlink(at("second/own"), at("link")).unwrap();
+        assert!(open_dir(&at("link")).is_none(), "a link is not opened");
+    }
+
+    /// Rejects an open of the root for reading, which loses the documents of a
+    /// `docs` that can be listed.
+    #[test]
+    fn a_root_that_cannot_be_listed_still_lists_its_docs() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        repository_with(dir.path(), "docs/Plan.md");
+        let (_store_dir, store, project) = begun(dir.path());
+        let mode = |bits| {
+            let bits = std::fs::Permissions::from_mode(bits);
+            std::fs::set_permissions(dir.path(), bits).unwrap();
+        };
+        mode(0o300);
+        let root = open_dir(dir.path()).unwrap();
+        let docs = crate::confined_path::open_beneath(root.as_fd(), "docs", DIR_FLAGS);
+        let refused = docs.is_err_and(crate::confined_path::openat2_refused);
+        if refused || std::fs::read_dir(dir.path()).is_ok() {
+            mode(0o700);
+            eprintln!(
+                "the host refuses openat2, or this user lists any directory; nothing was shown"
+            );
+            return;
+        }
+        let at = store.capture_commit_read_target().unwrap();
+        let listed = listing_past_partial_passes(&store, &project, at, None);
+        mode(0o700);
+        assert!(
+            matches!(listed.as_slice(), [row] if row.content.starts_with("docs/Plan.md ")),
+            "{listed:?}"
+        );
     }
 
     /// A root reached through a link above it at the bind lists, and so does
@@ -627,7 +667,10 @@ mod tests {
             std::fs::create_dir_all(dir.path().join("second/own")).unwrap();
             std::fs::remove_file(dir.path().join("above")).unwrap();
             symlink(dir.path().join("second"), dir.path().join("above")).unwrap();
-            assert_eq!(open_own_root(&project).is_none(), gone_at_the_bind);
+            assert_eq!(
+                open_own_root(&project, open_dir).is_none(),
+                gone_at_the_bind
+            );
         }
     }
 
@@ -640,18 +683,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (root, elsewhere) = (dir.path().join("own"), dir.path().join("elsewhere"));
         repository_with(&root, "Guide.md");
-        let guide = std::fs::File::options()
-            .write(true)
-            .open(root.join("Guide.md"));
-        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
-        guide.unwrap().set_modified(long_ago).unwrap();
+        aged(&root.join("Guide.md"), 1);
         std::fs::create_dir(&elsewhere).unwrap();
         for index in 0..=HISTORY_ASK_CAP {
             std::fs::write(elsewhere.join(format!("d{index}.md")), "Made up.\n").unwrap();
         }
         let (_store_dir, store, project) = begun(&root);
         symlink(&elsewhere, root.join("docs")).unwrap();
-        let opened = open_own_root(&project).unwrap();
+        let opened = open_own_root(&project, open_dir).unwrap();
         assert_eq!(list_markdown(opened.as_fd()), ["Guide.md"]);
 
         std::fs::remove_file(root.join("docs")).unwrap();
@@ -665,6 +704,73 @@ mod tests {
             matches!(listed.as_slice(), [row] if row.content.starts_with("Guide.md ")),
             "{listed:?}"
         );
+    }
+
+    /// The answers that [`scripted`] gives, the next one first. Behind the last, each open is refused.
+    fn script(answers: impl IntoIterator<Item = rustix::io::Result<OwnedFd>>) {
+        SCRIPT.set(answers.into_iter().collect());
+    }
+
+    fn scripted() -> rustix::io::Result<OwnedFd> {
+        SCRIPT
+            .with_borrow_mut(std::collections::VecDeque::pop_front)
+            .unwrap_or(Err(rustix::io::Errno::NOSYS))
+    }
+
+    /// The candidates of `root` where the confinement answers as [`script`] says.
+    fn scripted_candidates(root: &Path) -> Vec<String> {
+        let root = open_dir(root).unwrap();
+        crate::confined_path::with_test_openat2(scripted, || list_markdown(root.as_fd()))
+    }
+
+    /// The `docs` that the confinement opened is listed, whatever stands at
+    /// that path by then. Rejects a listing by the path behind that open.
+    #[test]
+    fn docs_are_listed_through_the_directory_that_was_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let (held, docs) = (dir.path().join("held"), dir.path().join("docs"));
+        for (at, name) in [(&held, "Held.md"), (&docs, "Different.md")] {
+            std::fs::create_dir(at).unwrap();
+            std::fs::write(at.join(name), "Made up.\n").unwrap();
+        }
+        let file = std::fs::File::open(held.join("Held.md")).unwrap();
+        script([Ok(open_dir(&held).unwrap()), Ok(file.into())]);
+        assert_eq!(scripted_candidates(dir.path()), ["docs/Held.md"]);
+    }
+
+    /// A `docs` that opens, and whose files do not open beneath the root, as
+    /// where each is a mount, pushes no document of the root out. Rejects a
+    /// ranking of what no sample could read.
+    #[test]
+    fn files_that_do_not_open_beneath_the_root_take_no_place() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Guide.md"), "Made up.\n").unwrap();
+        aged(&dir.path().join("Guide.md"), 1);
+        let docs = dir.path().join("docs");
+        std::fs::create_dir(&docs).unwrap();
+        for index in 0..=HISTORY_ASK_CAP {
+            std::fs::write(docs.join(format!("d{index}.md")), "Made up.\n").unwrap();
+        }
+        // Each file is refused; one at the root has a fallback for that, and one of `docs` has none.
+        script([Ok(open_dir(&docs).unwrap())]);
+        assert_eq!(scripted_candidates(dir.path()), ["Guide.md"]);
+    }
+
+    /// Of more documents than history is asked about, each changed at a time of
+    /// its own ahead of 1970, those changed last are the candidates, the last
+    /// one first. Rejects a listing that is not cut, and one that takes every
+    /// such time for the same.
+    #[test]
+    fn the_candidates_are_the_56_changed_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let names: Vec<String> = (0..60).map(|index| format!("a{index}.md")).collect();
+        for (name, at_s) in names.iter().zip(-1_000..) {
+            std::fs::write(dir.path().join(name), "Made up.\n").unwrap();
+            aged(&dir.path().join(name), at_s);
+        }
+        let root = open_dir(dir.path()).unwrap();
+        let last: Vec<&String> = names.iter().rev().take(56).collect();
+        assert_eq!(list_markdown(root.as_fd()).iter().collect::<Vec<_>>(), last);
     }
 
     #[test]
@@ -700,7 +806,7 @@ mod tests {
             .as_secs() as i64;
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
-        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
+        let candidates = list_markdown(open_own_root(&project, open_dir).unwrap().as_fd());
         assert!(candidates.iter().any(|path| path == last));
         let at = store.capture_commit_read_target().unwrap();
         let listed = listing_past_partial_passes(&store, &project, at, None);
