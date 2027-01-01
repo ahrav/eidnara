@@ -295,6 +295,7 @@ async fn case6_identical_names() {
     same_bytes(&one, &other, &mut table).await;
     imported_line(&one, &mut table).await;
     selected_by_reader(&one, &mut table).await;
+    super::deployed::a_root_each_with_one_name(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 

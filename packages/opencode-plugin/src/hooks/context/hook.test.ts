@@ -14668,6 +14668,49 @@ describe("eidnara hook", () => {
     });
 
     it.each([
+        ["reads", ["/named"], ["/named"]],
+        ["fails to read, and names it to a later request", ["fails", "/named"], []],
+        ["reads as another session's", ["other"], []],
+    ] as const)("/eidnara-aug asks a researcher in no directory but the one that OpenCode names, which it %s", async (_how, answers, researched) => {
+        useTempDataHome("hook-aug-directory-");
+        const sessionID = "ses-aug-directory";
+        const client = createClientMock();
+        const left = [...answers];
+        client.session.get = mock(async () => {
+            const answer = left.shift() ?? answers[answers.length - 1];
+            if (answer === "fails") throw new Error("the read failed");
+            return {
+                data:
+                    answer === "other"
+                        ? hostSession("ses-other", "/other")
+                        : hostSession(sessionID, answer),
+            };
+        }) as never;
+        const create = mock(async (_input: { query: { directory: string } }) => ({ data: {} }));
+        Object.assign(client.session, { create });
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            context_researcher: { timeout_ms: 1_000 },
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, directory: "/launch", config })),
+        );
+        await expectSentinel(
+            hook["command.execute.before"](
+                { command: "eidnara-aug", sessionID, arguments: "Which port?" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+            "eidnara-aug",
+        );
+        expect(create.mock.calls.map(([{ query }]) => query.directory)).toEqual([...researched]);
+        const sent = (client.session.promptAsync as ReturnType<typeof mock>).mock.calls;
+        expect(
+            sent.map(([{ body }]) => body.parts.map((part: { text: string }) => part.text)),
+        ).toEqual([["Which port?"]]);
+    });
+
+    it.each([
         // The project's file counts for a session of its project, and OpenCode names no directory for this one.
         [
             "names the switch and the user's own file, with no directory, for memory that the file turned off",

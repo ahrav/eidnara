@@ -1,7 +1,8 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
 # isolation requires, less those that the run's tables mark `ruled`. Each case's test holds its probes
 # against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a row
-# whose class is not the one that its probe names, and a probe that did not run. A
+# whose class is not the one that its probe names, and a probe that did not run, but for a sibling of a ruled probe
+# that its host cannot run, which the case's record holds as not run. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.

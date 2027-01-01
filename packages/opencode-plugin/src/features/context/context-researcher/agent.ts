@@ -38,7 +38,8 @@ export async function runContextResearcher(deps: {
     projectPath: string;
     userMessage: string;
     config: ContextResearcherConfig;
-    sessionDirectory?: string;
+    /** `null` where it is not known: then there is no answer, and no child starts. */
+    sessionDirectory?: string | null;
     language?: string;
     signal?: AbortSignal;
 }): Promise<ResearcherAnswer> {
@@ -51,7 +52,7 @@ export async function runContextResearcher(deps: {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
         else log(`[eidnara] ${message}`, error);
     };
-    if (deps.signal?.aborted) return { kind: "failed" };
+    if (deps.signal?.aborted || deps.sessionDirectory === null) return { kind: "failed" };
     try {
         const createResponse = await createChildSession({
             client: deps.client,
