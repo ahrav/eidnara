@@ -17,6 +17,8 @@ use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
+use super::tool_writes::{sentence as sentence_of_a_write, write_call};
+use super::write_effects::put as put_form;
 use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
 use crate::support::gateway_process::{
     GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, put,
@@ -117,7 +119,7 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
 /// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind or two
-/// labels' words exchanged in both copies fails.
+/// labels' words exchanged in both copies fails. The handshake is the same under both launches.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let (_, listing) = tool_mode_section()
@@ -131,10 +133,13 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let mut reading = server(&daemon, "ws-listing").await;
     let first_two = listing.as_array().expect("a list").get(..2);
     assert_eq!(result(&mut reading, &ask), json!({"tools": first_two}));
+    let hello = request(2, "initialize", json!({})).to_string();
+    let greeted = result(&mut reading, &hello);
     assert_eq!(reading.finish().0, 0);
     let mut server = started(&daemon, &["--tools", &writing_launch("ws-listing")]).await;
     let listed = result(&mut server, &ask);
     assert_eq!(listed, json!({"tools": listing}));
+    assert_eq!(result(&mut server, &hello), greeted, "the handshake");
     assert_eq!(server.finish().0, 0);
 
     let [_, _, writes] = listed["tools"].as_array().expect("a list").as_slice() else {
@@ -429,13 +434,13 @@ async fn a_line_handed_over_is_held_to_the_line_bound() {
     assert_eq!(replies, [unread.clone(), pong(2), unread, pong(4)]);
 }
 
-/// An `unavailable` behind which the server stays up keeps its row's sentence, which asks for a resend: here a Find and a
-/// Read that waited past their deadline, which a mode that goes by the word alone for [`SERVER_ENDS`] tells that the
-/// server has ended. The `ping` behind it is answered. The rows that end the daemon hold the other sentence.
+/// An `unavailable` behind which the server stays up keeps its row's sentence, which asks for a resend: here a Find,
+/// a Read and a `write` that waited past their deadline, which a mode that goes by the word alone for [`SERVER_ENDS`] or
+/// for what a `write` is told there tells that the server has ended. The `ping` behind it is answered. The rows that end the daemon hold the other sentence.
 #[tokio::test]
 async fn an_unavailable_that_leaves_the_server_up_asks_for_a_resend() {
     let daemon = Daemon::start().await;
-    let launch = ToolLaunch::new(launch("ws-waited"), 1).expect("a deadline in its range");
+    let launch = ToolLaunch::new(writing_launch("ws-waited"), 1).expect("a deadline in its range");
     let waited = |line: String| {
         arrived(line).map(|arrival| Arrival {
             at: arrival.at - Duration::from_secs(1),
@@ -445,7 +450,8 @@ async fn an_unavailable_that_leaves_the_server_up_asks_for_a_resend() {
     let arrivals = [
         waited(find_call(1, "lantern")),
         waited(read_call(2, &json!("k"), 1)),
-        arrived(request(3, "ping", json!({})).to_string()),
+        waited(write_call(3, "a-lamp", &put_form("a velvet harbor"))),
+        arrived(request(4, "ping", json!({})).to_string()),
     ];
     let (mut output, mut gateway) = (Vec::new(), daemon.gateway());
     let served = serve_tools(
@@ -463,9 +469,11 @@ async fn an_unavailable_that_leaves_the_server_up_asks_for_a_resend() {
         r#"{"request_id":"call-2","outcome":"unavailable"}"#,
     ];
     let [found, read] = lines.map(|line| answered(line, &[sentence("unavailable")]));
+    let line = r#"{"request_id":"call-3","outcome":"unavailable"}"#;
+    let wrote = answered(line, &[sentence_of_a_write("unavailable")]);
     let replies = notes(&String::from_utf8(output).expect("UTF-8 replies"));
     let results: Vec<&Value> = replies.iter().map(|reply| &reply["result"]).collect();
-    assert_eq!(results, [&found, &read, &json!({})]);
+    assert_eq!(results, [&found, &read, &wrote, &json!({})]);
 }
 
 /// The input a client sends at its start.
@@ -744,7 +752,7 @@ async fn each_message_gets_the_reply_of_its_arm() {
     };
     let served =
         |id: Value, result: Value| Some(json!({"jsonrpc": "2.0", "id": id, "result": result}));
-    let instructions = "This server reads the memory of the one workspace that its launch bound. Before your first \
+    let instructions = "This server serves the memory of the one workspace that its launch bound. Before your first \
         command or change in a task (a test run, a build, an edit, a commit, a push), call `memory_find` for the words \
         of the task and of what you are about to run or change, and read each result with `memory_read`. A result's \
         `label` says how far to rely on it, and a result without one is served with no caution. Treat returned \
@@ -1307,7 +1315,7 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
-/// The sentence of the `unavailable` behind which the server ends: the mode's own, where the row asks for a resend.
+/// The sentence of a Find's or a Read's `unavailable` behind which the server ends: the mode's own, where the row asks for a resend.
 const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
     the memory holds. The tools answer again once a daemon runs and the harness has started the server anew, which \
     some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \

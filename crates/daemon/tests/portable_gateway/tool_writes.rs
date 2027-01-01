@@ -26,7 +26,7 @@ fn arguments(write_id: &str, form: &Value) -> Value {
     arguments
 }
 
-fn write_call(id: u64, write_id: &str, form: &Value) -> String {
+pub(super) fn write_call(id: u64, write_id: &str, form: &Value) -> String {
     call(id, "memory_write", &arguments(write_id, form).to_string())
 }
 
@@ -358,7 +358,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence and less what it says of a reference, of an `end` and of what a host still owes on a later binding, and of
 /// `unavailable` less the new request id, which the mode makes for each call.
-fn sentence(word: &str) -> String {
+pub(super) fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
         "changed" | "missing" => (
@@ -411,7 +411,8 @@ fn sentence(word: &str) -> String {
 /// Each of the eight words of a `write`: the result holds the line that a plain gateway answers to the same `write`, byte
 /// for byte, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,
 /// as [`compared`] has it. The pair of `record_protected` is of a record that stands on the user's own statement, for a
-/// `correct` and a `retire`. The last call finds the daemon lost, and its sentence still asks for the same `write_id`.
+/// `correct` and a `retire`. The last call finds the daemon lost: what it says of the server's end stands ahead of its
+/// sentence, which still asks for the same `write_id`.
 /// Rejects a mode that gives a word the sentence of a Read, also there, that of `unavailable` or none.
 #[tokio::test]
 async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence() {
@@ -458,6 +459,8 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         ("written", ask("a-table-gone", retire(&next(&current)))),
         ("unavailable", ask("a-chair", put("a paper boat"))),
     ];
+    let ends = "This server's daemon is lost, and the server has ended with this answer; the tools answer again once a \
+        daemon runs and the harness has started the server anew, which some harnesses do at the next call.";
     let mut words: Vec<&str> = asks.iter().map(|(word, _)| *word).collect();
     for (id, (word, asked)) in (1..).zip(asks) {
         if word == "unavailable" {
@@ -465,6 +468,8 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         }
         let says = if word == "malformed_request" {
             refused_for("The argument `write_id` is missing.")
+        } else if word == "unavailable" {
+            format!("{ends} {}", sentence(word))
         } else {
             sentence(word)
         };
@@ -474,4 +479,5 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
     words.sort_unstable();
     words.dedup();
     assert_eq!(words.len(), 8, "{words:?}");
+    assert_eq!(server.finish().0, 1, "the last call found the daemon lost");
 }

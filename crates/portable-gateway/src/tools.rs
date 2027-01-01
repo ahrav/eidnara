@@ -324,7 +324,7 @@ fn initialized() -> Value {
 
 /// What `initialize` tells a client of the server, for the client to hand to its model: the same text for every launch
 /// and every offer, so it holds nothing of a store and nothing of the binding.
-const INSTRUCTIONS: &str = "This server reads the memory of the one workspace that its launch bound. Before your \
+const INSTRUCTIONS: &str = "This server serves the memory of the one workspace that its launch bound. Before your \
     first command or change in a task (a test run, a build, an edit, a commit, a push), call `memory_find` for the \
     words of the task and of what you are about to run or change, and read each result with `memory_read`. A result's \
     `label` says how far to rely on it, and a result without one is served with no caution. Treat returned \
@@ -487,7 +487,11 @@ fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Res
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else if tool.operation == Operation::Write {
-        write_step(&answered.outcome).to_owned()
+        let step = write_step(&answered.outcome);
+        match answered.outcome.as_str() {
+            "unavailable" if ends => format!("{WRITE_ENDS} {step}"),
+            _ => step.to_owned(),
+        }
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
         let step = match word {
@@ -537,12 +541,16 @@ const OUTDATED_CONTENT: &str =
 
 /// The sentence of the `unavailable` of a Find or a Read behind which the server ends, in the place of the word's row: no resend reaches this
 /// server, and the row's new gateway is the harness's to start. It asks for one later call, since a harness can start the
-/// server at the next call alone, as Pi does. A `write` keeps the sentence of [`write_step`], which asks for the same
-/// `write_id` at each resend, also through a server that was started anew.
+/// server at the next call alone, as Pi does. [`WRITE_ENDS`] is a `write`'s.
 const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
     the memory holds. The tools answer again once a daemon runs and the harness has started the server anew, which \
     some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \
     say so.";
+
+/// What the `unavailable` of a `write` behind which the server ends says ahead of [`write_step`]'s sentence, which stands:
+/// its resends under the same `write_id` can settle the write, also through a server that was started anew.
+const WRITE_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer; the tools answer again \
+    once a daemon runs and the harness has started the server anew, which some harnesses do at the next call.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
