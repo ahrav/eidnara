@@ -3104,9 +3104,10 @@ serve versions 1 and 2 already.
     request's deadline, whichever comes first.
   - **In OpenCode 1.19.6 the memory tool puts each write to the user's `permission` rules under its own name, with the
     action as the pattern.** Eidnara has no setting of its own for it. Ahead of the question, `tools.ts` checks the
-    action, the shape of the write, the project and the call's id, so a `create` with no content is refused and nobody
-    is asked. Behind it stand the checks of `execute.ts`, those of the memories' ids and of what the store holds under
-    them among these, and the daemon's, so an `archive` with no `objectId` is asked for first and then refused.
+    action, the shape of the write, the project and the call's id, so a `create` with no content in the category
+    `ARCHITECTURE` is refused and nobody is asked. Behind it stand the checks of `execute.ts`, those of the memories' ids
+    and of what the store holds under them among these, and the daemon's, so an `archive` with no `objectId` is asked for
+    first and then refused.
 - Reason: the fold's gain is in tokens alone. Off by default was rejected. It would save the calls that write the
   summaries, 4 to 8 percent of what the fold saves over the history with memory on and 5 percent with memory off, and
   also what the fold adds to the 42 tasks. Together these are about 8, 11, 14 and 14 percent of that saving, in the
