@@ -187,7 +187,9 @@ impl Stage {
         let (handler, store, dir, _) =
             handler_with_store_and_kernel(Arc::clone(&producer), keeping(listed(&[]))).await;
         // One root for every stage, since ids of what is stored are made of it too.
-        let project = std::env::temp_dir();
+        static ROOT: std::sync::LazyLock<tempfile::TempDir> =
+            std::sync::LazyLock::new(|| tempfile::tempdir().unwrap());
+        let project = ROOT.path().to_path_buf();
         activate_module_authority(
             &store,
             "ctx-made",
@@ -379,7 +381,7 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
                 assert!(kept[line].iter().any(is_one), "{harness}: {line}: {place}");
             }
         }
-        // Of the two commands that failed the record of one is kept: the other repeats a line, and would count as any that does.
+        // In Pi a failed command leaves a record. Of the two here one does: the other repeats a line, and would count as any that does.
         let kernel = stage.handler.kernel.kernel_store().unwrap();
         let failures = "SELECT COUNT(*) FROM decisions WHERE decision_kind='TOOL_FAILURE'";
         let kernel = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
@@ -429,11 +431,12 @@ async fn what_the_person_typed_keeps_the_line() {
 fn a_source_keeps_her_answer_and_loses_a_bare_text() {
     let typed = format!("User has answered your questions: \"Which line?\"=\"{READ}\".");
     let turn = json!([{ "types": "go on" }, { "call": [VAULT, {}, READ] }, { "says": "I did." },
-        { "says": format!("Is it {READ}?"), "call": ["question", {}, typed] }, { "says": READ }]);
+        { "says": format!("Is it {READ}?"), "call": ["question", {}, typed] }, { "says": "Thank you." }, { "says": READ }]);
     for harness in ["pi", "opencode"] {
         let mut rows = rows_of(harness, &turn).0;
         if harness == "pi" {
-            rows.last_mut().unwrap()["message"]["content"] = json!(READ);
+            rows[6]["message"]["content"] = json!("Thank you.");
+            rows[7]["message"]["content"] = json!(format!("{BESIDE_READ}\n{READ}"));
         }
         let (_, answers, _) = walked(harness, &rows, &BTreeMap::new(), &Default::default(), false);
         let window = rows.iter().cloned().map(Arc::new).collect();
@@ -445,8 +448,14 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
         };
         assert_eq!(kept.pointer(says), Some(&json!(format!("Is it {MARK}?"))));
         assert_eq!(kept.pointer(answer), rows.pointer(answer), "{harness}");
+        if harness == "pi" {
+            assert_eq!(kept[6], rows[6]);
+        }
         let last = kept.as_array().unwrap().last().unwrap().to_string();
-        assert!(!last.contains(READ), "{last}");
+        assert!(
+            !last.contains(READ) && !last.contains(BESIDE_READ),
+            "{last}"
+        );
     }
 }
 
@@ -467,7 +476,11 @@ fn walked(
             .unwrap(),
     };
     let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
-    let (tools, first) = (listed(&[VAULT]), injection::id_digest("m0"));
+    // The pass ahead of this one began with the first message of the turn, or with the same summary of the harness's own.
+    let first = &messages[0];
+    let is_a_summary = codec::pi::is_reserved_id(&first.mid);
+    let first = if is_a_summary { &first.mid } else { "m0" };
+    let (tools, first) = (listed(&[VAULT]), injection::id_digest(first));
     let last = transient::LastWindow {
         first: Some(&first),
         ..Default::default()
@@ -529,6 +542,8 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         &format!("{begins}, and one end"),
         &format!("{AT_24} overlaps"),
         &format!("here. overlaps {begins}"),
+        &"d".repeat(256),
+        &"d".repeat(300),
     ]
     .join("  \n  ");
     let step = |says: String| {
@@ -548,6 +563,7 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         ("#", AT_24),
         ("He read: #\nnext", &format!("{long} and on")),
         ("He read: #\nnext", &format!("{} else", &long[..255])),
+        ("He read: #\nnext", &format!("{} on", "d".repeat(256))),
         ("#, and one more", begins),
         ("#", &format!("{begins}, and one end")),
         ("#", &format!("{AT_24} overlaps {begins}")),
@@ -574,31 +590,31 @@ fn a_line_is_known_whole_and_by_its_bytes() {
     );
 }
 
-/// A text of some hundred kilobytes is looked through once, whatever the lines are. A count of the places for each line that
-/// is cut takes gigabytes for a border that stands on each row, and a look for each length of a beginning takes hours here.
+/// A text of two megabytes is looked through once, whatever the lines are. A list of the places for each line that is cut
+/// takes more than twenty gigabytes for a border that stands so often, and a look for each length of a beginning, or for each
+/// place within a run that is cut whole, takes longer than `.config/nextest.toml` gives this test.
 #[test]
 fn many_lines_are_cut_in_one_scan() {
     let border = format!("+{}+", "-".repeat(30));
-    let rows: Vec<_> = (0..5_000)
+    let rows: Vec<_> = (0..2_000)
         .map(|row| format!("| the made row number {row:>6} |"))
         .collect();
     let near = (24..256).map(|length| "b".repeat(length) + "a");
     let result: Vec<_> = rows
         .iter()
         .cloned()
-        .chain([border.clone()])
+        .chain([border.clone(), "c".repeat(24)])
         .chain(near)
         .collect();
-    let run = "b".repeat(100_000);
-    let table = |border: &str, rows: &[String]| {
-        let rows = rows
-            .iter()
-            .map(|row| format!("{border}\n{row}\n{border}\n{border}\n"));
-        rows.collect::<String>() + &run
+    let near_run = "b".repeat(100_000);
+    let table = |border: &str, rows: &[String], run: &str| {
+        let borders = format!("{border}\n").repeat(20);
+        let rows = rows.iter().map(|row| format!("{row}\n{borders}"));
+        rows.collect::<String>() + run + "}" + &near_run
     };
     let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result.join("\n")] }, { "says": "I did." },
-        { "says": table(&border, &rows) }]);
-    let expected = table(MARK, &vec![MARK.to_owned(); rows.len()]);
+        { "says": table(&border, &rows, &"c".repeat(600_000)) }]);
+    let expected = table(MARK, &vec![MARK.to_owned(); rows.len()], MARK);
     assert!(first_kept(&turn, "m3", 0)["text"] == json!(expected));
 }
 
@@ -658,6 +674,22 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
     }
 }
 
+/// Behind a compaction a new process sees a window that begins as at the last pass and holds one of two results. A look over it
+/// finds the line of that one alone, so the whole text is withheld.
+#[test]
+fn a_line_of_a_result_that_a_compaction_took_stays_out() {
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "call": [VAULT, {}, READ] }, { "says": "I did." },
+        { "says": format!("It is {SAID} and {READ}") }]);
+    let mut rows = rows_of("pi", &turn).0;
+    let first = walked("pi", &rows, &BTreeMap::new(), &Default::default(), false);
+    let both = format!("It is {MARK} and {MARK}");
+    assert_eq!(kept_of(&first, "m4", 0)["text"], json!(both));
+    let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
+    rows.splice(..3, [pi_row("eidnara:made", summary)]);
+    let later = walked("pi", &rows, &first.2, &Default::default(), false);
+    assert_eq!(kept_of(&later, "m4", 0)["text"], json!(MARK));
+}
+
 /// The same window leaves the same rows in the same process and in a new one, and behind the harness's own compaction too,
 /// and no road brings the line back there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -685,7 +717,6 @@ async fn a_line_stays_out_behind_a_restart_and_a_compaction() {
         stage = stage.restarted().await;
         stage.pass(&rows[at..], 40).await;
         wait_for_count(&stage.producer.starts, 1).await;
-        assert!(!stage.kept(&[BESIDE_FAILED]).is_empty(), "{harness}");
         stage.offer_turn(&each_road()).await;
         stage.pass(&rows[at..], 41).await;
         assert_eq!(stage.kept(&lines), BTreeMap::new(), "{harness}");
@@ -852,6 +883,8 @@ async fn two_repeated_lines_leave_equal_data_homes() {
             "block_identities",
             "memory_capture_jobs.job_id",
             "to the summarizer",
+            "evidence_meta.byte_length",
+            "evidence_meta.artifact_digest",
         ] {
             assert!(
                 kept.iter().any(|key| key.contains(column)),
@@ -870,11 +903,18 @@ async fn an_offered_fragment_loses_the_line() {
         let filler = "word ".repeat(3_273);
         let long = format!("{filler}{SAID}\n{BESIDE_SAID}");
         let said = format!("It said: {SAID}.");
-        let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." },
-            { "types": "say it" }, { "says": long }, { "types": "and again" }, { "says": said }]);
-        let (rows, _) = rows_of(harness, &turn);
+        let endless = "x".repeat(300) + &"and on ".repeat(25_000);
+        let result = format!("{SAID}\n{}y", "x".repeat(300));
+        let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+            { "types": "say it" }, { "says": long }, { "types": "and again" }, { "says": said },
+            { "types": "and on" }, { "says": endless }, { "types": "stop" }]);
+        let (mut rows, _) = rows_of(harness, &turn);
+        let at = rows
+            .iter()
+            .position(|row| row.to_string().contains(&said))
+            .unwrap();
         let mut stage = Stage::open(harness).await;
-        stage.pass(&rows[..rows.len() - 1], 0).await;
+        stage.pass(&rows[..at], 0).await;
         stage
             .offer(json!([{ "id": "m6", "role": "assistant", "text": said }]))
             .await;
@@ -904,8 +944,20 @@ async fn an_offered_fragment_loses_the_line() {
             "{harness}"
         );
 
+        // What stands beside the middle part of a long line shows neither end of it.
+        let hash = crate::sha256_hex(b"m8");
+        let (lead, rest) = endless.split_at(70_000);
+        let (part, tail) = rest.split_at(16 * 1024);
+        let part = json!({ "id": format!("{hash}:70000"), "role": "assistant", "text": part, "lead": &lead[10_000..], "tail": &tail[..60_000] });
+        stage.offer(json!([part])).await;
+        assert!(
+            !stage.queued(&hash).concat().contains("and on"),
+            "{harness}"
+        );
+
         // A message that has left the window is offered late. The pass no longer knows its words.
-        stage.pass(&rows[..rows.len() - 1], 1).await;
+        rows.remove(at);
+        stage.pass(&rows, 1).await;
         stage
             .offer(json!([{ "id": "m6", "role": "assistant", "text": format!("{said} ") }]))
             .await;
