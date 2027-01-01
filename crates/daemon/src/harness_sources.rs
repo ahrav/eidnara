@@ -633,7 +633,9 @@ pub fn opencode_units_within(
                 if !is_withheld && !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
-                if role == "assistant" && is_young(&tool.result_revision) {
+                // A summary that the host wrote is no message of a turn, as for the plugin's reader.
+                let is_summary = info.get("summary") == Some(&Value::Bool(true));
+                if role == "assistant" && !is_summary && is_young(&tool.result_revision) {
                     let answers = question_answers(&session.session_id, message_id, part, state);
                     for (id, answer, _) in answers.into_iter().flatten() {
                         let revision = &tool.result_revision;

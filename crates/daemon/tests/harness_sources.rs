@@ -3704,6 +3704,17 @@ fn only_answers_and_comments_are_bound_by_their_age() {
             assert_eq!(tool_units.len(), tools, "{own} {not_before}");
         }
     }
+    // A summary that the host wrote is no message of a turn, so its question offers no answer, as for the plugin's reader.
+    let mut summary = asked.clone();
+    summary["info"]["summary"] = json!(true);
+    let units = opencode_units(&opencode_session(), &summary).unwrap();
+    let texts = units
+        .iter()
+        .filter(|unit| unit.class == OccurrenceClass::Messages);
+    assert_eq!(
+        texts.map(|unit| identity_of(unit)[3].1).collect::<Vec<_>>(),
+        [own_answer]
+    );
 }
 
 /// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
