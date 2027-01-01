@@ -169,14 +169,13 @@ impl Held {
         else {
             return;
         };
-        match (outcome, &request.form) {
-            (WriteOutcome::Missing, WriteForm::Correct(it)) => {
-                self.drop_key(&request.source, &it.key);
-            }
-            (WriteOutcome::Missing | WriteOutcome::Written { .. }, WriteForm::Retire(it)) => {
-                self.drop_key(&request.source, &it.key);
-            }
-            _ => {}
+        let is_gone = match outcome {
+            WriteOutcome::Missing => true,
+            WriteOutcome::Written { .. } => matches!(request.form, WriteForm::Retire(_)),
+            _ => false,
+        };
+        if let Some((key, _)) = request.form.pair().filter(|_| is_gone) {
+            self.drop_key(&request.source, key);
         }
     }
 
