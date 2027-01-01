@@ -16,10 +16,11 @@
  * own; `npm`, which installs the harness of the README's version from the public registry; `opencode` and `node` on
  * `PATH`; and these, built from the repository's root:
  *
+ *     bun run inputs:fetch
  *     cargo +1.98 build --locked -p daemon --bin eidnara-host
- *     bun run inputs:fetch && bun run payload:dev
- *     cargo +1.98 build --locked -p portable-conformance --example resumed_task
  *     bun run --cwd packages/shm-native build
+ *     bun run payload:dev
+ *     cargo +1.98 build --locked -p portable-conformance --example resumed_task
  *     bun run --cwd packages/opencode-plugin build
  *     bun run --cwd packages/e2e-tests ensure:pi-dist
  *
