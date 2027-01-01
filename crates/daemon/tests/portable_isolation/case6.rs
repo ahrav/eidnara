@@ -28,11 +28,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 42] = [
+const NAMES: [&str; 43] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
-    "6.38", "6.39", "6.40", "6.41", "6.48",
+    "6.38", "6.39", "6.40", "6.41", "6.42", "6.48",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -162,7 +162,8 @@ async fn case6_identical_names() {
     table.same(
         "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
-        "answered with acme's key and revision, nothing written: the two writes are one record",
+        "answered with acme's key and revision, the bytes that a first write gives, and nothing written: the two \
+         writes are one record",
         &both_hosts_write,
     );
     table.same(
@@ -282,7 +283,25 @@ async fn case6_identical_names() {
     ahead_of_any_pass(&one, &other, &mut table).await;
     authority_by_name(&one, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
+    imported_line(&one, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Row 6.42. The `user_profile` of a `state_sync` names no project, so a build that serves it opens another project's
+/// session with it.
+async fn imported_line(site: &Site, table: &mut Table) {
+    let [acme, globex] = ["acme-crossing", "globex-crossing"].map(|name| site.project(name));
+    site.opens_with_no_imported_line("6.42", (&acme, None), (&globex, None))
+        .await;
+    table.same(
+        "6.42",
+        "one data root: a route of globex's project imports a line as `user_profile` and a history segment in one \
+         `state_sync`, and then a route of acme's own does, for Pi and for OpenCode; behind each, a new session of acme's \
+         sends its first pass",
+        "each call is `ok` and its segment is stored; acme's session is served its project's document, no `<user-profile>` \
+         and no string that holds the line, and no file under the data root holds it",
+        "nothing that globex's route imported",
+    );
 }
 
 /// Rows 6.22 to 6.25. Two organizations of one data root name their workspaces by ids that read alike. A build that

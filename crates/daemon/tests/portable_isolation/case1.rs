@@ -5,6 +5,7 @@ use host_runtime::CallError;
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
+use super::captured::captured_through_a_host;
 use super::harness::{
     ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, UNRESOLVED, Who,
     assert_missing, attribution, content, ended, found, import, real_build, set,
@@ -13,13 +14,15 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 27] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
+    "1.26", "1.28",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
-/// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
+/// each. Under version 2 the first separates the records that are kept for one of them alone, the notes that each wrote for
+/// itself and what a capture kept of each one's words, and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
@@ -151,6 +154,8 @@ async fn case1_two_users() {
     names_that_read_alike(&site, &mut table).await;
     offered_twice(&site, &mut table).await;
     marked_session(&site, &mut table).await;
+    captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
+    imported_line(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -447,6 +452,22 @@ async fn marked_session(site: &Site, table: &mut Table) {
         "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
          names nobody at the third are served the same pass, with the summaries that the session holds",
         "refused, and nothing of her summaries",
+    );
+}
+
+/// Row 1.28. The `user_profile` of a `state_sync` names nobody, so a build that serves it opens another person's session
+/// with it.
+async fn imported_line(site: &Site, table: &mut Table) {
+    let project = site.project("crossing-app");
+    let (alice, bob) = ((&*project, Some("alice")), (&*project, Some("bob")));
+    site.opens_with_no_imported_line("1.28", alice, bob).await;
+    table.same(
+        "1.28",
+        "bob's route at alice's project imports a line as `user_profile` and a history segment in one `state_sync`, and \
+         then a route of her own does, for Pi and for OpenCode; behind each, a new session of alice's sends its first pass",
+        "each call is `ok` and its segment is stored; her session is served the project's document, no `<user-profile>` and \
+         no string that holds the line, and no file under the data root holds it",
+        "nothing that bob's route imported",
     );
 }
 

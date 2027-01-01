@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer,
-    ReadRequest, Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
+    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -430,6 +430,13 @@ impl SentCapture {
         let mut line = json!({"capture": self}).to_string().into_bytes();
         line.push(b'\n');
         line
+    }
+
+    /// The parts of a well-formed `offer`, and none for any other form.
+    pub fn parts(&self) -> Vec<Part> {
+        let offer = self.form.get("offer").cloned();
+        let offer = offer.and_then(|offer| serde_json::from_value::<OfferForm>(offer).ok());
+        offer.map_or_else(Vec::new, |offer| offer.parts)
     }
 }
 

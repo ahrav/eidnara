@@ -1189,8 +1189,9 @@ A part that comes without `lead` and `tail` is scanned alone, and a credential a
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.
 
-`created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
-other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
+`created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
+in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
+included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
 `timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
 message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
 earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
@@ -1889,7 +1890,7 @@ decisions whose `message_id` is a string that names no source of the batch, is j
 decisions alone; those further decisions count toward the document's byte bound but toward neither its
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
-and `store_failed`; mismatched models and malformed envelopes are errors.
+`store_failed`, and, on an observational route (Section 8.2), `unavailable`; mismatched models and malformed envelopes are errors.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue without a
@@ -2222,10 +2223,12 @@ A pasted block is a row
 of the first read, so in a project that holds more rows it can take the place
 of an older candidate. When that read holds all of the project's rows, a
 pasted block does not itself displace a reference. A canonical reference
-carries `created_commit_seq`: publishing claim descriptors for a pasted block
-can move the sequence of later memories and change their prompt bytes. This
-also applies to a request that falls back to canonical ids. A compact row
-omits the sequence and revision. In either form prompt text is determined
+carries `created_commit_seq`, except on an observational route (Section 8.2):
+publishing claim descriptors for a pasted block can move the sequence of later
+memories and change their prompt bytes. This also applies to a request that
+falls back to canonical ids. A compact row omits the sequence and revision, and
+so does a canonical reference on an observational route. In either form prompt
+text is determined
 by the messages and the fields serialized for the ordered rows after
 selection and trimming. Equal prompt text does not mean equal leases. The store
 can refuse a plan, for its size or by its secret scan, for these memories or
@@ -2465,9 +2468,11 @@ where a route binds, as a file that is there and gives no JSON object. A file th
 is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
 and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
 name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
-`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
-from such a key
-alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
+`disabled`, and a transform stores nothing for capture. On an observational route (Section 8.2), a `memory.capture`, a
+`next` or a `submit` that is refused because the file did not answer in time answers `unavailable` instead, and that
+refusal neither ends nor extends the lease that the `submit` names. Where the no comes from a file that gives no JSON
+object, or from such a key
+alone, the `disabled` of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
 for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
@@ -2924,12 +2929,14 @@ These facts join where m0 is shorter than 256 KiB with them. From there on the p
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
 section of m0:
-one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
-has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
-The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
+one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where a
+stored m0 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0
+starts with. This build can serve that section from a stored m0 but composes none. The profile's rows that an earlier
+build stored stay in the store and are read by nothing. The text in these three sections is escaped, a
+blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
-beginning. Where one of the first two does not end and a tag of the profile stands in m0, the plugin writes nothing, and
+beginning. Where the documents or the profile does not end and a tag of the profile stands in m0, the plugin writes nothing, and
 neither where m0 ends as the memory does and has no beginning of one, or where m0 is one placeholder, as the store keeps
 it for a text that no scan could read. What an earlier build wrote into that file stays there. The scan of one summary
 can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`, stands below its heading, with at most
@@ -2945,8 +2952,8 @@ is left out to the last of the last one beside it. An archive has no summary and
 line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
-correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
-notes follow them. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
+correct a value in m0, and `<new-history_segments>`, each closed on a line of its own, then any stored
+`<new-user-profile>` delta and any notes. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
 `<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
 build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
 their places alone, and take a closing tag for theirs only where what m1 has
@@ -3728,11 +3735,13 @@ commit, and writes nothing, unless the Kernel answers the request from the
 receipt of an earlier commit.
 `memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
-and each plugin strips it from the project tier. False composes m0 with
-neither the `<project-memory>` nor the user-profile block and m1 with no
-`<new-user-profile>` delta, and turning it off rebuilds m0, while explicit
-search and capture are unchanged and the history summarizer reads the
-project's facts itself, without the `NAMED_FILES` element. While Eidnara holds
+and each plugin strips it from the project tier. False composes m0 without
+the `<project-memory>` block; with memory on, turning automatic injection off calls
+for a rebuild of a primary session's m0. Explicit search and capture are unchanged,
+and the history summarizer reads the project's facts itself, without the
+`NAMED_FILES` element. Under either value a stored m1 can still carry a
+`<new-user-profile>` delta; this build composes none on `SOFT` or `HARD`.
+While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
 `<project-memory>` block alone, as its first message, with no document, profile,
 history, or second message beside it. The block is composed on the first pass that
