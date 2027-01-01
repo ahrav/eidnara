@@ -267,8 +267,8 @@ pub(crate) struct Seen {
     pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
-    /// The last leased work that the wrapped provider answered.
-    pub(crate) work: Mutex<Option<LeasedWork>>,
+    /// Each leased work that the wrapped provider answered, under its `work_id`.
+    pub(crate) work: Mutex<HashMap<String, LeasedWork>>,
 }
 
 impl Seen {
@@ -712,7 +712,7 @@ pub(crate) fn serve<P: Provider>(
                 let answer = provider.capture(gateway, &sent_capture(request));
                 let body = answer.as_ref().map(|answer| &answer.body);
                 if let Ok(CaptureBody::Answered(CaptureOutcome::Work(work))) = body {
-                    *held(&seen.work) = Some(work.clone());
+                    held(&seen.work).insert(work.work_id.clone(), work.clone());
                 }
                 encoded(answer)
             }),

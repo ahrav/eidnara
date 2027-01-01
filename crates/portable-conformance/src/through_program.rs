@@ -62,7 +62,8 @@ fn failed(what: &str, cause: std::io::Error) -> ProviderError {
 }
 
 /// A directory of the form's own inside the caller's, which holds one relay's pair of named pipes and goes with
-/// them. A relay that starts late finds no directory to open a pipe in, so it makes no file.
+/// them, unless another entry stands in it. A relay that starts late finds no directory to open a pipe in, so it makes
+/// no file.
 struct Pipes(PathBuf);
 
 impl Pipes {
@@ -77,7 +78,9 @@ impl Pipes {
 
 impl Drop for Pipes {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_file(self.requests());
+        let _ = std::fs::remove_file(self.answers());
+        let _ = std::fs::remove_dir(&self.0);
     }
 }
 
@@ -195,10 +198,10 @@ impl Drop for Running {
 /// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
 /// `open` or [`ThroughProgram::into_inner`], fails with the same opening. So does a `work` that the program hands on
-/// under the `work_id` of the last one that its gateway sent, where its `system`, its `prompt` or its
-/// `max_output_tokens` is not that one's, or its `lease_ms` is more than that one's or less by more than the step's
-/// wait, since a client may take off the time for which it held the line: the text names the first such member, and a
-/// `work` under another `work_id` is left to the case. A failure of the wrapped provider opens
+/// under a `work_id` that its gateway did not send, and one whose `system`, `prompt` or `max_output_tokens` is not
+/// that of the `work` sent under its `work_id`, or whose `lease_ms` is more than that one's or less by more than the
+/// step's wait, since a client may take off the time for which it held the line: the text names the first such
+/// member, `work_id` first. A failure of the wrapped provider opens
 /// "the provider failed: " in the suite's report, as it does with no program between, also where the program ended
 /// behind it and where the provider has had a Bind, a `reach` or an `end` for nine tenths of its own
 /// [`Provider::bind_wait`] or longer and no answer came. One that the program hands on later than that, or not at all,
@@ -670,9 +673,11 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         let CaptureBody::Answered(CaptureOutcome::Work(handed)) = &answer.body else {
             return Ok(answer);
         };
-        let sent = held(&self.running[gateway].seen.work).clone();
-        let sent = sent.filter(|sent| sent.work_id == handed.work_id);
-        let Some(member) = sent.and_then(|sent| changed(handed, &sent, wait)) else {
+        let sent = held(&self.running[gateway].seen.work)
+            .get(&handed.work_id)
+            .cloned();
+        let member = sent.map_or(Some("work_id"), |sent| changed(handed, &sent, wait));
+        let Some(member) = member else {
             return Ok(answer);
         };
         self.running.remove(gateway);
