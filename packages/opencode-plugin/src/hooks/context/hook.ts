@@ -733,7 +733,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ).then((isShown) => isShown || unlistedTold.delete(unlisted));
                 return;
             }
-            // Its private project had ended, so no model was asked, and the next try takes another project.
+            // Its private project had ended, or OpenCode aborted the call. The model is not at fault, and the message waits.
             if (error.code === "cancelled") return;
             const { failed, holds } = failuresOf(scope.projectRoot);
             failed.count += 1;
