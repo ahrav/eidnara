@@ -240,6 +240,8 @@ export function readTierFile(
  * settings are in force then. A look that fails refuses nothing. None follows a link of the `eidnara.json`, whose target can be on a
  * disk that does not answer: the text of each link is compared by name, as it is written where a `..` or a last `/` or `/.` leaves
  * the name to the disk, and not at all where it is no UTF-8. So names that meet by a further link or by such a text can keep the line.
+ * Where no name is in force, `takeNameWarnings` opens the user's `eidnara.json` behind this line where it is no link, looks whether
+ * it writes a `principal`, and takes nothing else.
  */
 function unreadBesideLine(path: string): string | undefined {
     if (!path.endsWith(".jsonc")) return undefined;
