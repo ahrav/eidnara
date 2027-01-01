@@ -709,17 +709,24 @@ fn the_kernel_writes_decisions_in_the_order_of_their_commits() {
 /// a snapshot older than the commit it was written in. Of two scopes, the row in the middle is moved and read at the
 /// tip, and then the newest row of the second, `scope-a2`, read at such an older snapshot, where the row stands past
 /// the walk's first row and the check of each scope's newest row alone finds it.
+///
+/// A row that neither check meets is left out, as the walk's doc comment says, and the walk stays by the scopes'
+/// rows: the row in the middle, read at a snapshot older than the commit it was written in, stands past the walk's
+/// first row under newer rows of its scope. The walk lists every other candidate and names no cut. A walk that
+/// finds such a row reads every row of the scope past its first row, on each page behind the first.
 #[test]
 fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
     let middle = (6, 3, "scope-a");
     let newest = (COMMITS - 1, COMMIT_ROWS - 1, "scope-a");
     let newest_of_the_second = (COMMITS - 1, 0, "scope-a2");
-    for (alphas, (commit, row, scope), at) in [
-        (1, middle, None),
-        (1, middle, Some(8)),
-        (1, newest, Some(5)),
-        (2, middle, None),
-        (2, newest_of_the_second, Some(5)),
+    for (alphas, (commit, row, scope), at, met) in [
+        (1, middle, None, true),
+        (1, middle, Some(8), true),
+        (1, newest, Some(5), true),
+        (2, middle, None, true),
+        (2, newest_of_the_second, Some(5), true),
+        (1, middle, Some(5), false),
+        (2, middle, Some(5), false),
     ] {
         let root = tempfile::tempdir().unwrap();
         let (store, mut written) = store(root.path(), alphas);
@@ -737,9 +744,11 @@ fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
         assert_eq!(changed, 1);
         let as_of = at.map_or(store.tip().unwrap(), |at| written[at * COMMIT_ROWS].created);
         let (found, _) = walk(&store, as_of, None, None, usize::MAX).unwrap();
-        assert!(!found.by_scope, "{alphas}: {commit}/{row} at {as_of}");
-        assert_eq!(ids(&found), expected(&written, as_of));
-        assert!(ids(&found).contains(&(older, moved_id)));
+        assert_eq!(found.by_scope, !met, "{alphas}: {commit}/{row} at {as_of}");
+        let mut listed = expected(&written, as_of);
+        assert!(listed.contains(&(older, moved_id.clone())));
+        listed.retain(|(_, id)| met || *id != moved_id);
+        assert_eq!((ids(&found), found.cut), (listed, None));
     }
 }
 

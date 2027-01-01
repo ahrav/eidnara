@@ -2121,8 +2121,8 @@ async fn answered(
 /// under a budget of rows that a walk of the whole store spends. On a route that names `alice`, one shared record of
 /// the workspace and twelve records that the daemon keeps for her alone hold the needle: a page of eight serves her
 /// eight lowest ids, and the page behind it her other four and the shared record, by hand from the writes; a page
-/// asked for its best row with `top` counts her thirteen, and as many at most with a `room`, and holds one row of
-/// the thirteen. Then three records of another principal's own and 2,000 entries of another workspace are written
+/// asked for its best row with `top` counts her thirteen, and as many at most with a `room`, and holds `alice-00`
+/// either way. Then three records of another principal's own and 2,000 entries of another workspace are written
 /// behind hers, every one holding the needle, the entries three times over. Each walk of hers is then held to 15
 /// rows (`set_matching_walk_rows_for_test`), her thirteen and two of them once more, where each of her scopes is
 /// judged: the two pages are the pages of before, row for row, and the counts and best rows those of before. A walk
@@ -2161,12 +2161,13 @@ async fn a_principals_matching_pages_stand_unchanged_beside_hidden_entries_at_a_
         ],
     ];
     assert_eq!(listed, by_hand);
+    // Each record holds the needle once, so the best is of the newer commit, hers, and there of the lowest id.
     for best in before[3].as_array().unwrap() {
-        let [best] = &best.as_array().unwrap()[..] else {
-            panic!("not one best row: {best}");
-        };
-        let best = best["object"]["object_id"].as_str().unwrap();
-        assert!(by_hand.concat().contains(&best), "{best}");
+        let ids = best.as_array().unwrap().iter();
+        let ids: Vec<&str> = ids
+            .map(|row| row["object"]["object_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["alice-00"]);
     }
 
     let his = bound_for(&daemon, 22, "bob").await;

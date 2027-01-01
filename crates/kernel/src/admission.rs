@@ -3395,7 +3395,8 @@ impl KernelStore {
     /// Holds each later matching walk of this store to `rows` decision rows that it steps to, of the scopes it
     /// tests and of any other, a row it steps to again counted again: a walk that steps to one more ends with
     /// [`KernelError::Deadline`], as it does at its budget's end. The statements that list and judge the scopes and
-    /// that find a walk's first row read no decision row, and the budget does not count what they read.
+    /// that find a walk's first row read no decision row, and the budget does not count what they read; nor does it
+    /// count a row that the walk's snapshot no longer holds, which a walk passes over.
     #[cfg(feature = "test-support")]
     pub fn set_matching_walk_rows_for_test(&self, rows: usize) {
         self.matching_walk_rows.store(rows, Ordering::SeqCst);
@@ -3803,8 +3804,11 @@ impl KernelStore {
     /// checks that the commits of the rows it reads do not grow as their rowids fall, and that each scope's newest
     /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
     /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
-    /// left out, with no cut. Where three or more of the scopes name `project`, or the scopes are not listed, the
-    /// walk reads the commit index and passes over
+    /// left out, with no cut: one that stands past the walk's first row under a newer row of its scope, and one
+    /// whose commit is newer than its place, behind the commit at which a bound ended an earlier walk. A check that
+    /// met the first reads every row of the scope past the walk's first row, on each walk behind a position; none
+    /// short of reading the scope whole meets the second. Where three or more of the scopes name `project`, or the
+    /// scopes are not listed, the walk reads the commit index and passes over
     /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
@@ -4350,15 +4354,21 @@ fn reader_scopes(
 }
 
 /// The rows of two scopes, one arm a scope, which the scope index gives each in the order of its rowids, so the two
-/// merge into one list in that order with no sort. A scope bound as NULL gives no row. Each row names its arm last.
+/// merge into one list in that order with no sort. A scope bound as NULL gives no row. Each row names its arm, and
+/// says last whether the snapshot `:requested` no longer holds it: such a row carries no payload, and the walk passes
+/// over it. The arms do not leave it out themselves. The scope index holds no invalidation, so an arm that did
+/// would read on through its retired rows to its first standing one before the statement gave its first row,
+/// whatever the other arm holds ahead of them.
 static SCOPE_ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
     let arm = |arm: u8| {
         format!(
             "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
-                    CASE WHEN length(decision_payload)<=:inline{arm} THEN decision_payload END,{arm}
+                    CASE WHEN length(decision_payload)<=:inline{arm}
+                          AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+                         THEN decision_payload END,{arm},
+                    invalidated_commit_seq IS NOT NULL AND invalidated_commit_seq<=:requested
              FROM decisions INDEXED BY idx_decisions_scope_fk
-             WHERE scope_id=:scope{arm} AND rowid<=:last_row
-               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)"
+             WHERE scope_id=:scope{arm} AND rowid<=:last_row"
         )
     };
     format!("{} UNION ALL {} ORDER BY 3 DESC", arm(0), arm(1))
@@ -4443,6 +4453,11 @@ fn walk_scopes<'a>(
             })
             .map_err(map_sqlite)?;
         while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that the snapshot no longer holds is no row of the walk: it is checked for no order, enters no
+            // commit, has no scope judged and counts toward no bound.
+            if row.get(6).map_err(map_sqlite)? {
+                continue;
+            }
             let created: i64 = row.get(0).map_err(map_sqlite)?;
             if created > walk.from || walk.current.is_some_and(|current| created > current) {
                 // The walk by commits that follows tests no decision again.
@@ -8244,8 +8259,8 @@ mod tests {
 
     /// The statement of a walk of one or two scopes' rows merges its two arms, each read through the scope index in
     /// the order of its rowids, and sorts nothing: no step of its plan builds a temporary B-tree or scans the
-    /// table, so the statement reads the two scopes' rows alone and gives its first row at once. The plan holds on
-    /// a fresh store and on one whose statistics describe 400,000 decisions in commits of 256 and in 17 scopes.
+    /// table, so the statement reads the two scopes' rows alone. The plan holds on a fresh store and on one whose
+    /// statistics describe 400,000 decisions in commits of 256 and in 17 scopes.
     #[test]
     fn the_rows_of_two_scopes_merge_by_the_scope_index_with_no_sort() {
         let directory = tempfile::tempdir().unwrap();
@@ -8284,6 +8299,46 @@ mod tests {
             )
             .unwrap();
         assert_eq!(plan(), merged);
+    }
+
+    /// The statement gives its first row by the same number of the engine's steps whatever history stands behind
+    /// it. One scope holds the store's two newest rows, which stand; the other holds 8 or 800 older rows, each
+    /// retired ahead of the snapshot. A statement whose arms leave retired rows out themselves reads that whole
+    /// history for the second arm's first row, ahead of the first row of all, so its steps grow with the history.
+    #[test]
+    fn the_first_row_of_two_scopes_waits_for_no_retired_history_of_the_other() {
+        let steps_to_the_first_row = |retired: i64| {
+            let directory = tempfile::tempdir().unwrap();
+            KernelStore::open(directory.path()).unwrap();
+            let rows = format!(
+                "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<{retired}+2)
+                 INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,decision_payload,
+                                       created_commit_seq,invalidated_commit_seq,sensitivity_class)
+                 SELECT 'd'||n,'o'||n,iif(n<={retired},'retired','standing'),'memory',x'7b7d',n,
+                        iif(n<={retired},{retired}+1,NULL),'normal' FROM numbered"
+            );
+            let connection = fixture_rows(directory.path(), &rows);
+            let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let counter = std::sync::Arc::clone(&steps);
+            let count = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            };
+            connection.progress_handler(1, Some(count)).unwrap();
+            let mut statement = connection.prepare(&SCOPE_ROWS_SQL).unwrap();
+            let newest = retired + 2;
+            let mut rows = statement
+                .query(rusqlite::named_params! {
+                    ":scope0": "retired", ":inline0": -1, ":scope1": "standing", ":inline1": -1,
+                    ":last_row": newest, ":requested": newest,
+                })
+                .unwrap();
+            let first = rows.next().unwrap().unwrap();
+            let held: (i64, bool) = (first.get(2).unwrap(), first.get(6).unwrap());
+            assert_eq!(held, (newest, false), "the newest row, which stands");
+            steps.load(Ordering::Relaxed)
+        };
+        assert_eq!(steps_to_the_first_row(8), steps_to_the_first_row(800));
     }
 
     /// A page read by the commits of a scope lists them through the two scope indexes, seeks each in the

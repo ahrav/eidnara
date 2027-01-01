@@ -2084,9 +2084,13 @@ says so.
   are one such scope, and each of its principals with records of its own is one. Each page of a Find of that
   workspace then reads short entries of every scope that the store holds, so its time can grow with the number of
   scopes, and it passes over no record of another all the same. In a store written otherwise a page steps over the
-  records of every workspace where three or more scopes name the binding's project for the binding, in place of the
-  second such scope of the section above, and where it finds a record out of the order of its commits. A record out
-  of that order that the page does not find can be missing from a Find, with no sign of it in the answer.
+  records of every workspace, and reads no text of another's, in three cases: where three or more scopes name the
+  binding's project for the binding, in place of the second such scope of the section above; where more than 512
+  scopes may name the project and the build cannot list those that are left once it leaves out the scopes of other
+  principals, since they are more than 512 still, or their listing stops at a stored value that it cannot read or at
+  a list longer than it can hold; and where it finds a record out of the order of its commits. A Find's time can
+  then grow with the whole store. A record out of that order that the page does not find can be missing from a Find,
+  with no sign of it in the answer.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
