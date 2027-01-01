@@ -1024,8 +1024,8 @@ fn words_beside_a_withheld_file_are_carried_with_its_size() {
             };
             serve(&session, lists[0]);
             session.summarize(&messages[end]);
-            // Then the person goes over to a model whose window the large file is over.
-            for limit in [20_000, 20_000, 5_000] {
+            // The person goes over to a model whose window the large file is over, back, and over again.
+            for limit in [5_000, 20_000, 5_000] {
                 session.limit = limit;
                 let answer = serve(&session, lists[1]);
                 let case = format!("{profile:?} {lists:?} {} {end} {limit}", file.len());

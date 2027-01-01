@@ -3326,6 +3326,7 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     pass(&handler, request("pi", &[pi_row("a1", said)], 0, 1_000)).await;
     assert_eq!(offer(&handler, json!([assistant("a1", &short)])).await, 1);
     assert_eq!(text_of(&dir, "a1"), short);
+    assert_eq!(queued(&dir).len(), 3);
 
     for (harness, tool, offered, queue) in [
         ("pi", "read", whole(), vec![kept.clone()]),
