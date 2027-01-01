@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import {
     appendFileSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -137,6 +138,8 @@ function added(entries: readonly unknown[]) {
             [input, output, cacheRead, cacheWrite],
         ]);
 }
+const isAnswer = (entry: { type: string; message?: { role: string } }) =>
+    entry.type === "message" && entry.message?.role === "assistant";
 /** The entries of the session's file as it stands on disk. */
 const onDisk = (manager: SessionManager) =>
     readFileSync(manager.getSessionFile() as string, "utf8")
@@ -250,6 +253,23 @@ it("adds at an opening what the file lacks, and nothing that another Pi on the f
     expect([added(second.getEntries()), added(onDisk(second))]).toEqual([[], once]);
 });
 
+// Rejects a part that one Pi adds twice where the file has lost the line of an earlier entry of its own and then got
+// new lines: the entry in memory still stands for what it added.
+it("adds what a row grew by where the file has lost the row's earlier entry", async () => {
+    daemon.rows = [row("faux/faux-model", 1, [1_000, 50, 200, 30])];
+    const { session, sessionManager } = await open();
+    await session.prompt("first");
+    const file = sessionManager.getSessionFile() as string;
+    const lines = readFileSync(file, "utf8").split("\n");
+    writeFileSync(file, lines.filter((line) => !line.includes("eidnara_summary")).join("\n"));
+    daemon.rows = [row("faux/faux-model", 2, [1_500, 80, 200, 30])];
+    await session.prompt("second");
+    expect(added(sessionManager.getEntries())).toEqual([
+        ["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]],
+        ["eidnara_summary", "faux/faux-model", [500, 30, 0, 0]],
+    ]);
+});
+
 // Rejects a difference that two looks add twice which wait for the daemon together, as a wait between a look's read of
 // the entries and its append would have it.
 it("adds a row once where the opening's look and a turn's end have asked the daemon together", async () => {
@@ -312,17 +332,20 @@ it("asks the daemon nothing without Pi's door, folds or a daemon, and adds nothi
 
 // Rejects a reading that Pi's totals never get through the door that the executor is given. Rejects as well an entry
 // for a session whose file is gone, which Pi would make anew with the entry alone; one behind an entry that another Pi
-// wrote, from which a resume would then go on at this Pi's older place; and one that would join a line that was cut.
-it.each([
+// wrote, or at an earlier answer to which a `/tree` has led this Pi, from either of which a resume would then go on at
+// the older place; and one that would join a line that was cut. In each of these the file stays as it was.
+type Change = (file: string, manager: SessionManager) => void;
+it.each<[string, Change, boolean]>([
     ["stands as this Pi wrote it", () => undefined, true],
-    ["is gone", rmSync, false],
+    ["is gone", (file) => rmSync(file), false],
+    ["ends in another Pi's entry", (file) => appendFileSync(file, '{"id":"another1"}\n'), false],
+    ["ends in a line that was cut", (file) => appendFileSync(file, '{"id":"cu'), false],
     [
-        "ends in another Pi's entry",
-        (file: string) => appendFileSync(file, '{"id":"another1"}\n'),
+        "stands whole while Pi stands at an earlier answer",
+        (_file, manager) => manager.branch(manager.getEntries().find(isAnswer)?.id as string),
         false,
     ],
-    ["ends in a line that was cut", (file: string) => appendFileSync(file, '{"id":"cu'), false],
-] as const)("adds a reading of this Pi to the open session whose file %s", async (_, change, isAdded) => {
+])("adds a reading of this Pi to the open session whose file %s", async (_, change, isAdded) => {
     const usage = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2, totalTokens: 55 };
     const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
     const record = {
@@ -334,9 +357,13 @@ it.each([
     let booked: unknown;
     const executor = spyOn(memoryCapture, "piMemoryCaptureExecutor").mockImplementation(
         (ctx, book) => async () => {
-            change(ctx.sessionManager.getSessionFile() as string);
+            const manager = ctx.sessionManager as SessionManager;
+            const file = manager.getSessionFile() as string;
+            change(file, manager);
+            const bytes = () => existsSync(file) && readFileSync(file, "utf8");
+            const kept = bytes();
             book?.(record);
-            booked = added(ctx.sessionManager.getEntries());
+            booked = [added(manager.getEntries()), bytes() === kept];
             return { model: "faux/faux-model", text: "{}" };
         },
     );
@@ -350,11 +377,12 @@ it.each([
         prompt: "p",
     };
     const { session } = await open();
-    // The session has an answer, and so a file, from here on.
+    // The session has an answer, and so a file, from the first turn on, and an earlier answer from the second.
     await session.prompt("first");
-    daemon.work = [{ ...work, ...limits }];
     await session.prompt("second");
+    daemon.work = [{ ...work, ...limits }];
+    await session.prompt("third");
     await __test.settleMemoryCapture();
     const reading = ["eidnara_extraction", "faux/faux-model", [31, 17, 5, 2]];
-    expect(booked).toEqual(isAdded ? [reading] : []);
+    expect(booked).toEqual(isAdded ? [[reading], false] : [[], true]);
 });

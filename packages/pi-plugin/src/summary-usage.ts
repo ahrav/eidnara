@@ -15,7 +15,7 @@ export function withCost(
     model?: Model<Api>,
 ): Usage {
     const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-    const isSum = (total?: number) => total !== undefined && total >= 0 && total < Infinity;
+    const isSum = (total?: number) => Number.isFinite(total) && (total ?? -1) >= 0;
     if (isSum(usage.cost?.total)) return { ...usage, cost: { ...none, ...usage.cost } };
     const spent = { ...usage, cost: { ...none } };
     // An extension can list a model without rates.

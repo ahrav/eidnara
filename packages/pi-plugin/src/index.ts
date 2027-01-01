@@ -2641,11 +2641,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
 
     /**
-     * Whether the session's file ends in the last entry that `manager` holds, as a whole line. The look reads the file's
-     * end alone: that entry's length as Pi writes it, and 64 KiB more for the start of its line.
+     * Whether `manager` stands at the last entry that it holds, and the session's file ends in that entry as a whole
+     * line. The look reads the file's end alone: the entry's length as Pi writes it, and 64 KiB more for the start of
+     * its line.
      */
     function endsInOwnEntry(manager: ExtensionContext["sessionManager"], file: string): boolean {
         const own = manager.getEntries().at(-1);
+        if (manager.getLeafId() !== own?.id) return false;
         let fd: number | undefined;
         try {
             fd = openSync(file, "r");
@@ -2664,28 +2666,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Adds to Pi's totals what a call took that its own messages do not carry, by Pi's door for it. A host without the
      * door, as a Pi before 1.8, gets nothing. Nor does a session that has an answer, and so a file, where the file does
-     * not end in the last entry that this Pi holds. Either the file is gone, and Pi's append would make it anew with
-     * the entry alone; or another Pi has written behind this one, whose entry at its older leaf would be where a resume
-     * goes on; or the last line was cut, and the entry would join it. A file that changes between this look and Pi's
-     * append is not seen.
+     * not end in the last entry that this Pi holds, or this Pi does not stand at it. Either the file is gone, and Pi's
+     * append would make it anew with the entry alone; or another Pi has written behind this one, or a `/tree` has led
+     * this one back, and the entry at the older leaf would be where a resume goes on; or the last line was cut, and the
+     * entry would join it. Pi's door takes no open file: one that is deleted between this look and Pi's append is made
+     * anew with the entry alone.
      */
     function bookUsage(manager: ExtensionContext["sessionManager"], record: UsageRecord): void {
+        if (typeof pi.appendUsage !== "function") return;
         const file = manager.getSessionFile?.();
         const isAnswer = (entry: SessionEntry) =>
             entry.type === "message" && entry.message.role === "assistant";
         const isWritten = file !== undefined && manager.getEntries().some(isAnswer);
-        if (isWritten && !endsInOwnEntry(manager, file)) return;
-        if (typeof pi.appendUsage === "function") pi.appendUsage(record);
+        if (!isWritten || endsInOwnEntry(manager, file)) pi.appendUsage(record);
     }
     /**
      * Adds to Pi's totals what the daemon's summaries of the session took, by {@link unbookedSummaries}, where Eidnara
      * folds here; an opening asks for a session that has a file alone, since one without has no summary yet. It asks the
      * daemon once and never rejects: a daemon that does not answer in time is asked at the next turn's end or opening.
-     * The session's file on disk is the record, since another Pi can have the session open. It is read only where the
-     * entries in memory lack something, and where it is within the reader's bound: past it memory decides, which a
-     * second Pi on such a file can add to twice. What another Pi has added shows in this one's totals when the session
-     * opens again. The read waits in the session's lane, as {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow
-     * with no wait between them.
+     * The session's file on disk is the record beside this Pi's own entries, since another Pi can have the session
+     * open. It is read only where the entries in memory lack something, and where it is within the reader's bound:
+     * past it memory decides, which a second Pi on such a file can add to twice. What another Pi has added shows in
+     * this one's totals when the session opens again. The read waits in the session's lane, as
+     * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them.
      */
     async function bookSummaries(ctx: ExtensionContext, isOpening = false): Promise<void> {
         const sessionId = readableSessionId(ctx);
@@ -2703,14 +2706,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 { method: "session.status", session_id: sessionId },
                 FLUSH_STATUS_TIMEOUT_MS,
             );
-            // The daemon runs a `google-antigravity` name under Pi's `google`, and an `openai` one under its Codex login first.
+            // The daemon runs a `google-antigravity` name under Pi's `google`, and an `openai` one under its Codex login
+            // first. The price is that first login's, also where the run took the other one.
             const lacking = (held: readonly unknown[]) =>
                 unbookedSummaries(usage, sessionId, held, (model) =>
                     listedModels(ctx, piModelRefToCanonical(model)).at(0),
                 );
-            let records = lacking(manager.getEntries());
-            if (records.length > 0 && file && statSync(file).size <= MAX_PARENT_BYTES)
-                records = lacking([...parentEntries(file)]);
+            const own = manager.getEntries();
+            let records = lacking(own);
+            if (records.length > 0 && file && statSync(file).size <= MAX_PARENT_BYTES) {
+                // An entry of this Pi whose line the file has lost still stands for what it added.
+                const all = [...parentEntries(file), ...own].map((one) => [one?.id, one] as const);
+                records = lacking([...new Map(all).values()]);
+            }
             for (const record of records) bookUsage(manager, record);
         } catch (error) {
             warnFailed(sessionId, "summaries not added to Pi's totals:", error);

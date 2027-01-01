@@ -814,6 +814,8 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
     // One, two, one and three USD a token: 31 + 34 + 5 + 6.
     const rates = { input: 1e6, output: 2e6, cacheRead: 1e6, cacheWrite: 3e6 };
     const listed = { input: 31, output: 34, cacheRead: 5, cacheWrite: 6, total: 76 };
+    // An uncached input of zero is a report where a cache count stands beside it.
+    const uncached = { ...counts, input: 0 };
     const cut = { stopReason: "length" };
     // The last members of each are whether the stream ends by its message alone, with no `done` event, and whether the
     // caller ends the call while its events wait to be read.
@@ -837,7 +839,8 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         [{ ...counts, output: 9, reasoning: 9 }, "{}", {}, undefined, false],
         [{ ...counts, cost: undefined }, "{}", {}, undefined, true],
         [{ ...counts, cost: { ...cost, total: Number.NaN } }, "{}", {}, undefined, true],
-        [{ ...counts, input: 0 }, "{}", {}, undefined, true],
+        [{ ...counts, cost: { ...cost, total: "0.55" } }, "{}", {}, undefined, true],
+        [uncached, "{}", {}, undefined, true],
         [{ ...counts, input: 0, cacheRead: 0, cacheWrite: 0 }, "{}", {}, undefined, false],
         [{ ...counts, input: Number.MAX_SAFE_INTEGER }, "{}", {}, undefined, false],
         [counts, "{}", cut, "cancelled", false, false, true],
@@ -879,7 +882,12 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
             (said) => reported.push(said),
         ).catch((error) => error.code);
         expect(ended).toEqual(end ?? { model: "custom-native/m", text });
-        const said = { input: usage?.input, output: 17, cache_read: 5, cache_write: 2 };
+        const said = {
+            input: usage === uncached ? 0 : 31,
+            output: 17,
+            cache_read: 5,
+            cache_write: 2,
+        };
         expect(reported).toEqual(isReported ? [said] : []);
         // The provider's cost where the message has the fixture's own, and else the listed price.
         const spent = {
