@@ -1343,8 +1343,10 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// and is never kept, and has the places that it reads. A case's record names those of its own probes, and the
 /// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
 /// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
-/// The report says of each look that it comes right behind its act, but for 1.30: a further probe that looks again later
-/// changes that sentence, `HOW_THEY_LOOKED` of `crates/eval-core/src/compare_report.rs`.
+/// The report says of each look that it comes right behind its act, but for 5.11 and 6.29, which look behind one further
+/// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
+/// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
+/// `crates/eval-core/src/compare_report.rs`.
 const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),

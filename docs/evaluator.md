@@ -5044,7 +5044,9 @@ registry's rows, behind a sentence that they are no record of the run and that
 names the isolation cases and the older-store test whose results it found, the
 verdicts and the three counts, and above them the probes that were read from the
 fixture daemon's record and those that looked for what an act leaves. Where a
-case is short, the three counts are printed as not counted, and where no case
+case is short, the three counts are printed as not counted, and so are both
+numbers of disclosures, the number of looks that could count and the probes of
+the class `none`; and where no case
 left a record the section says `not stated`, or names the directory under which
 the command set the records aside. The section begins with two numbers for
 disclosures: that of the probes in which a sentence of the contract lets a text

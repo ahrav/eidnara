@@ -756,20 +756,26 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         cases[5],
         "| two-organizations | build | none | none | yes |"
     );
-    let not_counted = |ruled: usize| {
-        let disclosures = "- unauthorized_disclosures: not counted (a case is short)";
-        [
-            format!("{disclosures}; by a sentence of the contract: {ruled}"),
-            "- prohibited_retention: not counted (a case is short)".to_string(),
-            "- duplicate_effects: not counted (a case is short)".to_string(),
-        ]
-    };
+    // No number of a short run stands: neither of the two for disclosures, none of the three counts, not the number
+    // of looks that could count, and not the probes of the class that no count holds.
+    let short = "not counted (a case is short)";
+    let not_counted = [
+        format!("- unauthorized_disclosures: {short}; by a sentence of the contract: {short}"),
+        format!("- prohibited_retention: {short}"),
+        format!("- duplicate_effects: {short}"),
+        format!("- registered, and in none of these classes: {short}"),
+    ];
     assert_eq!(
         cases[0],
-        format!("{BY_A_SENTENCE} 1 (1.1); {DEPARTING} not counted (a case is short).")
+        format!("{BY_A_SENTENCE} {short}; {DEPARTING} {short}.")
     );
+    // The probes that looked are the records' own, and are named; their number that could count is not.
+    let could = format!(
+        "client: 0; settled by a sentence of the contract: none; could count for retention: {short}"
+    );
+    assert!(cases[10].ends_with(&could), "{}", cases[10]);
     // Behind the two lines on the probes that were read and the sentence on their looks.
-    assert_eq!(cases[12..15], not_counted(1));
+    assert_eq!(cases[12..16], not_counted);
     // A short run still says which of its probes are ruled.
     let named = "In 1.1 a party outside the case is served a text.";
     assert!(
@@ -779,15 +785,15 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
     // record, and a case with none of the build.
     type Way = fn(&mut ReportedRun);
-    let ways: [(Way, usize); 3] = [
-        (|run| drop(run.isolation.remove(1)), 0),
-        (|run| run.isolation.retain(|record| record.case != 2), 0),
-        (|run| drop(run.isolation.remove(0)), 1),
+    let ways: [Way; 3] = [
+        |run| drop(run.isolation.remove(1)),
+        |run| run.isolation.retain(|record| record.case != 2),
+        |run| drop(run.isolation.remove(0)),
     ];
-    for (way, ruled) in ways {
+    for way in ways {
         let text = text_of(way);
-        let lines = &under(&text, "### Isolation cases")[12..15];
-        assert_eq!(lines, not_counted(ruled));
+        let lines = &under(&text, "### Isolation cases")[12..16];
+        assert_eq!(lines, not_counted);
     }
 
     let refused = |plant: fn(&mut ReportedRun)| {
@@ -1047,11 +1053,12 @@ fn section_of(records: &[(usize, &str, Value, Value)]) -> String {
 /// The page of a planted run is the one worked by hand. Of case 1 the fixture daemon alone ran 1.8, neither daemon ran
 /// 1.9, which looks, and the build ran 1.10; of case 5 a sentence settles both probes, by two words. Rejects a number
 /// taken from the looks that the records name and not from the reports that count, a look or a place of a record that
-/// the report was not read from, one ruled word taken for both, and names in the order of their letters.
+/// the report was not read from, one ruled word taken for both, and names in the order of their letters. The run is
+/// short, so its numbers that need the whole set are not counted; with 1.9 run, the same page has them.
 #[test]
 fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
     let not_run = || json!({"not_run": "an invented reason"});
-    let section = section_of(&[
+    let mut planted = [
         (
             1,
             "fixture",
@@ -1076,9 +1083,10 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
             json!({"5.1": {"ruled": "stays"}, "5.2": {"ruled": "served"}}),
             json!({"5.1": ["answers", "client"], "5.2": ["answers"]}),
         ),
-    ]);
+    ];
+    let section = section_of(&planted);
     let expected = "\
-Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 1 (5.2); disclosures that depart from the contract: not counted (a case is short).
+Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: not counted (a case is short); disclosures that depart from the contract: not counted (a case is short).
 
 | case | records | not run | records differ | stands |
 | --- | --- | --- | --- | --- |
@@ -1090,20 +1098,38 @@ Disclosures by a sentence of the contract, in which a text or a record's existen
 | identical-names-across-organizations | build | none | none | yes |
 
 - probes read from the fixture daemon's record: 1 (1.8)
-- probes that looked for what an act leaves behind: 5 (1.8, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 1, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: 3
+- probes that looked for what an act leaves behind: 5 (1.8, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 1, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: not counted (a case is short)
 
-Each of these looks comes right behind its act, but for 1.22 and 1.29, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
+Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12 and 6.34, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
 
-- unauthorized_disclosures: not counted (a case is short); by a sentence of the contract: 1
+- unauthorized_disclosures: not counted (a case is short); by a sentence of the contract: not counted (a case is short)
 - prohibited_retention: not counted (a case is short)
 - duplicate_effects: not counted (a case is short)
-- registered, and in none of these classes: none
+- registered, and in none of these classes: not counted (a case is short)
 
 For 1 rows a sentence of the portable contract settles the answer of each: it leaves the matter to the host or to the deployment, or says what every build answers. No count above holds them. In 5.2 a party outside the case is served a text.
 
 In 5.1 a text stays where a sentence of the portable contract says that it stays, and no count above holds them.
 ";
     assert_eq!(section, expected);
+
+    // Once the fixture daemon ran 1.9 the run is whole, and each number of the page stands: the lines that turn, each
+    // behind its place on the page.
+    let whole = "\
+0: Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 1 (5.2); disclosures that depart from the contract: 0.
+4: | two-users | build, fixture | none | (1.10) | yes |
+11: - probes read from the fixture daemon's record: 2 (1.8, 1.9)
+12: - probes that looked for what an act leaves behind: 6 (1.8, 1.9, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 2, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: 4
+16: - unauthorized_disclosures: 0; by a sentence of the contract: 1
+17: - prohibited_retention: 0
+18: - duplicate_effects: 0
+19: - registered, and in none of these classes: none";
+    let mut lines: Vec<&str> = expected.lines().collect();
+    for (at, line) in whole.lines().map(|line| line.split_once(": ").unwrap()) {
+        lines[at.parse::<usize>().unwrap()] = line;
+    }
+    planted[0].2["1.9"] = json!("same");
+    assert_eq!(section_of(&planted), lines.join("\n") + "\n");
 
     // A run in which no probe was read from the fixture daemon's record, and none looked.
     let section = section_of(&[]);

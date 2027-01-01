@@ -798,10 +798,12 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)], aside: &str) ->
         return text + "-" + said.unwrap_or(" not stated") + "\n";
     }
     let whole = cases.iter().all(Case::stands);
-    let counted = |count: usize| match whole {
-        true => count.to_string(),
+    // No number of a short run is one of the whole set.
+    let short = |number: String| match whole {
+        true => number,
         false => NOT_COUNTED.to_string(),
     };
+    let counted = |count: usize| short(count.to_string());
     use IsolationRuling::{Served, Told};
     let reaches = |at: &Read| matches!(at.0, ProbeReport::Ruled(Served | Told));
     let ruled = own(cases, |at| matches!(at.0, ProbeReport::Ruled(_)));
@@ -813,7 +815,8 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)], aside: &str) ->
         false => (passed.len().to_string(), names(&passed)),
     };
     let departing = counted(counts[0].1);
-    text += &format!("{BY_A_SENTENCE} {number} ({passed}); {DEPARTING} {departing}.\n\n");
+    let first = short(format!("{number} ({passed})"));
+    text += &format!("{BY_A_SENTENCE} {first}; {DEPARTING} {departing}.\n\n");
     text +=
         "| case | records | not run | records differ | stands |\n| --- | --- | --- | --- | --- |\n";
     for case in cases {
@@ -823,15 +826,15 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)], aside: &str) ->
         text += &format!("| {name} | {daemons} | {not_run} | {differ} | {stands} |\n");
     }
     text += "\n";
-    text += &what_looked(cases);
+    text += &what_looked(cases, short);
     // The first count is of disclosures, and stands nowhere without the other number.
-    let mut beside = format!("; by a sentence of the contract: {number}");
+    let mut beside = format!("; by a sentence of the contract: {}", short(number));
     for (name, count) in counts {
         let count = counted(*count) + &std::mem::take(&mut beside);
         text += &format!("- {name}: {count}\n");
     }
     let none = ProbeReport::Registered(IsolationClass::None);
-    let uncounted = names(&own(cases, |at| *at.0 == none));
+    let uncounted = short(names(&own(cases, |at| *at.0 == none)));
     text += &format!("- registered, and in none of these classes: {uncounted}\n");
     text + &the_ruled_probes(cases)
 }
@@ -853,8 +856,9 @@ fn states_looks(cases: &[Case]) -> bool {
     own(cases, |at| at.1.retention_looks.is_none()).is_empty()
 }
 
-/// Of which probes the own report is the fixture daemon's, and which probes looked for what an act leaves behind.
-fn what_looked(cases: &[Case]) -> String {
+/// Of which probes the own report is the fixture daemon's, and which probes looked for what an act leaves behind. The
+/// number that could count is `short` of it.
+fn what_looked(cases: &[Case], short: impl Fn(String) -> String) -> String {
     let fixture = own(cases, |at| at.1.daemon == IsolationDaemon::Fixture);
     let mut text = "- probes read from the fixture daemon's record: ".to_string();
     text += &match fixture.len() {
@@ -874,6 +878,7 @@ fn what_looked(cases: &[Case]) -> String {
     let ruled = |at: &Read| matches!(at.0, ProbeReport::Ruled(_));
     let settled = own(cases, |at| at.2.is_some() && ruled(at));
     let (count, open) = (looked.len(), looked.len() - settled.len());
+    let open = short(open.to_string());
     let (looked, settled) = (names(&looked), names(&settled));
     text += &format!("{count} ({looked}), in {}; ", places.join(", "));
     text += &format!("settled by a sentence of the contract: {settled}; ");
@@ -943,7 +948,8 @@ const SET_ASIDE: &str = "The records of the isolation cases stand in";
 
 /// Behind the line of the probes that looked, where it has a number. When each looks stands beside the probes, in
 /// `crates/daemon/tests/portable_isolation/`, whose list `RETENTION_LOOKS` names this sentence.
-const HOW_THEY_LOOKED: &str = "Each of these looks comes right behind its act, but for 1.22 and 1.29, whose erase is sent \
+const HOW_THEY_LOOKED: &str = "Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind \
+one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12 and 6.34, whose erase is sent \
 again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a \
 build alone, behind a restart of the daemon. The search reads the data root alone, and sees \
 no text in base64, in a compressed log or among the terms of a search index.";
