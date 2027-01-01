@@ -7,7 +7,10 @@ operator runs its launcher directly to erase one memory.
 
 ## Platform floor
 
-- Linux kernel >= 4.18, glibc >= 2.28, x64 only (musl unsupported)
+- Linux kernel >= 4.18, glibc >= 2.28, x64 only (musl unsupported). A package
+  that you build yourself can need a glibc as new as the one of the machine
+  that built it, and `libgcc_s.so.1`; `glibc_min` in its manifest is the
+  stated floor and no measurement.
 - Real procfs self-fd execution (`/proc/self/fd/<n>`) is required before any
   native byte runs; below-floor hosts return `unsupported_platform`
 

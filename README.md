@@ -437,8 +437,10 @@ and the agent marks no memory. A memory for such a harness is added in Pi or Ope
 its Find and Read then serve it; where your configuration names a `principal`,
 [the tool mode](#the-gateways-tool-mode) says which launch reads what you type.
 
-The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
-command require Node.js 24.15 or newer.
+The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The pinned build of the
+contract's release and the `eidnara-host` of the release `eidnara-2026.12.29` are linked for that glibc. A program that
+you build yourself can need a glibc as new as the one of the machine that built it, and `libgcc_s.so.1`, whatever its
+manifest says. The plugins and the `eidnara` command require Node.js 24.15 or newer.
 
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
 without Eidnara and says so.
@@ -1060,7 +1062,10 @@ It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a pr
 `/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
 before they stage a build or stop a running daemon, and answer the reason `unsupported_platform` where one is missing;
 empty directories and lock files of the product can then stand under the data root. With an older glibc the program does
-not load at all.
+not load at all. `start` copies the build into the data root and runs the program from that copy, so the file system of
+the data root has to allow execution. Where it does not, the pinned build answers `internal_error` with `report_bug`,
+and standard error says `daemon child failed before exec (Permission denied (os error 13))`: name a data root on
+another file system.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
@@ -1077,8 +1082,15 @@ pin=$(jq -er .build.sha256 release/contract-release.json) &&
 ```
 
 Each step runs only behind the success of the one before it, so a file with another sum is not unpacked and an existing
-`../contract` is not entered. A failed unpack can leave that directory with no `data` in it: remove it and run the block
-again.
+`../contract` is not entered. A block that stops ahead of its last step can leave that directory behind: where it holds
+no `data`, or an empty one, remove it and run the block again from the checkout's root. The block needs bash,
+coreutils, `jq`, `tar` and `xz`.
+
+`start` and `restart` read standard input to its end, since a harness hands them its credentials there; a terminal
+counts as empty. In a script that the shell itself reads from standard input, and in a program that passes an open pipe
+on, give each `host start` and `host restart` of this section `< /dev/null`, as the block does. Without it the command
+takes the script's next lines for that input, starts nothing and answers `internal_error` with `report_bug`; behind a
+pipe that stays open and silent it ends after 5 seconds and has started nothing.
 
 To give this data root to a later build and keep its memories, run `host stop`, see `host status` read `stopped`, unpack
 the other build into a directory of its own, and run its `eidnara-host start` with its own `--payload-dir` and digest
@@ -1115,9 +1127,14 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   reports `running (incompatible_daemon)`, or `unknown (native_probe_unavailable)` where the installed product has not
   started under that root yet, a Pi session can run without Eidnara, and `eidnara daemon stop` can stop that
   pinned daemon. You or root must own the root and every directory above it, and none of them may be writable by
-  group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
-  that the section [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the
-  directory behind its links, for the 84 bytes too; any other link is refused.
+  group or others unless it is sticky. A build of this checkout's source also takes a directory that its group may
+  write, where that group is your private one, within the limits that the contract's section
+  [What the default branch's build serves](docs/portable-contract.md#what-the-default-branchs-build-serves) states;
+  the pinned build of release 1 does not. A umask of 002, which some distributions set, leaves that bit on each
+  directory that you make: for the pinned build take it away with `chmod g-w` on the directory that standard error
+  names. A symbolic link at the root or on the way to it is followed only under the rule that the section
+  [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the directory behind
+  its links, for the 84 bytes too; any other link is refused.
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
@@ -1130,16 +1147,25 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `wedged` with the remediation `report_bug` and names the directory on standard error; but where the directory is yours
   and closed to group and others, its `start`, `restart` and `stop` set it to mode 0700 and go on without a word. With
   either build, give yourself the right to read and enter that directory, or name another data root. Where something else
-  keeps a directory from being read or the root from being made, each build can answer `wedged`: the line on standard
-  error names the place. A `start` that names no payload answers the remediation `install_native_payload` under a data
-  root that holds no payload. Under a root whose current payload another build installed and this build does not start,
+  keeps a directory from being read or the root from being made, or where you may not write into the root, each build
+  can answer `wedged` with the remediation `report_bug`: the line on standard error names the place. A `start` that
+  names no payload answers the remediation `install_native_payload` under a data root that holds no payload. Under a
+  root whose current payload another build installed and this build does not start,
   as the pinned build's and this checkout's are to each other, a build of this checkout's source answers the same, with
   the reason `native_payload_missing` and one line on standard error that names the cause, and the pinned build of
   release 1 answers `native_payload_invalid` with `reinstall_eidnara` and no line. In both cases nothing is to be
   installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
   the first block's for the pinned build, which makes that payload the root's current one. If `start` with
   `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
-  directory, its manifest digest and its files, using any diagnostic on standard error.
+  directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
+  `startup_timeout` with the state `stopped`, no daemon came up and no process is left to inspect: one that was started
+  ended by itself, or the `start` ended it after about 10 seconds. Read
+  `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, such as a low limit on open files.
+  Where standard error says `launcher envelope read timed out`, no daemon was started, and the cause is standard input,
+  as above. A healthy start writes two lines into that log too,
+  `memory_reviewer activation gate closed: no activation record` and
+  `search lifecycle admission closed: runtime-manifest.json is absent`: they name two parts that nobody has enabled,
+  and no fault.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
