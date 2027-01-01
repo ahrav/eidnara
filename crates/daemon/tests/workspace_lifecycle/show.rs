@@ -9,6 +9,7 @@ use daemon::kernel_route_fixtures::{read_request, route_request};
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use super::command::Scripted;
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
@@ -203,11 +204,19 @@ fn checkout_in(scratch: &Path) -> [PathBuf; 2] {
     [checkout, below]
 }
 
+/// The name under which `eidnara projects` lists the project at `root` where the store keeps no path for it, as
+/// `printf %s <root> | sha256sum` gives its digest.
+fn listed_name(root: &Path) -> String {
+    format!("project:{:x}", Sha256::digest(root.to_str().unwrap()))
+}
+
 /// With `--directory` the directory alone names the project, as a Bind resolves it: one below a checkout's root is
-/// counted and printed as that root, whatever the workspace's id. One that does not resolve is refused.
+/// counted and printed as that root, whatever the workspace's id, with the name that the list of projects gives it.
+/// One that does not resolve is refused.
 ///
 /// Rejects the refusal that a delete gives such a directory, a line that repeats the argument in the root's place, a
-/// count of the workspace that `--workspace` names, and a line for a directory that is not there.
+/// count of the workspace that `--workspace` names, a line for a directory that is not there, and a line whose name is
+/// the digest of the directory given, or of the workspace's id, in the root's place.
 #[tokio::test]
 async fn show_with_a_directory_prints_the_resolved_root() {
     let state = tempfile::tempdir().expect("a state root");
@@ -224,8 +233,9 @@ async fn show_with_a_directory_prints_the_resolved_root() {
         show_in(&root, &["--workspace", "any id", "--directory", directory])
     };
     let line = format!(
-        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
-        json!(checkout)
+        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        json!(checkout),
+        json!(listed_name(&checkout))
     );
     assert_eq!(named(&below), shown(&line));
     assert_eq!(named(&checkout), shown(&line));
@@ -253,8 +263,9 @@ async fn show_counts_where_memory_is_off() {
     let directory = checkout.to_str().unwrap();
     let args = ["--workspace", "any id", "--directory", directory];
     let line = format!(
-        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
-        json!(checkout)
+        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        json!(checkout),
+        json!(listed_name(&checkout))
     );
     assert_eq!(show_in(&root, &args), shown(&line));
     daemon.shutdown();
@@ -544,12 +555,14 @@ fn an_unknown_word_behind_workspace_names_the_seven_acts() {
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
 
-/// A wrong argument is a usage error with status 2 that repeats no value; a name of another act is one here. The
-/// longest id and the longest directory that a Bind takes are none: their runs go on, to a daemon that is not there and
-/// to a directory that is not.
+/// A wrong argument is a usage error with status 2 that repeats no value; a name of another act is one here, and so is
+/// the name that `eidnara projects` gives a project, where it stands alone. The longest id and the longest directory
+/// that a Bind takes are none: their runs go on, to a daemon that is not there and to a directory that is not. Beside a
+/// directory that name is an id like any other.
 ///
-/// Rejects a parser that takes the delete's `--operator` in silence, or that reads zeros for a value left out, and a
-/// bound that stands one byte below a Bind's.
+/// Rejects a parser that takes the delete's `--operator` in silence, or that reads zeros for a value left out, a
+/// bound that stands one byte below a Bind's, and a read that counts a workspace of the listed name's spelling, which
+/// holds nothing, for the project that the list counted.
 #[test]
 fn a_wrong_argument_of_show_is_a_usage_error() {
     // The command refuses a data root that others can write before it looks for a daemon.
@@ -557,6 +570,7 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
     let root = std::fs::canonicalize(root.path()).expect("the root resolves");
     let root = root.as_path();
     let wide = "w".repeat(257);
+    let listed = listed_name(Path::new("/zebrine"));
     for (args, reason) in [
         (vec![], "workspace show requires --workspace"),
         (
@@ -579,6 +593,10 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
             vec!["--workspace", &wide],
             "--workspace requires 1 to 256 bytes",
         ),
+        (
+            vec!["--workspace", &listed],
+            "--workspace holds a name of `eidnara projects`, which is no id: give the project's root with --directory",
+        ),
     ] {
         let (status, stdout, stderr) = ended(show_command(root, &args));
         assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
@@ -592,4 +610,13 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
     assert_eq!(unreached, refused("daemon_unreachable"));
     let unresolved = show_in(root, &["--workspace", "w", "--directory", &deepest]);
     assert_eq!(unresolved, refused("directory_unresolved"));
+    let beside = show_in(root, &["--workspace", &listed, "--directory", &deepest]);
+    assert_eq!(beside, refused("directory_unresolved"));
+    // One digit short, and one in upper case, are ids of a host's own choosing.
+    for id in [&listed[..listed.len() - 1], &listed.to_uppercase()] {
+        assert_eq!(
+            show_in(root, &["--workspace", id]),
+            refused("daemon_unreachable")
+        );
+    }
 }

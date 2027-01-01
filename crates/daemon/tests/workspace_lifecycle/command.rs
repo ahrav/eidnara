@@ -959,12 +959,18 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     let long_directory = format!("/{}", "zebrine/".repeat(512));
     let directory = "--directory requires an absolute path of at most 4096 bytes";
     let blank = "--operator requires 1 to 512 bytes that are not all blank";
+    // As `eidnara projects` names a project for which the store keeps no path.
+    let listed = format!("project:{}", "0123456789abcdef".repeat(4));
     let mut rows = vec![
         (marked("--operator", " \t"), blank),
         (marked("--operator", &long_operator), blank),
         (
             marked("--workspace", &long_name),
             "--workspace requires 1 to 256 bytes",
+        ),
+        (
+            marked("--workspace", &listed),
+            "--workspace holds a name of `eidnara projects`, which is no id: give the project's root with --directory",
         ),
         (
             marked("--principal", &long_name),

@@ -949,7 +949,10 @@ What a fresh install does:
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
   named by its digest alone. `eidnara-host workspace show` prints its count, with the workspace's id, or with any id and
-  the project's root as `--directory`. Moving a project leaves its memories under the
+  the project's root as `--directory`. With a directory its line also holds `project`, the name under which this list
+  shows that root's project where the store keeps no path: `project:` and the SHA-256 of the root's path, as
+  `printf %s "<root>" | sha256sum` prints it for a path that you remember. That name is no id: a `workspace` command
+  that is given it as `--workspace` with no `--directory` is a usage error. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
   that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
   you erase it. The command asks the daemon of the shell's own data home: for a harness that has another

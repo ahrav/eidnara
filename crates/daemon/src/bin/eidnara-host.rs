@@ -612,6 +612,9 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
     }
+    if erase.directory.is_none() && is_listed_name(&erase.workspace) {
+        return Err(LISTED_NAME.to_owned());
+    }
     if (erase.directory.as_deref()).is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
     }) {
@@ -650,10 +653,28 @@ fn workspace_values<const N: usize>(
     Ok(values)
 }
 
+/// What an act answers to a `--workspace` that [`is_listed_name`] and stands alone.
+const LISTED_NAME: &str = "--workspace holds a name of `eidnara projects`, which is no id: give the project's root with --directory";
+
+/// Whether `workspace` is spelled as `eidnara projects` names a project for which the store keeps no path: `project:`
+/// and 64 lower-case hexadecimal digits. Without `--directory` it names a host's workspace of that spelling, which
+/// holds nothing, and an act would answer `done` for that one while the listed project stands as it stood.
+fn is_listed_name(workspace: &str) -> bool {
+    workspace.strip_prefix("project:").is_some_and(|digest| {
+        digest.len() == 64
+            && digest
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 /// Holds a workspace and a directory to a Bind's bounds.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if directory.is_none() && is_listed_name(workspace) {
+        return Err(LISTED_NAME.to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
