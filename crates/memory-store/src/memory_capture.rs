@@ -2300,7 +2300,7 @@ impl MemoryStore {
                 } else if through.is_some_and(|through| rowid > through) {
                     dropped.since += 1;
                 } else {
-                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2 AND rowid=?5", params![owner, job, now_ms, CAPTURE_DROPPED, rowid])?;
                     // A row that a trigger keeps still waits with its text and its plan.
                     if changed != 1 {
                         return Err(rusqlite::Error::StatementChangedRows(changed));
@@ -6941,6 +6941,45 @@ mod tests {
                 assert_ne!(behind[0], before[0]);
             }
         }
+    }
+
+    /// The index of the job ids lists two messages in each other's place. A drop of the first one, which alone was counted,
+    /// takes that one and leaves the later one whole. Rejects a write that finds its row by the job's id alone.
+    #[test]
+    fn a_drop_takes_no_other_message_where_the_index_of_the_jobs_is_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let [first, later] = [0, 1].map(|index| {
+            let source = numbered_source(index, "An unread project fact.");
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        });
+        let bound = store.capture_row_for_test("/project", &first).rowid;
+        drop(store);
+        // The ids change places while the table has no key. Each connection reads the schema that the one before it left.
+        for sql in [
+            "PRAGMA writable_schema=ON;
+             CREATE TABLE taken AS SELECT * FROM sqlite_schema
+                 WHERE name IN ('memory_capture_jobs','sqlite_autoindex_memory_capture_jobs_1');
+             DELETE FROM sqlite_schema WHERE name='sqlite_autoindex_memory_capture_jobs_1';
+             UPDATE sqlite_schema SET sql=replace(sql,'PRIMARY KEY','') WHERE name='memory_capture_jobs';",
+            &*format!(
+                "UPDATE memory_capture_jobs SET job_id=iif(job_id='{first}','{later}','{first}')"
+            ),
+            "PRAGMA writable_schema=ON;
+             UPDATE sqlite_schema SET sql=(SELECT sql FROM taken WHERE type='table') WHERE name='memory_capture_jobs';
+             INSERT INTO sqlite_schema SELECT * FROM taken WHERE type='index';
+             DROP TABLE taken;",
+        ] {
+            let behind_the_index = rusqlite::Connection::open(dir.path().join("memory.sqlite"));
+            behind_the_index.unwrap().execute_batch(sql).unwrap();
+        }
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let before = queue_as_it_stands(&store);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, Some(bound), 2);
+        assert_eq!(dropped.unwrap().count, 1);
+        let behind = queue_as_it_stands(&store);
+        assert!(behind[0].contains(CAPTURE_DROPPED), "{behind:?}");
+        assert_eq!(behind[1], before[1]);
     }
 
     /// A message that the store keeps as it was, with no error, is not told as dropped: the drop fails and takes back what
