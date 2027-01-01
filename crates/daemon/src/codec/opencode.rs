@@ -1253,12 +1253,6 @@ fn synthetic_message_info(msg: &WireMessage, session_id: Option<&str>) -> Value 
             "sessionID",
             Value::String(session_id.to_string()),
         );
-    } else {
-        let id =
-            msg.meta.harness_id.clone().unwrap_or_else(|| {
-                format!("opencode-{}", stable_hash_prefix(&json!(msg.role), 12))
-            });
-        set_value(&mut info, "id", Value::String(id));
     }
     info
 }
@@ -1313,8 +1307,6 @@ fn encode_new_message(msg: &WireMessage, session_id: Option<&str>) -> Value {
                 "sessionID",
                 Value::String(session_id.to_string()),
             );
-        } else {
-            set_value(&mut info, "id", Value::String(id));
         }
         info
     } else {
