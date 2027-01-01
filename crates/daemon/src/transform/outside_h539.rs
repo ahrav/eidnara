@@ -18,6 +18,9 @@ enum Declares {
     Applied,
     /// `null` with the whole array, as a consumer that does not know what is in use.
     Nothing,
+    /// The newest boundary that `transform.boundary` lists and the host holds, as a consumer that
+    /// starts anew finds it.
+    Discovered,
 }
 
 /// What a consumer does with the answer.
@@ -55,6 +58,7 @@ const AGAIN: Step = Step {
     grows: false,
     ..APPLIES
 };
+const FINDS: Step = step(Declares::Discovered, Takes::Applies);
 
 /// One pass as the table shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +82,8 @@ struct Row {
     emergency: bool,
     /// The answer without the members that name a revision or a time.
     whole: String,
+    /// Whether the request's boundary was found by `transform.boundary`.
+    discovered: bool,
 }
 
 impl Row {
@@ -224,6 +230,10 @@ async fn road_at(
                     applied.clone(),
                 )
             }
+            Declares::Discovered => {
+                let names: Vec<&str> = host.iter().map(String::as_str).collect();
+                discovered(&handler, &names).await
+            }
             _ => (0, Value::Null),
         };
         let request = body_of(&host, from, boundary.clone(), edited, tokens);
@@ -261,6 +271,7 @@ async fn road_at(
             served_bytes: served.iter().map(|message| message.to_string().len()).sum(),
             emergency: loaded.meta.last_emergency_input_sample == tokens as f64,
             whole: without_revisions(&answer),
+            discovered: step.declares == Declares::Discovered,
         });
         if step.edits.is_some() {
             edited = step.edits;
@@ -539,6 +550,37 @@ async fn h539_a_pass_with_nothing_published_behind_the_rendered_boundary_is_not_
     }
     assert_eq!(answers[0], answers[1]);
     assert_eq!(answers[0], answers[2]);
+}
+
+/// A consumer that starts anew behind a lost answer and finds its boundary by `transform.boundary`
+/// declares the rendered one, of which no request of its own held the answer. No arm holds that
+/// pass: the hold takes the consumer's word.
+#[tokio::test(flavor = "current_thread")]
+async fn h539_a_boundary_found_by_discovery_is_taken_as_declared() {
+    let tables = print_table(
+        vec![(
+            "one-answer-lost-then-found-by-discovery",
+            vec![APPLIES, APPLIES, APPLIES, LOSES, FINDS, APPLIES, APPLIES],
+        )],
+        60_200,
+    )
+    .await;
+    for (_, arms) in &tables {
+        for ((arm, _), rows) in ARMS.iter().zip(arms) {
+            let found = &rows[4];
+            println!(
+                "h539 DISCOVERY arm={arm} pass 5 declared {} by discovery, resolution {}, answered {}, rendered {}->{}, behind an answer that was not applied",
+                found.declared,
+                found.resolution,
+                found.answered,
+                found.rendered_before,
+                found.rendered_after,
+            );
+            assert!(found.discovered && !rows[3].applied);
+        }
+        assert_eq!(arms[0], arms[1]);
+        assert_eq!(arms[0], arms[2]);
+    }
 }
 
 /// The first table's roads at 67,900 of 70,000 tokens, where the scheduler takes each pass as
