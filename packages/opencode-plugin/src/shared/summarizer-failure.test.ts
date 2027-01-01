@@ -52,6 +52,14 @@ describe("summaryOutage", () => {
         expect(outage("unavailable", "credential_refused")).toBe("key_refused");
         expect(outage("credential_refused", "unavailable")).toBe("key_refused");
         expect(outage("a cause of a later daemon")).toBeUndefined();
+        // A wait that the user's own limit ended is no outage, where no other model had one. A value that is no limit says nothing.
+        const limited = (harness_limit_ms: unknown, ...others: object[]) => {
+            const ended = { model: "a/b", cause: "unavailable", harness_limit_ms };
+            return summaryOutage({ history_summarizer: { model_failures: [ended, ...others] } });
+        };
+        expect(limited(30000)).toBeUndefined();
+        expect(limited(30000, { model: "c/d", cause: "unavailable" })).toBe("no_answer");
+        expect([limited(0), limited(600_000), limited("1")]).toEqual(Array(3).fill("no_answer"));
         for (const status of [
             undefined,
             {},
@@ -350,10 +358,10 @@ describe("summarizerNotice", () => {
         expect(notice?.text).toBe(
             "The last try to summarize this session failed. `anthropic/claude-opus-5-5` gave no answer within the " +
                 "30000 ms that `options.timeout` of its provider in OpenCode's configuration gives a whole request, so " +
-                "Eidnara ended the call. The provider can bill such a call, and its summary is lost. Eidnara tries again " +
-                "by itself, with a shorter part where it can. To give a summary more time, raise that limit or take it " +
-                "out, and start OpenCode again; it holds for every model of that provider. Or choose another model with " +
-                "`eidnara setup`.",
+                "Eidnara stopped waiting and asked for the call to be cancelled. The provider can bill such a call, and its " +
+                "summary is lost. Eidnara tries again by itself, with a shorter part where it can. To give a summary more " +
+                "time, raise that limit or take it out, and start OpenCode again; it holds for every model of that " +
+                "provider. Or choose another model with `eidnara setup`.",
         );
         const plain = text("OpenCode", [model, "unavailable"]);
         for (const harness_limit_ms of [0, "1", 1.5, 600_000, -1, null, true])
@@ -362,6 +370,12 @@ describe("summarizerNotice", () => {
                     ?.text,
                 String(harness_limit_ms),
             ).toBe(plain as string);
+        // The smallest and the largest limit that the daemon reports.
+        for (const harness_limit_ms of [1, 599_999])
+            expect(
+                summarizerNotice({ model_failures: [{ ...failure, harness_limit_ms }] }, "OpenCode")
+                    ?.short,
+            ).toEndWith(`within OpenCode's limit of ${harness_limit_ms} ms`);
         for (const cause of ["refused", "unknown", "too_long"])
             expect(
                 summarizerNotice({ model_failures: [{ ...failure, cause }] }, "OpenCode")?.text,
@@ -371,6 +385,11 @@ describe("summarizerNotice", () => {
         const both = summarizerNotice({ model_failures: [failure, outage] }, "OpenCode")?.text;
         expect(both?.split("Eidnara tries again by itself").length).toBe(2);
         expect(both).toContain("with a shorter part where it can. To give a summary more time");
+        // Two models at their limits: each is named with its own, and what to do about a limit is said once.
+        const second = { ...failure, model: "anthropic/sonnet", harness_limit_ms: 20000 };
+        const twice = summarizerNotice({ model_failures: [failure, second] }, "OpenCode")?.text;
+        expect(twice).toContain("within the 20000 ms");
+        expect(twice?.split("To give a summary more time").length).toBe(2);
     });
 
     // Rejects a text that sends the user to a model with more room, which would be sent no more.
@@ -518,7 +537,7 @@ describe("summarizerNotice", () => {
         expect(answered).not.toContain("you moved");
         // The daemon's report has the cause alone, so the doctor names the limit of OpenCode's as what it can have been.
         const limit =
-            " Or a limit of your own ended the call, `options.timeout` of that provider in OpenCode's configuration: `/eidnara-status` in that session names it then.";
+            " Or Eidnara stopped waiting at a limit of your own, `options.timeout` of that provider in OpenCode's configuration: `/eidnara-status` in that session names it then.";
         expect(answered).toEndWith(`Or choose another model with \`eidnara setup\`.${limit}`);
         const inPi = { pi: failed.opencode };
         expect(summarizerDoctorText(inPi, "Pi", chain)).toBe(
@@ -534,6 +553,7 @@ describe("summarizerNotice", () => {
         // The daemon answers another address as another credential, so this one is a missing copy.
         expect(refused).toContain("It can lack a verified copy of OpenCode");
         expect(refused).not.toContain("you moved");
+        expect(refused).not.toContain("a limit of your own");
         expect(summarizerDoctorText({ pi: failed.pi }, "OpenCode", chain)).toBeUndefined();
         expect(summarizerDoctorText(undefined, "Pi", chain)).toBeUndefined();
         expect(summarizerDoctorText(failed, "Pi", [])).toBeUndefined();

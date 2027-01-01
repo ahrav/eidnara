@@ -8646,17 +8646,20 @@ describe("eidnara hook", () => {
         const four = {
             anthropic: limit(1500),
             openai: limit(false),
-            google: limit(1e21),
+            google: limit(2 ** 53),
             "amazon-bedrock": { options: {} },
             mistral: limit(2000),
         };
         const none = { openai: limit(0), google: limit(1.5), anthropic: limit("1500") };
+        const each = { anthropic: 1, openai: 2, google: 3, "amazon-bedrock": 4 };
+        const ofEach = Object.fromEntries(Object.entries(each).map(([id, ms]) => [id, limit(ms)]));
         const cases = [
             [{ provider: four }, { anthropic: 1500 }],
             [
                 { provider: { ...four, google: limit(2 ** 53 - 1) } },
                 { anthropic: 1500, google: 2 ** 53 - 1 },
             ],
+            [{ provider: ofEach }, each],
             [{ provider: none }, undefined],
             [{ provider: "anthropic" }, undefined],
             [undefined, undefined],
@@ -8674,6 +8677,19 @@ describe("eidnara hook", () => {
             expect((body as Record<string, unknown>).provider_timeouts_ms).toEqual(sent);
             expect(Object.hasOwn(body as object, "provider_timeouts_ms")).toBe(sent !== undefined);
         }
+        // Two passes of one session: the limit is read at each, so one that is taken away between them is sent no more.
+        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+        const liveSessionState = createLiveSessionState();
+        const limits = [{ anthropic: 1500 }, undefined];
+        liveSessionState.modelLimits.requestTimeouts = () => limits.shift();
+        const deps = createDeps({ rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const messages = installOneRawMessage("ses-provider-timeouts-twice");
+        for (const _ of [1, 2])
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+        const sent = fake.calls.filter((call) => call.method === "transform");
+        const told = sent.map(({ body }) => (body as Record<string, unknown>).provider_timeouts_ms);
+        expect(told).toEqual([{ anthropic: 1500 }, undefined]);
     });
 
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {

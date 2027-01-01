@@ -779,7 +779,7 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_head: Option<String>,
     pub failures: u32,
-    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is in `failures` too.
     #[serde(default)]
     pub overruns: u32,
     #[serde(default)]

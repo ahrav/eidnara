@@ -76,7 +76,7 @@ import { networkNoticeTitle } from "./shared/network-report";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
-import { openCodeAddressSource, requestTimeouts, watchAddresses } from "./shared/provider-address";
+import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
@@ -647,8 +647,8 @@ const server: Plugin = async (ctx) => {
                     return;
                 }
                 addresses.configuredBy(config);
-                // Read with each pass, since a plugin behind this one can change the object.
-                liveSessionState.modelLimits.requestTimeouts = () => requestTimeouts(config);
+                // Read with each pass: what OpenCode resolved for a provider, and this object until its list has come.
+                liveSessionState.modelLimits.requestTimeouts = addresses.requestTimeouts;
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

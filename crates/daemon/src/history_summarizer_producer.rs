@@ -39,7 +39,7 @@ const DEFAULT_RUNNER_MODULE_ID: &str = "model_execution";
 pub(crate) const HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS: u32 = 32_000;
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const DEFAULT_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
-const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub const ERROR_CLASS_WIRE_SET: [&str; 4] = [
     ErrorClass::Transient.as_wire_str(),

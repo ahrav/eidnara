@@ -1007,10 +1007,11 @@ impl WindowCoverage {
     }
 }
 
-/// The providers whose models the daemon calls for an OpenCode session, which `provider_timeouts_ms` can name.
-const CALLED_PROVIDERS: [&str; 4] = ["anthropic", "openai", "google", "amazon-bedrock"];
+/// The providers whose models the daemon calls for an OpenCode session, which `provider_timeouts_ms` can name: the host's own list, so one that it gains has no place here until this length says so.
+const CALLED_PROVIDERS: [&str; 4] =
+    host_runtime::model_execution::subprocess::EnvSnapshot::SUPPORTED_PROVIDERS;
 
-/// `provider_timeouts_ms` of a transform request: the limit in milliseconds that the consumer's harness sets on a whole request to each of [`CALLED_PROVIDERS`], in their order. A member of another name is passed over, so the four are all that a route keeps.
+/// `provider_timeouts_ms` of a transform request: the limit in milliseconds that the consumer's harness sets on a whole request to each provider that the daemon calls, `anthropic`, `openai`, `google` and `amazon-bedrock`. A member of another name is passed over, so the four are all that a route keeps.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "BTreeMap<String, Value>")]
 pub struct ProviderTimeouts([Option<u64>; 4]);
@@ -1118,7 +1119,7 @@ pub struct TransformRequest {
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
     pub memory_enabled: bool,
-    /// What the consumer's harness gives a whole request to each provider, for the model calls that the daemon makes behind this pass.
+    /// What the consumer's harness gives a whole request to each provider. It bounds the daemon's wait in a summarizer run that this pass or a wrapup from it fires, and in a sorting that the route's capture starts, and no other model call.
     #[serde(skip)]
     pub provider_timeouts: ProviderTimeouts,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
@@ -39360,5 +39361,17 @@ pub(crate) mod tests {
             assert_eq!(results(&s, false), ["OUTPUT", "OUTPUT"], "{pass}");
         }
         assert_eq!(s.load_channel1_appends("ses").unwrap(), stored);
+    }
+
+    /// Each of the four providers has its own limit under its own name, and a model of another provider, or one that names none, has no limit.
+    #[test]
+    fn provider_timeouts_keep_each_providers_limit_under_its_name() {
+        let limits =
+            json!({"anthropic": 1, "openai": 2, "google": 3, "amazon-bedrock": 4, "mistral": 5});
+        let limits: ProviderTimeouts = serde_json::from_value(limits).unwrap();
+        let of = |model| limits.of(model).map(|limit| limit.as_millis());
+        let models = ["anthropic/m", "openai/m", "google/m", "amazon-bedrock/m"];
+        assert_eq!(models.map(of), [Some(1), Some(2), Some(3), Some(4)]);
+        assert_eq!(["mistral/m", "openai"].map(of), [None, None]);
     }
 }

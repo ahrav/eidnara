@@ -657,6 +657,10 @@ impl HandlerCore {
             model,
             ..config.statement_reading
         };
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let provider_timeouts =
+            (bindings.by_route.get(&route)).and_then(|route| route.provider_timeouts);
+        drop(bindings);
         CaptureWork {
             runs_its_own,
             store,
@@ -666,7 +670,7 @@ impl HandlerCore {
             native: Arc::clone(&self.native_capture),
             reader: binding.reader(),
             binding,
-            route,
+            provider_timeouts,
             cancel: self.cancel.clone(),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             source_capture: Arc::clone(&self.source_capture),

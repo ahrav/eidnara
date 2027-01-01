@@ -848,7 +848,13 @@ since the same bytes would meet them again: an answer that the provider's conten
 filter ended, by a word that is known for one in Pi or OpenCode, and a request over
 the host's bound in bytes, which goes to no model. The first of these in a firing
 counts at once, also where the firing falls back
-(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). The models behind
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). So does a wait
+that the harness's limit on a request ended (`provider_timeouts_ms`), which is
+classed transient: it counts once, as a failure and as a run over its time
+(`crates/daemon/src/history_summarizer.rs#chunk_fault`), so a chunk whose every try
+ends so reaches the placeholder
+(`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_at_once_and_count_to_the_note`).
+The models behind
 it are asked without a `retry_key`, so nothing else of the firing counts, also
 where a restart comes between. Otherwise only the
 firing's final error counts: a rejection or provider failure that falls back to
@@ -885,8 +891,8 @@ a tool arc the shrunken chunk end splits, and reaches the result of one that ope
 the chunk when the configured budget holds it. A reattachment presents the
 frozen range under the budget the firing recorded at fire time
 (`history_summarizer.rs:1881`, read at `lib.rs:5505-5516`), not the current
-configuration, so it withdraws the aliases the live prompt withdrew. A publish clears the count. Transient,
-auth, and host setup failures do not count, so a chunk failing only with them
+configuration, so it withdraws the aliases the live prompt withdrew. A publish clears the count. Other transient
+failures, auth, and host setup failures do not count, so a chunk failing only with them
 still retries every 60 seconds without bound.
 Impact: A chunk that fails only with the excluded transient, authentication,
 or host setup failures retries every 60 seconds without bound: live model spend

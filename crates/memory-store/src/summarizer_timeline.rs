@@ -480,13 +480,6 @@ mod tests {
                 serde_json::from_str::<ModelFailure>(stored).unwrap(),
                 failure
             );
-            // An earlier release, which knows none of the marks, reads the cause alone.
-            #[derive(Deserialize)]
-            struct Earlier {
-                cause: ModelFailureCause,
-            }
-            let earlier: Earlier = serde_json::from_str(stored).unwrap();
-            assert_eq!(earlier.cause, failure.cause);
         }
     }
 

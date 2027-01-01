@@ -778,6 +778,8 @@ async fn a_row_is_asked_about_once_in_a_process() {
         ("opencode", "other"),
         capture_config(),
     );
+    // A route of OpenCode starts a judging behind its first pass alone.
+    assert!(pass_on(&handler, OTHER_HARNESS, "other", None).await);
     let reply = next(&handler, OTHER_HARNESS, "other").await;
     assert_eq!(reply["state"], "ready", "{reply}");
     settle(&handler).await;
@@ -2720,19 +2722,23 @@ async fn project_of_openai() -> (Handler, Arc<ProducerState>, tempfile::TempDir,
     (handler, producer, dir, project)
 }
 
-/// A pass of the writer's session under `limits`, a `provider_timeouts_ms`, and whether it was served.
-async fn writer_pass(handler: &Handler, limits: Option<Value>) -> bool {
+/// A pass of `session` by `channel` under `limits`, a `provider_timeouts_ms`, and whether it was served.
+async fn pass_on(handler: &Handler, channel: u16, session: &str, limits: Option<Value>) -> bool {
     let mut pass = request_with_usage(vec![ck("w1", 1, "hello")], 100, 200_000);
-    pass["session_id"] = json!("writer");
+    pass["session_id"] = json!(session);
     if let Some(limits) = limits {
         pass["provider_timeouts_ms"] = limits;
     }
-    let route = test_route(WRITER);
+    let route = test_route(channel);
     let answered = handler.handle_transform_applied_for_test(route, pass).await;
     matches!(answered, PreparedOutcome::Response(_))
 }
 
-/// A call waits for the smaller of its own 90 seconds and the limit that the latest pass of its route brought for the model's provider. A pass without the field takes the limit back, and one that does not decode leaves it.
+async fn writer_pass(handler: &Handler, limits: Option<Value>) -> bool {
+    pass_on(handler, WRITER, "writer", limits).await
+}
+
+/// A call waits for the smaller of its own 90 seconds and the limit that the latest pass of its route brought for the model's provider, also where that limit is the longer. A pass without the field takes the limit back, and one that does not decode leaves it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_call_waits_no_longer_than_the_limit_of_its_routes_latest_pass() {
     let limits = || Some(json!({"openai": 20_000, "anthropic": 5}));
@@ -2741,6 +2747,8 @@ async fn a_call_waits_no_longer_than_the_limit_of_its_routes_latest_pass() {
         (vec![limits(), None], 90),
         (vec![limits(), Some(json!({"openai": 0}))], 20),
         (vec![Some(json!({"anthropic": 5}))], 90),
+        (vec![Some(json!({"openai": 120_000}))], 90),
+        (vec![Some(json!({"openai": 9_007_199_254_740_991_u64}))], 90),
     ];
     for (passes, most) in cases {
         let (handler, producer, _dir, _project) = project_of_openai().await;
@@ -2752,16 +2760,45 @@ async fn a_call_waits_no_longer_than_the_limit_of_its_routes_latest_pass() {
         let decodes = |pass: &Option<Value>| *pass != Some(json!({"openai": 0}));
         let expected: Vec<bool> = passes.iter().map(decodes).collect();
         assert_eq!(served, expected, "{passes:?}");
+        // The clock stands, so the wait that the producer is given is the whole of the call's.
+        tokio::time::pause();
         drained_next(&handler).await;
         settle(&handler).await;
+        tokio::time::resume();
         let waits = producer.await_timeouts.lock().unwrap().clone();
-        assert_eq!(waits.len(), 1, "{passes:?}");
-        let (most, least) = (Duration::from_secs(most), Duration::from_secs(most - 5));
-        assert!(
-            waits[0] <= most && waits[0] > least,
-            "{passes:?}: {waits:?}"
-        );
+        assert_eq!(waits, [Duration::from_secs(most)], "{passes:?}");
     }
+}
+
+/// A route of OpenCode starts no judging until a pass of it has told its limits, so no call waits by the daemon's 90 seconds where the person's limit is shorter. The drain behind that pass starts the judging, by the limit.
+#[tokio::test(flavor = "current_thread")]
+async fn a_route_of_opencode_starts_no_judging_ahead_of_its_first_pass() {
+    let (handler, producer, _dir, project) = project_of_openai().await;
+    let config = DaemonConfig {
+        model_chain: vec!["openai/model".to_owned()],
+        ..capture_config()
+    };
+    bind_as(
+        &handler,
+        OTHER_HARNESS,
+        &project,
+        ("opencode", "other"),
+        config,
+    );
+    script(&producer, "1 standing\n");
+    let reply = next(&handler, OTHER_HARNESS, "other").await;
+    assert_eq!(reply["state"], "ready", "{reply}");
+    settle(&handler).await;
+    assert_eq!(connects(&producer), 0, "its limits are not known");
+
+    let limits = Some(json!({"openai": 20_000}));
+    assert!(pass_on(&handler, OTHER_HARNESS, "other", limits).await);
+    tokio::time::pause();
+    next(&handler, OTHER_HARNESS, "other").await;
+    settle(&handler).await;
+    tokio::time::resume();
+    let waits = producer.await_timeouts.lock().unwrap().clone();
+    assert_eq!(waits, [Duration::from_secs(20)]);
 }
 
 /// The limit counts from the call's beginning, as the 90 seconds do: behind a connect of 15 seconds a limit of 20 leaves the reply five, and a reply that does not come ends the call as `timed_out` 20 seconds after it began.

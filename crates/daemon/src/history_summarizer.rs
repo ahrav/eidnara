@@ -485,7 +485,6 @@ fn count_on_chunk(
     let kept = counted_retry(kept, range.from_ordinal, key);
     let failures = kept.map_or(0, |retry| retry.failures);
     let overruns = kept.map_or(0, |retry| retry.overruns);
-    let held_short = fault == ChunkFault::HeldShort;
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
@@ -497,7 +496,10 @@ fn count_on_chunk(
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
             ChunkFault::Overran => failures,
         },
-        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran || held_short)),
+        overruns: overruns.saturating_add(u32::from(match fault {
+            ChunkFault::Overran | ChunkFault::HeldShort => true,
+            ChunkFault::Failed | ChunkFault::Certain => false,
+        })),
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
     }
@@ -512,7 +514,7 @@ pub enum ChunkFault {
     Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
-    /// The run was ended by the limit that the harness sets on a request to the model's provider. A shorter chunk can be done in time, so the next one has half the budget at once; the limit stays until the user changes it, so the run counts as a failure too.
+    /// The run was ended by the limit that the harness sets on a request to the model's provider. A shorter chunk can be done in time, so the next one has half the budget at once, down to the sixteenth that four such runs leave; the limit stays until the user changes it, so the run counts as a failure too.
     HeldShort,
 }
 
@@ -566,12 +568,15 @@ fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
 
-/// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
+/// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say, and so does one at the harness's limit, which stands at the next firing too; a summary that a later model stores clears the count. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
 fn counted_behind_a_model(
     err: &HistorySummarizerProducerError,
     falls_back: bool,
 ) -> Option<ChunkFault> {
-    chunk_fault(err).filter(|fault| !falls_back || *fault == ChunkFault::Certain)
+    chunk_fault(err).filter(|fault| match fault {
+        ChunkFault::Certain | ChunkFault::HeldShort => true,
+        ChunkFault::Failed | ChunkFault::Overran => !falls_back,
+    })
 }
 
 /// Whether a run's own error says something about the chunk itself, so a retry of the same bytes would likely fail again.
@@ -2614,6 +2619,19 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
     }
 }
 
+/// `awaited` to its end, or to `limit` behind `taken_at` where the harness sets one, whatever bound the driver has of its own. Only that end is told as [`HistorySummarizerProducerError::harness_limit`].
+async fn within_harness_limit<T>(
+    limit: Option<Duration>,
+    taken_at: tokio::time::Instant,
+    awaited: impl Future<Output = Result<T, HistorySummarizerProducerError>>,
+) -> Result<T, HistorySummarizerProducerError> {
+    let Some(limit) = limit else {
+        return awaited.await;
+    };
+    let ended = |_| Err(HistorySummarizerProducerError::harness_limit(limit));
+    (tokio::time::timeout_at(taken_at + limit, awaited).await).unwrap_or_else(ended)
+}
+
 /// Drives one firing to its end, or to the cancellation of `request.cancelled`: the firing is then dropped where it
 /// waits, and a run that it has at the producer is cancelled there. A start under way is waited for first, for at most
 /// `CANCELLED_RUN_BOUND`, since its answer names the run.
@@ -2861,6 +2879,7 @@ where
             }
         };
 
+        let taken_at = tokio::time::Instant::now();
         let mut accounting = crate::model_usage::attach(pending_usage, || {
             producer.claim_usage_receipt(&handle.run_id)
         });
@@ -2893,13 +2912,11 @@ where
             run.started();
         }
 
-        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own.
+        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the host's taking of the run. Behind it nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
-        let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
-        let wait = match limit {
-            Some(limit) => producer.await_output_with_timeout(&handle.run_id, limit),
-            None => producer.await_output(&handle.run_id),
-        };
+        let limit =
+            (request.provider_timeouts.of(model)).filter(|limit| by_a_model && *limit < own);
+        let wait = within_harness_limit(limit, taken_at, producer.await_output(&handle.run_id));
         let awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
                 let (store, session_id) = (request.store, request.session_id);
@@ -2909,17 +2926,11 @@ where
             }
             awaited = wait => awaited,
         };
-        // Behind that limit nobody looks again. Its end is told as a provider that is busy, so the next model is asked.
-        let awaited = match (awaited, limit) {
-            (Err(HistorySummarizerProducerError::TimedOut), Some(limit)) => {
-                Err(HistorySummarizerProducerError::harness_limit(limit))
-            }
-            (awaited, _) => awaited,
-        };
         let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
-                match producer.redrain_output(&handle.run_id).await {
+                let look = producer.redrain_output(&handle.run_id);
+                match within_harness_limit(limit, taken_at, look).await {
                     Ok(output) => output,
                     Err(recovery_err) => {
                         let cancel_result = producer.cancel(&handle.run_id).await;
@@ -3004,6 +3015,12 @@ where
                     &err,
                     decision.failure_backoff_at_ms,
                 );
+                // A run whose cancel is not confirmed can go on at the provider. Behind the harness's limit the next one is held off for as long as the daemon's own wait and second look last, as it was before there was such a limit.
+                if err.harness_limit_ms().is_some() && cancel_result.is_err() {
+                    let held = own + crate::history_summarizer_producer::RECOVERY_REDRAIN_TIMEOUT;
+                    let until = completed_at_ms.saturating_add(held.as_millis() as i64);
+                    decision.failure_backoff_at_ms = decision.failure_backoff_at_ms.max(until);
+                }
                 model_failures.note(
                     index,
                     model,
@@ -11206,18 +11223,21 @@ mod tests {
         );
     }
 
-    /// A provider that answers each model's run so long after the wait for it began, or never, by the clock of a paused runtime. `busy` fails the run of its model in that time, as a provider that is overloaded does.
+    /// A provider that answers each model's run so long after it took the run, or never, by the clock of the runtime. `busy` fails the run of its model in that time, as a provider that is overloaded does.
     #[derive(Default)]
     struct TimedProvider {
         answers_after: BTreeMap<&'static str, Duration>,
         busy: Option<&'static str>,
+        /// The driver's own bound on a wait, where that is not the daemon's ten minutes.
+        own_bound: Option<Duration>,
         asked: Vec<String>,
-        /// Each wait that the firing bounded by a limit, with its model.
-        bounded_waits: Vec<(String, Duration)>,
-        /// The waits under the producer's own bound, and the second looks behind them.
+        began: Option<tokio::time::Instant>,
+        /// The waits under the driver's own bound, and the second looks behind them.
         own_waits: usize,
         second_looks: usize,
-        cancels: usize,
+        /// The run of each cancel, and how long after its start the last one came.
+        cancels: Vec<String>,
+        cancelled_after: Duration,
         cancel_is_unconfirmed: bool,
     }
 
@@ -11227,9 +11247,10 @@ mod tests {
             within: Duration,
         ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
             let model = self.asked.last().expect("a run has begun").as_str();
+            let began = self.began.expect("a run has begun");
             let answered = async {
                 match self.answers_after.get(model) {
-                    Some(after) => tokio::time::sleep(*after).await,
+                    Some(after) => tokio::time::sleep_until(began + *after).await,
                     None => std::future::pending().await,
                 }
             };
@@ -11267,6 +11288,7 @@ mod tests {
             model: &str,
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             self.asked.push(model.to_owned());
+            self.began = Some(tokio::time::Instant::now());
             Ok(run_handle(&format!("run-{}", self.asked.len())))
         }
 
@@ -11275,18 +11297,8 @@ mod tests {
             _run_id: &str,
         ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
             self.own_waits += 1;
-            self.answer(crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT)
-                .await
-        }
-
-        async fn await_output_with_timeout(
-            &mut self,
-            _run_id: &str,
-            timeout: Duration,
-        ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
-            let model = self.asked.last().cloned().unwrap_or_default();
-            self.bounded_waits.push((model, timeout));
-            self.answer(timeout).await
+            let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
+            self.answer(self.own_bound.unwrap_or(own)).await
         }
 
         async fn redrain_output(
@@ -11301,8 +11313,9 @@ mod tests {
             Ok(RunState::Active)
         }
 
-        async fn cancel(&mut self, _run_id: &str) -> Result<(), HistorySummarizerProducerError> {
-            self.cancels += 1;
+        async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
+            self.cancels.push(run_id.to_owned());
+            self.cancelled_after = self.began.expect("a run has begun").elapsed();
             if self.cancel_is_unconfirmed {
                 return Err(HistorySummarizerProducerError::TimedOut);
             }
@@ -11314,11 +11327,12 @@ mod tests {
         }
     }
 
-    /// Fires `chain` at `provider` under `limits`, a `provider_timeouts_ms`: whether a summary was stored, how long the firing took, and what the session's row says of it.
-    async fn fire_under(
+    /// Fires `chain` at `provider` under `limits`, a `provider_timeouts_ms`, by the firing's clock `now`: whether a summary was stored, how long the firing took, and what the session's row says of it.
+    async fn fire_by(
         limits: serde_json::Value,
         chain: &[&str],
         provider: &mut TimedProvider,
+        now: fn() -> i64,
     ) -> (bool, Duration, HistorySummarizerDurableState) {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
@@ -11327,11 +11341,23 @@ mod tests {
         let models: Vec<String> = chain.iter().map(|model| (*model).to_owned()).collect();
         let mut request = fire_request(&store, "prompt", &models, &chunk, &prior);
         request.provider_timeouts = serde_json::from_value(limits).unwrap();
+        request.completion_now_ms = now;
         let began = tokio::time::Instant::now();
         let outcome = run_history_summarizer_firing(provider, request).await;
-        let stored = matches!(outcome, Ok(HistorySummarizerDriveOutcome::Completed(_)));
+        let completed = matches!(outcome, Ok(HistorySummarizerDriveOutcome::Completed(_)));
+        // The seeded segment, and the run's own where it is stored.
+        let stored = store.load_history_segments("ses").unwrap().len() == 2;
+        assert_eq!(stored, completed);
         let state = store.load("ses").unwrap().meta.history_summarizer;
         (stored, began.elapsed(), state)
+    }
+
+    async fn fire_under(
+        limits: serde_json::Value,
+        chain: &[&str],
+        provider: &mut TimedProvider,
+    ) -> (bool, Duration, HistorySummarizerDurableState) {
+        fire_by(limits, chain, provider, || 123).await
     }
 
     fn counts(state: &HistorySummarizerDurableState) -> Option<(u32, u32)> {
@@ -11339,17 +11365,26 @@ mod tests {
         Some((retry.failures, retry.overruns))
     }
 
-    /// The wait for a model's answer ends at the limit that the harness sets on its provider, and behind it nobody looks again: the run is cancelled, the firing has failed with its backoff, the chunk has a failure and a run over its time at once, and the session's failures name the limit. An answer ahead of the limit is stored. A provider that is busy ahead of it has its own cause, and no limit beside it.
+    /// The limits that the session's failures name, by model.
+    fn told_limits(state: &HistorySummarizerDurableState) -> Vec<Option<u32>> {
+        let failed = state.model_failures.as_ref().map(|told| told.models.iter());
+        (failed.into_iter().flatten())
+            .map(|failure| failure.harness_limit_ms)
+            .collect()
+    }
+
+    /// The wait for a model's answer ends at the limit that the harness sets on its provider, and behind it nobody looks again: the run is cancelled, the firing has failed with its backoff, the chunk has a failure and a run over its time at once, and the session's failures name the limit. So it is at the largest limit under the daemon's own bound. An answer ahead of the limit is stored. A provider that is busy ahead of it has its own cause, and no limit beside it.
     #[tokio::test(start_paused = true)]
     async fn a_wait_that_the_harness_limit_ends_is_a_failed_try_without_a_second_look() {
         let ms = Duration::from_millis;
-        for (after, busy, summarized, took) in [
-            (Some(2_000), false, false, 1_000),
-            (None, false, false, 1_000),
-            (Some(500), false, true, 500),
-            (Some(500), true, false, 500),
+        for (limit, after, busy, summarized, took) in [
+            (1_000, Some(2_000), false, false, 1_000),
+            (1_000, None, false, false, 1_000),
+            (1_000, Some(500), false, true, 500),
+            (1_000, Some(500), true, false, 500),
+            (599_999, None, false, false, 599_999),
         ] {
-            let case = format!("an answer after {after:?} ms, busy: {busy}");
+            let case = format!("{limit} ms, an answer after {after:?} ms, busy: {busy}");
             let mut provider = TimedProvider {
                 busy: busy.then_some("anthropic/a"),
                 answers_after: after
@@ -11359,18 +11394,17 @@ mod tests {
                 ..Default::default()
             };
             let limits =
-                serde_json::json!({"anthropic": 1_000, "mistral": "no provider of the daemon's"});
+                serde_json::json!({"anthropic": limit, "mistral": "no provider of the daemon's"});
             let (stored, elapsed, state) =
                 fire_under(limits, &["anthropic/a"], &mut provider).await;
             assert_eq!((stored, elapsed), (summarized, ms(took)), "{case}");
-            let waits = [("anthropic/a".to_owned(), ms(1_000))];
-            assert_eq!(provider.bounded_waits, waits, "{case}");
             assert_eq!(
                 (provider.own_waits, provider.second_looks),
-                (0, 0),
+                (1, 0),
                 "{case}"
             );
-            assert_eq!(provider.cancels, usize::from(!summarized), "{case}");
+            let cancelled: &[&str] = if summarized { &[] } else { &["run-1"] };
+            assert_eq!(provider.cancels, cancelled, "{case}");
             if summarized {
                 assert_eq!(state.model_failures, None);
                 continue;
@@ -11382,14 +11416,42 @@ mod tests {
                 "{case}"
             );
             assert_eq!(counts(&state), (!busy).then_some((1, 1)), "{case}");
-            let failed = &state
-                .model_failures
-                .expect("the model gave no summary")
-                .models[0];
-            let told = (failed.cause, failed.harness_limit_ms);
-            let limit = (!busy).then_some(1_000);
-            assert_eq!(told, (ModelFailureCause::Unavailable, limit), "{case}");
+            assert_eq!(told_limits(&state), [(!busy).then_some(limit)], "{case}");
+            let failed = &state.model_failures.expect("no summary").models[0];
+            assert_eq!(failed.cause, ModelFailureCause::Unavailable, "{case}");
         }
+    }
+
+    /// The limit is the firing's own to keep, whatever bound the driver has. A driver whose bound is ahead of the limit keeps its second look, and that look ends at the limit.
+    #[tokio::test(start_paused = true)]
+    async fn a_second_look_behind_a_drivers_shorter_bound_ends_at_the_limit() {
+        let mut provider = TimedProvider {
+            own_bound: Some(Duration::from_millis(400)),
+            ..Default::default()
+        };
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let (stored, elapsed, state) = fire_under(limits, &["anthropic/a"], &mut provider).await;
+        assert_eq!((stored, elapsed), (false, Duration::from_millis(1_000)));
+        assert_eq!((provider.own_waits, provider.second_looks), (1, 1));
+        assert_eq!(provider.cancels, ["run-1"]);
+        assert_eq!(counts(&state), Some((1, 1)));
+        assert_eq!(told_limits(&state), [Some(1_000)]);
+    }
+
+    /// The limit counts from the host's taking of the run. The firing's clock is read between that and the wait, and here that read takes 800 ms of the limit's 1,000: a limit that began with the wait would end 1,800 ms behind the start.
+    #[tokio::test]
+    async fn the_limit_counts_from_the_hosts_taking_of_the_run() {
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(800));
+            123
+        };
+        let mut provider = TimedProvider::default();
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let (stored, _, state) = fire_by(limits, &["anthropic/a"], &mut provider, slow).await;
+        assert!(!stored);
+        assert_eq!(told_limits(&state), [Some(1_000)]);
+        let ended = provider.cancelled_after;
+        assert!(ended < Duration::from_millis(1_600), "{ended:?}");
     }
 
     /// A limit at the daemon's own ten minutes or over them, and none, leave the wait as it was: the producer's own bound, one more look behind it, and a run over its time alone.
@@ -11407,53 +11469,63 @@ mod tests {
             assert!(!stored, "{limits}");
             assert_eq!(elapsed, Duration::from_secs(660), "{limits}");
             assert_eq!(provider.asked, ["anthropic/a"], "{limits}");
-            assert_eq!(provider.bounded_waits, [], "{limits}");
             assert_eq!(
                 (provider.own_waits, provider.second_looks),
                 (1, 1),
                 "{limits}"
             );
             assert_eq!(counts(&state), Some((0, 1)), "{limits}");
-            let failed = &state
-                .model_failures
-                .expect("the model gave no summary")
-                .models[0];
-            assert_eq!(failed.harness_limit_ms, None, "{limits}");
+            assert_eq!(told_limits(&state), [None], "{limits}");
         }
     }
 
-    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. Its summary is stored and nothing is counted against the chunk. Where the cancel is not confirmed no further model is asked, and the try has failed.
+    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. A summary that it gives is stored, and nothing stays counted against the chunk. Where it gives none, at its own limit or for a provider that is busy, the first model's end counts once. Where the cancel is not confirmed no further model is asked, the try has failed, and the next one is held off for the eleven minutes that the run can last.
     #[tokio::test(start_paused = true)]
     async fn the_next_model_is_asked_behind_a_limit_where_the_cancel_is_confirmed() {
         let ms = Duration::from_millis;
         let chain = ["anthropic/a", "openai/b"];
         let answers = || BTreeMap::from([("openai/b", ms(200))]);
-        for (limits, second_wait) in [
-            (serde_json::json!({"anthropic": 1_000}), None),
+        let first_alone = serde_json::json!({"anthropic": 1_000});
+        let both = serde_json::json!({"anthropic": 1_000, "openai": 100});
+        for (limits, busy, took, cancels, counted, told) in [
+            (&first_alone, None, 1_200, 1, None, vec![]),
             (
-                serde_json::json!({"anthropic": 1_000, "openai": 5_000}),
-                Some(5_000),
+                &both,
+                None,
+                1_100,
+                2,
+                Some((1, 1)),
+                vec![Some(1_000), Some(100)],
+            ),
+            (
+                &first_alone,
+                Some("openai/b"),
+                1_200,
+                2,
+                Some((1, 1)),
+                vec![Some(1_000), None],
             ),
         ] {
+            let case = format!("{limits}, busy: {busy:?}");
             let mut provider = TimedProvider {
                 answers_after: answers(),
+                busy,
                 ..Default::default()
             };
             let (stored, elapsed, state) = fire_under(limits.clone(), &chain, &mut provider).await;
-            assert_eq!((stored, elapsed), (true, ms(1_200)), "{limits}");
-            assert_eq!(provider.asked, chain, "{limits}");
-            let first = ("anthropic/a".to_owned(), ms(1_000));
-            let second = second_wait.map(|wait| ("openai/b".to_owned(), ms(wait)));
-            let waits: Vec<_> = [Some(first), second].into_iter().flatten().collect();
-            assert_eq!(provider.bounded_waits, waits, "{limits}");
-            let own_waits = usize::from(second_wait.is_none());
+            assert_eq!((stored, elapsed), (counted.is_none(), ms(took)), "{case}");
+            assert_eq!(provider.asked, chain, "{case}");
             assert_eq!(
                 (provider.own_waits, provider.second_looks),
-                (own_waits, 0),
-                "{limits}"
+                (2, 0),
+                "{case}"
             );
-            assert_eq!((provider.cancels, counts(&state)), (1, None), "{limits}");
-            assert_eq!(state.model_failures, None, "{limits}");
+            assert_eq!(provider.cancels, ["run-1", "run-2"][..cancels], "{case}");
+            assert_eq!(
+                (counts(&state), told_limits(&state)),
+                (counted, told),
+                "{case}"
+            );
         }
 
         let mut provider = TimedProvider {
@@ -11461,14 +11533,14 @@ mod tests {
             cancel_is_unconfirmed: true,
             ..Default::default()
         };
-        let limits = serde_json::json!({"anthropic": 1_000});
-        let (stored, _, state) = fire_under(limits, &chain, &mut provider).await;
+        let (stored, _, state) = fire_under(first_alone, &chain, &mut provider).await;
         assert!(!stored);
         assert_eq!(
-            provider.asked,
-            ["anthropic/a"],
+            (provider.asked.as_slice(), provider.cancels.as_slice()),
+            (&["anthropic/a".to_owned()][..], &["run-1".to_owned()][..]),
             "a run that can be alive has no second beside it"
         );
         assert_eq!(counts(&state), Some((1, 1)));
+        assert_eq!(state.failure_backoff_at_ms, Some(123 + 660_000));
     }
 }
