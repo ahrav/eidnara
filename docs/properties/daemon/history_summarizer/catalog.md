@@ -510,6 +510,9 @@ Open questions:
   (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`),
   so its entry changes where `bash` leaves a list that names another tool. No test
   fires a run between two lists.
+- Update, 2027-01-01 (#2667): nor of a user's text that holds a file given with it, or of its image or `data:` part, where the
+  list takes `read`, by the list alone (`crates/daemon/src/transient_tests.rs#a_given_file_goes_by_the_list_and_not_by_its_stored_word`).
+  In Pi the typed words stand in that one text, so an edit of them is not seen either.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

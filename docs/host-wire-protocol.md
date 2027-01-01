@@ -1179,7 +1179,10 @@ for more than 65,536 bytes behind the header or the name that shows it is not se
 the parts past that. One that stands in an unbroken row of candidates, which begins
 ahead of `lead`, can be missed where a scan of the whole message finds it. A `tail`
 of 65,533 bytes or more can end inside the message, so a named value in quotes that is
-still open there counts as one that goes on to its end.
+still open there counts as one that goes on to its end. Where the route's transient-tool list takes `read`, the daemon also
+looks in the three together for the files that a Pi user gave with the message (below) and takes them out of `text`; a
+block that is still open at the end of such a `tail` counts as one that goes on to its end, and a `text` that lies wholly
+within such a file is skipped as a transient fragment is.
 
 A candidate of more than 32,768 bytes is not judged: each part that it reaches is
 withheld whole. It ends where its value ends, and a word or a quoted section, which is
@@ -2570,7 +2573,7 @@ of the two back for the routes whose bind takes it, unless the user tier turns t
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
 supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no transient
-result and no transient answer (below). Of an OpenCode message's
+result and no transient answer (below); a Pi message with a transient given file it retains with the placeholder in the file's place (below). Of an OpenCode message's
 text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
 that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
 a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
@@ -3330,6 +3333,19 @@ string `name`, has the name `""` or `"tool"`, or names a tool the list matches, 
 named the tool on this result. Where the `native_messages` row of a transient result in the window names an absolute path as that of the result's whole output, the result of a later call in that window is a transient result too if a string value at any depth of the call's arguments contains that path byte for byte. While the route lists any tool, a result of OpenCode's `task` of which the daemon holds no stored row is a transient result too if the session that the result names still waits for the first answer to a transient result, or if that session's stored state cannot be read. While the route lists any tool, a tool result that a pass has stored as a transient result stays withheld at each later pass that recognizes it. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone; the result of that `question` call does not. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
+What was read of a file that the user gave with a message is taken for a result of `read` in the same way, by the list
+alone: the first answer behind it is a transient answer, and the user's message is none. In a `user` message of OpenCode
+it is the `synthetic` text part directly behind a `synthetic` one whose text begins
+`Called the Read tool with the following input: `, and the one file part directly behind either, if its `url` begins with
+`data:`. In a `user` message of Pi whose first text begins with `<file name="/`, it is one place in that text, and the
+message's images. The place runs from behind the first `">` to the `</file>` that closes the block, or the last of the
+blocks where others of this form directly follow, without one line feed at each end; the names of the later files are part
+of it. Where the opening line ends with `">`, the next line that is `</file>` and a line feed alone, or `</file>` at the end
+of the text, closes a block, and else the first `</file>` at the end of a line; a text whose first block nothing closes
+holds no given file, and its message's images stay. In the row, for the History Summarizer, in what source capture retains
+and in what `memory.capture` queues, `[output withheld; bytes=N]` stands for the N bytes of a text part or place that is
+not empty, and nothing for a file part or an image. All else in the message is kept, each typed word with it; only a
+message typed in Pi's form is itself read as a given file.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
