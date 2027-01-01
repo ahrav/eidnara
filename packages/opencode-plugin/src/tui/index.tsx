@@ -28,6 +28,7 @@ import {
     stopNotificationSocket,
 } from "./data/notification-socket";
 import {
+    cancelAugmentation,
     closeRpc,
     hasLiveEndpoint,
     initRpcClient,
@@ -35,7 +36,7 @@ import {
     loadToastDurationMs,
     type StatusDetail,
 } from "./data/session-rpc";
-import { ResultDialog, ScrollingDialog } from "./result-dialog";
+import { ResultDialog, ScrollingDialog, WaitDialog } from "./result-dialog";
 import {
     EVERYTHING_ELSE,
     EVERYTHING_ELSE_NOTE,
@@ -1172,6 +1173,47 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     // TUI-side shortcuts to the same dialogs.
     registerCommandPaletteEntries(api);
 
+    /** The wait of a `/eidnara-aug` whose dialog is open here. */
+    let shownWait: string | undefined;
+    /**
+     * Escape and Ctrl+C take the prompt back. OpenCode closes a dialog for a page key, a click beside it, another dialog and
+     * a plugin's own `clear` as well, and gives no cause: behind such a close the call goes on, and the prompt goes out.
+     */
+    const showWait = ({ payload: wait, instanceId }: SocketNotification): boolean => {
+        const id = String(wait.id);
+        const words = { title: String(wait.title), message: String(wait.message) };
+        const cancel = () => cancelAugmentation(directory, id, instanceId);
+        // Also where toasts are muted: the prompt can still go out, against what the user was told.
+        const duration = DEFAULT_TOAST_DURATION_MS;
+        const message = "Eidnara could not take the prompt back; it may still be sent.";
+        const run = () => {
+            // As OpenCode has it: the key is for the text, and the dialog stays.
+            if (api.renderer.getSelection()?.getSelectedText()) return false;
+            cancel()
+                .catch(cancel)
+                .catch(() => api.ui.toast({ message, variant: "warning", duration }));
+            // OpenCode's own key comes behind this one and closes the dialog.
+            return false;
+        };
+        const forgetKeys = api.keymap?.registerLayer?.({
+            // Ahead of OpenCode's own keys, whose Escape closes the dialog and hands the key on to nobody.
+            priority: 100_000,
+            commands: [{ name: "eidnara.take-back", run }],
+            bindings: ["escape", "ctrl+c"].map((key) => ({ key, cmd: "eidnara.take-back" })),
+        });
+        // Without key layers no key can be heard, so the server's notice names none.
+        if (!forgetKeys) return false;
+        shownWait = id;
+        api.ui.dialog.replace(
+            () => <WaitDialog api={api} {...words} />,
+            () => {
+                forgetKeys();
+                if (shownWait === id) shownWait = undefined;
+            },
+        );
+        return true;
+    };
+
     // The server pushes queued notifications over one persistent WebSocket.
     // A persistent WebSocket avoids the idle CPU cost of a 500 ms HTTP poll.
     // The socket includes the active session in its hello so the server scopes delivery.
@@ -1203,6 +1245,13 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
         }
         if (n.type !== "action") return false;
         const action = n.payload?.action;
+        if (action === "show-wait-dialog") {
+            return showWait(n);
+        }
+        if (action === "close-wait-dialog") {
+            if (shownWait !== undefined && shownWait === n.payload.id) api.ui.dialog.clear();
+            return true;
+        }
         if (action !== "show-status-dialog" && action !== "show-result-dialog") return false;
         const title = String(n.payload.title ?? "Eidnara");
         const message = String(n.payload.message ?? "");
@@ -1217,6 +1266,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
         getSessionId: () => getSessionId(api),
         onNotification: handleNotification,
         isDialogOpen: () => api.ui.dialog.open,
+        getShownWait: () => shownWait,
         // The socket opens only once the server is reachable, so the configured duration loads then and
         // again after each reconnect; the socket holds that connection's backlog until the load settles.
         onConnected: refreshToastDurationMs,

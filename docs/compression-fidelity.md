@@ -177,9 +177,13 @@ The summarizer sees each tool result as one digest:
 ```
 
 The first form shows an output of at most 2,000 bytes whole; the second
-shows a larger one through two excerpts. A result of a transient tool
-(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
-whatever its size. Of the model's answer to such a result the summarizer is shown
+shows a larger one through two excerpts. A transient result, as each of a tool in
+`retention.transient_tools` is, is shown as
+`<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
+the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
+place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
+Of the model's
+answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
@@ -308,8 +312,8 @@ takes the place of one.
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
 block id and validated by the block's byte length and content hash, so a warm
-trigger check reads no tool output and serializes no JSON. The result of a
-transient tool is the exception: its short outcome is made at each check. A cold
+trigger check reads no tool output and serializes no JSON. A transient
+result is the exception: its short outcome is made at each check. A cold
 block's digest reads a whole output of at most 2,000 bytes, or the first and last
 nonblank lines of a larger one, and serializes a JSON output once, alongside
 the token count the same pass computes. A cached whole outcome is at most

@@ -6,10 +6,7 @@ pub mod sidecar;
 
 mod json;
 
-use std::borrow::Cow;
-
 use crate::healing::SerializerProfile;
-use crate::transient::TransientTools;
 
 pub use opencode::MessageV2Json;
 #[cfg(test)]
@@ -21,18 +18,6 @@ pub(crate) fn is_harness_summary(profile: SerializerProfile, row: &serde_json::V
     match profile {
         SerializerProfile::Pi => pi::is_own_summary(row),
         _ => opencode::is_own_summary(row),
-    }
-}
-
-/// The id of `row`, a native row of the window of `profile`, as its codec gives it to the message.
-pub(crate) fn native_id<'r>(
-    profile: SerializerProfile,
-    row: &'r serde_json::Value,
-    tools: &TransientTools,
-) -> Option<Cow<'r, str>> {
-    match profile {
-        SerializerProfile::Pi => pi::row_id(row).map(Cow::Borrowed),
-        _ => Some(opencode::message_key(row, tools)),
     }
 }
 
@@ -492,8 +477,10 @@ mod tests {
             let mut json = serde_json::to_value(&content[1]).unwrap();
             json["not_typed"] = json!(true);
             json["typed_line_bytes"] = json!(1);
+            json["called_tools"] = json!(["vault"]);
             let block = serde_json::from_value::<WireBlock>(json).unwrap();
             assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
+            assert!(block.called_tools.is_empty());
         }
     }
 

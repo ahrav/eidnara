@@ -19,7 +19,8 @@ use std::path::Path;
 use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
-use crate::kernel_routes::{self, ProjectBinding};
+use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::memory_render::UNREAD_DOCS_SECTION;
 use crate::named_files::changes::{self, LastChange};
 
@@ -63,20 +64,22 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
         .collect()
 }
 
-/// The rows the block lists for `project` at `tip`. Empty when the tree has
+/// The rows the block lists for `project` at `at`, the commit that the pass captured from `store`; the pass calls
+/// [`kernel::KernelStore::require_incarnation`] behind its last read. Empty when the tree has
 /// no candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
 pub(crate) fn lines(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: Option<&KeptLists>,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
     let paths = list_markdown(project.root());
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(began_ms) = began(store, project, tip)? else {
+    let Some(began_ms) = began(store, project, at, kept)? else {
         return Ok(Vec::new());
     };
     let Some(opened) = crate::named_files::open_root(project.root()) else {
@@ -106,9 +109,10 @@ pub(crate) fn lines(
 fn began(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: Option<&KeptLists>,
 ) -> Result<Option<i64>, kernel::KernelError> {
-    let Some((seq, _)) = oldest_row(store, project, tip)? else {
+    let Some((seq, _)) = oldest_row(store, project, at, kept)? else {
         return Ok(None);
     };
     Ok(store.commits_recorded_at(&[seq])?.get(&seq).copied())
@@ -117,18 +121,14 @@ fn began(
 fn oldest_row(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: Option<&KeptLists>,
 ) -> Result<Option<(i64, String)>, kernel::KernelError> {
     let mut oldest: Option<(i64, String)> = None;
     for domain in ["memory", crate::named_files::DOMAIN_ID] {
-        let (_, _, rows) = kernel_routes::read::domain_decisions_in_serving_order(
-            store,
-            project,
-            kernel::Surface::ExplicitSearch,
-            tip,
-            domain,
-        )?;
-        for row in &rows {
+        let surface = kernel::Surface::ExplicitSearch;
+        let rows = kept_lists::decisions(kept, store, project, surface, at, domain)?;
+        for row in rows.iter() {
             let seq = row.object.created_commit_seq;
             if oldest.as_ref().is_none_or(|(held, _)| seq < *held) {
                 oldest = Some((seq, row.object.object_id.clone()));
@@ -213,12 +213,12 @@ mod tests {
     fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
-        tip: i64,
+        at: kernel::CommitReadTarget,
         partial: Option<&str>,
     ) -> Vec<CanonicalMemory> {
         let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            let listed = lines(store, project, tip, &changes::PassWait::default()).unwrap();
+            let listed = lines(store, project, at, None, &changes::PassWait::default()).unwrap();
             let repeats = match listed.as_slice() {
                 [] => true,
                 [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
@@ -262,12 +262,93 @@ mod tests {
         let store_dir = tempfile::tempdir().unwrap();
         let store = kernel::KernelStore::open(store_dir.path()).unwrap();
         let project = ProjectBinding::new(dir.path());
-        let tip = store.tip().unwrap();
+        let at = store.capture_commit_read_target().unwrap();
         assert!(
-            lines(&store, &project, tip, &changes::PassWait::default())
+            lines(&store, &project, at, None, &changes::PassWait::default())
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    /// The project's beginning behind two kept lists is that of a fresh read, where the older row is the `memory` domain's
+    /// and where it is the `named-files` domain's.
+    #[test]
+    fn the_beginning_behind_two_kept_lists_is_that_of_a_fresh_read() {
+        use crate::kernel_route_fixtures as fixtures;
+        for file_first in [true, false] {
+            let store_dir = tempfile::tempdir().unwrap();
+            let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+            let project = ProjectBinding::new(std::path::Path::new("/work/app"));
+            let file = || {
+                let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                crate::named_files::record(&store, &project, "session", "seen.txt", 1, by).unwrap();
+            };
+            let rule = || {
+                let commit = store.commit(fixtures::intent("rule"), |envelope| {
+                    let scope = project.scope_spec("memory");
+                    let id = &scope.scope_id;
+                    let spec =
+                        fixtures::memory_decision_spec("rule", id, "PROJECT_RULES", "A rule.");
+                    fixtures::ensure_domain(envelope, "memory")?;
+                    // The record of the file has inserted the scope of the project.
+                    if !file_first {
+                        envelope.insert_scope(scope)?;
+                    }
+                    envelope.insert_decision(spec)?;
+                    fixtures::verify_decision(envelope, "rule")?;
+                    Ok(String::new())
+                });
+                commit.unwrap();
+            };
+            if file_first {
+                file();
+                rule();
+            } else {
+                rule();
+                file();
+            }
+            let at = store.capture_commit_read_target().unwrap();
+            let kept = KeptLists::default();
+            let oldest = |kept| oldest_row(&store, &project, at, kept).unwrap();
+            let (seq, id) = oldest(None).unwrap();
+            assert_eq!(id == "rule", !file_first);
+            for replays in [0, 2] {
+                assert_eq!(oldest(Some(&kept)), Some((seq, id.clone())));
+                assert_eq!(kept.replays(), replays);
+            }
+        }
+    }
+
+    /// The record of a file that is kept for one person begins the list for that person alone, also where her read has
+    /// filled the kept lists.
+    #[test]
+    fn a_persons_record_of_a_file_begins_no_other_readers_list() {
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(std::path::Path::new("/work/app"));
+        let read_by = |who| project.clone().read_by(who);
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let hers = read_by(Some("alice"));
+        crate::named_files::record(&store, &hers, "session", "seen.txt", 1, by).unwrap();
+        let at = store.capture_commit_read_target().unwrap();
+        let kept = KeptLists::default();
+        for kept in [None, Some(&kept)] {
+            let begins = |who| {
+                oldest_row(&store, &read_by(who), at, kept)
+                    .unwrap()
+                    .is_some()
+            };
+            let [hers, his, nobodys] = [Some("alice"), Some("bob"), None].map(begins);
+            assert_eq!((hers, his, nobodys), (true, false, false));
+        }
+        // Her read filled both lists, and is answered from them.
+        assert_eq!(kept.replays(), 0);
+        assert!(
+            oldest_row(&store, &hers, at, Some(&kept))
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(kept.replays(), 2);
     }
 
     #[test]
@@ -305,7 +386,7 @@ mod tests {
         assert_eq!(candidates.len(), 2);
         assert!(candidates.iter().any(|path| path == "docs/Details.md"));
 
-        let tip = store.tip().unwrap();
+        let at = store.capture_commit_read_target().unwrap();
         let root = crate::named_files::open_root(project.root()).unwrap();
         let strict = rustix::fs::openat2(
             &root,
@@ -316,7 +397,7 @@ mod tests {
         );
         match strict {
             Ok(_) => {
-                let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
+                let listed = listing_past_partial_passes(&store, &project, at, Some("Guide.md"));
                 let paths: Vec<Option<&str>> = listed
                     .iter()
                     .map(|row| row.content.split_once(' ').map(|(path, _)| path))
@@ -349,7 +430,7 @@ mod tests {
                     [None],
                     "the refused open samples no docs/Details.md",
                 );
-                listing_past_partial_passes(&store, &project, tip, None)
+                listing_past_partial_passes(&store, &project, at, None)
             },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
@@ -390,8 +471,8 @@ mod tests {
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
-        let tip = store.tip().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, tip, None);
+        let at = store.capture_commit_read_target().unwrap();
+        let listed = listing_past_partial_passes(&store, &project, at, None);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"

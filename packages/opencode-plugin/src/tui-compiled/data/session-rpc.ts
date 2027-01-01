@@ -164,5 +164,11 @@ export async function loadToastDurationMs(): Promise<number> {
     }
 }
 
-/**
- */
+/** Ends the wait of a `/eidnara-aug` at the server that showed it: another one of the directory does not know its `id`. */
+export function cancelAugmentation(directory: string, id: string, instanceId?: string) {
+    const client = new EidnaraRpcClient(getEidnaraStorageDir(), directory, {
+        instanceId,
+        retryDelayMs: 50,
+    });
+    return client.call("cancel-augmentation", { id });
+}

@@ -1416,15 +1416,26 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
-Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
-session has the `block_identities` rows of its transient answers and of the
-results of their to-do and `question` calls, since #2361 those of the harness's own summaries among its messages
-(`crates/daemon/src/transient.rs#in_window`), and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a pass of a native
+session writes the `block_identities` rows of its transient answers, of the
+results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
+and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
+and of each withheld report of a subagent,
+and, since #2361, of each of the harness's own summaries among its messages (`crates/daemon/src/transient.rs#in_window`),
+and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
+`crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,
+`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`,
+`crates/daemon/src/transient_tests.rs#a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list`,
+`crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result. A reset of the folds
-keeps the rows that hold the word, in a session of either authority, and deletes the others.
+answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on. Whether a shell line is
+withheld goes by the list alone, not by the word in its row
+(`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
+These are the rows that a native pass writes: of the plain result of a listed tool it writes none. One that stands stays once the tool has left the list, or the list is empty, so the
+table is sure to be empty only in a session in which no pass, of either authority, had a transient block. A reset of the folds
+keeps the rows that hold the word, in a session of either authority, and deletes the others, so a session that Eidnara folded before can hold the row of such a result.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
-reads the rows. Without a listed tool the guarantee stands as written, and so
+reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
@@ -2062,7 +2073,7 @@ that must fail, including a string that grows only in escaping cost);
 `every_metadata_field_has_a_recorded_bound_within_the_headroom` (every
 `ModuleMeta` field listed by exhaustive destructuring, each with a finite
 bound, the sum under 128 KiB, and the sum plus the selection budget at most
-384 KiB); `every_history_summarizer_field_has_an_enforced_bound`; the
+384 KiB, and 129 and 385 KiB since the member `carried_message`); `every_history_summarizer_field_has_an_enforced_bound`; the
 per-field cap tests at the bound and one past it; the store-shaping tests
 `a_secret_bearing_summarizer_detail_is_stored_within_its_bound_with_its_detection_recorded`,
 `a_committed_last_recut_is_stored_within_its_bound`, and
@@ -2093,8 +2104,8 @@ Guarantee: Admitted metadata has a fixed serialized bound independent of N
 and W, below the 512 KiB guard; every field is scalar or independently
 byte-capped.
 Check: `always` - at durable-write admission, the serialized `meta` of every
-accepted commit stays under the sum of recorded field bounds (under 128 KiB)
-plus the 256 KiB selected-identity budget, at most 384 KiB and below
+accepted commit stays under the sum of recorded field bounds (under 129 KiB)
+plus the 256 KiB selected-identity budget, at most 385 KiB and below
 524,288 bytes; covered system messages are rows of `covered_system_messages`
 outside `meta`. The `(N, W)` matrix detects regressions but does not prove
 the bound. `always` because every commit writes the record. Falsifier:
@@ -3159,7 +3170,7 @@ Open questions:
 - Shared mechanism, the durable-text guard: FA-E03 and WP-E10
   (`docs/properties/window-protocol/`) share `ensure_durable_text_bound`,
   which also scans the covered-system rows #859 PR B moved out of `meta`;
-  FA-N14 bounds every `meta` field under 128 KiB, and under 384 KiB with the
+  FA-N14 bounds every `meta` field under 129 KiB, and under 385 KiB with the
   selected identities, which keeps the guard a recoverable refusal.
 - Canonical records elsewhere: the window protocol's WP-E04 (the identity
   table), WP-P06 (the withdrawal record), WP-E10 (the guard), and the summary

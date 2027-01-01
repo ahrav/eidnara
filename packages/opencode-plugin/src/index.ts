@@ -15,10 +15,12 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    recordSession,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
@@ -39,6 +41,7 @@ import {
     showTuiToast,
     type TuiToast,
 } from "./hooks/context/send-session-notification";
+import { deletionRoots } from "./hooks/context/session-directory";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -76,6 +79,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -124,8 +128,8 @@ Object.assign(managedDemandStart, lazyDemandStart);
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
  * connection and the private capture projects, which the last one to end closes. An instance counts
- * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
- * last as long as the process.
+ * from the return of its hooks until its capture has closed and its wait for its deletions has ended.
+ * Where OpenCode disposes none, both last as long as the process.
  */
 let liveInstances = 0;
 
@@ -383,12 +387,14 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
+        pinned: liveSessionState.sessionDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
@@ -502,8 +508,12 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
+            // runs beside the capture's close, which takes most of the time that a quit has.
+            const deletionsSettled = settleDeletions(moduleClient);
             endTurns(ctx.client);
             endModelLimits(liveSessionState.modelLimits);
+            addresses.end();
             try {
                 rpcServer?.stop();
             } catch {
@@ -526,6 +536,7 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            const areDeletionsOver = await deletionsSettled;
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder. The waits end before
             // the transport does, so a pass that is paused places no call on a client that has ended.
@@ -546,8 +557,9 @@ const server: Plugin = async (ctx) => {
             }
             await projectsEnded;
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
-            // which has bounds of its own and does not fail.
-            await closed;
+            // which has bounds of its own and does not fail. A daemon that left a deletion unanswered can use these up
+            // as well, so that close goes on by itself.
+            if (areDeletionsOver) await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();
@@ -555,12 +567,28 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
+    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+     * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
+     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
+     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
+     * is a checkout: it can have been stored while the file allowed it. */
+    const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
+        const session = type === "session.deleted" ? getEventSession(properties) : null;
+        // The hook hears no deletion that names no session.
+        if (!session?.id) return;
+        const named = new Map<string, string>();
+        const deps = { directory: ctx.directory, withHome: true, namedDirectoryBySession: named };
+        recordSession(deps, session.id, session);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+    };
     return {
         tool: tools,
         dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },

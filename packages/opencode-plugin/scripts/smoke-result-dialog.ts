@@ -11,6 +11,7 @@ import {
     WAITING_MESSAGES_EXPIRE,
 } from "../src/shared/memory-capture";
 import { youngCheckoutSentence } from "../src/testing/checkout-tree";
+import { memoryReadsAs } from "../src/testing/named-person";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -22,8 +23,9 @@ type Dialog = (props: { api: unknown } & Record<string, unknown>) => never;
 installRuntimeRegistryStandIn();
 const solid = await import("@opentui/solid");
 const compiled = join(pluginRoot, "src/tui-compiled");
-const { ResultDialog } = (await import(join(compiled, "result-dialog.tsx"))) as {
+const { ResultDialog, WaitDialog } = (await import(join(compiled, "result-dialog.tsx"))) as {
     ResultDialog: Dialog;
+    WaitDialog: Dialog;
 };
 const { StatusDialog } = (await import(join(compiled, "index.tsx"))) as { StatusDialog: Dialog };
 
@@ -122,9 +124,19 @@ async function draw(dialog: Dialog, title: string, own: Record<string, unknown>,
         await settled();
     };
     const close = () => screen.renderer.destroy();
-    return { frames, text, press, copyAll, releaseOnClosingLine, closed: () => closed, close };
+    return {
+        frames,
+        settled,
+        text,
+        press,
+        copyAll,
+        releaseOnClosingLine,
+        closed: () => closed,
+        close,
+    };
 }
 
+const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const open = (title: string, message: string) => draw(ResultDialog, title, { title, message });
 
 /** All of the text, joined from the screens that each press of the down arrow shows. */
@@ -197,6 +209,18 @@ await click.releaseOnClosingLine("line");
 check("a click on the closing line closes the dialog once", click.closed() === 1);
 click.close();
 
+const WAITS = "Preparing augmentation… Press Escape to cancel. Your prompt is then not sent.";
+const wait = await draw(WaitDialog, "/eidnara-aug", { title: "/eidnara-aug", message: WAITS }, 40);
+await wait.press("RETURN");
+const waiting = squeezed(await wait.settled());
+check(
+    "40 columns show the wait whole",
+    waiting.includes(squeezed(`/eidnara-aug${WAITS}`)),
+    waiting,
+);
+check("enter ends no wait", wait.closed() === 0);
+wait.close();
+
 const TRANSFORM_ERROR = "the last pass failed";
 const NO_SUMMARY =
     "The last try to summarize this session failed. The call to `openai/gpt-6` was refused.";
@@ -264,7 +288,6 @@ async function scrollStatus(columns: number, own = {}): Promise<string[][]> {
 const shows = (screens: string[][], row: RegExp) => screens.flat().some((shown) => row.test(shown));
 const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).join("\n=====\n");
 
-const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
 // At 80 by 24 with every warning on, no capture row and no message that waits, the opening screen ends inside the last
@@ -339,6 +362,9 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
 }
 
 const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
+const READS_AS = memoryReadsAs("bob");
+const REFUSED =
+    "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
@@ -348,13 +374,23 @@ for (const [name, columns] of [
         // The server sends the notice for a session of one root alone.
         blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
-        personLine: PERSON,
+        personLine: `${PERSON}\n${READS_AS}`,
+        captureStatus: REFUSED,
     });
     const isNamed = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(PERSON)));
     check(`${name}: the status says whose name the session has`, isNamed, printed(screens));
+    const second = squeezed(READS_AS);
+    const isBehind = screens.some((rows) =>
+        squeezed(rows.join("")).includes(squeezed(PERSON) + second),
+    );
+    check(`${name}: and behind it whom its memory commands read as`, isBehind, printed(screens));
+    const begins = screens.some((rows) => rows.some((row) => /^\W*The memory/.test(row)));
+    check(`${name}: on a line of its own`, begins, printed(screens));
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
+    const refusal = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(REFUSED)));
+    check(`${name}: a refused session's status says so whole`, refusal, printed(screens));
 }
 
 finish("smoke-result-dialog");

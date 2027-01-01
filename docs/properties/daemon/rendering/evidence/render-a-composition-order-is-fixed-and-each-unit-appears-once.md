@@ -17,6 +17,14 @@ eligible frozen m0; the `!req.is_subagent` restriction still gates m1. The
 producer decides whether there is an eligible child block. This does not
 add a second emission site or change the order.
 
+A later change adds one site behind the last render. Where a summary ends behind
+the message that the user typed last and `meta.carried_message` names it, the next
+window no longer holds that message, and
+`crates/daemon/src/transform.rs#carried_ahead_of_the_window` makes it of the
+session's tag rows. It is inserted once, behind the synthetic messages that the
+array begins with, so it is no element of `req.messages`. Where the summary ends
+on the message, the tail loop keeps the window's own.
+
 `build_output_with_tags_inner` (`crates/daemon/src/transform.rs:11678-12156`)
 is the only function that builds the served array. `out` is allocated at `:11695`
 with `Vec::with_capacity(4 + req.messages.len())` — the `4` is m0, m1, and a
@@ -91,6 +99,11 @@ duplicate belt, neither of which reaches the bytes.
 4. Repeat with `req.is_subagent = true` and an eligible frozen project-memory
    block. Assert m0 occurs once at the head and m1 is absent. With no eligible
    block, m0 is absent as well.
+5. For the carried message, store a summary that ends on the message typed last,
+   and one that ends behind it with an answer left in the tail. Assert on the
+   messages of the transform response, in the pass that renders and in the next:
+   the words stand once, in the role `user`, behind m0, m1 and a todo pair
+   without an anchor, and ahead of every message behind the boundary.
 
 ## Investigation log
 

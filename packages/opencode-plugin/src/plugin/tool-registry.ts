@@ -5,12 +5,14 @@ import { resolveProjectIdentityForSession } from "../features/context/project-id
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
 import { projectConfigDisabled } from "../shared/conflict-detector";
-import { captureNoStands, captureOffCause } from "../shared/memory-capture";
+import { log } from "../shared/logger";
+import { captureNoStands, captureOffCause, memoryToolLeftOut } from "../shared/memory-capture";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara-memory";
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
+import { withoutMemoryTool } from "../tools/eidnara-note/constants";
 import { createEidnaraReduceTools } from "../tools/eidnara-reduce";
 import { createEidnaraSearchTools } from "../tools/eidnara-search";
 import { untilAPause } from "../tools/light-descriptions";
@@ -29,6 +31,8 @@ export function createToolRegistry(args: {
     directory: string;
     /** The directory of each session, by its id, that OpenCode has named. */
     named: ReadonlyMap<string, string>;
+    /** The directory that each session's calls to OpenCode and its text go by, once it is held to one. */
+    pinned?: ReadonlyMap<string, string>;
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
     /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
@@ -36,6 +40,8 @@ export function createToolRegistry(args: {
     resolveSessionDirectory?: SessionDirectoryResolver;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
+    /** The loader's member, for `eidnara_search`. */
+    withholdsResults: boolean;
 }): Record<string, ToolDefinition> {
     const { pluginConfig, rustToolBackends } = args;
 
@@ -58,20 +64,34 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             summaries: compactionOff ? undefined : rustToolBackends.summaries,
+            withholdsResults: () => args.withholdsResults,
         }),
         ...createEidnaraMemoryTools({
             kernelClient,
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
-            // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted.
-            captureOff: (session, route) =>
-                (captureNoStands(pluginConfig, args.directory, args.named.get(session), route) &&
+            // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted. The
+            // session's own directory is asked, and not the tool's, which is the root of the checkout around it.
+            captureOff: (session) =>
+                (captureNoStands(
+                    pluginConfig,
+                    args.directory,
+                    args.named.get(session),
+                    args.pinned?.get(session),
+                ) &&
                     captureOffCause(pluginConfig)) ||
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
             namesPerson: pluginConfig.principal !== undefined,
         }),
     };
+    const memoryLeftOut = memoryToolLeftOut(pluginConfig);
+    if (memoryLeftOut) {
+        log(`[eidnara] ${memoryLeftOut}`);
+        delete allTools.eidnara_memory;
+        const { eidnara_note: note } = allTools;
+        note.description = withoutMemoryTool(note.description);
+    }
 
     const promptSurfaceRuntime =
         args.promptSurfaceRuntime ??
