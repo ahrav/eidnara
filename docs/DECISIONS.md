@@ -2033,7 +2033,8 @@ repository.
   first prompt on, unless that prompt's own `tools` allow it. One agent whose own entry allows the tool again keeps
   every session of the user's own as it was (ticket #2501). The daemon stores the rows of such a session's texts all
   the same and renders no tag of them, so that the message typed last is carried behind a summary, a large image stays
-  and old reasoning is cleared by the age of its tag, as with the tool. The same holds for a session of the user's own
+  and old reasoning is cleared by the age of its tag, as with the tool; a message whose texts tell of a secret only
+  together stores no text there and is not carried. The same holds for a session of the user's own
   whose first prompt took the tool by its own `tools`. A session that gets the agent's drops alone stores no row.
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
   map shows it. The guidance told such a subagent to call a tool that it did not have. OpenCode's configuration is the
