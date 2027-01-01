@@ -1395,7 +1395,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below), or the first queued of all where each has had three; a source that has had three is read and extracted only where each source of the window has.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below). Where each has had three, it is the one whose last dispatch is longest ago, and of several dispatched together the first queued; one whose last dispatch is dated ahead of the host's clock goes before them. A source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
