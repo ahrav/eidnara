@@ -2080,8 +2080,10 @@ says so.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
-  a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
-  integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
+  a record that the product's explicit memory tools write, and the label `inferred` from its write on, or `outdated`
+  where its `rationale` has the form of a record of ended work, or of a statement that a later one replaced or made moot,
+  that this section's item on that label names.
+  The product's integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
   that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
   given can quote up to 240 characters of the record's summary. The build protects a record approved as the user's own
@@ -2198,6 +2200,16 @@ says so.
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
+- The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
+  memory that the product captured as work in progress of the user's own and that a later statement of the user ended
+  while it was approved, as a remark that it is finished or a cancellation, is served with `outdated` and not with
+  `inferred`, and so is a statement of the user that was approved until the product's review of a session recorded
+  that a later message of the user replaced it or made it moot. The gateway decides this label from the record's own
+  stored text, by the form of the record that the product's capture writes, behind the lookup of its key. For such a
+  memory this replaces what the sections above say of `inferred` for an approval that was withdrawn and of `outdated`
+  as the mark of a stale record; the caller's action for the word stands: use it as history, and look for the current
+  fact. Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its
+  place, so a caller that meets the label looks for the current fact with a Find.
 
 ## Deployment
 
@@ -2396,7 +2408,9 @@ says so.
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
-  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
+  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
+  `outdated` where it is work that was ended or a statement that a later one replaced or made
+  moot.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
   stops at a record that was erased since in the workspace that it is imported into, under the same data root, where the
