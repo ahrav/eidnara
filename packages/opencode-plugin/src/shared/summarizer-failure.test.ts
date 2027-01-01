@@ -338,6 +338,41 @@ describe("summarizerNotice", () => {
             ).toBe(text("Pi", ["openai/gpt-6", "unusable_answer"]));
     });
 
+    // Rejects a text that leaves out whose limit it was, what it costs, or that another model of the provider meets it too,
+    // and one that takes a number for a limit that is none or that stands beside another cause.
+    it("names the limit of OpenCode's that ended the wait for a model, and no other number", () => {
+        const model = "anthropic/claude-opus-5-5";
+        const failure = { model, cause: "unavailable", harness_limit_ms: 30000 };
+        const notice = summarizerNotice({ model_failures: [failure] }, "OpenCode");
+        expect(notice?.short).toBe(
+            "Last summary failed: anthropic/claude-opus-5-5 gave no answer within OpenCode's limit of 30000 ms",
+        );
+        expect(notice?.text).toBe(
+            "The last try to summarize this session failed. `anthropic/claude-opus-5-5` gave no answer within the " +
+                "30000 ms that `options.timeout` of its provider in OpenCode's configuration gives a whole request, so " +
+                "Eidnara ended the call. The provider can bill such a call, and its summary is lost. Eidnara tries again " +
+                "by itself, with a shorter part where it can. To give a summary more time, raise that limit or take it " +
+                "out, and start OpenCode again; it holds for every model of that provider. Or choose another model with " +
+                "`eidnara setup`.",
+        );
+        const plain = text("OpenCode", [model, "unavailable"]);
+        for (const harness_limit_ms of [0, "1", 1.5, 600_000, -1, null, true])
+            expect(
+                summarizerNotice({ model_failures: [{ ...failure, harness_limit_ms }] }, "OpenCode")
+                    ?.text,
+                String(harness_limit_ms),
+            ).toBe(plain as string);
+        for (const cause of ["refused", "unknown", "too_long"])
+            expect(
+                summarizerNotice({ model_failures: [{ ...failure, cause }] }, "OpenCode")?.text,
+            ).toBe(text("OpenCode", [model, cause]) as string);
+        // Two models of one run, the second with an outage: that Eidnara tries again is said once.
+        const outage = { model: "openai/gpt-6", cause: "unavailable" };
+        const both = summarizerNotice({ model_failures: [failure, outage] }, "OpenCode")?.text;
+        expect(both?.split("Eidnara tries again by itself").length).toBe(2);
+        expect(both).toContain("with a shorter part where it can. To give a summary more time");
+    });
+
     // Rejects a text that sends the user to a model with more room, which would be sent no more.
     it("names the bound of a request where the part was over it, and no other model", () => {
         const failure = { model: "openai/gpt-6", cause: "too_long", over_host_bound: true };
@@ -481,6 +516,15 @@ describe("summarizerNotice", () => {
         const answered = summarizerDoctorText(failed, "OpenCode", chain);
         expect(answered).toContain("gave no answer in time");
         expect(answered).not.toContain("you moved");
+        // The daemon's report has the cause alone, so the doctor names the limit of OpenCode's as what it can have been.
+        const limit =
+            " Or a limit of your own ended the call, `options.timeout` of that provider in OpenCode's configuration: `/eidnara-status` in that session names it then.";
+        expect(answered).toEndWith(`Or choose another model with \`eidnara setup\`.${limit}`);
+        const inPi = { pi: failed.opencode };
+        expect(summarizerDoctorText(inPi, "Pi", chain)).toBe(
+            answered?.replace(limit, "").replace("of OpenCode", "of Pi"),
+        );
+        expect(named).not.toContain("a limit of your own");
         const uncalled = [{ position: 1, cause: "harness_unavailable" }];
         const refused = summarizerDoctorText(
             { opencode: { model_chain_digest, models: uncalled } },

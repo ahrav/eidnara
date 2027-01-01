@@ -65,6 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { requestTimeouts } from "../../shared/provider-address";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -8632,6 +8633,46 @@ describe("eidnara hook", () => {
             await hook["experimental.chat.messages.transform"]({}, { messages });
             const pass = fake.calls.find((call) => call.method === "transform");
             expect(pass?.body).toMatchObject({ memory_enabled: sent });
+        }
+    });
+
+    // Rejects a plugin that sends a limit which OpenCode takes for none, one of a provider that the daemon never calls, or
+    // an empty member where OpenCode sets no limit, which would change the bytes of a request that has none today.
+    it("sends OpenCode's limit on a whole request for each provider that the daemon calls, and no other value", async () => {
+        useTempDataHome("hook-provider-timeouts-");
+        const limit = (timeout: unknown) => ({
+            options: { timeout, baseURL: "https://a.example" },
+        });
+        const four = {
+            anthropic: limit(1500),
+            openai: limit(false),
+            google: limit(1e21),
+            "amazon-bedrock": { options: {} },
+            mistral: limit(2000),
+        };
+        const none = { openai: limit(0), google: limit(1.5), anthropic: limit("1500") };
+        const cases = [
+            [{ provider: four }, { anthropic: 1500 }],
+            [
+                { provider: { ...four, google: limit(2 ** 53 - 1) } },
+                { anthropic: 1500, google: 2 ** 53 - 1 },
+            ],
+            [{ provider: none }, undefined],
+            [{ provider: "anthropic" }, undefined],
+            [undefined, undefined],
+        ] as const;
+        for (const [at, [joined, sent]] of cases.entries()) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const liveSessionState = createLiveSessionState();
+            liveSessionState.modelLimits.requestTimeouts = () => requestTimeouts(joined);
+            const deps = createDeps({ rustModeModuleClient: fake.client, liveSessionState });
+            const hook = requireHook(createEidnaraHook(deps));
+            const messages = installOneRawMessage(`ses-provider-timeouts-${at}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const body = fake.calls.find((call) => call.method === "transform")?.body;
+            expect(body).toMatchObject({ memory_enabled: true });
+            expect((body as Record<string, unknown>).provider_timeouts_ms).toEqual(sent);
+            expect(Object.hasOwn(body as object, "provider_timeouts_ms")).toBe(sent !== undefined);
         }
     });
 

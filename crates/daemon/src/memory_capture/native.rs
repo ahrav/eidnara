@@ -631,7 +631,12 @@ impl HandlerCore {
         Some(settlements)
     }
 
-    fn native_capture_work(&self, store: Arc<MemoryStore>, binding: SessionBinding) -> CaptureWork {
+    fn native_capture_work(
+        &self,
+        store: Arc<MemoryStore>,
+        binding: SessionBinding,
+        route: RouteHandle,
+    ) -> CaptureWork {
         let waits = self
             .native_capture
             .lock()
@@ -661,6 +666,7 @@ impl HandlerCore {
             native: Arc::clone(&self.native_capture),
             reader: binding.reader(),
             binding,
+            route,
             cancel: self.cancel.clone(),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             source_capture: Arc::clone(&self.source_capture),
@@ -824,7 +830,7 @@ impl HandlerCore {
             .capture_consent
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
-        let mut work = self.native_capture_work(store, binding);
+        let mut work = self.native_capture_work(store, binding, channel);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -1143,7 +1149,7 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let work = self.native_capture_work(store, binding);
+        let work = self.native_capture_work(store, binding, channel);
         let output = output.map(str::to_owned);
         let error = error.map(str::to_owned);
         // A stale reply cannot publish against a successor: the reservation

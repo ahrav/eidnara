@@ -7,6 +7,7 @@ import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
 } from "./features/context/project-identity";
+import * as sessionHooks from "./plugin/hooks/create-session-hooks";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import {
@@ -77,6 +78,29 @@ describe("RPC server project gate in the plugin entry", () => {
         try {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
         } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    // Rejects an entry that hands the passes no limit, and one that reads the configuration once where a plugin behind
+    // this one changes the object that OpenCode handed to both.
+    test("the passes read OpenCode's limits from the configuration as it stands at each pass", async () => {
+        __setProjectIdentityTestHooks({ homeDirectory: () => join(tmpdir(), "not-the-project") });
+        writeFileSync(
+            join(directory, "opencode.json"),
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const made = spyOn(sessionHooks, "createSessionHooksAsync");
+        const hooks = await (await freshPluginServer())({ directory, client: fakeClient() });
+        try {
+            const limits = made.mock.calls[0]?.[0].liveSessionState.modelLimits;
+            const config = { provider: { anthropic: { options: { timeout: 1500 } } } };
+            await (hooks.config as (config: unknown) => Promise<void>)(config);
+            expect(limits?.requestTimeouts?.()).toEqual({ anthropic: 1500 });
+            config.provider.anthropic.options.timeout = 900;
+            expect(limits?.requestTimeouts?.()).toEqual({ anthropic: 900 });
+        } finally {
+            made.mockRestore();
             await disposeInstance(hooks, directory);
         }
     });

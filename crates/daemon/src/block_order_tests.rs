@@ -2708,6 +2708,96 @@ async fn a_row_whose_mark_left_the_read_window_is_not_asked_about_again() {
     assert_eq!(calls[0].prompt, numbered(&[convention(1)]));
 }
 
+/// A project whose writer's summarizer chain is one model of OpenAI's.
+async fn project_of_openai() -> (Handler, Arc<ProducerState>, tempfile::TempDir, PathBuf) {
+    let (handler, producer, dir, project) = project().await;
+    let config = DaemonConfig {
+        model_chain: vec!["openai/model".to_owned()],
+        ..capture_config()
+    };
+    bind(&handler, WRITER, &project, "writer", config);
+    seed(&handler, &project, 0..1);
+    (handler, producer, dir, project)
+}
+
+/// A pass of the writer's session under `limits`, a `provider_timeouts_ms`, and whether it was served.
+async fn writer_pass(handler: &Handler, limits: Option<Value>) -> bool {
+    let mut pass = request_with_usage(vec![ck("w1", 1, "hello")], 100, 200_000);
+    pass["session_id"] = json!("writer");
+    if let Some(limits) = limits {
+        pass["provider_timeouts_ms"] = limits;
+    }
+    let route = test_route(WRITER);
+    let answered = handler.handle_transform_applied_for_test(route, pass).await;
+    matches!(answered, PreparedOutcome::Response(_))
+}
+
+/// A call waits for the smaller of its own 90 seconds and the limit that the latest pass of its route brought for the model's provider. A pass without the field takes the limit back, and one that does not decode leaves it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_waits_no_longer_than_the_limit_of_its_routes_latest_pass() {
+    let limits = || Some(json!({"openai": 20_000, "anthropic": 5}));
+    let cases = [
+        (vec![limits()], 20),
+        (vec![limits(), None], 90),
+        (vec![limits(), Some(json!({"openai": 0}))], 20),
+        (vec![Some(json!({"anthropic": 5}))], 90),
+    ];
+    for (passes, most) in cases {
+        let (handler, producer, _dir, _project) = project_of_openai().await;
+        script(&producer, "1 standing\n");
+        let mut served = Vec::new();
+        for pass in &passes {
+            served.push(writer_pass(&handler, pass.clone()).await);
+        }
+        let decodes = |pass: &Option<Value>| *pass != Some(json!({"openai": 0}));
+        let expected: Vec<bool> = passes.iter().map(decodes).collect();
+        assert_eq!(served, expected, "{passes:?}");
+        drained_next(&handler).await;
+        settle(&handler).await;
+        let waits = producer.await_timeouts.lock().unwrap().clone();
+        assert_eq!(waits.len(), 1, "{passes:?}");
+        let (most, least) = (Duration::from_secs(most), Duration::from_secs(most - 5));
+        assert!(
+            waits[0] <= most && waits[0] > least,
+            "{passes:?}: {waits:?}"
+        );
+    }
+}
+
+/// The limit counts from the call's beginning, as the 90 seconds do: behind a connect of 15 seconds a limit of 20 leaves the reply five, and a reply that does not come ends the call as `timed_out` 20 seconds after it began.
+#[tokio::test(flavor = "current_thread")]
+async fn a_calls_limit_counts_from_its_connect() {
+    let (handler, producer, _dir, project) = project_of_openai().await;
+    assert!(writer_pass(&handler, Some(json!({"openai": 20_000}))).await);
+    producer.block_connect.store(true, Ordering::SeqCst);
+    producer.block_output.store(true, Ordering::SeqCst);
+    tokio::time::pause();
+    let began = tokio::time::Instant::now();
+    drained_next(&handler).await;
+    tokio::time::sleep_until(began + Duration::from_secs(15)).await;
+    assert_eq!(connects(&producer), 1, "the run has reached its connect");
+    producer.block_connect.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    while handler.block_order.failed().is_empty() {
+        assert!(began.elapsed() < Duration::from_secs(120), "the call ends");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let waited = began.elapsed();
+    tokio::time::resume();
+    assert_eq!(handler.block_order.failed(), ["timed_out"]);
+    assert!(
+        waited >= Duration::from_secs(20) && waited < Duration::from_secs(21),
+        "{waited:?}"
+    );
+    let waits = producer.await_timeouts.lock().unwrap().clone();
+    assert_eq!(waits.len(), 1, "the reply was waited for");
+    assert!(
+        waits[0] <= Duration::from_secs(5) && waits[0] > Duration::from_secs(4),
+        "{waits:?}"
+    );
+    assert!(stored_marks(&handler, &project).is_empty());
+}
+
 /// One wait covers a call's connect, its start, and its reply. A call held
 /// at its connect ends as `timed_out` 90 seconds after it began, with no
 /// model call. A call whose connect took 30 seconds and whose start took

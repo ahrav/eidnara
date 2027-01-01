@@ -465,6 +465,7 @@ fn history_summarizer_bound() -> usize {
         cause => IDENT;
         content_filter => OMITTED_FALSE;
         over_host_bound => OMITTED_FALSE;
+        harness_limit_ms => U32;
     }));
     let model_failures = object(&inventory!(timeline::ModelFailures {
         model_chain_digest => digest;
@@ -633,6 +634,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
                 timeline::ModelFailure {
                     content_filter: true,
                     over_host_bound: true,
+                    harness_limit_ms: Some(u32::MAX),
                     ..timeline::ModelFailure::new(
                         &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
                         timeline::ModelFailureCause::ProviderUnsupported,

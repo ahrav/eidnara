@@ -510,6 +510,21 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
 }
 
 /**
+ * What OpenCode's `configuration` gives a whole request to each provider that the daemon calls, in milliseconds:
+ * `provider.<id>.options.timeout` where that is a whole number above 0. OpenCode takes `false` for no limit and starts
+ * with no configuration that has 0, so neither is a limit here, and no other option of a provider is read. `undefined`
+ * where no provider has one.
+ */
+export function requestTimeouts(configuration: unknown): Record<string, number> | undefined {
+    const limits = MODEL_EXECUTION_PROVIDERS.flatMap((provider) => {
+        const options = member(member(member(configuration, "provider"), provider), "options");
+        const limit = member(options, "timeout");
+        return Number.isSafeInteger(limit) && Number(limit) > 0 ? [[provider, limit]] : [];
+    });
+    return limits.length > 0 ? Object.fromEntries(limits) : undefined;
+}
+
+/**
  * The source of an OpenCode instance. `read` asks `config.providers()`, and `found` takes each answer with the number
  * of its request: an answer counts however late it comes, but not behind that of a later request. One that is slow or
  * fails is asked again with the next call, since it would cost a user who moved nothing the whole session otherwise. An

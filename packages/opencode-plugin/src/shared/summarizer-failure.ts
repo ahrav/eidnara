@@ -46,6 +46,8 @@ interface Failure {
     readonly content_filter?: boolean;
     /** Whether the request was over the host's bound, so that no model was asked. */
     readonly over_host_bound?: boolean;
+    /** The limit in milliseconds that OpenCode sets on a whole request to the provider, where the wait ended at it. */
+    readonly harness_limit_ms?: number;
 }
 
 /** A run of the model chain with this digest that gave no summary: each model by its place, from 1, and why. */
@@ -194,6 +196,18 @@ const OVER_HOST_BOUND: Words = {
     step: () => TRIES_SHORTER,
     otherModel: false,
 };
+/** The wait for a model ended at `ms`, which OpenCode's configuration gives a whole request to the model's provider. */
+const limited = (ms: number): Words => ({
+    short: (model) => `${model} gave no answer within OpenCode's limit of ${ms} ms`,
+    fact: (model) =>
+        `${model} gave no answer within the ${ms} ms that \`options.timeout\` of its provider in OpenCode's configuration gives a whole request, so Eidnara ended the call. The provider can bill such a call, and its summary is lost.`,
+    step: () =>
+        `${TRIES_SHORTER}. To give a summary more time, raise that limit or take it out, and start OpenCode again; it holds for every model of that provider`,
+    otherModel: true,
+});
+/** Whether `ms` is a limit as the daemon reports one: whole milliseconds under its own ten minutes. */
+const isLimit = (ms: unknown): ms is number =>
+    Number.isSafeInteger(ms) && 0 < Number(ms) && Number(ms) < 600_000;
 
 /**
  * Shown once in a session of which eight runs of the summarizer in a row gave no summary, whatever the cause was. The
@@ -247,6 +261,7 @@ function parseFailures(failures: unknown): Failure[] {
                       cause: failure.cause,
                       content_filter: failure.content_filter === true,
                       over_host_bound: failure.over_host_bound === true,
+                      harness_limit_ms: failure.harness_limit_ms,
                   },
               ]
             : [],
@@ -369,7 +384,7 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
 }
 
 function byName(
-    { model, cause, content_filter, over_host_bound }: Failure,
+    { model, cause, content_filter, over_host_bound, harness_limit_ms: limit }: Failure,
     moved: MovedAddresses,
     host: SummarizerHost,
     isNamedDaemon = false,
@@ -389,7 +404,9 @@ function byName(
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
     const told = over_host_bound ? OVER_HOST_BOUND : content_filter ? FILTERED : undefined;
-    return { name, quoted: `\`${name}\``, variable, words: told ?? codex ?? wordsOf(cause) };
+    // The limit stands beside `unavailable` alone, and any other value of it says nothing.
+    const held = cause === "unavailable" && isLimit(limit) ? limited(limit) : codex;
+    return { name, quoted: `\`${name}\``, variable, words: told ?? held ?? wordsOf(cause) };
 }
 
 function byPlace(position: number, cause: string): NamedFailure {
@@ -526,10 +543,15 @@ export function summarizerDoctorText(
         host,
         names === chain ? lead : `${lead} ${unnamed}`,
     )?.text;
+    const has = (named: string) => run.models.some(({ cause }) => cause === named);
     // The cause of a session with another credential, or another address, than the daemon's.
-    return run.models.some(({ cause }) => cause === "credential_missing")
+    const moved = has("credential_missing")
         ? `${text} Or ${host} calls that provider at an address that you moved, which the daemon does not use: \`/eidnara-status\` in that session names it then.`
         : text;
+    // The daemon's report has the cause alone, and a call that a limit of the user's ended gave no answer in time.
+    return host === "OpenCode" && has("unavailable")
+        ? `${moved} Or a limit of your own ended the call, \`options.timeout\` of that provider in OpenCode's configuration: \`/eidnara-status\` in that session names it then.`
+        : moved;
 }
 
 /** What the user can do about `failures`, each sentence once and the restart behind the last step that needs it. */

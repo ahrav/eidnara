@@ -3268,6 +3268,8 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
+    /// The route that the work came by. A judging of the block order goes by the limits that it keeps.
+    route: RouteHandle,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
@@ -3508,6 +3510,7 @@ impl CaptureWork {
             model: model.to_owned(),
             rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
+            limit: self.judging.limit_of(self.route, model),
         });
     }
 }

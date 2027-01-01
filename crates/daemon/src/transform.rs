@@ -1007,6 +1007,40 @@ impl WindowCoverage {
     }
 }
 
+/// The providers whose models the daemon calls for an OpenCode session, which `provider_timeouts_ms` can name.
+const CALLED_PROVIDERS: [&str; 4] = ["anthropic", "openai", "google", "amazon-bedrock"];
+
+/// `provider_timeouts_ms` of a transform request: the limit in milliseconds that the consumer's harness sets on a whole request to each of [`CALLED_PROVIDERS`], in their order. A member of another name is passed over, so the four are all that a route keeps.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "BTreeMap<String, Value>")]
+pub struct ProviderTimeouts([Option<u64>; 4]);
+
+impl TryFrom<BTreeMap<String, Value>> for ProviderTimeouts {
+    type Error = &'static str;
+
+    fn try_from(members: BTreeMap<String, Value>) -> Result<Self, Self::Error> {
+        let in_bounds = |limit: &u64| (1..=crate::edit_recipe::MAX_SAFE_INTEGER).contains(limit);
+        let mut limits = Self::default();
+        for (limit, provider) in limits.0.iter_mut().zip(CALLED_PROVIDERS) {
+            let Some(member) = members.get(provider) else {
+                continue;
+            };
+            let millis = member.as_u64().filter(in_bounds);
+            *limit = Some(millis.ok_or("a limit is no integer from 1 to 2^53 - 1")?);
+        }
+        Ok(limits)
+    }
+}
+
+impl ProviderTimeouts {
+    /// The limit for a call of `model`, which is named `provider/id`.
+    pub(crate) fn of(&self, model: &str) -> Option<std::time::Duration> {
+        let provider = model.split_once('/')?.0;
+        let at = CALLED_PROVIDERS.iter().position(|name| *name == provider)?;
+        self.0[at].map(std::time::Duration::from_millis)
+    }
+}
+
 /// The host resolves context geometry into a shape shared by OpenCode and Claude Code.
 /// `derivation` records the rule and numeric inputs used to calculate the geometry.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1084,6 +1118,9 @@ pub struct TransformRequest {
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
     pub memory_enabled: bool,
+    /// What the consumer's harness gives a whole request to each provider, for the model calls that the daemon makes behind this pass.
+    #[serde(skip)]
+    pub provider_timeouts: ProviderTimeouts,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
     #[serde(
         default = "default_auto_search_score_threshold",
@@ -1296,6 +1333,8 @@ struct TransformRequestWire {
     auto_search_enabled: bool,
     #[serde(default = "default_memory_enabled")]
     memory_enabled: bool,
+    #[serde(default, rename = "provider_timeouts_ms")]
+    provider_timeouts: ProviderTimeouts,
     #[serde(default = "default_auto_search_score_threshold")]
     auto_search_score_threshold: f64,
     #[serde(default = "default_auto_search_min_prompt_chars")]
@@ -1412,6 +1451,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             effective_execute_threshold: wire.effective_execute_threshold,
             auto_search_enabled: wire.auto_search_enabled,
             memory_enabled: wire.memory_enabled,
+            provider_timeouts: wire.provider_timeouts,
             auto_search_score_threshold: wire.auto_search_score_threshold,
             auto_search_min_prompt_chars: wire.auto_search_min_prompt_chars,
             terse_text_compression_enabled: wire.terse_text_compression_enabled,
@@ -16636,6 +16676,7 @@ pub(crate) mod tests {
             effective_execute_threshold: None,
             auto_search_enabled: true,
             memory_enabled: true,
+            provider_timeouts: ProviderTimeouts::default(),
             auto_search_score_threshold: DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
             auto_search_min_prompt_chars: 0,
             kind: "transform".to_string(),

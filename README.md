@@ -280,7 +280,8 @@ sessions, and a long session keeps working inside its context window where the h
   another reason than its length. Three count for more than one: a try that the provider's content filter ended,
   one that ended on a provider's error that can be about the content of the request, and a part over the 512 KiB that
   Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
-  so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
+  so the next one has half the room at once, and the note can come behind five. A try that your own limit in OpenCode
+  ended counts once, and the next one has half the room at once as well. A part that is shorter than that goes
   out whole again.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
@@ -2404,6 +2405,14 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
+
+If you set `provider.<id>.options.timeout` in OpenCode's configuration, that limit holds for Eidnara's own calls to the
+provider too. A summary may otherwise take ten minutes, and a sorting of your statements 90 seconds; where your limit is
+shorter, the daemon ends the call at it. The provider can bill a call that ends so, and its answer is lost. Eidnara then
+asks the next model that you named, if there is one. Otherwise the try counts as a failed one, the next try takes half
+as much, and what [What it does](#what-it-does) says of eight such tries holds. `/eidnara-status` names the limit. Give
+the provider more time if summaries fail for it, and start OpenCode again. `false` or no value sets no limit. In Pi
+there is no such limit.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that

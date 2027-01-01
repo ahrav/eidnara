@@ -211,6 +211,8 @@ pub(crate) struct Run {
     pub(crate) rooms: Vec<Room>,
     /// Whether capture is on by the user's own file at the moment, and which models that file names.
     pub(crate) consent: UserConsent<CaptureWord>,
+    /// What the harness of the run's route gives a whole request to the model's provider; a call's wait is no longer.
+    pub(crate) limit: Option<Duration>,
 }
 
 impl HandlerCore {
@@ -226,6 +228,16 @@ impl HandlerCore {
 }
 
 impl Starter {
+    /// The limit for a call of `model` that the latest pass of `route` brought, and none once the route is closed.
+    pub(crate) fn limit_of(
+        &self,
+        route: host_runtime::RouteHandle,
+        model: &str,
+    ) -> Option<Duration> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        bindings.by_route.get(&route)?.provider_timeouts.of(model)
+    }
+
     /// Runs the project's memory judging in the background.
     pub(crate) fn start(&self, mut run: Run) {
         let Some(slot) = self.judging.admit(run.project.digest()) else {
@@ -622,7 +634,8 @@ impl Run {
         let Some(session) = session_id(&self.project, batch) else {
             return Err(Failed::class("session_id_unavailable"));
         };
-        let deadline = tokio::time::Instant::now() + CALL_WAIT;
+        let wait = self.limit.map_or(CALL_WAIT, |limit| limit.min(CALL_WAIT));
+        let deadline = tokio::time::Instant::now() + wait;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let connect = factory.connect(
             &self.project_root,
