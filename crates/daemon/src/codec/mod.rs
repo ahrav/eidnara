@@ -310,6 +310,44 @@ mod tests {
         assert_eq!(first[2..4], repeats, "the second and the third of three");
     }
 
+    /// The encoder takes an answer of 48 messages or more in parts where there are two cores, and the
+    /// equal messages stand in different ones.
+    #[test]
+    fn a_repeat_is_counted_over_the_whole_answer_and_by_every_part_of_the_message() {
+        let of_two_parts = |second: &str| {
+            let mut message = WireMessage::synthetic_user_text("");
+            *message.content_mut() = ["the same", second]
+                .map(|text| WireBlock::bare(BlockKind::Text { text: text.into() }))
+                .into();
+            message
+        };
+        let rows = Vec::from_iter((0..48).map(|row| {
+            json!({ "info": { "id": format!("msg_{row}"), "role": "user" },
+                "parts": [{ "type": "text", "text": "a stored prompt" }] })
+        }));
+        let decoded = decode_opencode(&rows);
+        let ids = |output: &[WireMessage]| {
+            let answer = encode_opencode_with_session(output, &decoded.sidecar, Some("ses"), None);
+            Vec::from_iter(
+                answer
+                    .into_iter()
+                    .map(|message| message["info"]["id"].clone()),
+            )
+        };
+        let [one, other] = ["one", "other"].map(|second| ids(&[of_two_parts(second)]).remove(0));
+        assert_ne!(one, other);
+
+        let mut output = vec![of_two_parts("one"), of_two_parts("other")];
+        output.extend(decoded.messages.iter().map(|message| message.ck.clone()));
+        output.push(of_two_parts("one"));
+        let answer = ids(&output);
+        let again = json!(format!("{}:2", one.as_str().unwrap()));
+        assert_eq!(
+            [&answer[0], &answer[1], &answer[50]],
+            [&one, &other, &again]
+        );
+    }
+
     #[test]
     fn fresh_boundary_prefix_does_not_borrow_persisted_synthetic_meta() {
         let session_id = "ses_persisted_synthetic";

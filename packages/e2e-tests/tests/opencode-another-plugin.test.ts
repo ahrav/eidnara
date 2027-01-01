@@ -250,7 +250,7 @@ describe.skipIf(!prereqs.ok)(
             try {
                 await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
                 const sessionId = await h.createSession();
-                /** The requests behind a fold, which is what takes the first prompt out of them. */
+                /** The requests from the first fold on, which is what takes the first prompt out of them. */
                 const folded: { role?: string; content?: unknown }[][] = [];
                 let turn = 0;
                 while (folded.length < 3 && turn < 40) {
@@ -261,7 +261,10 @@ describe.skipIf(!prereqs.ok)(
                     const requests = h.mainRequests().slice(cursor);
                     if (requests.length === 0) throw new Error(`turn ${turn} sent no request`);
                     for (const { body } of requests)
-                        if (!JSON.stringify(body.messages).includes(FIRST_PROMPT))
+                        if (
+                            folded.length > 0 ||
+                            !JSON.stringify(body.messages).includes(FIRST_PROMPT)
+                        )
                             folded.push(body.messages as (typeof folded)[number]);
                 }
                 const calls = readFileSync(record, "utf8")
