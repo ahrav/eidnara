@@ -2062,7 +2062,7 @@ says so.
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
   a record that the product's explicit memory tools write, and the label `inferred` from its write on, or `outdated`
-  where its `rationale` has the form of a record of ended or replaced work, or of a statement that a later one made moot,
+  where its `rationale` has the form of a record of ended work, or of a statement that a later one replaced or made moot,
   that this section's item on that label names.
   The product's integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
   without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
