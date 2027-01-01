@@ -1,7 +1,9 @@
 //! The user's switch of capture, as one answer for every session.
 //!
 //! What is said while capture is off is not read later either, whichever session it was said in, and a harness offers
-//! again what a session said before. So the daemon keeps one mark for the user ([`memory_store::CaptureMark`]): when
+//! again what a session said before. A part of the portable contract's gateway bears the time at which it was handed in, so
+//! there the host has to hold back what was said under a no.
+//! So the daemon keeps one mark for the user ([`memory_store::CaptureMark`]): when
 //! capture was last seen off, and behind that, when it came on again. Each session, and each fork of one, is read from
 //! that time on. A yes also reads nothing that bears a time at or before the last change of the file, whether or not a look
 //! met a no ahead of it. That time stands in the look's answer alone, since a time in the mark leaves every message that
@@ -38,7 +40,7 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::STORE_JOBS;
-use crate::{now_ms, respond};
+use crate::{SessionBinding, now_ms, respond};
 
 /// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
 pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
@@ -123,9 +125,12 @@ impl CaptureWord {
     }
 
     /// What a call of capture answers where this is no yes. A file that gives no object has said nothing of what the user
-    /// wants, so the answer tells it, and a harness can tell the user. A store that fails is no wish of the user's.
-    pub(crate) fn refusal(&self) -> PreparedOutcome {
+    /// wants, so the answer tells it, and a harness can tell the user. A store that fails is no wish of the user's. Nor is a
+    /// file that gives no answer in time, which an observational route is told apart: a contract host takes `disabled` for
+    /// the user's no and asks no more.
+    pub(crate) fn refusal(&self, binding: &SessionBinding) -> PreparedOutcome {
         respond(match self {
+            Self::Unanswered if binding.is_observational() => json!({"state":"unavailable"}),
             Self::No { unread: true } => json!({"state":"disabled","unread":true}),
             Self::Failed => json!({"state":"store_failed"}),
             _ => json!({"state":"disabled"}),

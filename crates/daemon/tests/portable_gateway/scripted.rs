@@ -6155,7 +6155,7 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
         let both = json!([
-            {"source": "memory", "operations": ["find", "read", "write"]},
+            {"source": "memory", "operations": ["find", "read", "capture", "write"]},
             {"source": "host_records", "operations": ["find"], "candidates": true},
         ]);
         assert_eq!(bound["capabilities"], both, "{text}");
