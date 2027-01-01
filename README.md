@@ -2024,7 +2024,8 @@ ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp_
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. Where a script in Pi calls a listed tool, as scripts call a server's tools there unless you set it
 otherwise, all that the script prints counts as that tool's result. While you list any tool, so does the output of a
-script whose calls Pi did not record in full. In Pi, a
+script whose calls Pi did not record in full. Another Pi extension of yours that takes the record of a script's calls out
+of its result takes this away for that result. In Pi, a
 command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
 ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
@@ -2052,7 +2053,8 @@ answer, in a later answer or a later tool call, or what a tool that is not liste
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
 such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
-`codemode` too where your scripts do that. A summary that Pi or
+`codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
+output. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
@@ -2060,8 +2062,9 @@ Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMEN
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
-stores nothing). Where Eidnara summarizes the session, a later request for which it renders the history anew brings the
-newest list from the messages that no summary covers, unless that list was written in an answer that is withheld.
+stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
+which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
+script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

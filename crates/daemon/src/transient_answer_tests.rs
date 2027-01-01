@@ -2935,7 +2935,7 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
 }
 
 /// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
-/// its calls nor the to-do list that Pi keeps beside the result.
+/// its calls nor the to-do list that Pi keeps beside the result, or in the record of what the to-do tool called.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_an_answer() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
@@ -2946,6 +2946,8 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
                 rows[3]["message"]["content"][1]["text"] = big.clone();
                 rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
                 rows[4]["message"]["details"] = json!({ "todos": big });
+                let call = json!({ "name": "other", "arguments": { "todos": big }, "error": big });
+                rows[4]["message"]["nestedCalls"] = json!({ "calls": [call], "complete": true });
             } else {
                 rows[2]["parts"][2]["text"] = big.clone();
                 rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });

@@ -1068,8 +1068,9 @@ describe("a tool's details that are no plain JSON", () => {
     ])("keep no message from the daemon, and stay in Pi's: %s", async (_, details) => {
         calls = 0;
         const nestedCalls = { calls: [{ id: "c1/1", name: "mcp__made__ledger" }], complete: true };
-        const { details: none, ...told } = { ...toolResult("c1"), nestedCalls, details };
-        const messages: Json[] = [user("one"), toolCall("c1"), { ...told, details }, user("two")];
+        const told = { ...toolResult("c1"), nestedCalls };
+        const printed: Json = { ...structuredClone(told), details };
+        const messages: Json[] = [user("one"), toolCall("c1"), printed, user("two")];
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],
             transform: [rawReply],
@@ -1092,7 +1093,26 @@ describe("a tool's details that are no plain JSON", () => {
         for (const [index, message] of messages.entries())
             expect(result.messages?.[index]).toBe(message);
         expect(calls).toBe(0);
-        expect(none).toBe(details);
+        expect(printed.details).toBe(details);
+    });
+
+    // Rejects a row that leaves the record out where Pi's message and its entry are one, as they are in any session.
+    it("leave the record of calls beside them where they are plain", async () => {
+        const call = { id: "c1/1", name: "mcp__made__ledger", status: "ok" };
+        const printed = { ...toolResult("c1"), nestedCalls: { calls: [call], complete: true } };
+        const messages: Json[] = [user("one"), toolCall("c1"), { ...printed, details: {} }];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const pass = passOver(branchOver(messages), [...messages]);
+        await transformOver(transport.client, pass.branch).run(pass);
+        const [, , row] = transport.calls.at(-1)?.body.native_messages as PiRow[];
+        expect(row?.type).toBe("message");
+        expect(row?.message.nestedCalls).toEqual({
+            calls: [{ id: "c1/1", name: "mcp__made__ledger", status: "ok" }],
+            complete: true,
+        });
     });
 
     // Rejects a pass that is refused for a note of another extension, whose row has a type though nobody has read it.
