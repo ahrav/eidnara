@@ -1119,6 +1119,43 @@ async fn a_delete_names_the_root_that_its_route_is_pinned_to() {
     assert_eq!(erased(&asked(daemon.project()).await), &done());
 }
 
+/// An erase of one record names the root that its route is pinned to, as a delete does. A link leads to one project
+/// when its caller looks and is turned to another ahead of the bind, so the route is pinned to the second. An erase
+/// that names the link, the spelling that the route was opened with, is refused with the second project's record as
+/// it stood; one that names the pinned root is taken.
+///
+/// Rejects an erase that is applied in the project that its route came to serve, under a name that led to another.
+#[tokio::test]
+async fn an_erase_names_the_root_that_its_route_is_pinned_to() {
+    let daemon = KernelDaemon::start().await;
+    let roots = tempfile::tempdir().unwrap();
+    let roots = std::fs::canonicalize(roots.path()).unwrap();
+    let [first, second, link] = ["first", "second", "link"].map(|name| roots.join(name));
+    for root in [&first, &second] {
+        std::fs::create_dir(root).unwrap();
+    }
+    std::os::unix::fs::symlink(&first, &link).unwrap();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&second, &link).unwrap();
+    let route = daemon.bind_root(9, &link).await;
+    let asked = async |root: &Path, key: &str, operation: Value| {
+        let request = commit_request(root, key, key, vec![operation]);
+        daemon.call_on(route, request).await
+    };
+    let written = asked(&second, "note", insert("note", "note")).await;
+    assert_eq!(state_kind(&written), "available", "{written}");
+    let tip = daemon.tip();
+    let refused = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    assert_eq!(asked(&link, "erase", erase("note")).await, refused);
+    assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
+    let taken = asked(&second, "erase", erase("note")).await;
+    assert_eq!(
+        (state_kind(&taken), left(daemon.data_home())),
+        ("available", 0),
+        "{taken}"
+    );
+}
+
 /// A decision admitted as explicit user text, which a `retire_decision` of the same route may not retire, goes with the
 /// project's others.
 #[tokio::test]
@@ -2152,6 +2189,15 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
     // The decision that the delete takes cites the copy, which stands behind the end of that citation too.
     cite(&store, "dec-note", &marks[5]);
     let stood = kept();
+    // Each of the two has rows of its own: the message's marks stand ahead of the document's.
+    for (table, mark) in ["observations", "object_registry", "evidence_meta"]
+        .into_iter()
+        .cycle()
+        .zip(&marks[..6])
+    {
+        let named = |line: &String| line.contains(mark.as_str());
+        assert!(stood.0[table].iter().any(named), "{table}: {mark}");
+    }
     let tables = [
         "observations",
         "evidence_meta",
