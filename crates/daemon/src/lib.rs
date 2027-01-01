@@ -3668,6 +3668,8 @@ struct LiveHistorySummarizerSession {
     wrapup_generation: Option<u64>,
     /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
     retired: CancellationToken,
+    /// When `retired` is cancelled too, for a session whose last route has closed and that has none by then.
+    ends_at: Option<tokio::time::Instant>,
     /// Set by the first Emergency95 pass that waits for this run, be it one that meets the run alive or the one that starts
     /// it with time left. No later pass waits for it at that place.
     waited_for: bool,
@@ -5473,12 +5475,14 @@ impl HandlerCore {
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
-            previous.and_then(|previous| {
+            let replaced = previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
                     .any(|candidate| candidate.session == previous.session);
                 (!still_bound).then_some(previous)
-            })
+            });
+            (replaced.iter()).for_each(|left| self.bound_routeless_run(left.session.clone()));
+            replaced
         };
         if let Some(previous) = replacement.as_ref() {
             self.clear_note_evaluation_capability_if_unbound(previous.kernel_project.root());
@@ -5799,8 +5803,11 @@ impl HandlerCore {
                     .any(|candidate| candidate.session == binding.session);
                 (!still_bound).then_some(binding.session.clone())
             });
+            (last_session_route.iter()).for_each(|left| self.bound_routeless_run(left.clone()));
             (removed, last_session_route)
         };
+        #[cfg(test)]
+        self.at_step("route_removed");
         if let Some(binding) = removed {
             self.clear_note_evaluation_capability_if_unbound(binding.kernel_project.root());
         }
@@ -5812,6 +5819,28 @@ impl HandlerCore {
             self.purge_session_state(&session, "route_teardown", &BTreeSet::new());
             self.release_c_heap_when_due();
         }
+    }
+
+    /// Retires the live run of `session`, whose last route has closed, [`history_summarizer::ROUTELESS_RUN_BOUND`] later,
+    /// where no route of it stands then and none has closed since. The caller holds the lock of the bindings and the wait
+    /// decides under it, so neither sees the other's half. The daemon's end ends the wait.
+    fn bound_routeless_run(&self, session: String) {
+        let due = tokio::time::Instant::now() + history_summarizer::ROUTELESS_RUN_BOUND;
+        let live = Arc::clone(&self.live_history_summarizer_sessions);
+        let mut runs = live.lock().expect("live history_summarizer mutex");
+        let is_alive = runs.get_mut(&session).map(|run| run.ends_at = Some(due));
+        drop(runs);
+        let (routes, cancel) = (Arc::clone(&self.bindings), self.cancel.clone());
+        let wait = async move {
+            let bound = tokio::time::sleep_until(due);
+            cancel.run_until_cancelled(bound).await?;
+            let held = |bound: &SessionBinding| bound.session == session;
+            let routes = routes.lock().expect("bindings mutex");
+            let runs = live.lock().expect("live history_summarizer mutex");
+            let run = runs.get(&session).filter(|run| run.ends_at == Some(due))?;
+            (!routes.values().any(held)).then(|| run.retired.cancel())
+        };
+        let _ = is_alive.and_then(|()| self.spawn_module_task(wait));
     }
 
     /// What `memory.capture` holds back on `channel`, where that route is still bound.
@@ -6593,6 +6622,7 @@ impl HandlerCore {
                 cancel: cancel.clone(),
                 wrapup_generation,
                 retired: retired.clone(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -29542,9 +29572,9 @@ mod tests {
                 "processed"
             );
         }
-        fn assert_waits(reply: &Value) {
+        fn assert_waits(reply: &Value, messages: usize) {
             assert_eq!(reply["state"], "pending", "{reply}");
-            assert_eq!(reply["pending"], 1, "{reply}");
+            assert_eq!(reply["pending"], messages, "{reply}");
             assert!(reply.get("lease").is_none(), "{reply}");
         }
         let state = Arc::new(ProducerState::default());
@@ -29582,11 +29612,14 @@ mod tests {
 
         bind(Vec::new());
         let first = capture("u1", "House rules:\n- squash before merging");
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
-            "accepted"
-        );
-        assert_waits(&claim(&handler).await);
+        let beside = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
+        for (message, waiting) in [(first, 1), (beside, 2)] {
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &message).await)["state"],
+                "accepted"
+            );
+            assert_waits(&claim(&handler).await, waiting);
+        }
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
@@ -29609,14 +29642,14 @@ mod tests {
         assert_eq!(work["system"], reading, "{work}");
         answer(&handler, &work, json!({"statements":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], changes, "{work}");
         assert_eq!(work["model"], "reader/model");
         answer(&handler, &work, json!({"changes":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
@@ -60504,6 +60537,7 @@ mod tests {
         assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
+    /// The answer comes inside the two minutes that the run has behind the close of its route, so it is stored.
     #[tokio::test(flavor = "current_thread")]
     async fn a_route_that_closes_without_a_delete_ends_no_run() {
         let producer = Arc::new(ProducerState::default());
@@ -60516,6 +60550,263 @@ mod tests {
         assert!(producer.cancels.lock().unwrap().is_empty());
         // An ordinary fold asks for the output that it asked for before its start had a gate.
         assert_eq!(*producer.output_bounds.lock().unwrap(), [32_000]);
+    }
+
+    /// Opens a route of `session` under `harness`, as a harness does that is back or that has the session open too.
+    fn open_route(handler: &Handler, dir: &tempfile::TempDir, channel: u16, opener: (&str, &str)) {
+        let (harness, session) = opener;
+        let project = dir.path().join("project");
+        let binding = binding_with_harness(project.to_str().unwrap(), harness, session);
+        handler.bind_route(test_route(channel), binding);
+    }
+
+    /// Moves the paused clock on by `time` and lets the tasks run that a timer woke.
+    async fn pass(time: Duration) {
+        tokio::time::advance(time).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Whether the run of `ses` was told to end as a retired one, or is over.
+    fn is_retired(handler: &Handler) -> bool {
+        let live = handler.live_history_summarizer_sessions.lock().unwrap();
+        live.get("ses").is_none_or(|run| run.retired.is_cancelled())
+    }
+
+    /// The harness is gone: the last route of the session closes and none comes back, while another session of the
+    /// project stays open. The run has two minutes more and is cancelled then at the runner. Its row rests for nothing
+    /// and names the reason, as the log does, and the pass of the next visit begins the run again.
+    #[test]
+    fn a_run_ends_two_minutes_behind_the_close_of_its_sessions_last_route() {
+        let name = stringify!(a_run_ends_two_minutes_behind_the_close_of_its_sessions_last_route);
+        let reason = "the session has had no route for 120s";
+        let reports = run_reports_of_a_child(name, || async {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir) = held_firing(&producer).await;
+            open_route(&handler, &dir, 8, ("daemon-test", "another"));
+            tokio::time::pause();
+            handler.unbind_route(test_route(7));
+            pass(Duration::from_millis(119_999)).await;
+            assert!(!is_retired(&handler), "the run has its two minutes");
+            pass(Duration::from_millis(2)).await;
+            assert!(is_retired(&handler), "the bound is a millisecond back");
+            tokio::time::resume();
+            join_transform_firing(&handler).await;
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+            let ended = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(ended.state, HistorySummarizerPhase::Idle);
+            assert_eq!(ended.failure_backoff_at_ms, None);
+            let told = ended.last_failure.unwrap_or_default();
+            assert!(told.ends_with(reason), "{told}");
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+            open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+            producer.block_output.store(false, Ordering::SeqCst);
+            let next = call_transform(&handler, big_messages()).await;
+            assert_eq!(next["history_summarizer"]["fired"], json!(true), "{next}");
+            join_transform_firing(&handler).await;
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        });
+        let Some(reports) = reports else { return };
+        let [ended, stored] = &reports[..] else {
+            panic!("{reports:?}")
+        };
+        assert!(
+            ended.starts_with("firing failed for ses: ") && ended.ends_with(reason),
+            "{ended}"
+        );
+        assert!(stored.starts_with("firing finished for ses: "), "{stored}");
+    }
+
+    /// A route of the session that stands when the two minutes are over keeps the run: one that came back a second
+    /// ahead of them, as behind a lost connection, and the route of a second harness that has the session open.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_route_of_the_session_that_stands_at_the_bound_keeps_the_run() {
+        for comes_back in [true, false] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir) = held_firing(&producer).await;
+            if !comes_back {
+                open_route(&handler, &dir, 8, ("opencode", "ses"));
+            }
+            tokio::time::pause();
+            handler.unbind_route(test_route(7));
+            pass(Duration::from_secs(119)).await;
+            if comes_back {
+                open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+            }
+            pass(Duration::from_secs(2)).await;
+            assert!(!is_retired(&handler), "comes back: {comes_back}");
+            tokio::time::resume();
+            producer.block_output.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            wait_for_idle(&store).await;
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            assert!(producer.cancels.lock().unwrap().is_empty());
+        }
+    }
+
+    /// The route of the session comes back and closes again inside the two minutes of its first close. The run has two
+    /// minutes from the later close: the wait behind the earlier one ends nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_has_two_minutes_from_the_later_close_of_a_route_that_came_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(40)).await;
+        handler.unbind_route(test_route(9));
+        pass(Duration::from_secs(119)).await;
+        assert!(!is_retired(&handler), "the first close is 219 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    }
+
+    /// A route that came back closes again in the moment in which the wait behind its first close comes due. The close
+    /// is held behind the removal of the route: the wait finds no route and the run's instant already the later one,
+    /// so it ends nothing, and the run has its two minutes from the later close.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wait_that_comes_due_inside_a_later_close_ends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(59)).await;
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        let held = Arc::clone(&gate);
+        question_and_act_tests::leave_at(&handler, "route_removed", move || {
+            held.wait();
+            held.wait();
+        });
+        let (core, runtime) = (Arc::clone(&handler.core), tokio::runtime::Handle::current());
+        let closing = std::thread::spawn(move || {
+            let _entered = runtime.enter();
+            core.unbind_route(test_route(9));
+        });
+        gate.wait();
+        pass(Duration::from_secs(2)).await;
+        let early = is_retired(&handler);
+        gate.wait();
+        closing.join().unwrap();
+        assert!(!early, "the wait behind the first close ended the run");
+        pass(Duration::from_secs(117)).await;
+        assert!(!is_retired(&handler), "the later close is 119 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// A route that came back is bound to another session, which takes the last route of the first as a close does. The
+    /// wait behind the first close ends nothing, and the run has two minutes from that bind.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bind_that_takes_a_sessions_last_route_gives_its_run_two_minutes() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(40)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "another"));
+        pass(Duration::from_secs(119)).await;
+        assert!(!is_retired(&handler), "the first close is 219 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the bind is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// The runner refuses the cancel of a run that the bound ends, so its model can still be at work. The row keeps
+    /// naming the run, and the pass of the next visit follows it again and begins no second one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_whose_cancel_the_runner_refuses_is_followed_again_and_not_begun_anew() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+        producer.cancel_errors.lock().unwrap().push_back(refused);
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_millis(120_002)).await;
+        tokio::time::resume();
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        let kept = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
+
+        open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+        let next = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            next["history_summarizer"]["no_fire"], "reattaching",
+            "{next}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
+    /// The bound falls into the second look of a run whose first wait timed out. The run ends there as in its first
+    /// wait, and the answer that comes behind the bound is stored nowhere.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_bound_ends_a_run_in_its_second_look_too() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(90)).await;
+        let timed_out = Err(HistorySummarizerProducerError::TimedOut);
+        producer.await_results.lock().unwrap().push_back(timed_out);
+        let held_again = Arc::clone(&producer);
+        *producer.on_await_output.lock().unwrap() = Some(Box::new(move || {
+            held_again.block_output.store(true, Ordering::SeqCst);
+        }));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_count(&producer.await_outputs, 2).await;
+        assert!(
+            !is_retired(&handler),
+            "the second look began inside the two minutes"
+        );
+        pass(Duration::from_secs(31)).await;
+        assert!(is_retired(&handler));
+        tokio::time::resume();
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(ended.failure_backoff_at_ms, None);
+    }
+
+    /// The daemon ends while a run has its two minutes: the wait ends with it, and the shutdown waits for none of them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_wait_behind_a_closed_route_ends_with_the_daemon() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        handler.unbind_route(test_route(7));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        join_transform_firing(&handler).await;
+        // The wait is the one tracked task that is left: a wait outside the tracker, or none, fails here.
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while handler.tasks.len() != 1 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        assert_eq!(handler.tasks.len(), 1);
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
+        let ended = <Handler as CompositeComponent>::shutdown(&handler);
+        let ended = tokio::time::timeout(Duration::from_secs(20), ended).await;
+        ended.expect("the shutdown waits for the wait").unwrap();
+        assert!(handler.tasks.is_empty());
     }
 
     /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
@@ -62490,6 +62781,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -62512,6 +62804,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -63339,6 +63632,29 @@ mod tests {
                 .lock()
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    /// The run of a wrapup has the same two minutes behind the close of its session's last route. It ends under the
+    /// reason of its fence, which holds by then: that close dropped the snapshot that the summary is stored under.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_run_of_a_wrapup_ends_two_minutes_behind_the_last_route_under_its_fences_reason() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_millis(119_999)).await;
+        assert!(!is_retired(&handler), "the run has its two minutes");
+        pass(Duration::from_millis(2)).await;
+        assert!(is_retired(&handler), "the bound is a millisecond back");
+        tokio::time::resume();
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        let told = ended.last_failure.unwrap_or_default();
+        assert!(
+            told.ends_with("generation changed before publication"),
+            "{told}"
         );
     }
 

@@ -2781,11 +2781,12 @@ async fn a_file_that_a_named_person_named_is_listed_in_her_sessions_alone() {
     );
 }
 
-/// A session that names nobody records a file for every reader, under the id and the receipt that it had before a
-/// record could be one person's. Each reader counts the sessions whose records it reads: the use in a named person's
-/// session adds to the count of her own next session alone.
+/// A session that names nobody records a file for the sessions that name nobody, under the id and the receipt that it had
+/// before a record could be one person's. Each reader counts the sessions whose records are its own: a named person's
+/// next session counts her session alone, and another person's lists nothing. Rejects a list that gives a person the
+/// record of a session with no name.
 #[tokio::test]
-async fn a_session_with_no_name_records_a_file_for_every_reader_under_the_same_id() {
+async fn a_session_with_no_name_records_a_file_for_sessions_with_no_name_under_the_same_id() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     for (person, session) in [(Some("alice"), "s1"), (None, "s2")] {
         notes_are_read(&handler, &persons_binding(&project, "pi", person, session)).await;
@@ -2805,15 +2806,70 @@ async fn a_session_with_no_name_records_a_file_for_every_reader_under_the_same_i
     let members: Vec<&String> = payload.as_object().unwrap().keys().collect();
     assert_eq!(members, ["rationale", "summary"]);
 
-    for (person, sessions) in [
-        (None, "1 earlier session,"),
-        (Some("bob"), "1 earlier session,"),
-        (Some("alice"), "2 earlier sessions,"),
-    ] {
+    for (person, sessions) in [(None, 1), (Some("bob"), 0), (Some("alice"), 1)] {
         let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s3"));
-        assert_eq!(lines.len(), 1, "{person:?}: {lines:?}");
-        let used = format!("{NOTES} (the agent used it in {sessions}");
-        assert!(lines[0].starts_with(&used), "{person:?}: {lines:?}");
+        let used = format!("{NOTES} (the agent used it in 1 earlier session,");
+        let listed = lines.iter().filter(|line| line.starts_with(&used)).count();
+        assert_eq!((lines.len(), listed), (sessions, sessions), "{person:?}");
+    }
+}
+
+/// Two named people and a session that names nobody each note a file of one project. The next session of each, in either
+/// harness, lists the file that its own reader noted and neither of the other two. Rejects a list that adds the notes
+/// with no person to a named person's, and one that gives a person's note to a session with no name.
+#[tokio::test]
+async fn two_people_and_a_session_with_no_name_each_list_their_own_file() {
+    let notes = [
+        (Some("alice"), "docs/alice.md"),
+        (Some("bob"), "docs/bob.md"),
+        (None, "docs/nobody.md"),
+    ];
+    let (handler, _dir, project) = project_with(&notes.map(|(_, path)| (path, BODY))).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    for (at, (person, path)) in notes.into_iter().enumerate() {
+        let session = format!("s{at}");
+        let writer = persons_binding(&project, "pi", person, &session).reader();
+        let by = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &writer, &session, path, USED_MS, by).unwrap();
+    }
+    for harness in ["pi", "opencode"] {
+        for (person, path) in notes {
+            let reader = persons_binding(&project, harness, person, "next");
+            let listed = paths_of(&lines_read_by(&handler, &reader));
+            assert_eq!(listed, [path], "{person:?} in {harness}");
+        }
+    }
+}
+
+/// A named person's read holds her own records under its caps. A newer record with no person takes no place of them, by
+/// rows or by bytes, and cuts nothing short. Rejects a read that leaves the other reader's rows out behind its caps.
+#[tokio::test]
+async fn a_record_with_no_person_takes_no_place_in_a_named_persons_read() {
+    let files = ["docs/alice.md", "docs/nobody.md"];
+    let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let hers = persons_binding(&project, "pi", Some("alice"), "s1").reader();
+    let listed = || {
+        let wait = named_files::changes::PassWait::default();
+        let tip = store.tip().unwrap();
+        let (lines, _, cut_short) =
+            named_files::delivered(&store, &hers, "next", tip, &wait).unwrap();
+        let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
+        (paths_of(&lines), cut_short)
+    };
+    let by = || Instant::now() + Duration::from_secs(5);
+    let cap =
+        |caps| canonical_memory::cap_for_test(canonical_memory::Capped::NamedFiles, &hers, caps);
+    named_files::record(&store, &hers, "s1", files[0], USED_MS, by()).unwrap();
+    let her_bytes = decision_rows(&handler)[0].2.len();
+    cap((1, 1 << 20));
+    assert_eq!(listed(), (vec![files[0].to_owned()], false));
+    let nobody = session_binding(&project, "s2").kernel_project;
+    named_files::record(&store, &nobody, "s2", files[1], USED_MS + 1, by()).unwrap();
+    // One row, and then room for eight rows and for the bytes of her record alone.
+    for caps in [(1, 1 << 20), (8, her_bytes)] {
+        cap(caps);
+        assert_eq!(listed(), (vec![files[0].to_owned()], false), "{caps:?}");
     }
 }
 
@@ -2999,13 +3055,19 @@ async fn a_name_that_the_redaction_would_rewrite_records_no_file_for_anyone() {
     assert_eq!(decision_rows(&handler), []);
 }
 
-/// A record that an earlier build wrote for a named person's session is the project's. It stays as it is when that
-/// session uses the file again: the use has a record of her own beside it, and her block counts the two as one session.
-/// Rejects the id of the earlier record for the new one, which the store then refuses.
+/// A record that an earlier build wrote for a named person's session has no person, and the sessions that name nobody
+/// list it. It stays as it is when that session uses the file again: the use has a record of her own beside it, which
+/// her block lists alone, and another person's block lists neither.
+/// Rejects the id of the earlier record for the new one, which the store then refuses, and a list that gives a named
+/// person the earlier record.
 #[tokio::test]
-async fn a_record_from_before_stays_the_projects_beside_a_named_persons_own() {
+async fn a_record_from_before_stays_with_no_person_beside_a_named_persons_own() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    record_use(&handler, &project, "s1", NOTES);
+    // The earlier record has the later use, so the day of a line says which records it counts.
+    let earlier = session_binding(&project, "s1").kernel_project;
+    let store = handler.kernel.kernel_store().unwrap();
+    let by = Instant::now() + Duration::from_secs(5);
+    named_files::record(&store, &earlier, "s1", NOTES, USED_MS + 2 * 86_400_000, by).unwrap();
     let before = decision_rows(&handler);
     let hers = persons_binding(&project, "pi", Some("alice"), "s1");
     notes_are_read(&handler, &hers).await;
@@ -3013,11 +3075,15 @@ async fn a_record_from_before_stays_the_projects_beside_a_named_persons_own() {
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert_eq!(rows[..1], before);
     assert!(rows[1].1.ends_with(ALICES_TERM), "{rows:?}");
-    let (old, new) = ("1970-01-02", "2023-11-14");
-    for (person, day) in [(None, old), (Some("bob"), old), (Some("alice"), new)] {
+    let (from_before, her_own) = ("2023-11-16", "2023-11-14");
+    for (person, day, listed) in [
+        (None, from_before, 1),
+        (Some("bob"), from_before, 0),
+        (Some("alice"), her_own, 1),
+    ] {
         let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s2"));
-        assert_eq!(lines.len(), 1, "{person:?}: {lines:?}");
         let used = format!("in 1 earlier session, last on {day};");
-        assert!(lines[0].contains(&used), "{person:?}: {lines:?}");
+        let dated = lines.iter().filter(|line| line.contains(&used)).count();
+        assert_eq!((lines.len(), dated), (listed, listed), "{person:?}");
     }
 }

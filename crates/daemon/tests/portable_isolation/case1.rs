@@ -630,7 +630,13 @@ async fn deleted_session(table: &mut Table) {
     let stored = |rows: &SessionRows| rows.contains_key("cache_state");
     assert!(neighbours.iter().all(stored), "{neighbours:?}");
     assert!(stored(&gone.rows()), "{:?}", gone.rows());
-    let ahead = words(assert_found(UNCITED));
+    // The Memory Store's file and its log are one place here: SQLite moves a page from the log into the file.
+    let (log, file) = (format!("{MEMORY_STORE}-wal:"), format!("{MEMORY_STORE}:"));
+    let in_the_store = |found: Vec<String>| -> Vec<String> {
+        let found = words(found).into_iter();
+        found.map(|place| place.replace(&log, &file)).collect()
+    };
+    let ahead = in_the_store(assert_found(UNCITED));
 
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
@@ -644,7 +650,7 @@ async fn deleted_session(table: &mut Table) {
         "the message ends with its session",
     );
     assert_eq!(captures, [ended, stands, stands]);
-    let behind = words(assert_found(UNCITED));
+    let behind = in_the_store(assert_found(UNCITED));
     assert!(
         behind.iter().all(|place| ahead.contains(place)),
         "{behind:?}"
