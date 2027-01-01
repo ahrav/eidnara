@@ -1243,7 +1243,7 @@ export interface HermeticHostOptions {
     dataDir: string;
     fixtureBin: string;
     startTimeoutMs?: number;
-    /** Extra environment for the fixture daemon, such as the fixture-only preparation lead. */
+    /** Extra environment for the fixture daemon, such as the fixture-only preparation lead. Its `PWD` is the directory that the daemon works in, in the place of the repository's root. */
     daemonEnv?: Record<string, string>;
     /** `daemonConfig` replaces the daemon's user-tier `eidnara.jsonc`. */
     daemonConfig?: Record<string, unknown>;
@@ -1309,7 +1309,7 @@ export class HermeticHostStack {
         this.daemonEnv = options.daemonEnv;
         this.daemonConfig = options.daemonConfig;
         this.harnessRuntime = options.harnessRuntime;
-        // The fixture runs with the repository root as its working directory, so a manifest path given relative to the caller's directory is resolved here.
+        // The fixture works in the repository's root, or in the directory that `daemonEnv` names as `PWD`, so a manifest path given relative to the caller's directory is resolved here.
         this.productionSearchManifest =
             options.productionSearchManifest === undefined
                 ? undefined
@@ -1656,7 +1656,7 @@ export class HermeticHostStack {
             );
         }
         const child = spawn(this.fixtureBin, args, {
-            cwd: REPO_ROOT,
+            cwd: this.daemonEnv.PWD ?? REPO_ROOT,
             env: {
                 ...process.env,
                 ...this.daemonEnv,

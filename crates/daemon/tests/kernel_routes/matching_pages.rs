@@ -1611,9 +1611,11 @@ async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Val
 /// expiry would hold another row in its place. A row outside a clause is
 /// left out though its two long texts, together past a text's bound, do not tell whether each is within it. With a
 /// `room` of the
-/// decisions the walk kept, those the surface hides and one of another domain among them, the page holds the same
+/// decisions the walk kept, the one the surface hides for want of an admission and one of another domain among them and
+/// not the secret one, whose own admission hides it, the page holds the same
 /// rows and answers that number; with one less, or none, it answers the count. A page read behind a later commit
-/// counts and holds what its own snapshot serves. Three of the rows outside hold a word of their own: the page asked
+/// counts and holds what its own snapshot serves. Three of the rows outside hold a word of their own, of which the walk
+/// keeps two: the page asked
 /// for it ranks decisions of which a scan counts none, holds no row, and still answers its count, `ranked` 0 or the
 /// number its walk kept. A page that left a count of zero out would read as a page asked without `top`.
 #[tokio::test]
@@ -1698,7 +1700,7 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         "in-lineage",
         "in-lowest",
     ];
-    let (ranked, kept) = (("ranked", 10), ("ranked_at_most", 16));
+    let (ranked, kept) = (("ranked", 10), ("ranked_at_most", 15));
     for (top, best) in [
         (3, within[..3].to_vec()),
         (6, [&within[..], &["old-a"]].concat()),
@@ -1707,7 +1709,7 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
             [&within[..], &["one-a", "one-b", "old-a", "old-b"]].concat(),
         ),
         (
-            15,
+            14,
             [&within[..], &["one-a", "one-b", "one-c", "old-a", "old-b"]].concat(),
         ),
     ] {
@@ -1716,8 +1718,8 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
             (json!({"top": top}), ranked),
             (json!({"top": top, "max_rows": 1}), ranked),
             (json!({"top": top, "room": 0}), ranked),
-            (json!({"top": top, "room": 15}), ranked),
-            (json!({"top": top, "room": 16}), kept),
+            (json!({"top": top, "room": 14}), ranked),
+            (json!({"top": top, "room": 15}), kept),
             (json!({"top": top, "room": 9_007_199_254_740_991_u64}), kept),
         ] {
             let page = asked(&daemon, "needle thread", tip, &members).await;
@@ -1751,7 +1753,7 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         (tip, 10, &within[..3]),
         (later, 11, &["out-unadmitted", "in-class", "in-highest"][..]),
     ] {
-        for (room, count, number) in [(0, "ranked", counted), (16, "ranked_at_most", 16)] {
+        for (room, count, number) in [(0, "ranked", counted), (15, "ranked_at_most", 15)] {
             let members = json!({"top": 3, "room": room});
             let page = asked(&daemon, "needle thread", as_of, &members).await;
             assert_eq!(
@@ -1763,11 +1765,12 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         }
     }
 
-    // Of the three decisions that hold `apart`, the surface serves two, each outside a clause, and hides the third.
+    // Of the three decisions that hold `apart`, the surface serves two, each outside a clause. The third is secret, so
+    // the walk does not test its text and keeps two.
     for (members, count, number) in [
         (json!({"top": 1}), "ranked", 0),
-        (json!({"top": 2, "room": 2}), "ranked", 0),
-        (json!({"top": 2, "room": 3}), "ranked_at_most", 3),
+        (json!({"top": 1, "room": 1}), "ranked", 0),
+        (json!({"top": 1, "room": 2}), "ranked_at_most", 2),
     ] {
         let page = asked(&daemon, "apart", tip, &members).await;
         let mut expected = json!({

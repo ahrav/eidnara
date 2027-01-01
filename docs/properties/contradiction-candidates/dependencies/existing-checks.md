@@ -129,15 +129,15 @@ invalidated migration records; they document that no migration path exists.
 
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
-| `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `:797` | writer recheck keeps a pinned row | unaudited |
-| `a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | `:895` | page rollback and recommit without the refused capture | unaudited |
-| `a_caller_cannot_seat_a_receipt_the_expiry_would_replay` | `:710` | reserved producer | unaudited |
-| `a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `:728` | | unaudited |
-| `expiry_candidate_cost_does_not_grow_with_retired_history` | `:1138` | SQL steps flat over retired history | unaudited |
-| `the_maintenance_slice_expires_harness_captures_and_reports_progress` | `crates/daemon/src/memory_reviewer/lifecycle.rs:745` | an expired row is retired by one pass; `harness_expiry` reported | unaudited |
+| `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | writer recheck keeps a row under a MemoryReviewer hold and retires one under a source hold or a backup's pin | unaudited |
+| `a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | `crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` | page rollback and recommit without the refused capture | unaudited |
+| `a_caller_cannot_seat_a_receipt_the_expiry_would_replay` | `crates/kernel/src/local_file.rs#a_caller_cannot_seat_a_receipt_the_expiry_would_replay` | reserved producer | unaudited |
+| `a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `crates/kernel/src/local_file.rs#a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | | unaudited |
+| `expiry_candidate_cost_does_not_grow_with_retired_history` | `crates/kernel/src/local_file.rs#expiry_candidate_cost_does_not_grow_with_retired_history` | SQL steps flat over retired history | unaudited |
+| `the_maintenance_slice_expires_harness_captures_and_reports_progress` | `crates/daemon/src/memory_reviewer/lifecycle.rs#the_maintenance_slice_expires_harness_captures_and_reports_progress` | an expired row is retired by one pass; `harness_expiry` reported | unaudited |
 
 Production guards: `still_expired` recheck under the writer
-(`local_file.rs:467-484`); `retire_evidence` refuses `Conflict` while cited
+(`crates/kernel/src/local_file.rs#still_expired`); `retire_evidence` refuses `Conflict` while cited
 (`slice/write.rs:619-621`).
 
 None found: no test constructs a `decision_events` citation (a dispute) on a
