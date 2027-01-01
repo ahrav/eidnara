@@ -124,6 +124,16 @@ export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): s
     return resolveProjectRootDirectory(directory);
 }
 
+/** The roots at which a deleted session is asked for, each once: the daemon can keep it under the directory that OpenCode
+ * names for it or that it is pinned to, since an earlier release kept it there, under the root that its requests went by,
+ * `served` where this process sent one, and under the root of the checkout around it. */
+export function deletionRoots(deps: SessionDirectoryDeps, sessionId: string, served?: string) {
+    const named = deps.namedDirectoryBySession?.get(sessionId);
+    const at = knownSessionDirectory(deps, sessionId);
+    const root = served ?? knownSessionRoot(deps, sessionId);
+    return new Set([named ?? at, at, root, rootOf(deps, named ?? at)].map(physical));
+}
+
 /**
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
