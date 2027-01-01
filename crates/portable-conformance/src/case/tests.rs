@@ -2594,13 +2594,13 @@ fn a_run_with_marks_asks_what_a_run_asks_of_every_source_but_the_cautioned_one()
     for dir in [crate::fixtures_dir(), crate::fixtures_version_2_dir()] {
         for mut case in load_cases(&dir).expect("the case files load") {
             let (asked, with_marks) = (case.needs(), case.needs_without_marks());
-            assert_eq!(with_marks.map(&others), asked.map(&others), "{}", case.name);
+            assert_eq!(with_marks.map(others), asked.map(others), "{}", case.name);
             case.capability = None;
             let (asked, with_marks) = (case.needs(), case.needs_without_marks());
             let behind = |step: &Step| matches!(step, Step::Store(StoreState::Behind { .. }));
             let name = &case.name;
             assert_eq!(asked.is_err(), case.steps.iter().any(behind), "{name}");
-            assert_eq!(with_marks.map(&others), asked.map(&others), "{name}");
+            assert_eq!(with_marks.map(others), asked.map(others), "{name}");
         }
     }
 }
