@@ -618,7 +618,7 @@ describe("provisional eidnara_reduce availability (pre-first-user race)", () => 
         clearEidnaraReduceAvailability(sessionId);
         createOpenCodeDb(dir, { sessionId, tools: undefined });
         const calls: boolean[] = [];
-        const { handler } = buildHandler({
+        const { handler, promptStateFor } = buildHandler({
             isReduceTakenAway: () => takenAway,
             fetchGuidance: async (args) => {
                 calls.push(args.toolPresent);
@@ -629,6 +629,8 @@ describe("provisional eidnara_reduce availability (pre-first-user race)", () => 
         await handler({ sessionID: sessionId }, { system: ["Host prompt"] });
 
         expect(calls).toEqual([!takenAway]);
+        // The hash is kept only behind a verdict that is final.
+        expect(promptStateFor(sessionId)?.systemPromptHash).toMatch(/^[0-9a-f]{32}$/);
     });
 });
 

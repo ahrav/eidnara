@@ -5,8 +5,11 @@ import { dirname, join } from "node:path";
 import { DEFAULT_CONTEXT_LIMIT } from "./hooks/context/event-resolvers";
 import * as moduleTransport from "./hooks/context/module-transport";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { closeReadOnlySessionDb } from "./hooks/context/read-session-db";
 import { askAddresses, movedAddresses } from "./shared/provider-address";
 import * as rpcServer from "./shared/rpc-server";
+import { Database } from "./shared/sqlite";
+import { closeQuietly } from "./shared/sqlite-helpers";
 import { answerOf } from "./testing/command-answer";
 import {
     freshPluginServer,
@@ -243,6 +246,74 @@ describe("two directories of one process", () => {
     /** An instance ends once, however often it is asked to. */
     const end = (hooks: Record<string, unknown>) => (hooks.dispose as () => Promise<void>)();
     const model = { providerID: "local", modelID: "m" };
+
+    test("each instance goes by the configuration that OpenCode builds its agents from, as it stands at the first request", async () => {
+        type Config = Record<string, Record<string, unknown>>;
+        const deny = { eidnara_reduce: "deny" };
+        const allows = { permission: { eidnara_reduce: "allow" } };
+        // What the `config` hook of each directory is handed, what the hook of a plugin behind Eidnara then makes of it,
+        // and whether the session of that directory is told of the tool.
+        const cases: [string, Config, (config: Config) => void, boolean][] = [
+            ["says-nothing", {}, () => {}, true],
+            ["denies", { permission: deny }, () => {}, false],
+            ["denied-behind", {}, (config) => Object.assign(config, { permission: deny }), false],
+            [
+                "allowed-behind",
+                { permission: deny },
+                (config) => (config.agent.helper = allows),
+                true,
+            ],
+            // Eidnara puts its own agent in the place of this entry.
+            [
+                "own-agent",
+                { permission: deny, agent: { "context-researcher": allows } },
+                () => {},
+                false,
+            ],
+        ];
+        // The tools of a first prompt that OpenCode stored come ahead of the configuration, and these say nothing.
+        mkdirSync(join(root, "data", "opencode"), { recursive: true });
+        const db = new Database(join(root, "data", "opencode", "opencode.db"));
+        db.exec("CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT)");
+        for (const [name] of cases) {
+            db.prepare("INSERT INTO message VALUES (?, ?, 1, ?)").run(
+                name,
+                name,
+                '{"role":"user"}',
+            );
+            mkdirSync(join(root, name));
+            writeFileSync(join(root, name, "opencode.json"), '{"compaction":{"auto":false}}');
+        }
+        closeQuietly(db);
+        const server = await freshPluginServer();
+        const instances: Record<string, unknown>[] = [];
+        try {
+            // Every hook runs ahead of the first request, so an answer of the process would be the last one's.
+            for (const [name, config, behind] of cases) {
+                const hooks = await start(server, name, []);
+                instances.push(hooks);
+                await (hooks.config as (config: Config) => Promise<void>)(config);
+                behind(config);
+            }
+            for (const [index, [name]] of cases.entries()) {
+                const hooks = instances[index] as Record<string, unknown>;
+                const system = hooks["experimental.chat.system.transform"] as Hook;
+                await system({ sessionID: name }, { system: ["You are a coding agent."] });
+                await pass(hooks, name);
+            }
+            expect(told).toEqual(
+                Object.fromEntries(
+                    cases.map(([name, , , present]) => [
+                        name,
+                        { "guidance.get": present, transform: present },
+                    ]),
+                ),
+            );
+        } finally {
+            for (const hooks of instances) await end(hooks);
+            closeReadOnlySessionDb();
+        }
+    });
 
     test("a subagent hears of the reduce tool only where its agent and its session leave it, by one read", async () => {
         const rule = (permission: string, action: "allow" | "deny") => ({

@@ -628,7 +628,6 @@ const server: Plugin = async (ctx) => {
                     return;
                 }
                 addresses.configuredBy(config);
-                liveSessionState.isReduceTakenAway = reduceTakenAwayBy(config);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );
@@ -668,6 +667,10 @@ const server: Plugin = async (ctx) => {
                 const agentConfig = { ...(config.agent ?? {}) } as NonNullable<typeof config.agent>;
                 const agentConfigRecord = agentConfig as Record<string, Record<string, unknown>>;
                 const internalAgentIds = registrations.map((registration) => registration.id);
+                // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
+                let takenAway: boolean | undefined;
+                liveSessionState.isReduceTakenAway = () =>
+                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

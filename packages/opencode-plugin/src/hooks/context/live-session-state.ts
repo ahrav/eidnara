@@ -65,8 +65,11 @@ export interface LiveSessionState {
     unservedAddresses?: () => UnservedAddresses;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: boolean;
-    /** Whether OpenCode's configuration takes `eidnara_reduce` from every agent of this instance, as its `config` hook was told. */
-    isReduceTakenAway?: boolean;
+    /**
+     * Whether OpenCode's configuration takes `eidnara_reduce` from every agent of this instance. The `config` hook sets
+     * it, and it judges the configuration at its first call, when every plugin's hook has run.
+     */
+    isReduceTakenAway?: () => boolean;
     /**
      * Whether no summary can come for this instance's sessions: by the daemon's answer to their latest route, or since the
      * process got no daemon behind it.

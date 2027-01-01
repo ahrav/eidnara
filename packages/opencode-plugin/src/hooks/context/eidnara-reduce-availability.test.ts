@@ -72,7 +72,8 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         const sessionId = "ses-db-missing-then-present";
         clearEidnaraReduceAvailability(sessionId);
 
-        const beforeDb = resolveEidnaraReduceAvailability(sessionId, true);
+        // Without a database the first prompt's tools cannot be read, so a configuration that takes the tool away leaves it.
+        const beforeDb = resolveEidnaraReduceAvailability(sessionId, true, true);
         expect(beforeDb).toEqual({ callable: true, frozen: true });
 
         writeOpenCodeDbWithFirstUserTools(sessionId, { eidnara_reduce: false });
@@ -149,32 +150,42 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         });
     });
 
-    it("is absent from the first prompt on where the configuration takes it away, unless that prompt's tools name it", () => {
+    it("is absent from the first prompt on where the configuration takes it away, unless that prompt's tools allow it", () => {
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-eidnara-reduce-db-"));
         process.env.XDG_DATA_HOME = dataHome;
-        const sessions = ["ses-unsaid", "ses-named", "ses-as-today"] as const;
-        const named = { eidnara_reduce: true };
+        // Whether OpenCode 1.19.6 offered the tool under such a configuration, by the tools of the first prompt.
+        const prompts: [string, unknown, boolean][] = [
+            ["ses-unsaid", undefined, false],
+            ["ses-named", { eidnara_reduce: true }, true],
+            ["ses-every", { "*": true }, true],
+            ["ses-family", { "eidnara_*": true }, true],
+            ["ses-every-then-not", { "*": true, "eidnara_*": false }, false],
+            ["ses-none-then-family", { "*": false, "eidnara_*": true }, true],
+            ["ses-named-then-none", { eidnara_reduce: true, "*": false }, false],
+        ];
         writeOpenCodeDb(
-            sessions.map((sessionId) => ({
+            prompts.map(([sessionId, tools]) => ({
                 id: `msg-${sessionId}`,
                 sessionId,
                 timeCreated: 1,
-                tools: sessionId === "ses-named" ? named : undefined,
+                tools,
             })),
         );
-        for (const sessionId of sessions) clearEidnaraReduceAvailability(sessionId);
-        const asked = (sessionId: string, takenAway: boolean) =>
-            resolveEidnaraReduceAvailability(sessionId, true, takenAway).callable;
-
-        expect(asked("ses-unsaid", true)).toBe(false);
-        // OpenCode 1.19.6 offers the tool again where the prompt's own tools name it.
-        expect(asked("ses-named", true)).toBe(true);
-        expect(asked("ses-as-today", false)).toBe(true);
+        for (const [sessionId, , callable] of prompts) {
+            clearEidnaraReduceAvailability(sessionId);
+            const verdict = resolveEidnaraReduceAvailability(sessionId, true, true);
+            expect([sessionId, verdict]).toEqual([sessionId, { callable, frozen: true }]);
+        }
+        // Another instance of the process has a configuration of its own, and gets its own answer for the same session.
+        const asked = [false, true, false].map((takenAway) =>
+            resolveEidnaraReduceAvailability("ses-unsaid", true, takenAway),
+        );
+        expect(asked).toEqual([true, false, true].map((callable) => ({ callable, frozen: true })));
     });
 });
 
-// Each configuration as OpenCode 1.19.6 hands it to the `config` hook: a `tools` entry stands in `permission` as well,
-// for the configuration and for an agent. It offers the tool in a request of each row that is `false` here.
+// Each configuration but the last as OpenCode 1.19.6 hands it to the `config` hook: a `tools` entry stands in
+// `permission` as well, for the configuration and for an agent. The last row is one that cannot be read.
 describe("eidnara_reduce under the configuration that OpenCode hands the plugin", () => {
     const off = { tools: { eidnara_reduce: false }, permission: { eidnara_reduce: "deny" } };
     const again = { tools: { eidnara_reduce: true }, permission: { eidnara_reduce: "allow" } };
@@ -183,6 +194,7 @@ describe("eidnara_reduce under the configuration that OpenCode hands the plugin"
         ["the entry true", again, false],
         ["the entry false", off, true],
         ["the permission alone", { permission: off.permission }, true],
+        ["a permission that denies every tool", { permission: { "*": "deny" } }, true],
         [
             "a permission behind the entry that allows every tool",
             { ...off, permission: { ...off.permission, "*": "allow" } },
@@ -190,13 +202,19 @@ describe("eidnara_reduce under the configuration that OpenCode hands the plugin"
         ],
         ["an agent that allows it again", { ...off, agent: { build: {}, plan: again } }, false],
         [
+            "an agent that allows it again and is disabled",
+            { ...off, agent: { plan: { ...again, disable: true } } },
+            true,
+        ],
+        ["Eidnara's own agent that allows it", { ...off, agent: { hidden: again } }, true],
+        [
             "agents that say nothing of it",
             { ...off, agent: { build: {}, plan: { permission: { bash: "ask" } } } },
             true,
         ],
-        ["a permission that is no map", { permission: "deny" }, false],
+        ["a permission that cannot be read", { permission: "deny" }, false],
     ])("is taken from every agent or not: %s", (_name, config, takenAway) => {
-        expect(reduceTakenAwayBy(config)).toBe(takenAway);
+        expect(reduceTakenAwayBy(config, ["hidden"])).toBe(takenAway);
     });
 });
 
