@@ -45,8 +45,8 @@ lifecycle transitions; data integrity; C12; L1.
   evidence_id) { retire_capture_observation }` then `if cited_elsewhere {
   "retained" } else { retire_evidence; "retired" }`.
 - `crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`: class match, live,
-  `retain_until <= now`, no live unexpired MemoryReviewer hold. A pin of the
-  kind `source_hold` or `backup` keeps no row since #2507.
+  `retain_until <= now`, no live unexpired MemoryReviewer hold. A pin of any
+  other kind, a `source_hold` or a `backup` among them, keeps no row since #2507.
 - `crates/kernel/src/local_file.rs#expired_captures` and its SQL: live evidence
   object, and either a live owner observation exists or the evidence is not
   cited; `ORDER BY e.retain_until, e.evidence_id LIMIT 64`.

@@ -14,9 +14,15 @@ this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
 tip.
 
 - Pin predicate: `crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`. It
-  leaves out two kinds of `capture_pins`: `source_hold`, which a search
+  counts two kinds of `capture_pins` alone, a MemoryReviewer's execution hold and
+  its review hold
+  (`crates/kernel/src/memory_reviewer_hold.rs#MEMORY_REVIEWER_EXECUTION_HOLD_KIND`,
+  `crates/kernel/src/memory_reviewer_hold.rs#MEMORY_REVIEWER_REVIEW_HOLD_KIND`),
+  as the query of the captures behind their last citation does
+  (`crates/kernel/src/source_descriptor.rs#captures_past_their_last_citation`).
+  A pin of any other kind keeps no row: `source_hold`, which a search
   projection takes over what it is built from
-  (`crates/kernel/src/source_hold.rs#SOURCE_HOLD_KIND`), and `backup`. Both need
+  (`crates/kernel/src/source_hold.rs#SOURCE_HOLD_KIND`), and `backup` need
   the artifact's file alone, which the collector keeps while an unreleased pin of any
   kind names evidence of its bytes (`crates/kernel/src/cas/gc.rs#is_pinned`).
 - Citation predicate: `crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`.

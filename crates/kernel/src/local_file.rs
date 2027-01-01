@@ -527,7 +527,7 @@ const EXPIRED_UNPINNED_SQL: &str = "e.retention_class=?1 AND e.invalidated_commi
            AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r
                             JOIN capture_pins p ON p.capture_pin_id=r.capture_pin_id
                             WHERE r.evidence_id=e.evidence_id
-                              AND p.pin_kind NOT IN ('source_hold','backup')
+                              AND p.pin_kind IN ('curator_execution','curator_review')
                               AND r.released_at IS NULL AND p.released_at IS NULL
                               AND p.purge_degraded_at IS NULL
                               AND (p.expires_at IS NULL OR p.expires_at>?2))";
@@ -902,7 +902,7 @@ mod tests {
                 "a {review} hold that lapses at the sweep's time keeps nothing"
             );
         }
-        for bytes_alone in ["source_hold", "backup"] {
+        for bytes_alone in ["source_hold", "backup", "a_kind_of_a_later_day"] {
             assert_eq!(
                 retired_under(bytes_alone, None),
                 Ok("retired".to_string()),
@@ -1125,7 +1125,7 @@ mod tests {
                  delete_commit_seq,created_at,completed_at) VALUES ('barrier','live','object',2,0,NULL);
              INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,writer_epoch,
                  created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
-             VALUES ('pin','memory_reviewer_execution_hold','owner',1,1,1,0,1000000,NULL,5,'barrier');
+             VALUES ('pin','curator_execution','owner',1,1,1,0,1000000,NULL,5,'barrier');
              INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at) VALUES ('pin','live',1000000);",
         )
         .unwrap();
