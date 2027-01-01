@@ -386,7 +386,7 @@ pub fn producer_started(
     // Recovery reattaches using the harness that started the run.
     // Run recovery scopes run identity by `(project_root, harness, session)`.
     next.producer_harness = Some(producer_harness);
-    // Establishing a producer run clears failure detail and retry cooldown from the prior firing. The daemon's own note asks no model and ends no cooldown of one: a run whose cancel failed can still be under way.
+    // Establishing a producer run clears failure detail and retry cooldown from the prior firing.
     let by_a_model = answered_by_a_model(&next);
     next.failure_backoff_at_ms.take_if(|_| by_a_model);
     next.last_failure = None;

@@ -64684,8 +64684,11 @@ mod tests {
         call_transform_request(&handler, small_pass(Some(largest))).await;
         let kept = kept_limit(&handler, 7);
         assert_eq!(kept, Some(Duration::from_millis(9_007_199_254_740_991)));
+        // The session's row keeps a limit at the daemon's own ten minutes at the most, and none behind a pass without one.
+        let in_row = || store.load("ses").unwrap().meta.harness_limits_ms;
+        assert_eq!(in_row().unwrap().iter().flatten().max(), Some(&600_000));
         call_transform_request(&handler, small_pass(None)).await;
-        assert_eq!(kept_limit(&handler, 7), None);
+        assert_eq!((kept_limit(&handler, 7), in_row()), (None, None));
     }
 
     /// A pass serves the same messages with a limit and without one, and a limit makes no part of the request anew: a pass that adds one, and a pass that takes it away, are told as a pass that changes nothing is.
