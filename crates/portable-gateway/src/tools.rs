@@ -124,7 +124,23 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await;
                             gateway.states_a_persons_own = false;
-                            stated(worked.insert(answered?), &statement)
+                            let answered = worked.insert(answered?);
+                            // The message is made from what the record holds, which the store may have masked.
+                            let held =
+                                match statement.read_back(answered, &handle, launch.deadline_ms) {
+                                    Some(line) => {
+                                        let read = answer(
+                                            gateway,
+                                            line.as_bytes(),
+                                            arrival.at,
+                                            waited,
+                                            received,
+                                        );
+                                        summary_of(&read.await?)
+                                    }
+                                    None => None,
+                                };
+                            stated(answered, &statement, held.as_deref())
                         }
                         Err(error) => Err(error),
                     },
@@ -286,6 +302,19 @@ const STATEMENT_ONE_WORD: ProtocolError = (
     "Not recorded: the statement is one word. Where the client splits what you type at spaces, put the statement \
      in quotes",
 );
+/// A client that fills a prompt's text itself sends a placeholder in the place of what the person typed.
+const PLACEHOLDER: ProtocolError = (
+    -32602,
+    "Nothing was recorded or marked: this client sent a placeholder in the place of your words. It fills a \
+     prompt's text itself, so what you type does not reach this server",
+);
+
+/// Whether `text` is what a client that fills a template itself sends for an argument: `$1`, `$2` and so on, or
+/// `$ARGUMENTS`.
+fn is_placeholder(text: &str) -> bool {
+    let name = text.strip_prefix('$').unwrap_or_default();
+    name == "ARGUMENTS" || (!name.is_empty() && name.bytes().all(|byte| byte.is_ascii_digit()))
+}
 
 /// A reply; one to a message whose id could not be read has none. The id goes out as the client wrote it.
 #[derive(Serialize)]
@@ -457,6 +486,9 @@ impl Stated {
                 if text.is_empty() {
                     return Err(INVALID_PARAMS);
                 }
+                if is_placeholder(text) {
+                    return Err(PLACEHOLDER);
+                }
                 if !text.contains(char::is_whitespace) {
                     return Err(STATEMENT_ONE_WORD);
                 }
@@ -465,10 +497,16 @@ impl Stated {
             MARK_STALE => {
                 let mark: Mark = serde_json::from_value(arguments).map_err(|_| INVALID_PARAMS)?;
                 let revision = match &mark.revision {
+                    Value::String(digits) if is_placeholder(digits.trim()) => {
+                        return Err(PLACEHOLDER);
+                    }
                     Value::String(digits) => digits.trim().parse().ok(),
                     number => number.as_u64(),
                 };
                 let key = mark.key.trim().to_owned();
+                if is_placeholder(&key) {
+                    return Err(PLACEHOLDER);
+                }
                 let revision = revision.filter(|_| !key.is_empty()).ok_or(INVALID_PARAMS)?;
                 Ok(Self::Mark { key, revision })
             }
@@ -505,22 +543,68 @@ impl Stated {
         write[form] = body;
         json!({"write": write}).to_string()
     }
+
+    /// The Read line of the pair that a statement's `write` answered `written`, by which the message is made from the
+    /// record; `None` for a mark and for every other answer.
+    fn read_back(&self, answered: &Answered, handle: &str, deadline_ms: u32) -> Option<String> {
+        let Self::Statement(_) = self else {
+            return None;
+        };
+        let written: Value = serde_json::from_slice(&answered.line).ok()?;
+        let is_written = written["outcome"] == "written";
+        let key = written["key"].as_str().filter(|_| is_written)?;
+        let read = json!({
+            "request_id": written["request_id"].as_str()?,
+            "handle": handle,
+            "deadline_ms": deadline_ms,
+            "source": MEMORY_SOURCE,
+            "key": key,
+            "revision": written["revision"].as_u64()?,
+        });
+        Some(json!({"read": read}).to_string())
+    }
+}
+
+/// The summary that a Read answered as `content`: the record's text as the store holds it.
+fn summary_of(read: &Answered) -> Option<String> {
+    let read: Value = serde_json::from_slice(&read.line).ok()?;
+    let is_content = read["outcome"] == "content";
+    let summary = read["content"]["summary"].as_str();
+    summary.filter(|_| is_content).map(str::to_owned)
 }
 
 /// The result of a `prompts/get`: where the `write` took effect, one message of the user's that holds what was handed
-/// in and names its record; else an error that says what the `write` answered.
-fn stated(answered: &Answered, stated: &Stated) -> Result<Value, ProtocolError> {
+/// in and names its record; else an error that says what the `write` answered. `held` is the record's text as a Read
+/// answered it behind the write, where one did: the store may have taken a value out of what was typed, and the
+/// message then holds the record's words and says so.
+fn stated(
+    answered: &Answered,
+    stated: &Stated,
+    held: Option<&str>,
+) -> Result<Value, ProtocolError> {
     let answer: Value = serde_json::from_slice(&answered.line).unwrap_or_default();
     let pair = answer["key"].as_str().zip(answer["revision"].as_u64());
     let (description, text) = match (answer["outcome"].as_str(), pair, stated) {
-        (Some("written"), Some((key, revision)), Stated::Statement(statement)) => (
-            "A statement of yours, recorded in the memory of the bound workspace.",
-            format!(
-                "{statement}\n\n(I handed this statement in through the `{REMEMBER}` prompt of the Eidnara server. It \
-                 is recorded as my own statement in the memory of the workspace that the server is bound to, under \
-                 the key `{key}` at revision {revision}. Follow it from now on.)"
-            ),
-        ),
+        (Some("written"), Some((key, revision)), Stated::Statement(statement)) => {
+            // The daemon's own form of a statement opens with the user's label.
+            let held = held.map(|held| held.strip_prefix("User stated: ").unwrap_or(held));
+            let (words, masked) = match held {
+                Some(held) if held != statement => (
+                    held,
+                    " The store took a value out of what I typed, as it does with a secret: the record holds the \
+                     words above.",
+                ),
+                _ => (statement.as_str(), ""),
+            };
+            (
+                "A statement of yours, recorded in the memory of the bound workspace.",
+                format!(
+                    "{words}\n\n(I handed this statement in through the `{REMEMBER}` prompt of the Eidnara server. \
+                     It is recorded as my own statement in the memory of the workspace that the server is bound to, \
+                     under the key `{key}` at revision {revision}.{masked} Follow it from now on.)"
+                ),
+            )
+        }
         (Some("written"), Some((key, revision)), Stated::Mark { .. }) => (
             "Your mark on a memory of the bound workspace.",
             format!(
