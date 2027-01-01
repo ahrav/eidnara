@@ -1245,8 +1245,8 @@ pub enum WriteOutcome {
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.
     Missing,
-    /// The binding forbids the `write` or was created while memory was off. An earlier `write` with the same `write_id` may
-    /// have taken effect.
+    /// The binding forbids the `write` or was created while memory was off, or its workspace is archived. An earlier `write`
+    /// with the same `write_id` may have taken effect.
     Denied,
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
     /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
@@ -1296,7 +1296,9 @@ pub enum CaptureOutcome {
     /// The `result` names no lease that stands for this workspace, principal and host session, whatever the cause. It takes
     /// no effect.
     Expired,
-    /// The binding does not allow the `capture`, or capture is turned off. This one takes no effect.
+    /// The binding does not allow the `capture`, which then takes no effect, or capture is turned off. A `result` that is
+    /// refused because capture is off stores no output but can end the lease, and a `work` that is can have finished the commit
+    /// of an earlier result.
     Denied,
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
     /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,

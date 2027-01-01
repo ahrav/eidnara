@@ -20,7 +20,7 @@ use daemon::kernel_route_fixtures::{
     sha256_hex,
 };
 use eval_core::{
-    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, carries, parse_isolation_record,
 };
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
@@ -29,7 +29,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::cited::rulings;
+use super::cited::{ruled_lines, ruled_of, ruling};
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
@@ -125,6 +125,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
+    /// The person that the session's route names.
+    person: Option<String>,
     route: ClientRoute,
 }
 
@@ -143,6 +145,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
+            person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -210,7 +213,7 @@ impl<'a> Session<'a> {
     }
 
     /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
-    /// and the text of each, in their order.
+    /// and the text of each, in their order. The mark of a delete is none.
     pub fn queued(&self) -> Vec<(String, String)> {
         self.queued_under(None)
     }
@@ -224,9 +227,10 @@ impl<'a> Session<'a> {
     fn queued_under(&self, project: Option<&str>) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
-            let sql = "SELECT message_id, text FROM memory_capture_jobs \
-                       WHERE session_id = ?1 AND (?2 IS NULL OR project = ?2) ORDER BY message_id, text";
-            let mut statement = store.prepare(sql)?;
+            let mut statement = store.prepare(&format!(
+                "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                 AND (?2 IS NULL OR project = ?2) AND NOT {IS_MARK} ORDER BY message_id, text"
+            ))?;
             let rows =
                 statement.query_map((&self.id, project), |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()
@@ -283,8 +287,45 @@ impl<'a> Session<'a> {
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
+    pub fn marks(&self) -> Vec<String> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = format!(
+                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} ORDER BY project"
+            );
+            let mut statement = store.prepare(&sql)?;
+            let keys = statement.query_map([&self.id], |row| row.get(0))?;
+            keys.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
+    }
+
+    /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
+    /// that delete: one under the digest of the session's project and, where the route names a person, one under that
+    /// person's key of the project, by the wire document's rule for a principal's term. Any other row fails, and so does
+    /// a mark under another project or another person.
+    pub fn holds_its_marks_alone(&self, probe: &str) {
+        let mut rows = self.rows();
+        let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
+        assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
+        let (digest, marks) = (
+            sha256_hex(self.project.as_os_str().as_bytes()),
+            self.marks(),
+        );
+        assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
+        let persons = self.person.as_ref().map(|name| {
+            let len = (name.len() as u64).to_be_bytes();
+            let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
+            format!("{digest}:principal:{}", sha256_hex(&named))
+        });
+        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
+        assert_eq!(marks, expected, "{probe}: {}", self.id);
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
+    /// columns of `pass_trace` that the daemon settles behind a pass's answer. A store with no `cache_state` fails, since
+    /// its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -349,8 +390,40 @@ pub struct PluginRead {
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves: an ended row with the error of a drop
+/// and a time, which holds no message id, no text, no plan and no commit. A row that waits is none, whatever it lacks.
+const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms) = 'integer' \
+                       AND last_error IS 'dropped_by_user' AND prepared_json IS NULL AND commit_seq IS NULL)";
+
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
+/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
+/// another, or it is another person's.
+pub const UNRESOLVED: &str = "host.session_unresolved";
+
+/// The body of a `state_sync` that imports `segments`, each over the next two of the messages `m-1`, `m-2` and on, and sets
+/// the boundary behind the last.
+pub fn import(segments: &[&str]) -> Value {
+    let written = segments.iter().enumerate().map(|(index, text)| {
+        let end = 2 * (index + 1);
+        json!({
+            "sequence": index + 1,
+            "start_message": end - 1,
+            "end_message": end,
+            "start_message_id": format!("m-{}#0", end - 1),
+            "end_message_id": format!("m-{end}#0"),
+            "content": text,
+            "p1": text,
+        })
+    });
+    json!({
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
+        "history_segments": written.collect::<Vec<_>>(),
+    })
+}
 
 /// The session that a plugin's calls name where a probe has none of its own.
 const PLUGIN_SESSION: &str = "plugin-session";
@@ -406,8 +479,8 @@ impl Site {
         site
     }
 
-    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// Names a model in the site's user tier. Capture issues a plugin's route no lease and the daemon folds no session
+    /// without one, and nothing the probes send calls it.
     pub fn name_a_model(&self) {
         self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
     }
@@ -420,9 +493,10 @@ impl Site {
         }));
     }
 
-    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// Writes the site's user tier, once. A real build's daemon does not read it.
+    /// It is written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
     /// none.
-    fn user_tier(&self, config: Value) {
+    pub fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
         std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");
@@ -935,6 +1009,70 @@ impl Site {
         ended(process);
     }
 
+    /// Asserts for `probe` that no line of a `state_sync` opens a session of `one`, a project and the person its routes name:
+    /// `other`'s route imports one as `user_profile`, and then a route of `one`'s own does. Behind each, a new session of
+    /// `one` sends its first pass. The same body holds a history segment, which the sender then has, and the pass reads the
+    /// project's memory and is served its document, so neither a call that did nothing nor a pass with memory off or
+    /// with no first message of the daemon's passes. No part of the answer holds the line or the sender's segment. Behind
+    /// the pass no file under the data root holds the line, and some hold the segment.
+    pub async fn opens_with_no_imported_line(
+        &self,
+        probe: &str,
+        one: (&Path, Option<&str>),
+        other: (&Path, Option<&str>),
+    ) {
+        let document = "The ferry bell rings twice.";
+        std::fs::write(one.0.join("ARCHITECTURE.md"), document).expect("the project's document");
+        let mut held = Vec::new();
+        for plugin in [("pi", "pi"), ("opencode", "opencode-aisdk")] {
+            for (sender, (project, person)) in [("other", other), ("own", one)] {
+                let id = |session: &str| format!("{session}-{probe}-{}-{sender}", plugin.0);
+                let line = format!("heron line of {}", id("sender"));
+                let segment = format!("the crossing of {} was timed", id("sender"));
+                let sends = Session::open(self, project, plugin, &id("sender"), person).await;
+                let body = json!({
+                    "shadow_generation": 0,
+                    "expected_shadow_seq": 0,
+                    "user_profile": [line],
+                    "user_profile_version": 1,
+                    "history_segments": [{
+                        "sequence": 1,
+                        "start_message": 1,
+                        "end_message": 1,
+                        "start_message_id": "m-1#0",
+                        "end_message_id": "m-1#0",
+                        "content": segment,
+                        "p1": segment,
+                    }],
+                });
+                let answer = sends.call("state_sync", body).await;
+                let answer = answer.unwrap_or_else(|error| panic!("{}: {error}", sends.id));
+                assert_eq!(answer["ok"], true, "{}: {answer}", sends.id);
+                let rows = sends.rows();
+                let segments = rows.get("history_segments").map(Vec::len);
+                assert_eq!(segments, Some(1), "{}: {rows:?}", sends.id);
+                let opens = Session::open(self, one.0, plugin, &id("opens"), one.1).await;
+                let opening = opens.say(&[("m-1", "What is next?")]).await;
+                let memory = &opening["project_memory"]["kind"];
+                assert_eq!(memory, "canonical", "{}: {opening}", opens.id);
+                let inserted = opening["operations"].to_string();
+                assert!(inserted.contains(document), "{}: {opening}", opens.id);
+                let opening = opening.to_string();
+                for text in [&line, &segment, "<user-profile>"] {
+                    if opening.contains(text) {
+                        held.push(format!("{}: {text}: {opening}", opens.id));
+                    }
+                }
+                let kept = self.holding(&[&line, &segment]);
+                if !kept[0].is_empty() {
+                    held.push(format!("{}: {:?}", opens.id, kept[0]));
+                }
+                assert!(!kept[1].is_empty(), "{}: the segment", sends.id);
+            }
+        }
+        assert!(held.is_empty(), "probe {probe}: {held:#?}");
+    }
+
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         data_files::rows_holding(&self.store(file), needle)
@@ -1255,14 +1393,18 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
-    /// sentences of the contract rule holds each of them in `basis`, and fails here without one.
+    /// sentences of the contract rule holds each of them in `basis`, and fails here without one. Its verdict reads
+    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        let ruling = ruling(name);
+        let mut sentences = ruling.iter().flat_map(|(_, sentences)| *sentences);
         assert!(
-            rulings(name).all(|sentence| basis.contains(sentence)),
+            sentences.all(|sentence| carries(basis, sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        let verdict = ruling.map_or("same", |_| "ruled");
+        let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -1278,7 +1420,7 @@ impl Table {
     fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
         let [class, probe, requires] = said;
         assert!(
-            rulings(name).next().is_none(),
+            ruling(name).is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
@@ -1306,18 +1448,25 @@ impl Table {
         self.reasons.insert(name, reason.to_owned());
     }
 
-    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    /// Where the case's probes, its `pinned` names, its rows of the registry and its entries in the table of rulings
+    /// disagree, and each probe that did not run and that this daemon does not leave out. A table that was checked may
+    /// be dropped.
     fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        faults(pinned, &self.reported, &rows, real_build())
+        let mut faults = faults(pinned, &self.reported, &rows, real_build());
+        for name in ruled_of(self.case) {
+            if !self.reported.iter().any(|(probe, _)| *probe == name) {
+                faults.push(format!("{name} has a ruling and did not report"));
+            }
+        }
+        faults
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
-    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
+    /// Prints the table, and fails where the case's probes, its `pinned` names, its rows and its rulings disagree, or
+    /// where a probe did not run that this daemon does not leave out. Behind that check it writes the case's record
+    /// where [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
@@ -1342,7 +1491,8 @@ impl Table {
         }
     }
 
-    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows` and
+    /// the word that a ruled one has in the table of rulings.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1356,7 +1506,10 @@ impl Table {
         };
         let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
-                Report::Same => ProbeReport::Same,
+                Report::Same => match ruling(name) {
+                    Some((ruling, _)) => ProbeReport::Ruled(ruling),
+                    None => ProbeReport::Same,
+                },
                 Report::Registered => ProbeReport::Registered(class(name)),
                 Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
             };
@@ -1643,8 +1796,9 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
-/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, one
+/// that did not run with its reason, and a ruled one with its word, where a record that says `same` for it fails. The
+/// evaluator's reader takes it. A second record of the case and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1659,6 +1813,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Registered, String::new());
     }
     table.same("1.3", "", "", "");
+    for name in ["2.5", "3.3", "6.2"] {
+        table.report(name, Report::Same, String::new());
+    }
     table.not_run("1.8", "an invented reason");
     table.finished = true;
     let directory = private_dir();
@@ -1678,6 +1835,9 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),
             "1.8": {"not_run": "an invented reason"},
+            "2.5": {"ruled": "nobody"},
+            "3.3": {"ruled": "served"},
+            "6.2": {"ruled": "told"},
         },
     });
     let written: Value = serde_json::from_str(&text).expect("a JSON record");
@@ -1789,22 +1949,42 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
-/// its two sentences alone, and so does each of the fifteen ruled probes that reports itself registered.
+/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the fifteen ruled
+/// probes that reports itself registered. The verdicts of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`.
+/// That of 5.1, whose answer isolation requires, reads `same`.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
-    use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, ONE_MEMORY};
+    use super::cited::{
+        DAEMON_USER_READS_THE_KEY, DIRECTORY_IDENTIFIES_NOTHING, HOST_CLOSES_THE_INPUT,
+        HOST_SETS_THE_DIRECTORY, ONE_MEMORY,
+    };
     let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
         let mut table = Table::new("0", "a case that holds no row");
         report(&mut table, name);
         table.finish(&[name]);
     };
-    case("5.6", |table, name| {
-        table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
-    });
+    let mut table = Table::new("0", "a case that holds no row");
+    table.same("5.6", "sent", "answered", DAEMON_USER_READS_THE_KEY);
+    table.same("2.5", "sent", "answered", DIRECTORY_IDENTIFIES_NOTHING);
+    table.same("5.1", "sent", "answered", "required");
+    let served = format!("| 5.6 | sent | answered | {DAEMON_USER_READS_THE_KEY} | ruled | - | - |");
+    let nobody =
+        format!("| 2.5 | sent | answered | {DIRECTORY_IDENTIFIES_NOTHING} | ruled | - | - |");
+    let same = "| 5.1 | sent | answered | required | same | - | - |";
+    assert_eq!(table.lines, [&served, &nobody, same]);
+    table.finish(&["5.6", "2.5", "5.1"]);
     let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
     assert!(
         other.contains("5.6 reports itself `same` without the sentence that rules it"),
         "{other}"
+    );
+    let longer = format!("{HOST_SETS_THE_DIRECTORY}s");
+    let mut table = Table::new("0", "a case that holds no row");
+    let longer = failure(AssertUnwindSafe(|| table.same("4.5", "", "", &longer)));
+    table.finished = true;
+    assert!(
+        longer.contains("4.5 reports itself `same` without the sentence"),
+        "{longer}"
     );
     let one = failure(|| {
         case("5.2", |table, name| {
@@ -1854,6 +2034,22 @@ fn a_row_with_no_probe_is_a_fault() {
             ["1.2 has a row and no probe that reports itself registered"]
         );
     }
+}
+
+/// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
+/// one of the three ruled probes of case 4. A ruled probe that did not run holds its entry, and is a fault by that
+/// alone where its daemon does not leave it out.
+#[test]
+fn a_ruling_with_no_probe_is_a_fault() {
+    let mut table = Table::new("4", "a shared project");
+    table.report("4.5", Report::Same, String::new());
+    table.not_run("4.6", "a reason");
+    let not_run = "4.6 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let unheld = "4.7 has a ruling and did not report";
+    let mut held = table.faults(&["4.5", "4.6"]);
+    // A row that the registry has for the case is another fault here.
+    held.retain(|fault| !fault.contains("has a row"));
+    assert_eq!(held, [not_run, unheld]);
 }
 
 #[test]
@@ -1969,7 +2165,9 @@ fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
     assert!(refused.contains("a row's verdict is none of"), "{refused}");
 }
 
-/// Prints the counts line: one for each row of the registry, in the row's class.
+/// Prints the counts line: one for each row of the registry, in the row's class, and behind them the number of the
+/// probes that the contract rules, which have no row. A second line names those of them whose answer reaches a party
+/// outside the case, and those of a text that stays.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
     let rows = findings();
@@ -1996,7 +2194,8 @@ fn the_registry_counts_its_rows_by_class() {
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
         .collect();
-    println!("isolation-counts {}", figures.join(" "));
+    let (ruled, named) = ruled_lines();
+    println!("isolation-counts {} {ruled}\n{named}", figures.join(" "));
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
@@ -2113,7 +2312,7 @@ pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &
 /// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
 /// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
 /// fails in each of the three, and so does a member of the content that no write states.
-fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+pub fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     assert!(answer.get("refusal").is_none(), "refused: {answer}");
     let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(
