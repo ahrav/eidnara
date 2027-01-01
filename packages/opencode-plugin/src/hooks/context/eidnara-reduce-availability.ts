@@ -19,6 +19,7 @@ import { refreshOpenCodeDbPresence, withReadOnlySessionDb } from "./read-session
  * Todowrite permission freshness is independent of the frozen tools map.
  *
  * When the tools map is absent, does not deny the wildcard, or the OpenCode DB is unreadable, availability defaults to true.
+ * Under a configuration that takes `eidnara_reduce` from every agent, the tool is absent unless the tools map names it.
  *
  * A subagent has another `eidnara_reduce` verdict: OpenCode can leave the tool out by the rules of its agent, which no tools map shows. It stands for the session under that agent, and the rules are read again where OpenCode goes on with the session under another one.
  */
@@ -95,9 +96,13 @@ function verdictFromToolsMap(tools: unknown, toolName: string): boolean | null {
 
 /**
  * The resolver reads the OpenCode DB and fails open when it is unavailable or unreadable.
- * read fails.
+ * read fails. `unsaid` is the verdict where the tools map of the first user message carries no signal.
  */
-function resolveToolAvailability(sessionId: string, toolName: string): ToolAvailabilityVerdict {
+function resolveToolAvailability(
+    sessionId: string,
+    toolName: string,
+    unsaid = true,
+): ToolAvailabilityVerdict {
     const key = cacheKey(toolName, sessionId);
     const cached = availabilityBySession.get(key);
     if (cached !== undefined) return { callable: cached, frozen: true };
@@ -123,7 +128,7 @@ function resolveToolAvailability(sessionId: string, toolName: string): ToolAvail
         if (!row) return { callable: true, frozen: false }; // session not persisted yet
         const verdict =
             row.tools === null ? null : verdictFromToolsMap(JSON.parse(row.tools), toolName);
-        const resolved = verdict ?? true;
+        const resolved = verdict ?? unsaid;
         availabilityBySession.set(key, resolved);
         return { callable: resolved, frozen: true };
     } catch (error) {
@@ -140,13 +145,40 @@ function clearToolAvailability(sessionId: string, toolName: string): void {
 /**
  * `registered` says whether the plugin instance that asks has registered the tool. OpenCode runs one instance for each
  * directory in one process, and their configurations can differ. The verdict of an unregistered tool is final.
+ * `takenAway` is that instance's answer of {@link reduceTakenAwayBy}: the tool is then absent from the session's first
+ * prompt on, unless the tools of that prompt name it, since they give it back.
  */
 export function resolveEidnaraReduceAvailability(
     sessionId: string,
     registered: boolean,
+    takenAway = false,
 ): EidnaraReduceAvailabilityVerdict {
     if (!registered) return { callable: false, frozen: true };
-    return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL);
+    return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL, !takenAway);
+}
+
+/**
+ * Whether the configuration that OpenCode hands the `config` hook takes `eidnara_reduce` from every agent: its
+ * `permission`, where OpenCode writes a `tools` entry as well, denies the tool, and no agent's own entry allows it
+ * again. OpenCode reads its configuration once for a directory, so the answer stands for the instance. One agent that
+ * allows the tool keeps every session as it was: a session can go on under another agent, and a tool that is offered
+ * with no tags is worse than tags with no tool. A configuration that cannot be read takes nothing away.
+ */
+export function reduceTakenAwayBy(config: unknown): boolean {
+    try {
+        if (!isRecord(config)) return false;
+        const own = permissionRules(config.permission);
+        const isDenied = (agent?: unknown) =>
+            permissionDisabled(
+                EIDNARA_REDUCE_TOOL,
+                [...own, ...permissionRules(isRecord(agent) ? agent.permission : undefined)],
+                wildcardMatches,
+            );
+        const agents = isRecord(config.agent) ? Object.values(config.agent) : [];
+        return isDenied() && agents.every((agent) => isDenied(agent));
+    } catch {
+        return false;
+    }
 }
 
 export function clearEidnaraReduceAvailability(sessionId: string): void {

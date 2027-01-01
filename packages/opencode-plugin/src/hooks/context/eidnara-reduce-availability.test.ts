@@ -14,6 +14,7 @@ import {
     peekToolPermissionDeniedForTest,
     permissionDisabled,
     readSubagentReduceAvailability,
+    reduceTakenAwayBy,
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
     resolveToolPermissionDenied,
@@ -146,6 +147,56 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             callable: false,
             frozen: true,
         });
+    });
+
+    it("is absent from the first prompt on where the configuration takes it away, unless that prompt's tools name it", () => {
+        dataHome = mkdtempSync(join(tmpdir(), "eidnara-eidnara-reduce-db-"));
+        process.env.XDG_DATA_HOME = dataHome;
+        const sessions = ["ses-unsaid", "ses-named", "ses-as-today"] as const;
+        const named = { eidnara_reduce: true };
+        writeOpenCodeDb(
+            sessions.map((sessionId) => ({
+                id: `msg-${sessionId}`,
+                sessionId,
+                timeCreated: 1,
+                tools: sessionId === "ses-named" ? named : undefined,
+            })),
+        );
+        for (const sessionId of sessions) clearEidnaraReduceAvailability(sessionId);
+        const asked = (sessionId: string, takenAway: boolean) =>
+            resolveEidnaraReduceAvailability(sessionId, true, takenAway).callable;
+
+        expect(asked("ses-unsaid", true)).toBe(false);
+        // OpenCode 1.19.6 offers the tool again where the prompt's own tools name it.
+        expect(asked("ses-named", true)).toBe(true);
+        expect(asked("ses-as-today", false)).toBe(true);
+    });
+});
+
+// Each configuration as OpenCode 1.19.6 hands it to the `config` hook: a `tools` entry stands in `permission` as well,
+// for the configuration and for an agent. It offers the tool in a request of each row that is `false` here.
+describe("eidnara_reduce under the configuration that OpenCode hands the plugin", () => {
+    const off = { tools: { eidnara_reduce: false }, permission: { eidnara_reduce: "deny" } };
+    const again = { tools: { eidnara_reduce: true }, permission: { eidnara_reduce: "allow" } };
+    it.each([
+        ["no entry", {}, false],
+        ["the entry true", again, false],
+        ["the entry false", off, true],
+        ["the permission alone", { permission: off.permission }, true],
+        [
+            "a permission behind the entry that allows every tool",
+            { ...off, permission: { ...off.permission, "*": "allow" } },
+            false,
+        ],
+        ["an agent that allows it again", { ...off, agent: { build: {}, plan: again } }, false],
+        [
+            "agents that say nothing of it",
+            { ...off, agent: { build: {}, plan: { permission: { bash: "ask" } } } },
+            true,
+        ],
+        ["a permission that is no map", { permission: "deny" }, false],
+    ])("is taken from every agent or not: %s", (_name, config, takenAway) => {
+        expect(reduceTakenAwayBy(config)).toBe(takenAway);
     });
 });
 

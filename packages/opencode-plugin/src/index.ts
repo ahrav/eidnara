@@ -15,6 +15,7 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
@@ -627,6 +628,7 @@ const server: Plugin = async (ctx) => {
                     return;
                 }
                 addresses.configuredBy(config);
+                liveSessionState.isReduceTakenAway = reduceTakenAwayBy(config);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

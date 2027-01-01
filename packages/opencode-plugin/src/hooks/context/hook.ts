@@ -443,6 +443,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
     const reduceOff = !isReduceOffered(deps.config);
+    const isReduceTakenAway = () => deps.liveSessionState?.isReduceTakenAway === true;
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -1500,6 +1501,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
         compactionOff: reduceOff,
+        isReduceTakenAway,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1804,6 +1806,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
             reduceOff,
+            isReduceTakenAway,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),

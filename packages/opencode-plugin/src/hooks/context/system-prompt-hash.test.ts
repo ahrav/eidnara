@@ -608,6 +608,28 @@ describe("provisional eidnara_reduce availability (pre-first-user race)", () => 
 
         expect(promptStateFor(sessionId)?.systemPromptHash).toMatch(/^[0-9a-f]{32}$/);
     });
+
+    it.each([
+        ["the no-reduce guidance where OpenCode's configuration takes the tool away", true],
+        ["the guidance on the tool where it does not", false],
+    ])("fetches %s, also where no pass has asked for the session before", async (_what, takenAway) => {
+        const dir = useTempDataHome("sph-taken-away-");
+        const sessionId = "ses-taken-away";
+        clearEidnaraReduceAvailability(sessionId);
+        createOpenCodeDb(dir, { sessionId, tools: undefined });
+        const calls: boolean[] = [];
+        const { handler } = buildHandler({
+            isReduceTakenAway: () => takenAway,
+            fetchGuidance: async (args) => {
+                calls.push(args.toolPresent);
+                return "## Eidnara\n\nGuidance block.";
+            },
+        });
+
+        await handler({ sessionID: sessionId }, { system: ["Host prompt"] });
+
+        expect(calls).toEqual([!takenAway]);
+    });
 });
 
 describe("system-prompt-hash guidance injection", () => {
