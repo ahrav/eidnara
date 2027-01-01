@@ -50,4 +50,4 @@ Verdict words: **holds** (the run bears the sentence out), **stops** (the path g
 | C6 | the checkout of a second project removed from the disk with its copy live | `eidnara projects`: `directory: gone  memories stored: 0  waiting: none`; the recipe in the other project leaves its row live | stops |
 | C7 | an empty directory made at the old path, 1 new session with a message in it | the row ended | the way out; the README gives this trick for `erase-record` alone |
 
-Sections D to F, the statement clause by clause, the sentences that a run contradicts and what a pass leaves unestablished stand in `OUTSIDE-use-table-2.md`.
+Sections D to G, the statement clause by clause, the sentences that a run contradicts and what a pass leaves unestablished stand in `OUTSIDE-use-table-2.md`.

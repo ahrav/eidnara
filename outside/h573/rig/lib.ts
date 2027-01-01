@@ -9,7 +9,7 @@ export const HOST_BIN = (person: string): string => `${S}/inst/node_modules/@eid
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export const now = (): string => new Date().toISOString().slice(11, 19);
 
-const PORTS: Record<string, number> = { p1: 19731, p2: 19732, p3: 19733, p4: 19734, p5: 19735, p6: 19736, o1: 19741 };
+const PORTS: Record<string, number> = { p1: 19731, p2: 19732, p3: 19733, p4: 19734, p5: 19735, p6: 19736, p7: 19737, o1: 19741 };
 export const peerDir = (person: string): string => `${S}/peer-${person}`;
 export const homeOf = (person: string): string => `${S}/${person}`;
 

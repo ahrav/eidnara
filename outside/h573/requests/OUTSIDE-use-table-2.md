@@ -1,4 +1,4 @@
-OUTSIDE use: table 2, "the file I listed": a file and a message of the same bytes, mistakes at the recipe, OpenCode, and the statement clause by clause (seat h573, for O3.5)
+OUTSIDE use: table 2, "the file I listed": a file and a message of the same bytes, mistakes at the recipe, OpenCode, sizes, and the statement clause by clause (seat h573, for O3.5)
 
 ## What I need
 
@@ -41,6 +41,14 @@ Nothing. This is the second part of an outside seat's result table for the lead;
 | F4 | daemon 14 days on | the object gone; Memory Store holds the sentence 2 times | as A9 |
 | F5 | the file put back and stored anew; the list emptied while one OpenCode server runs; a new session of the same server, "Hello." | the new session's request carries no block, and the row ended | as E10: a new session in the running server is enough |
 
+### G. Person p7, Pi: the paragraph's sentences on size
+
+| # | what I did | what I saw | verdict |
+|---|---|---|---|
+| G1 | a listed file of 96,636 bytes from the start, a second session | the request carries it (its word 1,401 times); 0 rows in the Kernel | holds ("of at most 64 KiB") |
+| G2 | a second listed file of 38 bytes, stored; then grown to 75,939 bytes, a new session | the old text's row `ended=live`, the new text 0 rows; the block leaves the grown file out (the two files pass the block's 128 KiB) | holds ("keeps its last copy"): the store holds a text that the project no longer has, with no end while the file is listed |
+| G3 | the grown file taken off the list, a new session with a message | the row ended | holds ("until you take it off the list") |
+
 ### The statement O3.5, clause by clause, as these runs bear on it
 
 - **Expiry during citation.** For: D4 (a cited typed message 31 days on, with an uncited control that the sweep ended). For a listed file the clause has no expiry ("however old"); its counterpart, "but not where a memory cites it", I could not reach: memory capture cites blocks of messages alone (`crates/daemon/src/memory_capture/cite.rs`), and the standing test plants the citation by a Kernel commit of its own (`source_capture_tests.rs`, `cite`). No run of mine shows for or against it.
@@ -55,4 +63,4 @@ Nothing. This is the second part of an outside seat's result table for the lead;
 
 ### What a pass leaves unestablished
 
-Sizes of 55 to 72 bytes a file; one run a row; two harnesses, Pi for all and OpenCode for five rows; no memory review, no contradiction candidates, no verifier; no file over 64 KiB and no file with a secret; the hand-over (`workspace export`, `import`) not walked for a listed file; how long a daemon that is never restarted keeps the projection's hold (C3) not measured.
+Sizes of 38 to 72 bytes a file but for the two of row G; one run a row unless the row says two; two harnesses, Pi for all and OpenCode for five rows; no memory review, no contradiction candidates, no verifier; no file with a secret; the hand-over's import not walked (its export is row E6); how long a daemon that is never restarted keeps the projection's hold (C3) not measured.

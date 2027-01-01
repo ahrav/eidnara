@@ -3,7 +3,7 @@
 S=/data/tsw/tmp/h573.Gg9KuU
 person=$1
 for v in $(env | cut -d= -f1 | grep -E '^(PI_|AWS_|ANTHROPIC_|OPENAI_|GEMINI_|OPENCODE_|XDG_|EIDNARA_|BUN_|NODE_|npm_|CLAUDE)'); do unset "$v"; done
-case "$person" in p1) port=19731;; p2) port=19732;; p3) port=19733;; p4) port=19734;; p5) port=19735;; p6) port=19736;; o1) port=19741;; *) echo "no such person: $person" >&2; return 9;; esac
+case "$person" in p1) port=19731;; p2) port=19732;; p3) port=19733;; p4) port=19734;; p5) port=19735;; p6) port=19736;; p7) port=19737;; o1) port=19741;; *) echo "no such person: $person" >&2; return 9;; esac
 export HOME=$S/$person
 export PATH=/opt/node/line-24/bin:$S/inst/node_modules/.bin:$S/g/bin:/usr/local/bin:/usr/bin:/bin
 export TERM=xterm-256color

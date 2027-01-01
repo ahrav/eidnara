@@ -41,7 +41,7 @@ directory, `/data/tsw/tmp/h573.Gg9KuU`.
   ranked search and a deleted checkout; `p4` a listed file and a typed message of the same bytes, 31 days, an erase;
   `p5` the recipe's first step done wrongly, a name in force, an open session, an archived workspace, a timed delete
   of a session and the narrower bracket of the 14 days; `p6` a second run under ranked search with
-  `eidnara-host search rebuild`; `o1` OpenCode). `out/surfaces/`: the
+  `eidnara-host search rebuild`; `p7` the sentences on size; `o1` OpenCode). `out/surfaces/`: the
   commands' whole outputs. `session-records.tar.gz`: what each session answered. `model-records.tar.gz`: every request
   that the scripted model was sent.
 

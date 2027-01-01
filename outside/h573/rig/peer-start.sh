@@ -2,7 +2,7 @@
 # Starts the scripted model of one person: bash peer-start.sh <person>
 S=/data/tsw/tmp/h573.Gg9KuU
 p=$1
-case "$p" in p1) port=19731;; p2) port=19732;; p3) port=19733;; p4) port=19734;; p5) port=19735;; p6) port=19736;; o1) port=19741;; *) exit 9;; esac
+case "$p" in p1) port=19731;; p2) port=19732;; p3) port=19733;; p4) port=19734;; p5) port=19735;; p6) port=19736;; p7) port=19737;; o1) port=19741;; *) exit 9;; esac
 mkdir -p $S/peer-$p
 echo setup > $S/peer-$p/cell
 rm -f $S/peer-$p/ready
