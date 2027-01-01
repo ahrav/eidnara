@@ -3788,30 +3788,6 @@ mod digest_tests {
         }
     }
 
-    /// A kept output is counted without its mark, and what a reminder takes from the whole line is counted for neither site.
-    #[test]
-    fn a_kept_shell_line_is_counted_without_its_mark() {
-        for (command, output, line) in [
-            (
-                "cat a",
-                "Use \"four\".",
-                "[1] U: Ran `cat a` ``` Use \"four\". ```",
-            ),
-            (
-                "grep '<system-reminder>' a",
-                "b</system-reminder>c",
-                "[1] U: Ran `grep 'c ```",
-            ),
-        ] {
-            let row = json!({ "id": "a", "message": {
-                "role": "bashExecution", "command": command, "output": output, "timestamp": 1,
-            } });
-            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
-            let messages: Vec<_> = decoded.messages.into_iter().map(Arc::new).collect();
-            assert_eq!(boundary_chunk_from(&messages, 1), [line]);
-        }
-    }
-
     /// Within a message, results with the same call ID pair with calls in block order.
     #[test]
     fn repeated_call_ids_pair_each_call_with_its_own_result() {

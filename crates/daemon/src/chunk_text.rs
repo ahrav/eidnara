@@ -270,8 +270,9 @@ pub(crate) fn clean_user_text(text: &str) -> String {
     clean_user_text_cow(text).trim().to_string()
 }
 
-/// `text` cleaned as [`clean_user_text`] cleans it, in three pieces: what stands ahead of `range`, in it and behind it. A reminder
-/// that reaches over an end of `range` goes from each.
+/// `text` cleaned as [`clean_user_text`] cleans it, in three pieces: what stands ahead of `range`, in it and behind it. The
+/// reminders are those of the whole text, so one that reaches over an end of `range` goes from each. An initiator's comment goes where
+/// one piece holds it.
 pub(crate) fn clean_user_text_around(text: &str, range: std::ops::Range<usize>) -> [String; 3] {
     let reminders = reminder_ranges(text);
     [0..range.start, range.clone(), range.end..text.len()].map(|piece| {
@@ -280,7 +281,9 @@ pub(crate) fn clean_user_text_around(text: &str, range: std::ops::Range<usize>) 
             kept.push_str(&text[from..reminder.start.clamp(from, piece.end)]);
             from = reminder.end.clamp(from, piece.end);
         }
-        clean_user_text(&(kept + &text[from..piece.end]))
+        kept.push_str(&text[from..piece.end]);
+        let kept = kept.replace(OMO_INTERNAL_INITIATOR_MARKER, "");
+        kept.trim().to_owned()
     })
 }
 
@@ -357,7 +360,7 @@ fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
 }
 
 /// `text` with `fill` in the place of each byte of its reminders ([`reminder_ranges`]).
-fn replaced_reminders<'a>(text: &'a str, fill: &str) -> std::borrow::Cow<'a, str> {
+pub(crate) fn replaced_reminders<'a>(text: &'a str, fill: &str) -> std::borrow::Cow<'a, str> {
     let ranges = reminder_ranges(text);
     if ranges.is_empty() {
         return text.into();

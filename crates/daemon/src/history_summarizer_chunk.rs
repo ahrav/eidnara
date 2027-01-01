@@ -2,8 +2,8 @@
 
 use crate::chunk_text::{
     clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
-    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
-    shown_text, user_text_ranges,
+    format_block_line, has_marker_kind, is_system_directive, is_typed_text, merge_commit_hashes,
+    normalize_text, opencode_metadata, shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
 
@@ -1452,6 +1452,8 @@ fn text_parts<'a>(
     message: &FlatMessage<'a>,
     marks: bool,
 ) -> Vec<(String, Option<(&'a str, usize)>)> {
+    let holds = |is_one: fn(&FlatBlock) -> bool| message.blocks.iter().any(|block| is_one(block));
+    let has_a_prompt = marks && holds(is_attached) && holds(is_a_prompt);
     message
         .blocks
         .iter()
@@ -1461,9 +1463,10 @@ fn text_parts<'a>(
                 let shown = block.shown_text(message.blocks.iter().copied());
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
-                    match marks.then(|| not_typed_range(message, block)).flatten() {
-                        Some(range) => with_a_mark(text, range),
-                        None => clean_user_text(&shown),
+                    if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
+                        with_a_mark(text, range)
+                    } else {
+                        clean_user_text(&shown)
                     }
                 } else {
                     shown.trim().to_string()
@@ -1488,26 +1491,33 @@ fn text_parts<'a>(
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
-/// what a person asked for, and have no such range.
-fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::ops::Range<usize>> {
+/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
+/// one too, so that record counts where `has_a_prompt` says that the message holds another.
+fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
     if let Some(output) = &block.wire.shell_output {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    let is_attached = |part: &FlatBlock| crate::chunk_text::is_attached_by_an_editor(&part.wire);
-    // A prompt that a person types in the form of an attachment has the plugin's record of one too, so that record counts beside a
-    // prompt alone. A text that reads as injected is none, and neither is a comment on a line, so that in doubt the words have
-    // no mark.
-    let is_a_prompt = |part: &&FlatBlock| {
-        let text = part.text();
-        let metadata = crate::chunk_text::opencode_metadata(&part.wire);
-        let is_a_comment =
-            metadata.is_some_and(|metadata| metadata.get("opencodeComment").is_some());
-        let is_another = part.wire.is_added || is_attached(part) || is_a_comment;
-        !is_another && !text.trim().is_empty() && !crate::transform::is_system_injected_text(text)
-    };
-    let needs_mark =
-        block.wire.is_added || (is_attached(block) && message.blocks.iter().any(is_a_prompt));
-    needs_mark.then(|| 0..block.text().len())
+    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+}
+
+/// Whether the harness, an extension or another plugin added the text of `block`. The codec says the first two. The plugin's marker stands
+/// in the block itself, also in a window that no codec of the daemon's decoded.
+fn is_added(block: &FlatBlock) -> bool {
+    block.wire.is_added || has_marker_kind(opencode_metadata(&block.wire))
+}
+
+fn is_attached(block: &FlatBlock) -> bool {
+    crate::chunk_text::is_attached_by_an_editor(&block.wire)
+}
+
+/// Whether the text of `block` is surely a prompt beside an attachment: in doubt the attached words have no mark. A plugin's notice is none,
+/// wherever the reminders around it stand, and neither is a comment on a line.
+fn is_a_prompt(block: &FlatBlock) -> bool {
+    let comment = crate::harness_sources::comment_in(opencode_metadata(&block.wire));
+    let text = crate::chunk_text::replaced_reminders(block.text(), "");
+    !(is_added(block) || is_attached(block) || comment.is_some())
+        && !text.trim().is_empty()
+        && !crate::transform::is_system_injected_text(&text)
 }
 
 /// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end

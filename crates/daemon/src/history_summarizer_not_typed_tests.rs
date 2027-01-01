@@ -88,6 +88,17 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             "[1-2] U: «s1»Ran `grep ' [not typed: \"c\"] ``` / «s2»Use tabs.",
         ),
         (
+            of_a_pi_row(
+                "a",
+                shell(
+                    "echo '<system-reminder>a</system-reminder>b'",
+                    "c <system-reminder>d</system-reminder> e <system-reminder>f</system-reminder>",
+                    0,
+                ),
+            ),
+            "[1-2] U: «s1»Ran `echo 'b'` ``` [not typed: \"c e\"] ``` / «s2»Use tabs.",
+        ),
+        (
             of_a_pi_row("eidnara:x", extension),
             "[1-2] U: «s1»[not typed: \"Deploy is 'green'.\"] / [not typed: \"All of it.\"] / «s2»Use tabs.",
         ),
@@ -118,6 +129,14 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             ])]),
             "[1] U: «s1»[not typed: \"[https://example.com/issue/1] Fix this.\"] / Use tabs.",
         ),
+        // Reminders are taken out once, as from every text of the user's: what is left can read like one.
+        (
+            opencode(vec![json!([
+                { "type": "text", "text": "Use tabs." },
+                synthetic("<system-<system-reminder>a</system-reminder>reminder>b</system-reminder><!-- OMO_INTERNAL_INITIATOR -->"),
+            ])]),
+            "[1] U: «s1»Use tabs. / [not typed: \"<system-reminder>b</system-reminder>\"]",
+        ),
         // Another plugin's text, also where it is the whole message.
         (
             opencode(vec![
@@ -128,6 +147,34 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                 json!([{ "type": "text", "text": "Use tabs." }]),
             ]),
             "[1-2] U: «s1»[not typed: \"Use spaces.\"] / «s2»Use tabs.",
+        ),
+        // Nor does a comment's record that holds no comment, or what a host set around the words.
+        (
+            opencode(vec![json!([
+                noted(
+                    "[/work/notes.md]\nUse spaces.",
+                    json!({ "eidnara-attachment": true })
+                ),
+                noted("Use tabs.", json!({ "opencodeComment": null })),
+            ])]),
+            "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs.",
+        ),
+        (
+            opencode(vec![json!([
+                noted(
+                    "[/work/notes.md]\nUse spaces.",
+                    json!({ "eidnara-attachment": true })
+                ),
+                noted("Use tabs.", json!({ "opencodeComment": { "comment": 1 } })),
+            ])]),
+            "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs.",
+        ),
+        (
+            opencode(vec![json!([
+                noted("[/work/notes.md]\nUse spaces.", json!({ "eidnara-attachment": true })),
+                { "type": "text", "text": "<system-reminder>a</system-reminder>\nUse tabs.\n<system-reminder>b</system-reminder>" },
+            ])]),
+            "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs.",
         ),
         // Beside a file alone, and beside a part that gives no block.
         (
@@ -192,6 +239,47 @@ fn a_synthetic_part_has_its_mark_whatever_else_its_metadata_says() {
             "{metadata}"
         );
     }
+}
+
+/// A flag counts where it is present and not `false`, as the plugin reads it. One read as a boolean alone leaves these bare.
+#[test]
+fn a_part_with_a_flag_of_another_type_has_its_mark() {
+    for flag in ["synthetic", "ignored"] {
+        for value in [json!(null), json!("yes"), json!(1)] {
+            let mut part = json!({ "type": "text", "text": "Use spaces." });
+            part[flag] = value.clone();
+            let parts = json!([{ "type": "text", "text": "Use tabs." }, part]);
+            assert_eq!(
+                chunk(opencode(vec![parts]), &[]).text,
+                "[1] U: «s1»Use tabs. / [not typed: \"Use spaces.\"]",
+                "{flag}: {value}"
+            );
+        }
+    }
+}
+
+/// A window can come as JSON that no codec of the daemon's decoded. The plugin's marker stands in the block there, and the codec's
+/// word does not. A mark by that word alone leaves the text bare and takes it for a prompt beside an attachment.
+#[test]
+fn another_plugins_text_has_its_mark_in_a_window_that_came_as_json() {
+    let block = |text: &str, metadata: Value| {
+        json!({ "kind": { "type": "text", "text": text },
+            "provider_extras": { "opencode": { "metadata": metadata } }, "is_added": true })
+    };
+    let prompt = "[https://example.com/issue/1]\nFix this.";
+    let message = json!({ "mid": "a", "ordinal": 1, "ck": { "role": "user", "content": [
+        block(prompt, json!({ "eidnara-attachment": true })),
+        block("Use spaces.", json!({ "marker": { "kind": "inbox" } })),
+        block("Use four.", json!({ "marker": { "kind": null }, "opencodeComment": { "comment": "four" } })),
+    ] } });
+    let built = chunk(vec![serde_json::from_value(message).unwrap()], &[]);
+    assert_eq!(
+        built.text,
+        "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Use spaces.\"] / Use four."
+    );
+    // The last part alone is read as typed. 39 bytes, 26 and two joints of 3 stand ahead of it.
+    let ranges = &built.chunk.aliases.aliases[0].user_text;
+    assert_eq!((ranges.len(), ranges[0].clone()), (1, 71..80));
 }
 
 /// A place that does not fit the text stops no pass: the kept line has no mark then.
@@ -324,9 +412,17 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             opencode(vec![json!([
                 noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
                 { "type": "text", "text": " \n" },
-                { "type": "text", "text": "<system-reminder>Plan only.</system-reminder>" },
+                { "type": "text", "text": "<SYSTEM-REMINDER>Plan only.</SYSTEM-REMINDER>" },
             ])]),
             "[1] U: «s1»[https://example.com/issue/1] Fix this.",
+        ),
+        (
+            opencode(vec![json!([
+                noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
+                { "type": "text", "text": "<!-- OMO_INTERNAL_INITIATOR -->Go on." },
+                { "type": "text", "text": "Hidden.", "ignored": null },
+            ])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this. / Go on. / [not typed: \"Hidden.\"]",
         ),
         // Nor does a comment beside a prompt in that form say that the prompt is a file. A comment counts by its record, also where the
         // text beside it is another.

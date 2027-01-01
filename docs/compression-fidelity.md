@@ -307,8 +307,8 @@ hold for every part, a message's text as well as a digest. The two bytes of a
 marker bracket become one, and for a control character and a tag's `<` one byte
 takes the place of one.
 
-A text under the user's role that nobody typed, such as the kept output of a Pi `!` line, stands in a mark,
-`[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
+A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line,
+stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
 shows and counts that text without the mark. An output that is withheld has no mark at either site.
 
 The boundary computes a result's outcome half once per block content. The

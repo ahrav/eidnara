@@ -312,10 +312,12 @@ fn line_comment(part: &Value) -> Option<&str> {
     if ignored || part.get("type").and_then(Value::as_str) != Some("text") {
         return None;
     }
-    part.get("metadata")?
-        .get("opencodeComment")?
-        .get("comment")?
-        .as_str()
+    comment_in(part.get("metadata"))
+}
+
+/// The user's comment that the `metadata` of an OpenCode part holds.
+pub(crate) fn comment_in(metadata: Option<&Value>) -> Option<&str> {
+    metadata?.get("opencodeComment")?.get("comment")?.as_str()
 }
 
 /// Whether `text` is white space alone, as the plugin's `blank` reads it: U+FEFF is white space to JavaScript and not to Rust.
@@ -406,13 +408,10 @@ pub(crate) fn own_text(part: &Value) -> bool {
         && line_comment(part).is_none()
 }
 
-/// Whether an OpenCode text part is what the harness or a plugin added: another plugin's `metadata.marker` names it ([`has_marker_kind`]), or its `synthetic` is present and not `false` and it holds no comment on a line that says anything. A comment counts by its record alone, also where the part's text is another: in doubt the words are a person's. The plugin's record of who typed the message does not change that: the plugin writes none on such a part.
+/// Whether an OpenCode text part is one that the harness added by its flags: its `synthetic` or its `ignored` is present and not `false`, as [`own_text`] reads them, and it holds no comment on a line that says anything. A comment counts by its record alone, also where the part's text is another: in doubt the words are a person's. The plugin's record of who typed the message does not change that: the plugin writes none on such a part.
 pub(crate) fn is_added_text(part: &Value) -> bool {
-    let flag = part
-        .get("synthetic")
-        .filter(|flag| **flag != Value::Bool(false));
-    let is_injected = flag.is_some() && line_comment(part).is_none_or(is_blank);
-    is_injected || has_marker_kind(part.get("metadata"))
+    let is_set = |flag| (part.get(flag)).is_some_and(|value| *value != Value::Bool(false));
+    (is_set("synthetic") || is_set("ignored")) && line_comment(part).is_none_or(is_blank)
 }
 
 /// Whether the plugin's record on a text part says nobody typed the message: `false`, or a string of a command line's shape, a slash and then a character that is no white space as JavaScript's `\s` reads it, the plugin's own test. The shape is read and not the name, since the daemon knows no instance's commands; every other value is no record.
