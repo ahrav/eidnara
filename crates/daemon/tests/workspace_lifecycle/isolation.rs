@@ -156,7 +156,7 @@ struct Scene {
 }
 
 /// The fixture daemon on `root` with an open store and the seeding mode's marker.
-async fn start_for_seeding(root: &Path) -> FixtureProcess {
+pub async fn start_for_seeding(root: &Path) -> FixtureProcess {
     let daemon = start(root);
     let project = unmapped_root(SUBJECT);
     // The read waits until the store is open.
@@ -602,6 +602,11 @@ const ACTS: [Act; 9] = [
             let keys: Vec<Key> = expected.keys().cloned().chain(scene.keys()).collect();
             let look = reader.look(&keys);
             assert_eq!(reader.served(&keys, &look), expected);
+            let neighbour = (NAMESAKE, ALICE);
+            let mut beside = scene.bound(neighbour);
+            let look = beside.look(&keys);
+            assert_eq!(beside.served(&keys, &look), scene.expected(neighbour));
+            beside.end();
             Some(reader)
         },
         subject: Behind::TheFirstLook,

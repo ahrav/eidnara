@@ -16,12 +16,13 @@ use super::command::{Scripted, printed};
 use super::delete::put;
 use super::export::*;
 use super::files::{commit, send, send_as, start};
+use super::isolation::start_for_seeding;
 use super::scene::*;
 use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess, bind, ended, find, gateway_command, handle_of, private_dir, read, show_command,
-    text, workspace_command,
+    GatewayProcess, bind, ended, find, gateway_command, handle_of, private_dir,
+    put as statement_of, read, show_command, text, workspace_command,
 };
 use super::workspaces::{missing, parsed, rows};
 
@@ -304,15 +305,10 @@ async fn assert_unshown(daemon: &FixtureProcess, stale: u64, ids: &[&str]) {
 /// brings the first root's receipts along.
 #[tokio::test]
 async fn an_import_sent_again_stores_nothing_twice() {
-    let roots = roots();
-    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    let (roots, daemons) = seeding_roots().await;
     let project = unmapped_root(SUBJECT);
     lay_fifteen(&daemons[0]).await;
-    for root in [&roots.from, &roots.to] {
-        std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    }
-    let statement = json!({"workspace": SUBJECT, "write": {"put": {"name": "first", "memory": text("a seeded lantern")}}});
-    let seed = |root: &Path| ended(gateway_command(root, &["--seed", &statement.to_string()]));
+    let seed = |root: &Path| seeded(root, "first", "a seeded lantern");
     let first = seed(&roots.from);
     assert_eq!(
         (first.0, printed(&first.1)["revision"].clone()),
@@ -458,8 +454,8 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             form,
         ),
         (
-            "a person in the place of the workspace",
-            termed(ALICE),
+            "a person's term in the place of the workspace's",
+            termed(&own_term.replacen("project", "persona", 1)),
             form,
         ),
         (
@@ -776,8 +772,8 @@ fn held(number: usize, stored: usize) -> Ended {
     (1, String::new(), line)
 }
 
-/// Under the file's own data root another workspace is given the whole file, a memory that is kept for one person alone
-/// among it, and the file's own workspace holds what it held. Where another workspace of the second root holds
+/// Under the file's own data root another workspace is given the whole file, and the file's own workspace holds what it
+/// held. Where another workspace of the second root holds
 /// the id of the scene's one live correction, the import stops there with the 15 lines ahead of it stored, and a second
 /// run says the same and changes no row. A memory that was erased since stays erased, and the lines that stand are
 /// counted, those behind it among them. An id that the daemon keeps for its own rows ends the import by the daemon's word,
@@ -793,12 +789,14 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     let file = exported(&roots.from, &NAMED, &roots.file);
     let beside = ["--workspace", "workspace-b"];
     let import = || import_of(&roots.from, &beside, &roots.file, &BOTH);
-    std::fs::write(&roots.file, whole(&[line("hers0", 1, "", "live", ALICE)])).unwrap();
-    assert_eq!(import(), done([1, 1, 1], 0));
-    std::fs::write(&roots.file, &file).unwrap();
     assert_eq!(import(), done([15, 17, 8], 0));
     let unmoved = roots.state.path().join("unmoved");
     assert_eq!(exported(&roots.from, &NAMED, &unmoved), file);
+    // A file of that workspace's own stops at an id of the subject's, also at one that is kept for her.
+    let hers = [line("hers0", 1, "", "live", ALICE)];
+    std::fs::write(&roots.file, whole_of(beside[1], &hers)).unwrap();
+    assert_eq!(import(), held(2, 0));
+    std::fs::write(&roots.file, file).unwrap();
 
     let elsewhere = unmapped_root("workspace-b");
     put(
@@ -1229,7 +1227,8 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
 
 /// The longest key and the longest lineage that this build stores come along, and a file with one byte more in either is
 /// refused whole, though the line stands behind one that fits. The store of an earlier build can hold such a memory. In a
-/// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already. The longest
+/// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already; nor does a
+/// longer key under another workspace, where the memory gets one of that workspace. The longest
 /// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
 /// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more.
 ///
@@ -1259,6 +1258,9 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     assert_eq!(run(long(9, 8193, "")), longer);
     assert_eq!(stored(&roots.to), before);
     assert_eq!(run(long(513, 8193, ALICE)), done([1, 1, 0], 1));
+    std::fs::write(&roots.file, whole(&[long(513, 9, "")])).unwrap();
+    let elsewhere = import_of(&roots.to, &INTO, &roots.file, &[]);
+    assert_eq!(elsewhere, done([1, 1, 0], 0));
     assert_eq!(run(long(512, 8192, "")), done([2, 2, 0], 0));
     let filled = |bytes: usize| {
         let row = line("left", 1, "", "live", ALICE);
@@ -1632,21 +1634,17 @@ const INTO: [&str; 2] = ["--workspace", RECEIVER];
 
 /// What the seeding mode says to a statement with no author, which puts a memory of `words` under `name` in the subject.
 fn seeded(root: &Path, name: &str, words: &str) -> Ended {
-    let statement =
-        json!({"workspace": SUBJECT, "write": {"put": {"name": name, "memory": text(words)}}});
-    ended(gateway_command(root, &["--seed", &statement.to_string()]))
+    let statement = statement_of(SUBJECT, name, words);
+    ended(gateway_command(root, &["--seed", &statement]))
 }
 
 /// [`roots`] with a daemon on each that takes the seeding mode's statements.
 async fn seeding_roots() -> (Roots, [FixtureProcess; 2]) {
     let roots = roots();
     let daemons = [
-        opened(start(&roots.from)).await,
-        opened(start(&roots.to)).await,
+        start_for_seeding(&roots.from).await,
+        start_for_seeding(&roots.to).await,
     ];
-    for root in [&roots.from, &roots.to] {
-        std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    }
     (roots, daemons)
 }
 
@@ -1739,28 +1737,17 @@ pub fn new_id(kind: &str, here: &str, old: &str) -> String {
     format!("{kind}_{}", &sha256_hex(&hashed)[..32])
 }
 
-/// The two ids of each revision of `file`, in its order.
-fn ids_of(file: &str) -> Vec<[String; 2]> {
-    let rows = revisions(file);
-    let ids = rows.iter().map(|row| {
-        ["object_id", "decision_id"].map(|member| row[member].as_str().unwrap().to_owned())
-    });
-    ids.collect()
-}
-
-/// The revisions of `file` without their ids, and with the place of the revision that each replaces for that one's id. Two
-/// files hold the same records where these are equal.
-fn placed(file: &str) -> Vec<Value> {
-    let ids = ids_of(file);
-    let mut rows = revisions(file);
+/// `rows` of a file with each of their ids anew for the workspace of the term `here`, as [`new_id`] gives it.
+fn anew(mut rows: Vec<Value>, here: &str) -> Vec<Value> {
     for row in &mut rows {
-        let members = row.as_object_mut().unwrap();
-        for id in ["object_id", "decision_id"] {
-            members.remove(id);
-        }
-        if let Some(before) = members.get_mut("replaces") {
-            let at = ids.iter().position(|[key, _]| *before == **key);
-            *before = json!(at.expect("the revision that a correction replaces"));
+        for (member, kind) in [
+            ("object_id", "mem"),
+            ("decision_id", "dec"),
+            ("replaces", "mem"),
+        ] {
+            if let Some(id) = row.get_mut(member) {
+                *id = json!(new_id(kind, here, id.as_str().unwrap()));
+            }
         }
     }
     rows
@@ -1787,18 +1774,18 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
         assert_eq!(stored(&roots.to), behind);
     }
     let moved = exported(&roots.to, &INTO, &roots.state.path().join("moved"));
-    assert_eq!(placed(&moved), placed(&file));
     let here = term_of(&unmapped_root(RECEIVER));
     assert_eq!(moved.lines().next(), Some(&*head(&here)));
-    let anew =
-        |[key, second]: [String; 2]| [new_id("mem", &here, &key), new_id("dec", &here, &second)];
-    let ids: Vec<_> = ids_of(&file).into_iter().map(anew).collect();
-    assert_eq!(ids_of(&moved), ids);
-    let shared0 = [
+    let moved = revisions(&moved);
+    assert_eq!(moved, anew(revisions(&file), &here));
+    let shared0 = json!([
         "mem_4dfd2ffa0a3821c2b2029b751fc57c8f",
         "dec_ca35145ca6e2b079552ffcab89958bba",
-    ];
-    assert_eq!(ids[0], shared0);
+    ]);
+    assert_eq!(
+        json!([moved[0]["object_id"], moved[0]["decision_id"]]),
+        shared0
+    );
 
     let key = new_id("mem", &here, "shared2");
     let members = json!({"workspace": RECEIVER});
@@ -1844,11 +1831,9 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
     assert_eq!(import_in(&roots.from, &roots.file, &BOTH), held(2, 0));
     assert_eq!(import_in(&roots.from, &back, &BOTH), whole);
     let again = roots.state.path().join("again");
-    let returned = exported(&roots.from, &NAMED, &again);
-    assert_eq!(placed(&returned), placed(&file));
-    let old = ids_of(&file).concat();
-    let new = ids_of(&returned).concat();
-    assert!(!new.iter().any(|id| old.contains(id)), "{new:?}");
+    let returned = revisions(&exported(&roots.from, &NAMED, &again));
+    let [receiver, subject] = [RECEIVER, SUBJECT].map(|id| term_of(&unmapped_root(id)));
+    assert_eq!(returned, anew(anew(revisions(&file), &receiver), &subject));
 
     assert_eq!(live(&roots.to, &INTO), 14);
     assert_eq!(there(&again), whole);
@@ -1886,15 +1871,16 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
     further[2] = line("later", 1, "", "retired", "");
     further[4] = line("third", 3, "second", "corrected", "");
     further.push(line("fourth", 4, "third", "live", ""));
+    let here = term_of(&unmapped_root(RECEIVER));
     for (lines, name) in [(&first[..], "one"), (&further, "two")] {
         let file = whole(lines);
         std::fs::write(&roots.file, &file).unwrap();
         let ended = import_of(&roots.to, &INTO, &roots.file, &[]);
         assert_eq!(ended, done([3, lines.len(), 0], 0));
         let moved = exported(&roots.to, &INTO, &roots.state.path().join(name));
-        assert_eq!(placed(&moved), placed(&file));
+        assert_eq!(revisions(&moved), anew(revisions(&file), &here));
     }
-    let key = new_id("mem", &term_of(&unmapped_root(RECEIVER)), "first");
+    let key = new_id("mem", &here, "first");
     let members = json!({"workspace": RECEIVER});
     let read = &parsed(&read_as(&roots.to, &members, "ada", &[(key, 4)]))[0];
     assert_eq!(read["content"]["summary"], prose("fourth", 12), "{read}");

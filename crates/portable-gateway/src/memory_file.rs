@@ -84,8 +84,8 @@ fn last_line(lines: usize, ahead: &str) -> String {
 }
 
 /// Why a file gives no revisions, in the operator's words: bytes of it are gone, further or changed since an export wrote
-/// it, or it is longer than any that an export writes; or its first line names another form or version, or a line behind
-/// that one is none that an export writes.
+/// it, or it is longer than any that an export writes; or its first line names another form or version or no workspace, or a
+/// line behind that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
 const ANOTHER_FORM: &str = "the file is of another form";
 
@@ -96,32 +96,32 @@ fn is_term(term: &str, kind: &str) -> bool {
 }
 
 /// The term of the workspace that the whole file `file` was written from, and its revisions in the file's order.
-pub(crate) fn read(file: &[u8]) -> Result<(String, Vec<Revision>), &'static str> {
-    // Every first line is as long as this one, whose bytes stand in for those that a cut file lacks of its own.
-    let mut head = HEAD.join(&format!("project:{:064}", 0)).into_bytes();
-    let given = head.len().min(file.len());
-    head[..given].copy_from_slice(&file[..given]);
-    let workspace = (std::str::from_utf8(&head).ok())
-        .and_then(|head| head.strip_prefix(HEAD[0])?.strip_suffix(HEAD[1]))
-        .filter(|term| is_term(term, "project:"))
-        .ok_or(ANOTHER_FORM)?;
+pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
+    if !file.starts_with(HEAD[0].as_bytes()) {
+        let is_cut = HEAD[0].as_bytes().starts_with(file);
+        return Err(if is_cut { NOT_WHOLE } else { ANOTHER_FORM });
+    }
     let whole = || {
         let is_short = file.len() as u64 <= MOST_BYTES;
         let file = std::str::from_utf8(file).ok().filter(|_| is_short)?;
         let last = file.strip_suffix('\n')?.rfind('\n')? + 1;
         let (ahead, last) = file.split_at(last);
-        let lines = ahead[head.len()..].split_terminator('\n');
+        let (workspace, lines) = ahead[HEAD[0].len()..].split_once(HEAD[1])?;
+        let lines = lines.split_terminator('\n');
         let count = lines.clone().take(EXPORT_BOUNDS[0] + 1).count();
-        (count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead)).then_some(lines)
+        let is_whole = count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead);
+        is_whole.then_some((workspace, lines))
     };
-    let lines = whole().ok_or(NOT_WHOLE)?;
+    let (workspace, lines) = whole().ok_or(NOT_WHOLE)?;
     let revisions: Result<Vec<Revision>, _> = lines.map(serde_json::from_str).collect();
     match revisions {
         // The decoder takes a member that is `null`, members in another order and an array in an object's place too.
         Ok(revisions)
-            if are_records(&revisions) && written(workspace, &revisions).as_bytes() == file =>
+            if is_term(workspace, "project:")
+                && are_records(&revisions)
+                && written(workspace, &revisions).as_bytes() == file =>
         {
-            Ok((workspace.to_owned(), revisions))
+            Ok((workspace, revisions))
         }
         _ => Err(ANOTHER_FORM),
     }
