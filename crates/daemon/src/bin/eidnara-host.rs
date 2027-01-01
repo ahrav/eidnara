@@ -703,11 +703,16 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
 /// person's name where the file was written, up to its first `=`, and the name that the person has here, and
-/// `--drop-unnamed-authors`, which takes no value and is read wherever it stands. The operator is asked for as by
-/// [`parse_export`], and is sent nowhere.
+/// `--drop-unnamed-authors`, which takes no value and stands where a name can. Behind a name it is that name's value left
+/// out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
 fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
-    let (drops, args): (Vec<&str>, Vec<&str>) =
-        (args.iter()).partition(|arg| **arg == "--drop-unnamed-authors");
+    let names = ["--workspace", "--directory", "--operator", "--from"];
+    let drop = "--drop-unnamed-authors";
+    let is_name = |name: &&str| names.contains(name) || *name == "--principal";
+    if let Some(pair) = (args.windows(2)).find(|pair| is_name(&pair[0]) && pair[1] == drop) {
+        return Err(format!("{} requires a value", pair[0]));
+    }
+    let (drops, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| **arg == drop);
     let (persons, rest): (Vec<&[&str]>, Vec<_>) =
         args.chunks(2).partition(|pair| pair[0] == "--principal");
     let mut principals: Vec<(String, String)> = Vec::new();
@@ -722,7 +727,6 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         }
         principals.push((old.to_owned(), new.to_owned()));
     }
-    let names = ["--workspace", "--directory", "--operator", "--from"];
     let [workspace, directory, operator, from] = workspace_values(&rest.concat(), names)?;
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace import requires {argument}"))
@@ -1453,8 +1457,9 @@ usage: eidnara-host <command>
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
        the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
-      (refuses a file that gives a memory of the workspace an author whom no --principal names;
-       --drop-unnamed-authors stores such a memory with no author)
+      (refuses a line of a memory of the workspace that the workspace does not show and whose author
+       no --principal names; --drop-unnamed-authors stores such lines with no author; a correction of a
+       memory whose lineage is not eidnara_memory gets no author either way; authors_dropped counts both)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)

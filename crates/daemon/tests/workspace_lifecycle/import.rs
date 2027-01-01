@@ -27,8 +27,9 @@ use super::support::gateway_process::{
 use super::workspaces::{missing, parsed, rows};
 
 const NAMED: [&str; 2] = ["--workspace", SUBJECT];
-/// [`NAMED`] with the word that lets a line go in with no author where no `--principal` names the author.
-const DROPS: [&str; 3] = ["--workspace", SUBJECT, "--drop-unnamed-authors"];
+/// The word that lets a line go in with no author where no `--principal` names the author: among the persons of
+/// [`import_of`] it stands alone, behind the file, where the usage has it.
+const DROP: &str = "--drop-unnamed-authors";
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred\n";
@@ -77,7 +78,10 @@ async fn opened(daemon: FixtureProcess) -> FixtureProcess {
 pub fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> Ended {
     let from = from.to_str().unwrap();
     let mut args = [named, &["--operator", OPERATOR, "--from", from]].concat();
-    args.extend(persons.iter().flat_map(|names| ["--principal", names]));
+    args.extend(persons.iter().flat_map(|names| match *names {
+        DROP => vec![DROP],
+        names => vec!["--principal", names],
+    }));
     let (status, stdout, stderr) = ended(workspace_command(root, "import", &args));
     let lines = stderr.lines();
     let lines = lines.map(|line| without_root(root, &format!("{line}\n")));
@@ -112,7 +116,7 @@ pub fn because(reason: &str) -> Ended {
 /// all, whom no `--principal` names and whom the daemon would store.
 fn unnamed(lines: usize, persons: usize) -> Ended {
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines: {lines}, persons: {persons}); name each person with --principal <old>=<new>, or give --drop-unnamed-authors to store these lines with no author"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, or give --drop-unnamed-authors to store these lines with no author"
     ))
 }
 
@@ -392,7 +396,8 @@ async fn an_import_sent_again_stores_nothing_twice() {
 /// import that finds an unlike memory at its own line, behind the ones that it stored, and one that says a memory came
 /// along for a person whom it does not stand for. Of the file, it rejects a reader that takes what the decoder takes, so
 /// that a `null` in the place of a person makes the memory everyone's; and of the comparison, one that counts a memory of
-/// the file's key and text as stored that follows another one here than there, or none.
+/// the file's key and text as stored that follows another one here than there, or none, and one that stores a memory in
+/// the name of the person whom it is kept for where the file gives it another author, or none.
 #[tokio::test]
 async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let roots = roots();
@@ -434,6 +439,11 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let (cut, form) = ("the file is not whole", "the file is of another form");
     let another = "the workspace holds a memory of the file with another text";
     let history = "the workspace holds a memory of the file with another history";
+    let unlike = "the file gives a memory kept for one person another author, or none";
+    let hers = |author: &str| {
+        let row = line("hers9", 1, "", "live", ALICE);
+        further(row.replacen(&format!(",\"author\":\"{ALICE}\""), author, 1))
+    };
     let before = stored(&roots.to);
     let [own_term, other_term] = [SUBJECT, RECEIVER].map(|id| term_of(&unmapped_root(id)));
     let upper = own_term.to_uppercase().replacen("PROJECT", "project", 1);
@@ -697,6 +707,12 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             relined(3, "\"live\"", "\"retired\""),
             another,
         ),
+        (
+            "a memory kept for her that he wrote",
+            hers(&format!(",\"author\":\"{BOB}\"")),
+            unlike,
+        ),
+        ("a memory kept for her with no author", hers(""), unlike),
     ] {
         std::fs::write(&roots.file, bytes).unwrap();
         assert_eq!(
@@ -1119,11 +1135,12 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
         vec![insert("stands", "stands")],
     )
     .await;
-    let import = |named: &[&str]| import_of(&roots.to, named, &roots.file, &["alice=ada"]);
-    assert_eq!(import(&NAMED), unnamed(1, 1));
-    assert_eq!(import(&DROPS), done_less([7, 11, 1], 1, 2));
+    let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
+    assert_eq!(import(&["alice=ada"]), unnamed(1, 1));
+    let dropped = done_less([7, 11, 1], 1, 2);
+    assert_eq!(import(&["alice=ada", DROP]), dropped);
     let before = stored(&roots.to);
-    assert_eq!(import(&DROPS), done_less([7, 11, 1], 1, 2));
+    assert_eq!(import(&["alice=ada", DROP]), dropped);
     assert_eq!(stored(&roots.to), before);
     let again = roots.state.path().join("again");
     let rows = revisions(&exported(&roots.to, &NAMED, &again));
@@ -1176,7 +1193,8 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
 
 /// The first run names nobody and lets alice's memories of the workspace go in with no author, so they are stored so and
 /// hers alone is left behind; without `--drop-unnamed-authors` it is refused. The workspace's are marked as stale since,
-/// so the read ahead does not show them. A run that names her brings
+/// so the read ahead does not show them, and a run with no name and no such word is refused for them again. A run that
+/// names her brings
 /// hers and changes no row that names one of the others. Where the file has one of the marked memories retired by then, a
 /// run that names nobody retires it, and one that names her finds that done. Each run counts her three lines as standing
 /// with no author.
@@ -1199,10 +1217,9 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
         std::fs::write(&roots.file, whole(&lines)).unwrap();
     };
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
-    let drops = || import_of(&roots.to, &DROPS, &roots.file, &[]);
     file_with("live");
     assert_eq!(import(&[]), unnamed(3, 1));
-    assert_eq!(drops(), done_less([2, 3, 0], 1, 3));
+    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
     let marks = ["said", "newer"].map(|id| mark(id, "mark_stale"));
     put(&daemon, &project, "stale", marks.to_vec()).await;
     assert_unshown(&daemon, 2, &["said", "older", "newer"]).await;
@@ -1213,11 +1230,12 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
         named.collect::<Vec<_>>()
     };
     let before = shared();
+    assert_eq!(import(&[]), unnamed(3, 1));
     let named = done_less([3, 4, 1], 0, 3);
     assert_eq!(import(&["alice=ada"]), named);
     assert_eq!(shared(), before);
     file_with("retired");
-    assert_eq!(drops(), done_less([2, 3, 0], 1, 3));
+    assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
     let ended = |id: &str| {
         let ended = format!(
             "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id='{id}'"
@@ -1232,17 +1250,20 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     daemon.shutdown();
 }
 
-/// A file gives four lines of the workspace's memories an author. Where no `--principal` names alice and bob, by no name or
-/// by a mistyped one, or names one of the two, the import is refused with no row changed. It does not ask for the author of
-/// bob's correction of a typed memory, whom the daemon would not store. Under `--drop-unnamed-authors` the lines go in with
-/// no author: an import that ended at a memory whose id another workspace holds goes on with a file that leaves it out,
-/// and counts the line that it had stored. A later run without that word finds them, is not refused and gives no author
-/// back, also where it names both. Under another workspace, where the first run names both, each stands as the author but
-/// of the correction, which the line counts.
+/// A file gives five lines of the workspace's memories an author. Where no `--principal` names alice and bob, by no name or
+/// by a mistyped one, or names one of the two, the import is refused with no row changed. It asks for the author of a typed
+/// memory's first line, and not for the one of bob's correction of it, whom the daemon would not store. Under
+/// `--drop-unnamed-authors` the lines go in with no author: an import that ended at a memory whose id another workspace
+/// holds, with three lines stored, goes on with a file that leaves it out, and counts the lines that it had stored. A later
+/// run without that word finds them, is not refused and gives no author back, also where it names both.
+///
+/// Under another workspace a run that names alice alone stores a file whose one other author is of the correction, and
+/// counts that line. A longer file is then refused, with no row changed, where a run gives her another name than the one
+/// that stands as the author, and is stored by a run that names bob alone: her lines stand, and his is the missing one.
 ///
 /// Rejects an import that stores in nobody's name what it was not told to, one that refuses for a line that stands or
-/// leaves such a line out of its count, a person counted once for each line, a retirement counted beside its line, and a
-/// name asked for that would not help.
+/// leaves such a line out of its count, a person counted once for each line, a retirement counted beside its line, a name
+/// asked for that would not help, a refusal for the memory tool's lineage alone, and a second name for a stored author.
 #[tokio::test]
 async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     let roots = roots();
@@ -1252,7 +1273,7 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     let typed = |line: String| line.replacen("\"eidnara_memory\"", "\"memory_capture\"", 1);
     let lines = [
         authored(&line("said", 1, "", "live", ""), ALICE),
-        typed(line("typed", 1, "", "corrected", "")),
+        authored(&typed(line("typed", 1, "", "corrected", "")), ALICE),
         authored(&typed(line("typed2", 2, "typed", "live", "")), BOB),
         authored(&line("kept", 1, "", "live", ""), ALICE),
         authored(&line("last", 1, "", "retired", ""), BOB),
@@ -1263,33 +1284,47 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     write(&lines);
     let before = stored(&roots.to);
     for persons in [&[][..], &["alise=ada", "bobb=bob"]] {
-        assert_eq!(import(&NAMED, persons), unnamed(3, 2));
+        assert_eq!(import(&NAMED, persons), unnamed(4, 2));
     }
     assert_eq!(import(&NAMED, &["alice=ada"]), unnamed(1, 1));
     assert_eq!(stored(&roots.to), before);
-    assert_eq!(import(&DROPS, &[]), held(5, 3));
-    write(&[&lines[..3], &lines[4..]].concat());
-    let dropped = done_less([3, 4, 0], 0, 3);
-    assert_eq!(import(&DROPS, &[]), dropped);
+    // The word stands ahead of the names here, and behind the file in the runs below.
+    assert_eq!(import(&[DROP, "--workspace", SUBJECT], &[]), held(5, 3));
+    let holds = |id| format!("SELECT count(*) FROM decisions WHERE object_id='{id}'");
+    let held_here = ["said", "typed", "typed2", "last"].map(|id| count(&roots.to, &holds(id)));
+    assert_eq!(held_here, [1, 1, 1, 0]);
+    let less = [&lines[..3], &lines[4..]].concat();
+    write(&less);
+    let dropped = done_less([3, 4, 0], 0, 4);
+    assert_eq!(import(&NAMED, &[DROP]), dropped);
     let behind = stored(&roots.to);
     for persons in [&[][..], &["alice=ada", "bob=bob"]] {
         assert_eq!(import(&NAMED, persons), dropped);
     }
     assert_eq!(stored(&roots.to), behind);
-    let named = import(&INTO, &["alice=ada", "bob=bob"]);
-    assert_eq!(named, done_less([3, 4, 0], 0, 1));
+
+    write(&lines[..3]);
+    assert_eq!(import(&INTO, &["alice=ada"]), done_less([2, 3, 0], 0, 1));
+    write(&less);
+    let behind = stored(&roots.to);
+    let unlike = because("the workspace holds a memory of the file with another author");
+    assert_eq!(import(&INTO, &["alice=eve", "bob=bob"]), unlike);
+    assert_eq!(stored(&roots.to), behind);
+    assert_eq!(import(&INTO, &["bob=bob"]), done_less([3, 4, 0], 0, 1));
     let authors = |named: &[&str]| {
         let file = exported(&roots.to, named, &roots.state.path().join(named[1]));
         let author = |row: &Value| row["author"].as_str().unwrap_or("-").to_owned();
         revisions(&file).iter().map(author).collect::<Vec<_>>()
     };
-    assert_eq!(authors(&INTO), [ADA, "-", "-", BOB]);
+    assert_eq!(authors(&INTO), [ADA, ADA, "-", BOB]);
     assert_eq!(authors(&NAMED), ["-"; 4]);
     daemon.shutdown();
 }
 
 /// The longest key and the longest lineage that this build stores come along, and a file with one byte more in either is
-/// refused whole, though the line stands behind one that fits. The store of an earlier build can hold such a memory. In a
+/// refused whole, though the line stands behind one that fits. So is one with a byte more in a category or a summary, ahead
+/// of the question for its author, and a summary at the bound is stored. The store of an earlier build can hold such a
+/// memory. In a
 /// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already; nor does a
 /// longer key under another workspace, whose own it gets; there a rationale counts with the new keys in it. The longest
 /// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
@@ -1317,11 +1352,24 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     };
     let before = stored(&roots.to);
     let longer = because(
-        "a memory of the file has a longer key, lineage or rationale than this build stores",
+        "a memory of the file has a longer key, lineage, category, summary or rationale than this build stores",
     );
     assert_eq!(run(long(513, 9, "")), longer);
     assert_eq!(run(long(9, 8193, "")), longer);
+    // A category and a summary of one byte more than the store takes, in a line whose author nobody names.
+    let summary = prose("wide", 12);
+    let wide = |of: &str, bytes: usize| {
+        let text = "w ".repeat(bytes / 2) + &"w".repeat(bytes % 2);
+        authored(&line("wide", 1, "", "live", ""), ALICE).replacen(of, &text, 1)
+    };
+    for of in ["DECISION", &summary] {
+        assert_eq!(run(wide(of, (512 << 10) + 1)), longer, "{of}");
+    }
     assert_eq!(stored(&roots.to), before);
+    let fits = [line("fits", 1, "", "live", ""), wide(&summary, 512 << 10)];
+    std::fs::write(&roots.file, whole(&fits)).unwrap();
+    let named = import_in(&roots.to, &roots.file, &["alice=ada"]);
+    assert_eq!(named, done([2, 2, 0], 0));
     assert_eq!(run(long(513, 8193, ALICE)), done([1, 1, 0], 1));
     std::fs::write(&roots.file, whole(&[long(513, 9, "")])).unwrap();
     let elsewhere = import_of(&roots.to, &INTO, &roots.file, &[]);
@@ -2111,7 +2159,8 @@ async fn an_erase_reaches_no_copy_and_no_file() {
 /// name can hold `=` behind the first one.
 ///
 /// Rejects a parser that carries a person under one name where the pair is not whole, one that takes the second of two
-/// words for one person in silence, and one that takes a name of another option for a value.
+/// words for one person in silence, one that takes a name of another option for a value, and one that takes the word of
+/// no value out of a value's place, so that the word behind it is the value.
 #[test]
 fn a_wrong_argument_of_import_is_a_usage_error() {
     let state = private_dir();
@@ -2153,8 +2202,12 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
             "--from requires a value",
         ),
         (
-            [&whole[..4], &["--from", "--drop-unnamed-authors"]].concat(),
+            [&whole[..4], &["--from", DROP, "zebrine"]].concat(),
             "--from requires a value",
+        ),
+        (
+            with(&["--principal", DROP, "zebrine=a"]),
+            "--principal requires a value",
         ),
         (
             [&whole[..3], &[" "], &whole[4..]].concat(),
@@ -2172,6 +2225,6 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
         assert!(!stderr.contains("zebrine"), "{stderr}");
     }
     let longest = format!("{}={}", "o".repeat(256), "=".repeat(256));
-    let unread = import_in(&root, &root.join("absent"), &[&longest, "b=c", "c=c"]);
+    let unread = import_in(&root, &root.join("absent"), &[&longest, DROP, "b=c", "c=c"]);
     assert_eq!(unread, refused("import refused with file_not_read"));
 }
