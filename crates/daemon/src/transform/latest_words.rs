@@ -893,34 +893,48 @@ fn a_secret_across_two_texts_is_masked_in_each_answer() {
 }
 
 /// The rows of an OpenCode session without the tool are new with such a session, and the store scans each text by
-/// itself. So a message whose texts tell together of a secret stores no text there and is not carried; with the tool it
-/// is stored and served as before; and a text that tells its own secret, which the store masks, is carried in both.
-/// Rejects a build that stores the second text as it came where the tool is absent.
+/// itself. So there a message stores no text, and is not carried, where its texts as the store masks them tell
+/// together of a secret, with a break between them, or where the scan of one fails. A text that ends in its own secret
+/// is masked by the store and keeps its row and the next one's, as with the tool. Rejects a build that stores the
+/// second text as it came, one that reads the unmasked texts on without a break, and one that stores the text beside
+/// one whose scan fails.
 #[test]
 fn a_secret_across_two_texts_is_not_stored_without_the_tool() {
-    let (value, own) = ("\"a plain part\"", crate::served_text::tests::older(WORDS));
-    let told = format!("{WORDS} The session token =");
-    for has_reduce in [false, true] {
-        let mut messages = window(&told);
-        messages[2].ck.content_mut().push(text(value));
+    let stored_and_place = |first: &str, second: &str, words: &str, has_reduce: bool| {
+        let mut messages = window(first);
+        messages[2].ck.content_mut().push(text(second));
         let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
         session.has_reduce = has_reduce;
         session.summarize(&messages[4]);
         let answer = session.pass(&messages);
-        let kept = [told.as_str(), value].map(String::from);
-        let stored = if has_reduce { kept } else { Default::default() };
-        assert_eq!(session.stored_texts("u3"), stored, "{has_reduce}");
-        assert_eq!(place_of(&answer, WORDS).is_some(), has_reduce);
+        (session.stored_texts("u3"), place_of(&answer, words))
+    };
+    let texts = |texts: [&str; 2]| texts.map(String::from).to_vec();
+    let (told, value) = (format!("{WORDS} The session token ="), "\"a plain part\"");
+    let nothing = (texts(["", ""]), None);
+    assert_eq!(stored_and_place(&told, value, WORDS, false), nothing);
+    let as_before = (texts([&told, value]), Some(2));
+    assert_eq!(stored_and_place(&told, value, WORDS, true), as_before);
 
-        let mut messages = window(&own.0);
-        messages[2].ck.content_mut().push(text("And the plums."));
-        let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
-        session.has_reduce = has_reduce;
-        session.summarize(&messages[4]);
-        let answer = session.pass(&messages);
-        assert_eq!(place_of(&answer, "And the plums."), Some(2), "{has_reduce}");
-        assert_eq!(session.stored_texts("u3")[0], own.1, "{has_reduce}");
+    let (own, masked) = crate::served_text::tests::older(WORDS);
+    let (ends, masked) = (
+        own.trim_end_matches(" set"),
+        masked.trim_end_matches(" set"),
+    );
+    let (line, shown, plums) = (format!("{ends}\n"), format!("{masked}\n"), "And the plums.");
+    for has_reduce in [false, true] {
+        // Where the next text would run on from the secret, the carried message's own rule serves none of it.
+        let run_on = stored_and_place(ends, plums, plums, has_reduce);
+        assert_eq!(run_on, (texts([masked, plums]), None), "{has_reduce}");
+        let behind_a_break = stored_and_place(&line, plums, plums, has_reduce);
+        assert_eq!(
+            behind_a_break,
+            (texts([&shown, plums]), Some(2)),
+            "{has_reduce}"
+        );
     }
+    let fails = crate::served_text::tests::unscannable();
+    assert_eq!(stored_and_place(&fails, plums, plums, false), nothing);
 }
 
 /// Rejects a message that is served whole in the pass that takes its texts in, and without one of them behind it.

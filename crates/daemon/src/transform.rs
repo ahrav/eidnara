@@ -8745,13 +8745,17 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
     texts.collect()
 }
 
-/// Whether the `texts` of one message tell together of a secret that none of them tells alone, with a break between
-/// them or without one, as a carried message is judged. A scan that fails tells of one.
+/// Whether the `texts` of one message, each as the store masks it, tell together of a secret that none of them tells
+/// alone, with a break between them. A text that ends in its own secret tells nothing of the next one so. A scan that
+/// fails tells of one.
 fn tell_a_secret_together(texts: &[&str]) -> bool {
-    let alone = (texts.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
-    let alone = Vec::from_iter(alone);
-    let told = |joint| served_text::served_parts(texts, joint) != alone;
-    told("\n") || told("")
+    let masked = texts.iter().map(|text| served_text::served_or_none(text));
+    let Some(masked) = masked.collect::<Option<Vec<_>>>() else {
+        return true;
+    };
+    let masked = Vec::from_iter(masked.iter().map(|text| &**text));
+    let alone = (masked.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
+    served_text::served_parts(&masked, "\n") != Vec::from_iter(alone)
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
