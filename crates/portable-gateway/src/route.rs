@@ -302,7 +302,8 @@ impl Rows<'_> {
     }
 }
 
-/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again.
+/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again,
+/// which each send of a reference's has for itself.
 pub struct Commit<'a> {
     /// Its actor is the principal of the binding.
     pub intent: Intent<'a>,

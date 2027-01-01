@@ -1,4 +1,4 @@
-//! A `write` of the contract over the daemon's `kernel.commit`: one operation under an operation key that names the
+//! A `write` of the contract over the daemon's `kernel.commit`: of `memory`, one operation under an operation key that names the
 //! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
 //! store stands. The gateway keeps nothing of a `write`, and the commit alone decides whether the head still stands.
 //!
@@ -7,7 +7,7 @@
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
 //!
-//! A `write` of `host_references` is one operation of the daemon's that compares the host's order with the row's in the
+//! A `write` of `host_references` is one operation of the daemon's, judged by the host's order and the row's in the
 //! transaction that writes. It goes under an operation key that no other send has, so no receipt answers for it.
 
 use std::time::Instant;
@@ -239,15 +239,33 @@ impl<D: Daemon> Sending<'_, D> {
             let is_refused = refused == ("invalid", "invalid_input");
             return is_refused.then_some(WriteBody::Answered(WriteOutcome::Denied));
         }
-        committed(&answer).filter(|_| answer["state"]["kind"] == AVAILABLE)?;
+        let is_bare = answer["tokens"] == json!([]) && answer["merged"] == json!([]);
+        committed(&answer).filter(|_| is_bare && answer["state"]["kind"] == AVAILABLE)?;
         let told = &answer["reference"];
-        match (told["outcome"].as_str()?, told["revision"].as_u64()) {
-            ("done", _) => Some(written(key, revision)),
-            ("stands", Some(revision)) => {
-                let key = key.clone();
+        let stands = told["revision"].as_u64();
+        let order = told["order"].as_u64().filter(|it| *it <= MAX_REVISION);
+        match (form, told["outcome"].as_str()?) {
+            (_, outcome) if told["order"].is_null() != (outcome == "missing") => None,
+            (_, outcome) if order.is_none() && outcome != "missing" => None,
+            (WriteForm::Refer(it), _) if order < Some(it.order) => None,
+            (WriteForm::Retire(it), "stands") if order <= it.order => None,
+            (WriteForm::Refer(it), "done")
+                if stands == Some(revision) && order == Some(it.order) =>
+            {
+                Some(written(key, revision))
+            }
+            (WriteForm::Retire(_), "done") if told["revision"].is_null() => {
+                Some(written(key, revision))
+            }
+            (_, "stands") => {
+                let (key, revision) = (key.clone(), stands.filter(|it| *it <= MAX_REVISION)?);
                 Some(WriteBody::Answered(WriteOutcome::Changed { key, revision }))
             }
-            ("retired" | "missing", _) => Some(WriteBody::Answered(WriteOutcome::Missing)),
+            (WriteForm::Refer(_), "retired") | (WriteForm::Retire(_), "missing")
+                if told["revision"].is_null() =>
+            {
+                Some(WriteBody::Answered(WriteOutcome::Missing))
+            }
             _ => None,
         }
     }

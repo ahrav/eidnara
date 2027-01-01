@@ -36,7 +36,9 @@
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
 //! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
-//! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them; a
+//! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them. The
+//! daemon tests at most 8,192 live records of the route for a page, those of every domain, so these pages grow in number
+//! with the workspace's memory as well as with the references, and those of the memory with both. A
 //! `refer` and a `retire` of that source send one `kernel.commit` and no Read. No path calls the
 //! daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
@@ -53,8 +55,8 @@
 //! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route, and, on version 2, for a Find of `host_references`
-//! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves neither. No member of
-//! either changes the
+//! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves neither source. No member of
+//! a Find or a Read changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
 //! daemon lost, and so does the end of the connection that a `reach`, or the close behind an `end`, meets or causes.
@@ -1128,8 +1130,11 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The references of the binding's principal are read next, by their pages at the tip, and ranked as the candidates are,
     /// by their fields alone and against the same terms. Their source reports `stale` wherever a term was searched. The scan
-    /// bound counts those that a page serves, the newest first. One that no longer stands when the answer is made is left
-    /// out, with `read_interrupted`. The memory is then searched at the state that they were read at.
+    /// bound counts those whose key, revision or fields hold a term, the newest first. The memory is then searched at the
+    /// state that they
+    /// were read at, and behind it one read tells which references of the cut still stand: another is left out, with
+    /// `read_interrupted`. All are left out where that read fails, with the same gap, and where the budget has ended by then,
+    /// with `deadline`. A gap that was set earlier stays.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads each

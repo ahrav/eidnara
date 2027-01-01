@@ -7,7 +7,7 @@ use portable_contract::{
     FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
     ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
     Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
-    WriteOutcome, choose_version, decode_answer,
+    WriteForm, WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1555,6 +1555,11 @@ fn each_example_line_of_the_document_decodes() {
             }
         }
     }
+    let Some(Request::Write(write)) = asked else {
+        panic!("the document's last example is a `write`");
+    };
+    assert_eq!(write.source, "host_references");
+    assert!(matches!(write.form, WriteForm::Refer(_)));
     assert_eq!(lines, 10, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");

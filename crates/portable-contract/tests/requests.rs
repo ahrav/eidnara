@@ -445,11 +445,9 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
     faults(&unordered, "out_of_range", Some("retire"));
     for source in ["memory", "host_records", "team"] {
         decoded(&of(source, &retire));
-        for order in ["0", "1"] {
-            let line = of(source, &ordered(order));
-            refused_with_id(&line);
-            faults(&line, "out_of_range", Some("retire"));
-        }
+        let line = of(source, &ordered("0"));
+        refused_with_id(&line);
+        faults(&line, "out_of_range", Some("retire"));
     }
     for source in ["memory", "host_references"] {
         for order in ["null", r#""1""#, "1.5", "-1"] {

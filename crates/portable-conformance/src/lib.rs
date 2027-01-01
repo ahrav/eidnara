@@ -5,8 +5,8 @@
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
-//! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
-//! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
+//! fails or is not served, and the [`Report`] names the contract version, the build identity and the program the provider
+//! supplied, the case files and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
 //! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
 //! against a build of the product started as child processes.
 //!
@@ -44,8 +44,8 @@
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
-//! of both, those that need none of the four; a case of these words holds what Bind's answer
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
+//! `write` of `memory` and of `host_references` under version 2, those that need none of the four; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
@@ -123,11 +123,11 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
-    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef, LabelWord,
-    Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect,
-    ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
+    EndCall, EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef,
+    LabelWord, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall,
+    ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
+    WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,

@@ -50,8 +50,8 @@ impl ToolLaunch {
 
 /// Binds `gateway` from `launch` and serves the two tools on `arrivals` and `output` until the input ends or the
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
-/// The launch's Bind keeps no source but `memory`, since no call carries the candidates that another source takes: its
-/// answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
+/// The launch's Bind keeps no source but `memory`, since no call carries candidates and no host stands between a reference
+/// and its reader: its answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
 /// the launch lists it, with the operations that the launch allows.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
