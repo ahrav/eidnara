@@ -5973,6 +5973,19 @@ impl HandlerCore {
             .collect()
     }
 
+    /// Whether an accepted pass has left the session in this process on another root than that of `reader`, and none on it. Such
+    /// a pass can have stored nothing, and a pass on the route of `reader` is refused behind it.
+    pub(crate) fn is_held_on_another_root(
+        &self,
+        session_id: &str,
+        reader: &kernel_routes::ProjectBinding,
+    ) -> bool {
+        let roots = self.transform_session_roots.lock();
+        let roots = roots.expect("transform session roots mutex");
+        let is_elsewhere = |roots: &HashSet<_>| !roots.is_empty() && !roots.contains(reader.root());
+        roots.get(session_id).is_some_and(is_elsewhere)
+    }
+
     /// Whether what this process holds is enough to serve `session_id` on the route of `project`: the root is proven, and
     /// the person that the route names, where it names one, has a mark there. Another person's mark can
     /// stand in the store alone, so without the route's own the store is asked.
@@ -6123,7 +6136,7 @@ impl HandlerCore {
     /// What the rule of `session_proven_on_root` goes by: `Some(true)` for a session proven on the root of `project`,
     /// `Some(false)` for one with lineage on another root alone, `None` where neither the store nor this process names a
     /// root for it: one with no lineage, or one with cache state whose lineage rows are gone. A route that names a person
-    /// is refused where the store, of a session with cache state, or this process holds another person's mark of the session,
+    /// is refused where the store or this process holds another person's mark of the session,
     /// on whatever root, and none of
     /// this one's: a window shows that the caller holds the conversation, and not that this person may read what another's
     /// summaries hold. So it is an error here and not an answer that a transform goes on to prove. A root that this process
@@ -6159,7 +6172,7 @@ impl HandlerCore {
     }
 
     /// The person's part alone, which `transform.boundary` asks: it resolves no root, so it waits on no root's file system,
-    /// and leaves no proof of one in this process. The marks are those of a session with cache state, read on the blocking
+    /// and leaves no proof of one in this process. The marks are read on the blocking
     /// pool. A `session.delete` or a first pass can overtake the read: the caller compares the store's count
     /// behind what it does with the answer, and asks anew.
     async fn ask_person(
@@ -8410,6 +8423,8 @@ impl HandlerCore {
         {
             self.ask_lineage(&binding.session, binding).await?;
         }
+        #[cfg(test)]
+        self.at_step(&format!("asked_again:{}", binding.session));
         Ok(())
     }
 
@@ -8439,7 +8454,7 @@ impl HandlerCore {
     /// one that the store does not know it is asked nothing more, unless this process holds lineage of it on another root:
     /// then the window is looked at too. `held` is what keeps the window's bytes counted: a job that reads the window
     /// outlives a request that is dropped, so it holds a share until it is over. `Ok` gives the store's count ahead of all
-    /// these questions, `None` with no store open: the descent's copy compares it, and so does a pass that commits nothing.
+    /// these questions, `None` with no store open: the descent's copy compares it, and so does each attempt of a pass.
     async fn ask_lineage_of_pass(
         &self,
         store: &Arc<MemoryStore>,
@@ -8461,7 +8476,7 @@ impl HandlerCore {
             let lineage = (self.session_lineage(session, project, cached, LINEAGE_WAIT)).await?;
             if lineage == Some(false) {
                 let (store, session) = (Arc::clone(store), session.clone());
-                let (messages, held) = (request.messages.clone(), held.clone());
+                let (messages, held) = (request.submitted_messages(), held.clone());
                 let shows = move || {
                     let shown = transform::window_shows_session(&store, &session, messages);
                     drop(held);
@@ -8612,11 +8627,12 @@ impl HandlerCore {
             &normalized,
             owner_message_id,
             &state_hash,
-            route_lineage(&binding.reader()),
+            route_lineage(&binding.reader(), asked),
         ) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
             }
+            Err(MemoryStoreError::LineageRefused) => cross_root_lineage_error(),
             Err(error) => PreparedOutcome::Error {
                 code: "store_write_failed".to_string(),
                 message: error.to_string(),
@@ -8643,8 +8659,10 @@ impl HandlerCore {
         if let Err(outcome) = self.ask_again(asked, &binding).await {
             return outcome;
         }
-        match store.arm_soft_refresh_by_route(&session_id, route_lineage(&binding.reader())) {
+        match store.arm_soft_refresh_by_route(&session_id, route_lineage(&binding.reader(), asked))
+        {
             Ok(armed) => respond(json!({ "ok": true, "armed": armed })),
+            Err(MemoryStoreError::LineageRefused) => cross_root_lineage_error(),
             Err(error) => PreparedOutcome::Error {
                 code: "store_write_failed".to_string(),
                 message: error.to_string(),
@@ -8954,11 +8972,13 @@ impl HandlerCore {
         }
         // What the process proves by a live route alone can have nothing stored behind it, and the rows that stand can be another
         // project's or person's. So the deletion carries its proof only where the store's rows give it too. No row says so of a
-        // root that is not UTF-8.
+        // root that is not UTF-8: stored state says it there.
         let reader = binding.reader();
         let rows = self.durable_lineage(&session_id, &reader, LINEAGE_WAIT);
         let is_stored = match rows.await {
-            Ok(_) if reader.root().to_str().is_none() => true,
+            Ok(_) if reader.root().to_str().is_none() => {
+                matches!(store.has_cache_state(&session_id), Ok(true))
+            }
             Ok((own, marks)) => {
                 own == Some(true) && !refuses_person(&marks, reader.principal_term())
             }
@@ -8991,7 +9011,7 @@ impl HandlerCore {
                     is_proven: is_proven && stands,
                     is_marked: is_marked && stands,
                 };
-                // A pass or a typed message can have given the session lineage since. One that commits from here on, which only a pass does without the gate, is met by the same question in the store's delete.
+                // A pass, a typed message or a note can have given the session lineage since. One that commits from here on, as a pass and a note do without the gate, is met by the same question in the store's delete.
                 let refuses = store.refuses_session_deletion(&session_id, &queues, asked);
                 if refuses.map_err(|_| store_unavailable_error())? {
                     return Err(cross_root_lineage_error());
@@ -11944,8 +11964,7 @@ impl HandlerCore {
                 bindings: &self.bindings,
                 bind_seq: fold_authority.bind_seq,
             },
-            first_marks: (*env.first_marks.lock().expect("first marks mutex"))
-                .filter(|_| !matches!(pass_state, PassState::Reload)),
+            first_marks: *env.first_marks.lock().expect("first marks mutex"),
             memory_project: binding.kernel_project.digest(),
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
@@ -12174,6 +12193,13 @@ impl HandlerCore {
             .lease_derived(&env.parsed.session_id);
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         let edited = std::mem::take(&mut pass.result.edited_mids);
+        // What it waited for can have outlived the session, which is another route's then.
+        let held = &env._held;
+        let held = (Arc::clone(&held._charges), held._page_apply.clone());
+        let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
+        let asked = tokio::runtime::Handle::current().block_on(asked);
+        let asked = asked.inspect_err(|_| self.record_use_outcome(env))?;
+        *env.first_marks.lock().expect("first marks mutex") = asked;
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| {
@@ -12848,7 +12874,7 @@ impl HandlerCore {
                     Some(StateSyncSeedPhase::Idle) | None => None,
                 }
             };
-            let outcome = self.apply_state_sync_wire(&binding, &store, parsed);
+            let outcome = self.apply_state_sync_wire(&binding, &store, asked, parsed);
             if let Some((generation, expected_seq)) = awaiting_attempt {
                 let mut seeds = self.state_sync_seeds.lock().expect("state sync seed mutex");
                 let still_same_attempt =
@@ -13236,7 +13262,7 @@ impl HandlerCore {
                 total,
             } => {
                 let assembled = assemble_state_sync_seed(batches, generation, expected_seq);
-                let outcome = self.apply_state_sync_wire(&binding, &store, assembled);
+                let outcome = self.apply_state_sync_wire(&binding, &store, asked, assembled);
                 let completed_result = match &outcome {
                     PreparedOutcome::Response(bytes) => Some(bytes.clone()),
                     PreparedOutcome::Error { .. } | PreparedOutcome::Streamed => None,
@@ -13281,6 +13307,7 @@ impl HandlerCore {
         &self,
         binding: &SessionBinding,
         store: &MemoryStore,
+        asked: Option<Option<u64>>,
         mut parsed: ModuleStateSyncWire,
     ) -> PreparedOutcome {
         let note_evaluation_available = parsed.note_evaluation_available.unwrap_or(false);
@@ -13454,7 +13481,7 @@ impl HandlerCore {
             project_memory_epoch: parsed.project_memory_epoch,
             acked_watermarks,
         };
-        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
+        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader(), asked)) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
                     binding.kernel_project.root(),
@@ -13486,6 +13513,9 @@ impl HandlerCore {
             }
             Err(ModuleStateSyncError::AuthoritySeqMismatch { expected, found }) => {
                 state_sync_seq_mismatch_error(expected, found)
+            }
+            Err(ModuleStateSyncError::Store(MemoryStoreError::LineageRefused)) => {
+                cross_root_lineage_error()
             }
             Err(ModuleStateSyncError::HistorySummarizerBusy { phase }) => {
                 history_summarizer_history_segment_sync_busy_error(phase)
@@ -15832,7 +15862,7 @@ impl HandlerCore {
                     // Of a session that the resolver names the lineage rule was not asked, so its note gives it none. Nor does
                     // one where another directory has taken the bound root's name: the row would refuse the route itself.
                     let reader = facade_scope.binding.reader();
-                    let route = route_lineage(&reader);
+                    let route = route_lineage(&reader, asked);
                     let route = route.filter(|_| session == facade_scope.binding.session);
                     let bound = reader.root().to_path_buf();
                     let named = kernel_routes::blocking(move || lineage_root(bound))
@@ -19433,12 +19463,16 @@ fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
 /// gives for what the route hands in. The root is the one that the bind
 /// resolved, or the name that its directory had where that was gone by then, as for a person's separate mark. `None` for a
 /// root that is not UTF-8: the store holds roots as text, so the row would name another root and refuse the session its own.
-fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store::RouteLineage<'_>> {
+fn route_lineage(
+    reader: &kernel_routes::ProjectBinding,
+    asked: Option<Option<u64>>,
+) -> Option<memory_store::RouteLineage<'_>> {
     let root = reader.named.as_deref().unwrap_or(reader).root();
     Some(memory_store::RouteLineage {
         bound: reader.root(),
         root: root.to_str()?,
         person: reader.principal_term(),
+        asked: asked.flatten(),
     })
 }
 
@@ -21062,6 +21096,7 @@ fn facade_command_outcome(
             respond(answer)
         }
         Err(error) if store_error_is_authority_draining(&error) => authority_draining_error(domain),
+        Err(MemoryStoreError::LineageRefused) => cross_root_lineage_error(),
         Err(error) => tool_error_result(format!("Error: {error}")),
     }
 }
@@ -42136,7 +42171,7 @@ mod tests {
 
     /// The lineage question reads the session's lineage on the pool, and a read that fails there ends the call as one ahead of the question does.
     #[test]
-    fn a_lineage_question_whose_look_at_the_cache_row_fails_ends_with_no_answer() {
+    fn a_lineage_question_whose_look_at_the_lineage_rows_fails_ends_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {
             let (handler, _store, dir, project) = handler_with_a_stored_proof().await;
             bind_ses(&handler, 8, &project);
@@ -45991,6 +46026,37 @@ mod tests {
         accepted_pass(&handler, 7, stored_window()).await;
         let deleted = answer_on(&handler, 7, delete_ses()).await;
         assert!(deleted.contains("\"ok\":true"), "{deleted}");
+    }
+
+    /// A route at a root whose name is not UTF-8 proves the session by its live route alone, and another project's message
+    /// waits under the id: the delete is refused and takes nothing. It rejects a delete for which each read of the rows is its
+    /// proof there.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_delete_at_a_root_that_is_not_utf8_takes_nothing_of_another_projects_session() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let (handler, store, dir, other) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (root, link) = (
+            dir.path().join(std::ffi::OsStr::from_bytes(b"app-\xff")),
+            dir.path().join("link"),
+        );
+        std::fs::create_dir(&root).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        let mut window = request(vec![ck("m1", 1, "a")]);
+        window["lineage_switched"] = json!(true);
+        window["is_subagent"] = json!(true);
+        let passed = answer_on(&handler, 7, window).await;
+        assert!(passed.contains("\"committed\":false"), "{passed}");
+        passes_settled(&handler).await;
+        question_and_act_tests::typed_first(&store, "ses", &other);
+        let rows = rows_of(&store, "ses");
+        let deleted = answer_on(&handler, 7, delete_ses()).await;
+        assert_eq!(deleted, ANOTHER_ROOTS_SESSION);
+        assert_eq!(rows_of(&store, "ses"), rows);
+        let queue = kernel_routes::ProjectBinding::new(&other).reader_key();
+        assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 1);
     }
 
     /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the

@@ -841,13 +841,13 @@ describe("Pi context handler in compaction-off mode", () => {
         writeUserConfig({ ...CHAIN, memory: { auto_capture: true } });
         const { call } = daemon(additive);
         const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
-        const handed: string[] = [];
+        const handed: unknown[] = [];
         call.mockImplementation((async (input: Json) => {
             const method = String(input.method);
             if (method.startsWith("transform"))
                 throw new HostCallError("terminal", "start anew.", "session_unresolved");
             if (method !== "memory.capture") return answers(input);
-            handed.push(method);
+            handed.push(...((input.body as Json).messages as unknown[]));
             return { state: "project_mismatch", accepted: [] };
         }) as never);
         const notices: string[] = [];
@@ -858,7 +858,8 @@ describe("Pi context handler in compaction-off mode", () => {
                 ui: { notify: (message) => void notices.push(message) },
             });
             await harness.session.prompt("Run the linter before each commit.");
-            expect(handed.length).toBeGreaterThan(0);
+            const typed = { role: "user", text: "Run the linter before each commit." };
+            expect(handed).toContainEqual(expect.objectContaining(typed));
             const told = notices.join("\n");
             expect(told).toContain(`${SESSION_UNRESOLVED_NOTICE} start anew.`);
             expect(told).toContain(

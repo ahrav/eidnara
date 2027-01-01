@@ -52,11 +52,11 @@ use context_core::redaction::{
 };
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
-use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
     GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
 };
+use memory_store::{MemoryStore, MemoryStoreError};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -2544,8 +2544,11 @@ fn capture_route<'a>(
     store: &MemoryStore,
     session: &str,
     reader: &'a ProjectBinding,
-) -> Option<CaptureRoute<'a>> {
-    crate::route_lineage(reader).map(|route| store.capture_route(session, route))
+    is_elsewhere: bool,
+) -> Result<Option<CaptureRoute<'a>>, MemoryStoreError> {
+    crate::route_lineage(reader, None)
+        .map(|route| store.capture_route(session, route, is_elsewhere))
+        .transpose()
 }
 
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
@@ -2616,7 +2619,10 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let kept = session_in(&project, &session);
-            let route = capture_route(&store, &session, &reader);
+            // The pass that handed the fragments over has shown what this process holds of the session.
+            let Ok(route) = capture_route(&store, &session, &reader, false) else {
+                return 0;
+            };
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion.
             let is_current = (memo.lock().expect("capture memo mutex")).matches(&kept, epoch);
@@ -2955,13 +2961,17 @@ impl HandlerCore {
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
         // opened once more.
+        let is_elsewhere = self.is_held_on_another_root(&queue.session, &queue.reader);
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
-            let route = capture_route(&store, &queue.session, &queue.reader);
+            let route = capture_route(&store, &queue.session, &queue.reader, is_elsewhere);
+            let Ok(route) = route else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));

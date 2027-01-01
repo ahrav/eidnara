@@ -316,8 +316,22 @@ fn a_delete_let_in_by_its_live_route_alone_takes_nothing_of_the_sessions_later_o
         } else {
             bind(OTHER, &project, "bob")
         };
-        let typed = [("u1", "user", TUESDAY)];
-        runtime.block_on(enqueue(&handler, OTHER, "ses", &typed));
+        // The queue refuses what the other offers while the first route's proof stands, so the message is put there.
+        let reader = handler.facade_binding(test_route(OTHER)).unwrap().reader();
+        let route = route_lineage(&reader, None).unwrap();
+        let route = store.capture_route("ses", route, false).unwrap();
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &theirs,
+            harness: "pi",
+            session_id: "ses",
+            message_id: "u1",
+            role: "user",
+            text: TUESDAY,
+        };
+        let beside = Default::default();
+        let typed =
+            store.enqueue_memory_capture_fragment(source, beside, None, Some(&route), now_ms());
+        typed.unwrap();
         if has_passed {
             first_pass(&runtime, &handler, OTHER, request(vec![ck("x1", 1, "b")]));
             runtime.block_on(passes_settled(&handler));
@@ -325,8 +339,10 @@ fn a_delete_let_in_by_its_live_route_alone_takes_nothing_of_the_sessions_later_o
         let rows = rows_of(&store, "ses");
         assert_eq!((rows.0.is_some(), rows.2.len()), (has_passed, 2), "{case}");
 
-        let answer = runtime.block_on(answer_on(&handler, DELETING, delete_ses()));
-        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
+        // At the gate, so ahead of the Kernel's step: a refusal behind it fails in the helper.
+        let gate = (DELETING, Place::AtTheGate);
+        let answer = deleted_beside(&runtime, &handler, gate, |_| {});
+        assert_eq!(answer, json!(ANOTHER_ROOTS_SESSION), "{case}");
         assert_eq!(rows_of(&store, "ses"), rows, "{case}");
         let waits = store.memory_capture_status(&theirs).unwrap().pending;
         assert_eq!(waits, 1, "{case}");

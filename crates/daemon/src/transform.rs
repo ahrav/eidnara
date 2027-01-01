@@ -639,7 +639,7 @@ pub struct ProducerContext<'a> {
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
     /// [`MemoryStore::first_marks`] as it stood ahead of the pass's last lineage question: each attempt compares it, and the
-    /// pass's descent carries it. `None` for a rerun of a pass that has committed.
+    /// pass's descent carries it.
     pub first_marks: Option<u64>,
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
@@ -1206,6 +1206,12 @@ impl TransformRequest {
             || self.prior_conversation_key.is_empty()
             || self.constituents.len() > 5
             || (self.constituents.last()).is_some_and(|(_, new_key, _)| *new_key != self.session_id)
+    }
+
+    /// The window as it was sent, with the messages that its coverage cut.
+    pub(crate) fn submitted_messages(&self) -> wire::IngressMessages {
+        let cut = (self.coverage.iter()).flat_map(|coverage| &coverage.cut_prefix);
+        wire::IngressMessages(cut.chain(self.messages.iter()).cloned().collect())
     }
 
     /// The conversations that the pass's descent can copy from; none where the pass descends from nothing. A key past the

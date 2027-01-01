@@ -22,7 +22,7 @@ use crate::test_support::synthetic_history::{
 };
 use crate::transform::tests::{active_cc_req, assistant_tool_call, item, pctx, store, tool_result};
 use crate::transform::{
-    BoundaryAnchor, TransformRequest, install_transform_attempt_hook,
+    BoundaryAnchor, TransformRequest, install_transform_attempt_hook, record_stable_pass_trace,
     transform_with_projection_cached,
 };
 
@@ -318,10 +318,9 @@ fn pass(store: &MemoryStore, request: &TransformRequest) -> String {
     let dir = "/nonexistent-docs";
     let ctx = pctx("git:read-bound", dir, 1_700_000_000_000);
     let request = crate::transform::tests::resolved(store, request);
-    transform_with_projection_cached(store, &request, &ctx)
-        .expect("pass")
-        .response
-        .action
+    let passed = transform_with_projection_cached(store, &request, &ctx).expect("pass");
+    record_stable_pass_trace(store, &request, &passed);
+    (passed.response).action
 }
 
 /// The legacy tag read's rows in `work`: the statement keyed by the window's tool call ids.
@@ -758,10 +757,9 @@ fn measure_native(rows: usize) -> Measured {
     ctx.fold_authority.eidnara_folds = false;
     let run = |request: &TransformRequest| {
         let request = crate::transform::tests::resolved(&store, request);
-        transform_with_projection_cached(&store, &request, &ctx)
-            .expect("native pass")
-            .response
-            .action
+        let passed = transform_with_projection_cached(&store, &request, &ctx).expect("native pass");
+        record_stable_pass_trace(&store, &request, &passed);
+        passed.response.action
     };
     let mut phases = Vec::new();
     for (phase, request, action) in [

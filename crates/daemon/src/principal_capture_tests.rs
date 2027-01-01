@@ -1704,13 +1704,9 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
 
 impl Rig {
     /// Opens `route` at `root` in the place of the rig's project.
-    fn open_at(&self, (channel, session, principal): Route, root: &Path) {
-        let binding = SessionBinding {
-            config: capture_config(),
-            principal: principal.map(str::to_owned),
-            ..binding_with_harness(root.to_str().unwrap(), "pi", session)
-        };
-        self.handler.bind_route(test_route(channel), binding);
+    fn open_at(&self, route: Route, root: &Path) {
+        let binding = binding_at(root, route, capture_config());
+        self.handler.bind_route(test_route(route.0), binding);
     }
 
     fn beside_the_project(&self) -> PathBuf {
@@ -1927,7 +1923,6 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
         let hers = (41, session, ALICE.2);
         rig.open(hers);
         let passing = match passes {
-            "another project" => (42, session, ALICE.2),
             "another person" => (42, session, BOB.2),
             _ => (42, session, ALICE.2),
         };
@@ -1939,7 +1934,9 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
         crate::transform::install_transform_attempt_hook(
             &format!("fold_authority:{session}"),
             move || {
-                let route = store.capture_route(session, route_lineage(&reader).unwrap());
+                let route = store
+                    .capture_route(session, route_lineage(&reader, None).unwrap(), false)
+                    .unwrap();
                 let source = CaptureSource {
                     project: &reader.reader_key(),
                     harness: "pi",
@@ -2014,6 +2011,8 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
         }
         let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
         let (is_a_note, root) = (passes.ends_with("a note"), rig.project.clone());
+        let owned = Arc::new(Mutex::new(None));
+        let (saw, stored) = (Arc::clone(&owned), Arc::clone(&rig.store));
         let first_row = move || {
             let root = root.to_str().unwrap();
             let note = memory_store::NoteInput {
@@ -2036,16 +2035,17 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
                     "write",
                     None,
                     |tx| {
-                        tx.insert_note_once(note, route_lineage(&reader))
+                        tx.insert_note_once(note, route_lineage(&reader, None))
                             .map(|_| b"{}".to_vec())
                     },
                 );
                 noted.unwrap();
-                return;
+            } else {
+                let route = route_lineage(&reader, None);
+                let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
+                set.unwrap();
             }
-            let route = route_lineage(&reader);
-            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
-            set.unwrap();
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
         };
         if is_read {
             let behind_the_read = format!("fold_authority:{session}");
@@ -2066,6 +2066,8 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
             let (code, message) = error_frame(first);
             let refused = format!("{code}: {message}");
             assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{session}");
+            let owned = owned.lock().unwrap().take();
+            assert_eq!(Some(rows_of_each_table(&rig.store)), owned, "{session}");
             let refusals = rig.refusals(passing).await;
             assert_eq!(refusals, [ANOTHER_ROOTS_SESSION; 4], "{session}");
         }
@@ -2085,6 +2087,8 @@ async fn a_session_that_was_only_typed_in_is_deleted_whole_on_its_own_root() {
         let rig = Rig::new().await;
         assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
         let deleting = (41, ALICE.1, if has_moved { ALICE.2 } else { None });
+        let project = rig.reader((0, ALICE.1, None)).reader_key();
+        let her_term = rig.reader(ALICE).principal_term().unwrap().to_owned();
         if has_moved {
             let moved = rig.project.with_file_name("moved");
             std::fs::rename(&rig.project, &moved).unwrap();
@@ -2096,9 +2100,21 @@ async fn a_session_that_was_only_typed_in_is_deleted_whole_on_its_own_root() {
         let delete = json!({"method": "session.delete", "session_id": ALICE.1});
         let deleted = answer_on(&rig.handler, deleting.0, delete).await;
         assert!(deleted.contains("\"ok\":true"), "{has_moved}: {deleted}");
-        let rows = rig.queue_rows();
-        let is_mark = |row: &String| row.ends_with("   dropped_by_user");
-        assert!(rows.iter().all(is_mark), "{has_moved}: {rows:?}");
+        // A mark for her and for nobody in each folder of the session, and for nobody alone where nobody's route deletes it.
+        let mut folders = vec![project];
+        if has_moved {
+            let moved = rig.project.with_file_name("moved");
+            folders.push(kernel_routes::ProjectBinding::new(&moved).reader_key());
+        }
+        let hers = has_moved.then_some(format!(":{her_term}"));
+        let people: Vec<_> = [String::new()].into_iter().chain(hers).collect();
+        let marks = folders.iter().flat_map(|folder| {
+            (people.iter()).map(move |person| format!("{folder}{person}   dropped_by_user"))
+        });
+        let (mut marks, mut rows) = (marks.collect::<Vec<_>>(), rig.queue_rows());
+        marks.sort();
+        rows.sort();
+        assert_eq!(rows, marks, "{has_moved}");
         assert!(!rig.store.knows_session(ALICE.1).unwrap(), "{has_moved}");
     }
 }
@@ -2489,8 +2505,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     for (id, text) in [("m1", RULE), ("m2", PNPM)] {
         assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
     }
-    let earlier = "DELETE FROM transform_session_roots";
-    rig.store.execute_tag_sql_for_test(earlier).unwrap();
+    rig.forget_lineage();
     for (channel, ..) in [ALICE, ALICE_LATER, ALICE_LAST] {
         rig.handler.unbind_route(test_route(channel));
     }

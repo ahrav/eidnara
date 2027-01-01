@@ -385,6 +385,7 @@ impl DurableWriteFamily {
                 All("user_memories", Words, &[StoreRemoval("no call uses it")]),
             ],
             Self::FacadeMutationLedger => &[
+                SESSION_ROOTS,
                 NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,

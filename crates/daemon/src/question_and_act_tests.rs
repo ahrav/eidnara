@@ -1045,6 +1045,8 @@ async fn a_note_ahead_of_any_pass_gives_the_session_to_who_wrote_it() {
     let counted = store.first_marks();
     let noted = on(HERS, json!({"action": "write", "content": HER_NOTE})).await;
     assert!(noted.contains("Saved session note #1."), "{noted}");
+    let discovered = answer_on(&handler, HIS, boundary_of_ses()).await;
+    assert_eq!(discovered, ANOTHER_ROOTS_SESSION);
     for arguments in [
         json!({"action": "read"}),
         json!({"action": "update", "note_id": 1, "content": "his words"}),
@@ -1112,12 +1114,12 @@ async fn a_note_gives_the_session_its_routes_bound_root_and_person() {
     }
 }
 
-/// A session of an earlier build has stored state and no owner. The first project's message lands between the other project's
-/// read of it and its commit, and gives it the first project: the message and no pass of the other is stored, and the first
-/// project's status alone is served. Fails for a commit that goes by the version of the stored state alone: the session then
-/// has the rows of both, and each is served the other's summaries.
+/// A session of an earlier build has stored state and no owner, and a pass alone gives it one. The first project's message
+/// lands between the other project's read of it and its commit: the pass commits and gives the session its own project, and
+/// the first project is refused from there on. Fails for a message that gives such a session its route: what the pass had
+/// written ahead of its commit is then another's.
 #[tokio::test(flavor = "current_thread")]
-async fn a_message_behind_a_passs_read_gives_an_earlier_builds_session_its_one_owner() {
+async fn a_message_gives_an_earlier_builds_session_no_owner_and_the_pass_does() {
     const OLD: &str = "stored-by-an-earlier-build";
     let (handler, store, _dir, root) = two_projects_of_one_id();
     let other = handler
@@ -1130,40 +1132,52 @@ async fn a_message_behind_a_passs_read_gives_an_earlier_builds_session_its_one_o
     }
     let (core, meta) = (cache_stability::CoreState::empty(), ModuleMeta::default());
     store.commit(OLD, None, &core, &meta).unwrap();
-    let (stored, reader) = (
-        Arc::clone(&store),
-        handler.facade_binding(test_route(21)).unwrap().reader(),
-    );
-    transform::install_transform_attempt_hook(OLD, move || {
-        let source = memory_store::memory_capture::CaptureSource {
-            project: &reader.reader_key(),
-            harness: PI_HARNESS,
-            session_id: OLD,
-            message_id: "u1",
-            role: "user",
-            text: "Use port 4321 for staging.",
-        };
-        let route = stored.capture_route(OLD, route_lineage(&reader).unwrap());
-        let typed = stored.enqueue_memory_capture_fragment(
-            source,
-            Default::default(),
-            None,
-            Some(&route),
-            1,
-        );
-        typed.unwrap();
-    });
+    let typed_at = root.clone();
+    let stored = Arc::clone(&store);
+    transform::install_transform_attempt_hook(OLD, move || typed_first(&stored, OLD, &typed_at));
     let mut window = request(vec![ck("x1", 1, "another conversation")]);
     window["session_id"] = json!(OLD);
-    assert_eq!(answer_on(&handler, 22, window).await, ANOTHER_ROOTS_SESSION);
-    assert_eq!(rows_of(&store, OLD).2, root_values(&root, &[]));
+    let passed = answer_on(&handler, 22, window).await;
+    assert!(passed.contains("\"committed\":true"), "{passed}");
+    assert_eq!(rows_of(&store, OLD).2, root_values(&other, &[]));
     let status = json!({"method": "session.status", "session_id": OLD});
-    assert!(
-        answer_on(&handler, 21, status.clone())
-            .await
-            .contains("\"ok\":true")
+    let served = answer_on(&handler, 22, status.clone()).await;
+    assert!(served.contains("\"ok\":true"), "{served}");
+    assert_eq!(answer_on(&handler, 21, status).await, ANOTHER_ROOTS_SESSION);
+}
+
+/// The session is deleted while its project's pass runs, and another project's first to-do list makes it anew with the same
+/// version of stored state. The pass is refused and leaves that state as it is. Fails for a commit that goes by the version
+/// alone: it writes onto the other project's session and gives it a second owner.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_writes_nothing_onto_a_session_that_was_made_anew_at_the_same_version() {
+    const AGAIN: &str = "deleted-and-made-anew-beside-a-pass";
+    let (handler, store, _dir, root) = two_projects_of_one_id();
+    let other = handler.facade_binding(test_route(OTHER)).unwrap();
+    let binding = SessionBinding {
+        session: AGAIN.to_owned(),
+        ..other.clone()
+    };
+    handler.bind_route(test_route(22), binding);
+    first_row(&store, AGAIN, &other.project_root);
+    let (core, stored, at) = (Arc::clone(&handler.core), Arc::clone(&store), root.clone());
+    transform::install_transform_attempt_hook(&format!("fold_authority:{AGAIN}"), move || {
+        let core = Arc::clone(&core);
+        let deleted = std::thread::spawn(move || {
+            let delete = json!({"method": "session.delete", "session_id": AGAIN});
+            let deleted = core.handle_session_delete_value(test_route(22), &delete);
+            tool_body(a_runtime().block_on(deleted))
+        });
+        assert_eq!(deleted.join().unwrap()["ok"], json!(true));
+        first_row(&stored, AGAIN, &at);
+    });
+    let mut window = request(vec![ck("x1", 1, "a")]);
+    window["session_id"] = json!(AGAIN);
+    assert_eq!(answer_on(&handler, 22, window).await, ANOTHER_ROOTS_SESSION);
+    assert_eq!(
+        rows_of(&store, AGAIN),
+        (Some(1), 0, root_values(&root, &[]))
     );
-    assert_eq!(answer_on(&handler, 22, status).await, ANOTHER_ROOTS_SESSION);
 }
 
 /// A pass with no descent asks again where first rows of other sessions overtake it, and is served once they stop. Else it
@@ -1253,39 +1267,284 @@ fn leave_behind_the_last_question(handler: &Arc<Handler>, hook: impl FnOnce() + 
 /// refuses the pass, so it waits nowhere. It rejects a queue that takes what such a pass hands in.
 #[tokio::test(flavor = "current_thread")]
 async fn a_refused_pass_that_commits_nothing_leaves_nothing_of_its_window_in_capture() {
-    let (handler, store, _dir, root) = two_projects_of_one_id();
-    let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
-    binding.harness = PI_HARNESS.into();
-    binding.config = DaemonConfig {
-        memory_auto_capture: true,
-        ..default_test_config()
+    // Behind the first row of another session the same pass is accepted, and its message waits.
+    for (made, pending) in [("ses", 0), ("another", 1)] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
+        binding.harness = PI_HARNESS.into();
+        binding.config = DaemonConfig {
+            memory_auto_capture: true,
+            ..default_test_config()
+        };
+        let queue = binding.reader().reader_key();
+        handler.bind_route(test_route(OTHER), binding);
+        let said = |id: &str, role: &str, text: &str| {
+            let content = json!([{ "type": "text", "text": text }]);
+            json!({ "id": id, "message": { "role": role, "content": content } })
+        };
+        let window = [
+            said("u1", "user", "go on"),
+            said("a1", "assistant", "Use port 4321 for staging."),
+        ];
+        let mut window = source_capture_tests::pi_request(&window, "test-base");
+        window["session_id"] = json!("ses");
+        window["lineage_switched"] = json!(true);
+        let stored = Arc::clone(&store);
+        leave_behind_the_last_question(&handler, move || first_row(&stored, made, &root));
+        let answer = answer_on(&handler, OTHER, window).await;
+        passes_settled(&handler).await;
+        assert_eq!(answer == ANOTHER_ROOTS_SESSION, pending == 0, "{answer}");
+        let waits = store.memory_capture_status(&queue).unwrap().pending;
+        assert_eq!(waits, pending, "{made}");
+        let is_registered = || {
+            let routes = handler.transform_route_channels.lock().unwrap();
+            routes.contains_key(&test_route(OTHER))
+        };
+        assert!(is_registered());
+        handler.unbind_route(test_route(OTHER));
+        assert!(!is_registered());
+    }
+}
+
+/// A pass that is accepted and stores nothing gives the session its project in this process alone, and no person. What is
+/// typed then in another project is refused and waits nowhere, as a pass there is; what is typed in the first project gives
+/// the session who typed it, and another person of the project, whose the pass was, is refused from there on. Fails for a
+/// queue that asks the store's rows alone: both projects are then served the one conversation.
+#[tokio::test(flavor = "current_thread")]
+async fn what_is_typed_beside_a_pass_that_stored_nothing_is_refused() {
+    for is_another_project in [true, false] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        let mut first = handler.facade_binding(test_route(OTHER)).unwrap();
+        first.config.memory_auto_capture = true;
+        first.principal = Some("alice".to_owned());
+        let mut second = first.clone();
+        if is_another_project {
+            second = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            second.config.memory_auto_capture = true;
+            second.principal = Some("alice".to_owned());
+        } else {
+            second.principal = Some("bob".to_owned());
+        }
+        let waits = |binding: &SessionBinding| {
+            let queue = binding.reader().reader_key();
+            store.memory_capture_status(&queue).unwrap().pending
+        };
+        handler.bind_route(test_route(OTHER), first.clone());
+        handler.bind_route(test_route(21), second.clone());
+        let passed = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
+        assert!(passed.contains("\"committed\":false"), "{passed}");
+        passes_settled(&handler).await;
+        let typed = |id: &str| {
+            json!({
+                "method": "memory.capture", "session_id": "ses", "model": "test/model",
+                "messages": [{"id": id, "role": "user", "text": "Use port 4321 for staging."}],
+            })
+        };
+        // The first pass leaves its root in the process, and no mark of its person: nobody's stored state is there to be read.
+        let (owner, other) = if is_another_project {
+            ((OTHER, &first), (21, &second))
+        } else {
+            ((21, &second), (OTHER, &first))
+        };
+        if is_another_project {
+            let offered = handler
+                .handle_memory_capture(test_route(21), &typed("u1"))
+                .await;
+            assert_eq!(tool_body(offered)["state"], "project_mismatch");
+        }
+        let offered = handler
+            .handle_memory_capture(test_route(owner.0), &typed("u2"))
+            .await;
+        assert_eq!(
+            tool_body(offered)["state"],
+            "accepted",
+            "{is_another_project}"
+        );
+        let offered = handler
+            .handle_memory_capture(test_route(other.0), &typed("u3"))
+            .await;
+        let mismatch = json!({"state": "project_mismatch", "accepted": []});
+        assert_eq!(tool_body(offered), mismatch, "{is_another_project}");
+        assert_eq!(
+            (waits(owner.1), waits(other.1)),
+            (1, 0),
+            "{is_another_project}"
+        );
+        assert_eq!(rows_of(&store, "ses").2.len(), 2, "{is_another_project}");
+        let pass = answer_on(&handler, other.0, request(vec![ck("x1", 1, "b")])).await;
+        assert_eq!(pass, ANOTHER_ROOTS_SESSION, "{is_another_project}");
+        accepted_pass(&handler, owner.0, request(vec![ck("m1", 1, "a")])).await;
+        if is_another_project {
+            // Once the store has the session on the other project too, as of a moved folder, its route is taken: the store's
+            // word goes ahead of what this process holds.
+            let gone = "DELETE FROM memory_capture_jobs";
+            store.execute_tag_sql_for_test(gone).unwrap();
+            let moved = canonical_root(&root);
+            let moved = [
+                moved.to_str().unwrap(),
+                &format!("{}\0{ALICES_TERM}", moved.display()),
+            ]
+            .map(str::to_owned);
+            store
+                .with_fenced_conn_for_test(|conn| {
+                    for row in &moved {
+                        conn.execute("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses',?1,1)", [row])?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            let offered = handler
+                .handle_memory_capture(test_route(21), &typed("u4"))
+                .await;
+            assert_eq!(tool_body(offered)["state"], "accepted");
+        }
+    }
+}
+
+/// Another route's first message lands behind the question of a write and ahead of the write's own transaction, or its first
+/// to-do list does, which stores state: the write is answered as one that asks behind it, and stores nothing. The owner's
+/// own write at that place is served. Fails for a write that asks nothing in its transaction, and for one whose refusal is
+/// answered as a conflict, which a further try then ends on the owner's state.
+#[tokio::test(flavor = "current_thread")]
+async fn a_write_is_refused_where_anothers_first_row_lands_behind_its_question() {
+    for act in [
+        todo_of_ses(),
+        flush_ses(),
+        state_sync_of_ses(),
+        facade_call("eidnara_note", note_write()),
+    ] {
+        for (stores_state, is_owner) in [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let case = format!("{act}, stored state: {stores_state}, the owner: {is_owner}");
+            let (handler, store, _dir, root) = two_projects_of_one_id();
+            bind_ses(&handler, 21, &root);
+            let (stored, at) = (Arc::clone(&store), root.clone());
+            leave_at(&handler, "asked_again:ses", move || {
+                if stores_state {
+                    first_row(&stored, "ses", &at);
+                } else {
+                    typed_first(&stored, "ses", &at);
+                }
+            });
+            let route = if is_owner { 21 } else { OTHER };
+            let answer = answer_on(&handler, route, act.clone()).await;
+            if is_owner {
+                let is_served =
+                    answer.contains("\"ok\":true") || answer.contains("\"isError\":false");
+                assert!(is_served, "{case}: {answer}");
+                continue;
+            }
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
+            let rows = (stores_state.then_some(1), 0, root_values(&root, &[]));
+            assert_eq!(rows_of(&store, "ses"), rows, "{case}");
+        }
+    }
+}
+
+/// A first typed message of `session` on a route at `root` that names nobody, by the store's own calls.
+pub(super) fn typed_first(store: &MemoryStore, session: &str, root: &Path) {
+    let reader = kernel_routes::ProjectBinding::new(root);
+    let route = route_lineage(&reader, None).unwrap();
+    let route = store.capture_route(session, route, false).unwrap();
+    let source = memory_store::memory_capture::CaptureSource {
+        project: &reader.reader_key(),
+        harness: OPENCODE_HARNESS,
+        session_id: session,
+        message_id: "typed-first",
+        role: "user",
+        text: "Use port 4321 for staging.",
     };
-    let queue = binding.reader().reader_key();
-    handler.bind_route(test_route(OTHER), binding);
-    let said = |id: &str, role: &str, text: &str| {
-        let content = json!([{ "type": "text", "text": text }]);
-        json!({ "id": id, "message": { "role": role, "content": content } })
+    let typed = store.enqueue_memory_capture_fragment(
+        source,
+        Default::default(),
+        None,
+        Some(&route),
+        now_ms(),
+    );
+    assert!(matches!(
+        typed.unwrap(),
+        memory_store::memory_capture::CaptureEnqueue::Accepted { .. }
+    ));
+}
+
+/// A pass of a moved session is let in by a message of its window that a stored fold covers, and the run goes on without that
+/// message. Where another session's first row moves the count, the second question reads the window as it was sent, and the
+/// pass is served. Fails for a question about the window that is left: it shows nothing of the session.
+#[tokio::test(flavor = "current_thread")]
+async fn a_moved_sessions_pass_is_asked_about_again_by_the_window_it_sent() {
+    let (handler, store, dir, root) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let second = dir.path().join("other-project");
+    std::fs::create_dir_all(&second).unwrap();
+    bind_ses(&handler, 7, &root);
+    bind_ses(&handler, 8, &second);
+    let window = |from: u64, rest: &str| {
+        let text = |at| if at <= 2 { "a" } else { rest };
+        request(
+            (from..=5)
+                .map(|at| ck(&format!("m{at}"), at, text(at)))
+                .collect(),
+        )
     };
-    let window = [
-        said("u1", "user", "go on"),
-        said("a1", "assistant", "Use port 4321 for staging."),
+    accepted_pass(&handler, 7, window(1, "b")).await;
+    let segments = [
+        stored_comp(1, 1, 2, "m2", "the first segment"),
+        stored_comp(2, 3, 4, "m4", "the second segment"),
     ];
-    let mut window = source_capture_tests::pi_request(&window, "test-base");
-    window["session_id"] = json!("ses");
-    window["lineage_switched"] = json!(true);
-    let stored = Arc::clone(&store);
-    leave_behind_the_last_question(&handler, move || first_row(&stored, "ses", &root));
-    let answer = answer_on(&handler, OTHER, window).await;
+    store.append_history_segments("ses", &segments).unwrap();
+    accepted_pass(&handler, 7, window(1, "b")).await;
+    let (stored, root, ran) = (
+        Arc::clone(&store),
+        root.clone(),
+        Arc::new(AtomicU64::new(0)),
+    );
+    let count = Arc::clone(&ran);
+    leave_at(&handler, "transform_run:ses", move || {
+        row_of_another_session(&stored, &root, 0);
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    // The plugin there knows the older fold alone, so its window begins at that one's end.
+    let mut moved = window(2, "another text");
+    moved["boundary"] = json!({"mid": "m2", "sequence": 1});
+    let passed = answer_on(&handler, 8, moved).await;
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    assert!(passed.contains("\"committed\":true"), "{passed}");
+}
+
+/// Behind the first run of a pass its session is deleted, and another project's first to-do list begins it anew ahead of the
+/// rerun. The pass ends with no answer of the store and leaves that row as it stands, and the next one is refused. Fails for
+/// a rerun that compares no count: it reads the other project's row and commits onto it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rerun_is_refused_where_its_session_has_become_another_projects() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, _root) = handler_with_store(producer, default_test_config());
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let (core, stored, at) = (Arc::clone(&handler.core), Arc::clone(&store), other.clone());
+    let ran = Arc::new(Mutex::new(None));
+    let saw = Arc::clone(&ran);
+    leave_at(&handler, "transform_run:ses", {
+        let first = Arc::clone(&core);
+        move || {
+            leave_at(&first, "transform_run:ses", move || {
+                let deleted = std::thread::spawn(move || {
+                    let delete = delete_ses();
+                    let deleted = core.handle_session_delete_value(test_route(7), &delete);
+                    a_runtime().block_on(deleted)
+                });
+                assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
+                first_row(&stored, "ses", &at);
+                *saw.lock().unwrap() = Some(rows_of(&stored, "ses"));
+            });
+        }
+    });
+    let pass = request_with_usage(big_messages(), 48_000, 50_000);
+    let answer = answer_on(&handler, 7, pass.clone()).await;
+    let begun = ran.lock().unwrap().take().expect("the pass ran twice");
+    assert!(answer.starts_with("store_unavailable: "), "{answer}");
+    assert_eq!(answer_on(&handler, 7, pass).await, ANOTHER_ROOTS_SESSION);
     passes_settled(&handler).await;
-    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 0);
-    let is_registered = || {
-        let routes = handler.transform_route_channels.lock().unwrap();
-        routes.contains_key(&test_route(OTHER))
-    };
-    assert!(is_registered());
-    handler.unbind_route(test_route(OTHER));
-    assert!(!is_registered());
+    assert_eq!(rows_of(&store, "ses"), begun);
 }
 
 /// The stored state is out of reach where a pass that commits nothing asks once more: it ends in `store_unavailable`, with
@@ -1520,6 +1779,7 @@ fn first_row(store: &MemoryStore, session: &str, root: &Path) {
 fn first_row_by(store: &MemoryStore, session: &str, root: &Path, person: Option<&str>) {
     let root = canonical_root(root);
     let route = memory_store::RouteLineage {
+        asked: None,
         bound: &root,
         root: root.to_str().unwrap(),
         person,

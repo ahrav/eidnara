@@ -4042,7 +4042,9 @@ describe("eidnara hook", () => {
                 if (!request.method.startsWith("transform")) return call(request);
                 throw new HostCallError("terminal", "start anew.", "session_unresolved");
             };
+            const typed = assistantMessage("m-1", [{ type: "text", text: "hello" }]);
             const { hook, client } = createCaptureHook(fake, [
+                { ...typed, info: { ...(typed.info as object), role: "user" } },
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ]);
             const told: string[] = [];
@@ -4059,6 +4061,11 @@ describe("eidnara hook", () => {
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
                 await hook.memoryCaptureDrain.settle();
+                expect(capturedMessages(fake).map(withoutTime)).toContainEqual({
+                    id: "m-1",
+                    role: "user",
+                    text: "hello",
+                });
                 // The refusal of the request is a toast of the server, and that of the message goes to the terminal.
                 const toasts = JSON.stringify(client.tui.showToast.mock.calls);
                 const notices = [toasts, ...told].join("\n");

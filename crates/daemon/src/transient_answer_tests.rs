@@ -2198,6 +2198,35 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     assert_eq!(record, format!("{her_queue} refused_for_principal"));
 }
 
+/// What another project's route holds is refused at its release also where the session's project stands in this process alone:
+/// its pass was accepted and the store holds nothing of it. Fails for a release that asks the store's rows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_beside_a_proof_of_this_process_alone_is_not_stored_at_its_release() {
+    let (mut handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    let offered = offer_on(&handler, 8, json!([assistant("m1", "say")]));
+    assert_eq!(offered.await, 0);
+    is_silent.store(true, Ordering::SeqCst);
+    let shown = shown_as("opencode", &[("m1", "step, say"), ("u0", "ask")]);
+    pass(&handler, shown).await;
+    settled(&handler).await;
+    assert_eq!(
+        held(&handler, 8),
+        ["m1"],
+        "nobody answers for the user's word"
+    );
+    let gone = "DELETE FROM transform_session_roots; DELETE FROM cache_state";
+    store.execute_tag_sql_for_test(gone).unwrap();
+    is_silent.store(false, Ordering::SeqCst);
+    let passing = handler.facade_binding(test_route(7)).unwrap();
+    handler.queue_shown_fragments(&passing, None);
+    settled(&handler).await;
+    assert_eq!((queued(&dir), held(&handler, 8)), (vec![], vec![]));
+}
+
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
 /// route of another project offers under the same id behind it waits as any other, and the pass that shows its message
 /// durable queues it. A road that asks the list of deleted sessions by the id alone drops it there.
