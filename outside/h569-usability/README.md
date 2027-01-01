@@ -31,8 +31,8 @@ the published case files by the README's section "The contract release's pinned 
 - `h461-tester-Cargo.toml`: the manifest with which the seat built seat h461's timed tester, its source unchanged
   (`outside/h461-timed-client-rules/tester/src/main.rs` at `2b34f440cf` of `eid-outside/eid-1/outside-h461-fields`).
 - `client/buffered.sh`: the client behind a buffer of 64 KiB on its standard output. `three/`: three case files.
-- `results/suite-runs.txt`: two lines a run of the suite, 175 runs: the run's arguments, and its counts.
-  `results/reports/`: 46 of the reports as JSON. `results/timed/`: the tester's tables.
+- `results/suite-runs.txt`: two lines a run of the suite, 187 runs: the run's arguments, and its counts.
+  `results/reports/`: 48 of the reports as JSON. `results/timed/`: the tester's tables.
 
 Paths in the scripts are those of the seat's scratch directory. A build is an unpacked directory: the pinned build as
 the README's first block unpacks it, the package of the release `eidnara-2026.12.29`, and the package that the
