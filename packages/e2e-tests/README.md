@@ -642,8 +642,13 @@ for the production search route, on a checkout that is not clean, with a harness
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
-It also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
+A run with Eidnara, its memory on or off, needs `opencode` 1.19.6, the pinned `node` and `npm` on PATH, also where the one
+harness is Pi.
+Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name:
+`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`. Ahead of
+`bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
+`cargo build -p daemon --bin eidnara-host --locked --release`.
+A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
 without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
