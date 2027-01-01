@@ -1,0 +1,40 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-memory/h583-born-expired.test.ts:
+H583 an expiry given in seconds: expiresAt=1811808000
+  create answered: MemoryInputError: antiMemory.expiresAt 1811808000 is 1970-01-21T23:16:48.000Z, which has passed: no list and no search would show the memory. Nothing was written. Give a time ahead as a count of milliseconds since 1970, or leave expiresAt out for 90 days.
+  rows that stand in the store: 0
+  stored last line: 
+  served by list, search and counters now: undefined
+  get answered: (not asked: nothing was stored)
+(pass) h583: a rejected approach that is stored already expired > an expiry given in seconds is refused, or its answer says that no list and no search will show it [2.25ms]
+H583 an expiry a minute in the past: expiresAt=1798839065461
+  create answered: MemoryInputError: antiMemory.expiresAt 1798839065461 is 2027-01-01T21:31:05.461Z, which has passed: no list and no search would show the memory. Nothing was written. Give a time ahead as a count of milliseconds since 1970, or leave expiresAt out for 90 days.
+  rows that stand in the store: 0
+  stored last line: 
+  served by list, search and counters now: undefined
+  get answered: (not asked: nothing was stored)
+(pass) h583: a rejected approach that is stored already expired > an expiry a minute in the past is refused, or its answer says that no list and no search will show it [0.14ms]
+H583 an expiry of 1: expiresAt=1
+  create answered: MemoryInputError: antiMemory.expiresAt 1 is 1970-01-01T00:00:00.001Z, which has passed: no list and no search would show the memory. Nothing was written. Give a time ahead as a count of milliseconds since 1970, or leave expiresAt out for 90 days.
+  rows that stand in the store: 0
+  stored last line: 
+  served by list, search and counters now: undefined
+  get answered: (not asked: nothing was stored)
+(pass) h583: a rejected approach that is stored already expired > an expiry of 1 is refused, or its answer says that no list and no search will show it [0.06ms]
+H583 control: create answered: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_b65f7f3bfadfac18508aea49f2f8a210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+  stored last line: Expires at: 1806624000000
+(pass) h583: a rejected approach that is stored already expired > control: an expiry left out is stored 90 days out and served [4.47ms]
+H583 revise: created 2027-01-01 with "Expires at: 1806624000000" (2027-04-02T00:00:00.000Z); revised 2027-03-01, answered {"action":"revise","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_27f080439f3c960db27430a5199e5d70","served":"search_only","note":"Stored for s; the successor holds "Expires at: 1811721600000" (2027-05-31T00:00:00.000Z); days added: 59
+(pass) h583: what a revise does to the time that an approach has left > a revise with no expiresAt starts the 90 days anew from the day of the revise [1.93ms]
+H583 expired, get: answered {"action":"get","knownAsOf":1,"memories":[],"missingObjectIds":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}; rows that stand in the store: 1
+H583 expired, revise: answered {"action":"revise","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_27f080439f3c960db27430a5199e5d70","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory captu; rows that stand in the store: 1
+H583 expired, archive: answered {"action":"archive","outcome":"applied","commitSeq":2,"knownAsOf":2,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}; rows that stand in the store: 0
+H583 expired, create again: answered {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_27f080439f3c960db27430a5199e5d70","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory captu; rows that stand in the store: 2
+(pass) h583: what the tool can still do with an approach once its time has run out > get, revise and archive of an expired approach, by what each answers [2.27ms]
+
+ 6 pass
+ 0 fail
+ 6 expect() calls
+Ran 6 tests across 1 file. [425.00ms]
+exit=0

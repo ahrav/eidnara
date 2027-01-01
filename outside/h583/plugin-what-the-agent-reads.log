@@ -6,10 +6,12 @@ Memory: the fused ranking is degraded: lexical incomplete (accepted_bound).
 
 No results found for "zeta" in the memories of /home/me/project.
 H583 reads of the store behind the route's answer: 0
-(pass) h583: what the agent reads where expired approaches took every row of the lexical lane [2.29ms]
+(pass) h583: what the agent reads where expired approaches took every row of the lexical lane [3.85ms]
+H583 the scan: rows read 130; results 2: A zeta handler ends in Handler. | The gateway retries a zeta call once.
+(pass) h583: the tool's other pass, the scan of the stored rows, over the same kind of store [7.11ms]
 
- 1 pass
+ 2 pass
  0 fail
- 3 expect() calls
-Ran 1 test across 1 file. [434.00ms]
+ 4 expect() calls
+Ran 2 tests across 1 file. [499.00ms]
 exit=0

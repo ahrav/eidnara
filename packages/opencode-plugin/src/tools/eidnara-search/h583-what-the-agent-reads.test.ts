@@ -45,3 +45,45 @@ test("h583: what the agent reads where expired approaches took every row of the 
     expect(routed.results).toHaveLength(0);
     expect(reads).toBe(0);
 });
+
+test("h583: the tool's other pass, the scan of the stored rows, over the same kind of store", async () => {
+    const { KernelClient: Client, isAvailable } = await import("../../shared/kernel-client");
+    const { FakeKernel, FakeKernelTransport } = await import(
+        "../../shared/kernel-client-testing/fake-kernel"
+    );
+    const { searchKernelMemoryRows } = await import("./kernel-memory-search");
+    const kernel = new FakeKernel();
+    const now = Date.now();
+    // The sweep's store: 128 approaches whose time has run out, and two memories that stand.
+    for (let n = 0; n < 128; n += 1) {
+        kernel.seedDecision({
+            object_id: `mem_${n.toString(16).padStart(32, "0")}`,
+            decision_kind: "REJECTED_APPROACH",
+            summary: `Trigger: zeta zeta\nRejected strategy: zeta zeta\nRejection reason: zeta zeta\nExpires at: ${now - 1}`,
+        });
+    }
+    kernel.seedDecision({
+        object_id: `mem_${"a".repeat(32)}`,
+        decision_kind: "PROJECT_RULES",
+        summary: "The gateway retries a zeta call once.",
+    });
+    kernel.seedDecision({
+        object_id: `mem_${"b".repeat(32)}`,
+        decision_kind: "NAMING",
+        summary: "A zeta handler ends in Handler.",
+    });
+    const client = new Client({
+        transport: new FakeKernelTransport(kernel),
+        enabled: true,
+        sessionId: "ses-h583",
+        projectRoot: "/tmp/h583",
+    });
+    const read = await client.read({ surface: "explicit_search", gated: false });
+    if (!isAvailable(read)) throw new Error("the read is not available");
+    const hits =
+        searchKernelMemoryRows({ rows: read.rows, query: "zeta", limit: 5, nowMs: now }) ?? [];
+    console.log(
+        `H583 the scan: rows read ${read.rows.length}; results ${hits.length}: ${hits.map((hit) => hit.content).join(" | ")}`,
+    );
+    expect(hits).toHaveLength(2);
+});
