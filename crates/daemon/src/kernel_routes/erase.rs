@@ -298,7 +298,7 @@ fn left_outside(
             Vec::new(),
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
-    // Both are asked, so a held log of one store keeps no text in the log of the other.
+    // Both are asked, so while the deadline lasts a held log of one store keeps no text in the log of the other.
     let log_is_empty = truncated() & memory_log_emptied();
     let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home

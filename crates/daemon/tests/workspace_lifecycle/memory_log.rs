@@ -145,8 +145,9 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     assert_eq!((count(root, requests), traces(root, &texts).0), (made, 0));
 }
 
-/// A reader holds the Kernel's log alone: the answer names a log, and the Memory Store's is emptied by the same call all
-/// the same. It rejects a held log of one store that keeps the words in the log of the other.
+/// A reader holds the Kernel's log alone, and the request has time left behind the wait for it: the answer names a log, and
+/// the Memory Store's is emptied by the same call all the same. It rejects a held log of one store that keeps the words in
+/// the log of the other.
 #[tokio::test]
 async fn a_held_kernel_log_leaves_no_text_in_the_memory_stores_log() {
     let daemon = start().await;

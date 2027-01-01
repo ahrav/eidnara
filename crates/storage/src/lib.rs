@@ -560,8 +560,8 @@ mod sqlite_backend {
         }
 
         /// Limits the connection-lock wait and SQLite's busy wait of one unfenced callback to
-        /// `deadline`. The connection lock is polled until `deadline`, and each lock that `f` meets
-        /// is waited for until then; the standing busy timeout is restored afterward.
+        /// `deadline`. The connection lock is polled until `deadline`, and so is each lock for
+        /// which SQLite asks its busy handler; the standing busy timeout is restored afterward.
         ///
         /// Only the waits are bounded. A statement that has spent the time on its own work, as a
         /// checkpoint does on copying pages, still tries a lock that it meets behind `deadline`
@@ -758,8 +758,8 @@ mod sqlite_backend {
 
     /// Opens an IMMEDIATE transaction whose wait for another writer ends at `deadline`.
     ///
-    /// The busy timeout is connection state, so it is narrowed to the remaining budget for this
-    /// `BEGIN` alone and restored to [`BUSY_TIMEOUT`] before returning, whether or not `BEGIN` ran.
+    /// The busy handler is connection state, so the one that ends at `deadline` stands for this
+    /// `BEGIN` alone, and the timeout is restored to [`BUSY_TIMEOUT`] before returning, whether or not `BEGIN` ran.
     fn begin_immediate_within(
         conn: &Connection,
         deadline: Instant,
@@ -823,8 +823,8 @@ mod sqlite_backend {
         }
     }
 
-    /// `DatabaseBusy` and `DatabaseLocked` return [`StoreError::Deadline`] after the
-    /// caller's deadline sets the busy timeout.
+    /// `DatabaseBusy` and `DatabaseLocked` return [`StoreError::Deadline`] where the
+    /// busy handler ends the wait at the caller's deadline.
     fn deadline_on_lock_wait(e: rusqlite::Error) -> StoreError {
         match &e {
             rusqlite::Error::SqliteFailure(failure, _)

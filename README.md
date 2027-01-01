@@ -1805,8 +1805,8 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
 that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. Where the erase printed `pending`, the log of the store that holds your sessions can
-keep the words until the same command prints `done`, the daemon has ended by a stop or Eidnara has deleted a session.
+those of a project. Until the erase prints `done`, the log of the store that
+holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
