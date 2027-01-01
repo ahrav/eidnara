@@ -15,12 +15,14 @@ import {
     EIDNARA_MEMORY_ACTOR,
     executeEidnaraMemory,
 } from "@eidnara/opencode/tools/eidnara-memory/execute";
+import { runProjectsCommand } from "../../cli/src/commands/projects";
 import { waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
+import { dialDaemon } from "../src/rust-runner/dial";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { runScriptedToolCall } from "../src/scripted-tool-call";
 
@@ -196,6 +198,27 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         },
         300_000,
     );
+
+    it("is listed by `eidnara projects` beside its checkout where it keeps a rule of its own", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "listed");
+        const folder = join(root, "docs");
+        mkdirSync(folder, { recursive: true });
+        await create(folder);
+        mkdirSync(join(root, ".git"));
+        await create(root);
+        // The command names a project by its path while the store keeps a session's row for it.
+        for (const at of [folder, root]) await h.sendPrompt(await h.createSession(at), TYPED);
+        const out: string[] = [];
+        const code = await runProjectsCommand([], {
+            connect: (connectionFile) => dialDaemon({ connectionFile, requestTimeoutMs: 5_000 }),
+            env: { XDG_DATA_HOME: h.env.dataDir },
+            stdout: (text) => out.push(...text.split("\n")),
+            stderr: (text) => out.push(text),
+        });
+        const listed = out.filter((line) => line.startsWith(root));
+        expect([code, listed.map((line) => line.split("  ", 1)[0])]).toEqual([0, [root, folder]]);
+        for (const line of listed) expect(line).toContain("  memories stored: 1  ");
+    }, 300_000);
 
     it("goes on by the folder in a session that keeps a note alone there, a dismissed one too, and reads it", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "noted");

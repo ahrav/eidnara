@@ -170,7 +170,8 @@ sessions, and a long session keeps working inside its context window where the h
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
   already holds a memory or a message of yours, a conditional note, or a note of your session, as an earlier release
   left them, goes on by that, and says so: its
-  memory stays apart from the checkout's. A folder for which it holds neither a memory, a message, a conditional note
+  memory stays apart from the checkout's. `eidnara projects` lists such a folder beside its checkout. A folder for which
+  it holds neither a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
   itself goes with the new project. A new project at the path of an earlier one is given the earlier one's statements.
@@ -1748,7 +1749,7 @@ its old path once a directory stands there again; an empty one is enough, and wh
 `.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`.
 The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a
-memory of its own, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
+memory of its own, which `eidnara projects` lists, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
 is stored with the erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
