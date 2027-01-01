@@ -391,8 +391,10 @@ describe("/eidnara-forget", () => {
         it("takes a note whose name is no name for one that it cannot read", async () => {
             const own = gone("standup", { name: "mira" });
             const other = opened("standup", { sessionFile: fileIn(sessions, "still-there") });
-            writeFileSync(noteFile(other), JSON.stringify({ ...other, name: null }));
-            expect((await as("mira").run()).asked).toBeUndefined();
+            for (const name of [null, 7, ""]) {
+                writeFileSync(noteFile(other), JSON.stringify({ ...other, name }));
+                expect((await as("mira").run()).asked).toBeUndefined();
+            }
             noteOpened({ ...other, name: "otto" });
             expect(named((await as("mira").run({ typed: "no" })).asked)).toBe(own.sessionFile);
         });

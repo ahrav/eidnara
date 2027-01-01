@@ -52,8 +52,9 @@ function read(file: string): Place | undefined {
     try {
         const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
         const place = JSON.parse(text) as Place;
-        const isRead = noteFile(place) === file && !canBeAnothers(place.sessionId);
-        return isRead && ["string", "undefined"].includes(typeof place.name) ? place : undefined;
+        const isNamed = typeof place.name === "string" && place.name !== "";
+        if (!isNamed && place.name !== undefined) return undefined;
+        return noteFile(place) === file && !canBeAnothers(place.sessionId) ? place : undefined;
     } catch {
         return undefined;
     }
