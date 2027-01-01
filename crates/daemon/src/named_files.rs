@@ -781,6 +781,13 @@ impl NamedFiles {
             .delete_session(session);
     }
 
+    /// The deletion count, past a poisoned memo as the calls that advance it.
+    pub(crate) fn deletes(&self) -> u64 {
+        let memo = self.memo.lock();
+        memo.unwrap_or_else(std::sync::PoisonError::into_inner)
+            .deletes
+    }
+
     /// The record of what an admitted pass showed: the first
     /// [`MAX_PASS_FILES`] observed paths, within the places the session has
     /// left, that name regular files of the project now and that the Kernel
