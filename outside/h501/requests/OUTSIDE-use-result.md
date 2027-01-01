@@ -35,11 +35,12 @@ Decisions of mine that shaped the result:
 - The second repositories build into the checkout's `target`, to keep one build tree.
 - I filed no prototype for the suite's check on a leased piece: the place is named in the finding (`suite.rs`, `capture`; `through_program.rs`, `infer`), and the far end's internals are more than the bet's remaining time was good for.
 
-Limits of the whole. One build of one commit on one host; runs at the pipes once each unless a count says otherwise; unmapped workspaces but for one mapped project; no Pi and no OpenCode session ran, so what a supported harness is given of a host's captures is read from the README and not measured; a rest of six hours was ended by restarts and not waited out.
+Limits of the whole. One build of one commit on one host; runs at the pipes once each unless a count says otherwise; unmapped workspaces but for one mapped project; no Pi and no OpenCode session ran, so what a supported harness is given of a host's captures is read from the README and from `docs/DECISIONS.md` D135 and not measured; a rest of six hours was ended by restarts and not waited out. I read `docs/DECISIONS.md` late, and of it the entries on capture and on the contract alone (D70, D134, D135, D136, D137): two findings carry a note added from it, and none fell by it. D137 says what row 24 of the table shows: a product release is no contract release, and version 2 is a draft until one publishes it.
 
 Further avenues, one line each, for another seat or none:
 - load or hardening: the second bound on waiting parts, 8,192 for the whole store (`pending_capture_counts`), which one host with eight full workspaces may hold; what a Pi session's capture is told then.
-- use: a Pi or OpenCode session whose user file names no `principal`, beside a host that captured under a named one (README, about line 1959, says it is delivered none of them).
+- use: a Pi or OpenCode session whose user file names no `principal`, beside a host that captured under a named one (README, about line 1959, and D135 say it is delivered none of them).
+- use: by D134 the daemon keeps one count of the messages that capture gave up on, "one for all projects, harnesses and principals of the account", and every client's status names it for a week; whether the two parts that my host's unusable outputs lost would be told to the user's Pi session as its own loss.
 - explore: one real model on the piece as the build hands it out, a hundred messages, the share of outputs that the build can use and the form of those it cannot.
 - ergonomics: the gateway's `fault` names the form (`offer`) and not the part's member in 9 of 13 mistaken capture lines (run `mis`).
 - the shared case files hold no `write` refused with `record_protected`, and none that holds a leased piece's `system` to what the provider sent.

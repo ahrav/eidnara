@@ -36,7 +36,7 @@ Facts that I took from outside the published documents, each where it was needed
 1. That a part rests for up to six hours behind three failures: README line 886, written for the user of Pi and OpenCode; the length and the count from `crates/memory-store/src/memory_capture.rs`.
 2. That a restart of the daemon ends the rest: a comment in that file. No document.
 3. The bounds 1,024 and 8,192 on waiting parts: that file. No document.
-4. That a capture stores under scope `principal`: the answers themselves. No document.
+4. That a capture stores under scope `principal`: the answers themselves, and `docs/DECISIONS.md` D135, which I read only at the end; the contract does not say it.
 5. The two lines of the daemon's log that show an output refused and a part given up: the log itself. No document names them.
 6. The three members of `Launch`: the crate's page (`cargo doc`), which the README names.
 For the road of rows 2 to 10 I needed none of these.
