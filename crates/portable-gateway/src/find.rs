@@ -1047,7 +1047,8 @@ pub(crate) struct Searched {
 /// time is left. A source whose
 /// own route alone ended, or whose root the daemon refuses, answers `unavailable` with no result, and the others stand.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row,
-/// behind each scan, once behind the last and after each source's `keys` returns.
+/// behind each scan, once behind the last, after each source's `keys` returns and behind each second read of a source's
+/// heads.
 /// A source that has no row in the cut is decided by its scan, also where the deadline then ends another's. Where the budget
 /// ends behind the cut, a source whose rows were confirmed ahead of that keeps them, and each other one with a row in the
 /// cut answers `partial` with `deadline` unless an earlier cause set its gap, with no result; the candidates in the cut
@@ -1058,7 +1059,8 @@ pub(crate) struct Searched {
 ///
 /// The results of all sources were served at one state: where a write moved the tip between the reads of two sources'
 /// heads, the ones read at an older state are read once more at the newest ([`served`]), and a source whose heads that
-/// read does not confirm has none of them as a result.
+/// read does not confirm has none of them as a result. A source whose second read the budget ends, or behind whose
+/// second read it is spent, has none either and answers `partial` with `deadline` unless an earlier cause set its gap.
 /// When `search` omits a row, it preserves any gap cause already set.
 ///
 /// The references within the cut are held to the tip ahead of that ([`Referred::hold_to_the_tip`]), and the state of that
@@ -1206,6 +1208,10 @@ pub(crate) async fn search<D: Daemon>(
         if !keyed.is_empty() && (is_archived || Some(read_at) < newest) {
             let again = served(daemon, source, &budget, keyed, read_at, newest).await;
             let (again, missed, _) = match again {
+                // As behind the first read of the heads: a budget that is spent behind this one confirms no row.
+                Ok((_, missed, _)) if budget.left().is_zero() => {
+                    (Vec::new(), missed.or(Some(Gap::Deadline)), 0)
+                }
                 Ok(again) => again,
                 Err(Lost::Source) => {
                     reports[position] = Report::Decided(Coverage::Unavailable);

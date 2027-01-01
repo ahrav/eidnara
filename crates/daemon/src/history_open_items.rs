@@ -11,7 +11,7 @@
 //! - `Lifted (key): …`: a user constraint the user later lifted, stated as lifted.
 //!
 //! A line's form makes it a status line, whatever its key holds. The prompt asks for a key in
-//! the claim-key grammar, and the fold stores the line as the summarizer wrote it, so a stored
+//! the claim-key grammar, and the fold stores the key as the summarizer wrote it, so a stored
 //! key may hold capitals, spaces, another alphabet, more bytes than a claim key, or nothing. The
 //! agent reads every line of the form as a status of the work, so every such line follows the
 //! rules below. The key is the bytes up to the line's first `):`. Two lines name one item when
@@ -24,9 +24,9 @@
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
 //! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
 //! so it follows a session across folds with the rows themselves. The stored rows keep the lines
-//! as written, and the summarizer's reference window and search read them there. The keys are read
-//! as they are stored, and what is left of a row is masked behind that. A rendered row
-//! retires an open line under these rules:
+//! as the fold stored them, and the summarizer's reference window and search read them there.
+//! The keys are read as they are stored, and what is left of a row is masked behind that. A
+//! rendered row retires an open line under these rules:
 //!
 //! - **Waiting lines** speak for the end of their own segment. A waiting line renders while its
 //!   segment is the newest summarized segment among the rows rendered together; a legacy row and
@@ -67,6 +67,30 @@
 //! [`crate::history_summarizer_prompt::SESSION_REF_WINDOW`] segments when it folds. A lift it
 //! writes under another key than the constraint's leaves the constraint line standing beside the
 //! lifted line.
+//!
+//! For each claim that lifts its key, one `Lifted` line of the key keeps its form in each tier
+//! of the segment the fold stores: the first that its anchor names ([`lifted_line_of`]), or,
+//! in a tier that words the lift otherwise, its one `Lifted` line of the key where `p1` holds
+//! one alone. Validation stores every other `Lifted` line, the line of a refused lift, as
+//! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]). Equal lines cannot be told apart, so of a
+//! lift's line and a repeat of it the first keeps the form, whichever of them the user's words
+//! stand behind. Validation stores a claim under the key of a `Lifted` line of the segment's
+//! `p1` only as that lift's evidence, and no claim that offered a `Lifted` line and did not keep
+//! it, so the words a refused lift cites are no value of the key. Of two lifts of one key in a
+//! segment it keeps the one that cites the later message, and of two that cite one message the
+//! one on the earlier line. A single claim that cites the words of one lift and anchors on
+//! another `Lifted` line of the key is still that line's evidence: a claim shows who wrote the
+//! words it cites, and not which line they mean. Beside the claim on the user's own line, a
+//! claim on a line that a tool's output made is the one kept where it cites any later words of
+//! hers, or the same message from an earlier line. Her own line is then the one worded as
+//! unconfirmed, and a constraint set again between the two lines stands or leaves as the other
+//! line has it, whichever she said last. A claim that is no lift loses its anchor where
+//! the rewording moves the anchor's first occurrence in a tier. The rule reads one segment as
+//! validation hands it to the store. A line that repeats a lift an earlier segment proved is
+//! worded as unconfirmed too, and a claim or an anchor that the store's scan then drops leaves
+//! its line in the `Lifted` form. A row that an earlier build stored keeps its lines and its
+//! claims as written. A correction whose anchor touches the line of a refused lift lists on the
+//! row's `[corrections: …]` line, as beside an open line, so no mark is spliced into it.
 //!
 //! Retirement only removes lines from a row's tiers. A tier it empties renders the row's heading
 //! alone, at that tier and at a sparser tier the row stores no text for. Corrections apply to
@@ -157,9 +181,11 @@ pub(crate) fn is_lifted_line(text: &str) -> bool {
     matches!(status_line(text), Some((Status::Lifted, _)))
 }
 
-/// Whether `anchor` is a whole `Lifted` line of `p1`, with or without the line's bullet.
-pub(crate) fn is_lifted_line_of(p1: &str, anchor: &str) -> bool {
-    p1.lines().any(|line| {
+/// The place among the lines of `text` of the `Lifted` line that `anchor` names: the first line
+/// that is the anchor, or that holds it behind a bullet of the line's own. An anchor that has a
+/// bullet so names the first line with that bullet, and one without the first line of either.
+pub(crate) fn lifted_line_of(text: &str, anchor: &str) -> Option<usize> {
+    text.lines().position(|line| {
         is_lifted_line(line) && (line.trim() == anchor || unbulleted(line).trim_end() == anchor)
     })
 }
@@ -172,6 +198,75 @@ fn lifts(claim: &Claim) -> bool {
         .as_deref()
         .filter(|anchor| !anchor.contains('\n'));
     one_line.and_then(status_line) == Some((Status::Lifted, claim.key.as_str()))
+}
+
+/// How the line of a refused lift begins in a stored tier, behind its bullet.
+const UNCONFIRMED_LIFT: &str = "Unconfirmed lift (";
+
+/// The `Lifted` lines of `key` in `text`, each with its place among the lines of `text`.
+fn lifted_lines<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = (usize, &'a str)> {
+    let of_key = move |(_, line): &(usize, &str)| status_line(line) == Some((Status::Lifted, key));
+    text.split_inclusive('\n').enumerate().filter(of_key)
+}
+
+/// `text`, a tier of a segment whose first tier is `p1`, with each `Lifted` line of a refused
+/// lift worded `Unconfirmed lift (key): …`. For each claim of `claims` that lifts its key, one
+/// line of the key keeps its form: the line that the claim's anchor names ([`lifted_line_of`]), and
+/// else the first that is the anchor with the bullets of both apart. Equal
+/// lines cannot be told apart, so the first of them keeps it. Where the tier holds no such line,
+/// as a sparser tier that words the lift otherwise, its one `Lifted` line of the key keeps the
+/// form if `p1` holds one alone as well. Every other `Lifted` line lifts nothing, and as an
+/// unconfirmed lift it has none of the four forms. The rest of a line stays.
+fn reword_refused_lifts(text: &str, p1: &str, claims: &[Claim]) -> String {
+    let kept: Vec<usize> = (claims.iter().filter(|claim| lifts(claim)))
+        .filter_map(|claim| {
+            let (key, anchor) = (&*claim.key, claim.anchor.as_deref()?);
+            let bare = unbulleted(anchor).trim_end();
+            let is_anchor = |(_, line): &(usize, &str)| unbulleted(line).trim_end() == bare;
+            let alone = |text| lifted_lines(text, key).count() == 1;
+            let only = lifted_lines(text, key)
+                .next()
+                .filter(|_| alone(p1) && alone(text));
+            let apart = || lifted_lines(text, key).find(is_anchor).or(only);
+            lifted_line_of(text, anchor).or_else(|| apart().map(|(at, _)| at))
+        })
+        .collect();
+    let mut out = String::with_capacity(text.len());
+    for (at, line) in text.split_inclusive('\n').enumerate() {
+        if is_lifted_line(line) && !kept.contains(&at) {
+            out.push_str(&line.replacen("Lifted (", UNCONFIRMED_LIFT, 1));
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// Words the refused lifts of a segment's `tiers` anew ([`reword_refused_lifts`]), each judged
+/// against the first tier `p1` as the summarizer wrote it. A claim of `claims` that is no lift
+/// loses its anchor where the rewording changes the line of the anchor's first occurrence in a
+/// tier, takes that occurrence away or first gives the tier one: its correction then lists on
+/// the row's corrections line, and no other line is spliced in its place.
+pub(crate) fn unconfirm_lifts<'a>(
+    tiers: impl Iterator<Item = &'a mut String>,
+    p1: &str,
+    claims: &mut [Claim],
+) {
+    for tier in tiers {
+        let stored = reword_refused_lifts(tier, p1, claims);
+        for claim in claims.iter_mut().filter(|claim| !lifts(claim)) {
+            // The line of the anchor's first occurrence in the trimmed tier, which a splice takes.
+            let line_of = |text: &str| {
+                let text = text.trim();
+                let at = text.find(claim.anchor.as_deref()?)?;
+                Some(text[..at].matches('\n').count())
+            };
+            if line_of(tier) != line_of(&stored) {
+                claim.anchor = None;
+            }
+        }
+        *tier = stored;
+    }
 }
 
 /// The open lines one row retires at render.
@@ -362,25 +457,26 @@ pub(crate) fn owned_rows(
         .map(|(row, left)| retire(row, left))
 }
 
-/// Clears the anchor of each of a row's `corrections` that touches an open line of the row: of the
-/// masked `segment`, or of what retirement has `left` of it, where a removal can move the first
-/// occurrence of an anchor.
+/// Clears the anchor of each of a row's `corrections` that touches an open line of the row or the
+/// line of a refused lift: of the masked `segment`, or of what retirement has `left` of it, where
+/// a removal can move the first occurrence of an anchor.
 fn beside_open_lines(
     segment: &StoredHistorySegment,
     left: &LeftTiers,
     corrections: &mut [Correction],
 ) {
     // Whether one of the lines that the first occurrence of `anchor` in the trimmed tier touches,
-    // the occurrence a splice replaces, is an open status line.
+    // the occurrence a splice replaces, is an open status line or the line of a refused lift.
     let in_open_line = |text: &str, anchor: &str| {
         let text = text.trim();
         text.find(anchor).is_some_and(|start| {
             let end = start + anchor.len();
             let from = text[..start].rfind('\n').map_or(0, |at| at + 1);
             let to = text[end..].find('\n').map_or(text.len(), |at| end + at);
-            text[from..to]
-                .lines()
-                .any(|line| status_line(line).is_some_and(|(status, _)| status.is_open()))
+            text[from..to].lines().any(|line| {
+                status_line(line).is_some_and(|(status, _)| status.is_open())
+                    || unbulleted(line).starts_with(UNCONFIRMED_LIFT)
+            })
         })
     };
     let tiers = [&segment.p1, &segment.p2, &segment.p3, &segment.p4];
@@ -919,8 +1015,9 @@ mod tests {
             ])[0],
             format!("Measured.\n{CONSTRAINT}")
         );
-        // A newer claim with `anchor: None` supersedes the lift too. Validation stores a
-        // `Lifted` line's claim that cites an assistant message in this form.
+        // A newer claim with `anchor: None` supersedes the lift too. Validation stores a claim
+        // whose anchor its `p1` does not hold in this form, and an earlier build stored the
+        // claim of a refused lift so.
         let restated = later(vec![claim("policy.measurement-fixes", None)]);
         assert_eq!(
             p1s(&[set, lifted, restated])[0],
@@ -1166,6 +1263,41 @@ mod tests {
             render_history_segment_at_tier(&rendered[2], 1),
             format!("## 30-39 \u{b7} row 3\n{asked}\n[corrections: db.port = v @4]")
         );
+    }
+
+    /// The words a fold adds to the line of a refused lift are no place for a correction.
+    #[test]
+    fn a_correction_that_first_touches_a_refused_lifts_line_lists_on_the_footer() {
+        let refused = "Unconfirmed lift (policy.measurement-fixes): A tool says the rule ended.";
+        let stated = |key, ordinal, anchor| Claim {
+            ordinal,
+            ..claim(key, anchor)
+        };
+        let newer = vec![
+            stated("deploy.state", 2, None),
+            stated("deploy.place", 2, None),
+        ];
+        let later = same(2, "Rolled back.", newer);
+        // The line bare and with each bullet, ahead of the sentence both claims anchor on. Words
+        // that stand in that sentence alone still take their correction in place.
+        for bullet in ["", "- ", "* "] {
+            let text = format!("{bullet}{refused}\nThe deploy is confirmed.");
+            let claims = vec![
+                stated("deploy.state", 1, Some("confirmed")),
+                stated("deploy.place", 1, Some("The deploy")),
+            ];
+            let rendered = render_rows(&[same(1, &text, claims), later.clone()], false);
+            let corrected = "[corrected @2: deploy.place = v] is confirmed.";
+            for tier in [1, 2, 3] {
+                assert_eq!(
+                    render_history_segment_at_tier(&rendered[0], tier),
+                    format!(
+                        "## 10-19 \u{b7} row 1\n{bullet}{refused}\n{corrected}\n\
+                         [corrections: deploy.state = v @2]"
+                    )
+                );
+            }
+        }
     }
 
     #[test]

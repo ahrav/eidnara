@@ -2211,6 +2211,7 @@ struct ActiveTagForNudge {
     tag_number: i64,
     kind: String,
     token_count: i64,
+    refuses_drop: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -8945,12 +8946,38 @@ fn first_applied_pending_command_ids(
         .collect()
 }
 
-/// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
-/// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
+/// Whether the daemon refuses an agent's request to drop `block`: text of a message that is not the
+/// assistant's, and either half of an exchange in `questions` ([`question_arcs`]), since a drop of a
+/// call takes its result along. What a harness wrote beside a user's words reads the same here, so it
+/// stays with them.
+fn refuses_agent_drop(block: &FlatBlock, questions: &HashSet<&str>) -> bool {
+    match block.wire.kind() {
+        wire::BlockKind::Text { .. } => block.role != "assistant",
+        _ => questions.contains(exchange_id(block)),
+    }
+}
+
+/// The exchanges of which the call or the result names [`crate::tool_vocabulary::QUESTION_TOOL`], whose
+/// result the answer that a person typed is in. A result of Pi can name another tool than its call, or
+/// none. The block of a result holds the tool's name and its output and no metadata that tells a typed
+/// answer from a chosen option, so each exchange with a tool of that name is one.
+fn question_arcs(projection: &FlatProjection) -> HashSet<&str> {
+    let named = projection.blocks.iter().filter(|block| {
+        matches!(
+            block.wire.kind(),
+            wire::BlockKind::ToolCall { name, .. } | wire::BlockKind::ToolResult { tool_name: name, .. }
+                if name == crate::tool_vocabulary::QUESTION_TOOL
+        )
+    });
+    named.map(exchange_id).collect()
+}
+
+/// Splits off the requests that the daemon refuses ([`refuses_agent_drop`]).
 /// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
-/// where it is on, and a seed can still change the text a user's message is served with. A transform
-/// that commits takes a refused request out of the queue, and the request never reaches the selector,
-/// where it would let a held drop ride along.
+/// where it is on, and a seed can still change the text a user's message is served with, and the
+/// selection by age and at an emergency can still take a result of the question tool. A full pass that
+/// commits takes a refused request out of the queue where its window holds the target, and the request
+/// never reaches the selector, where it would let a held drop ride along.
 pub(crate) fn split_user_text_drops(
     pending: Vec<PendingAgentDrop>,
     projection: &FlatProjection,
@@ -8958,17 +8985,16 @@ pub(crate) fn split_user_text_drops(
     if pending.is_empty() {
         return (Vec::new(), pending);
     }
-    let user_text = projection
+    let questions = question_arcs(projection);
+    let refused = projection
         .blocks
         .iter()
-        .filter(|block| {
-            block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
-        })
+        .filter(|block| refuses_agent_drop(block, &questions))
         .map(FlatBlock::id)
         .collect::<HashSet<_>>();
     pending
         .into_iter()
-        .partition(|drop| user_text.contains(drop.target_id.as_str()))
+        .partition(|drop| refused.contains(drop.target_id.as_str()))
 }
 
 fn consumed_pending_drop_ids(
@@ -12106,6 +12132,7 @@ fn active_tags_for_nudge(
         .map(|row| (row.block_id.as_str(), row))
         .collect::<BTreeMap<_, _>>();
     let frozen_targets = frozen_red_targets(core);
+    let questions = question_arcs(projection);
     let mut out = Vec::new();
     for block in projection.blocks.iter().filter(|block| {
         taggable_kind(block).is_some()
@@ -12118,6 +12145,7 @@ fn active_tags_for_nudge(
                 tag_number: row.tag_number,
                 kind: row.kind.clone(),
                 token_count: count_as_it_stands(block, row),
+                refuses_drop: refuses_agent_drop(block, &questions),
             });
         }
     }
@@ -12137,6 +12165,7 @@ fn active_tags_for_channel2(
         return stored;
     }
     let frozen_targets = frozen_red_targets(core);
+    let questions = question_arcs(projection);
     let mut next_tag = 1i64;
     let mut derived = Vec::new();
     for block in projection.blocks.iter().filter(|block| {
@@ -12152,6 +12181,7 @@ fn active_tags_for_channel2(
             tag_number: next_tag,
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
+            refuses_drop: refuses_agent_drop(block, &questions),
         });
         next_tag = next_tag.saturating_add(1);
     }
@@ -12382,7 +12412,7 @@ fn oldest_channel2_hint(
     let protected_cutoff = protected_tag_cutoff(active_tags, protected_tags);
     active_tags
         .iter()
-        .filter(|tag| tag.kind == "tool_result")
+        .filter(|tag| tag.kind == "tool_result" && !tag.refuses_drop)
         .filter(|tag| protected_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff))
         .filter(|tag| tag.token_count >= 100)
         .take(4)
@@ -12676,6 +12706,7 @@ fn oldest_reclaimable_hint(
         .iter()
         .filter(|tag| {
             tag.kind == "tool_result"
+                && !tag.refuses_drop
                 && configured_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff)
         })
         .take(4)
@@ -13599,6 +13630,16 @@ fn preserve_transition_consumed_marker(
     }
 }
 
+/// The one id of a call and its result. A provider can give one call id to two exchanges of a window, so
+/// that id names neither alone. Two calls of one message under one call id share this one too, so a drop
+/// of either takes both out. Of the exchanges that are served, [`drop_later_tool_uses`] keeps the first
+/// call, also one without a result, and takes each later pair out. A result whose call is not in the
+/// window has its own.
+fn exchange_id(block: &FlatBlock) -> &str {
+    block.arc_id.as_deref().unwrap_or(block.id())
+}
+
+/// The exchanges ([`exchange_id`]) that a frozen drop takes out of the window whole.
 fn full_drop_tool_ids(
     frozen_units: &FrozenUnitLookup<'_>,
     projection: &FlatProjection,
@@ -13611,17 +13652,17 @@ fn full_drop_tool_ids(
     };
     let mut call_kind_by_id = HashMap::new();
     for block in &projection.blocks {
-        let wire::BlockKind::ToolCall { id, .. } = block.wire.kind() else {
+        let wire::BlockKind::ToolCall { .. } = block.wire.kind() else {
             continue;
         };
         call_kind_by_id
-            .entry(id.as_str())
+            .entry(exchange_id(block))
             .or_insert_with(|| frozen_kind(block.id()));
     }
 
     let mut remove = HashSet::new();
     for block in &projection.blocks {
-        let (wire::BlockKind::ToolCall { id, .. } | wire::BlockKind::ToolResult { id, .. }) =
+        let (wire::BlockKind::ToolCall { .. } | wire::BlockKind::ToolResult { .. }) =
             block.wire.kind()
         else {
             continue;
@@ -13636,6 +13677,7 @@ fn full_drop_tool_ids(
         if frozen_kind(block.id()) != Some("drop") {
             continue;
         }
+        let id = exchange_id(block).to_string();
         if matches!(block.wire.kind(), wire::BlockKind::ToolCall { .. }) {
             remove.insert(id.clone());
             continue;
@@ -13860,7 +13902,9 @@ fn enforce_unique_tool_use_ids<'a>(
     drop_later_tool_uses(slots, &duplicates)
 }
 
-/// A tool result leaves with its call only when the call's message keeps no other block.
+/// A tool result leaves with its call: a result that the provider finds no call for is refused. It stands in the call's own
+/// message or ahead of the next message that holds a call. Where the call's own message holds an earlier call under the id,
+/// the first result under it is that call's and not this one's.
 fn drop_later_tool_uses<'a>(
     slots: Vec<ServedSlot<'a>>,
     duplicates: &[(String, usize, usize)],
@@ -13869,28 +13913,32 @@ fn drop_later_tool_uses<'a>(
         .iter()
         .map(|(_, message_index, block_index)| (*message_index, *block_index))
         .collect::<HashSet<_>>();
-    for (id, message_index, _) in duplicates {
-        let owner_becomes_empty = slots[*message_index]
-            .content()
-            .iter()
-            .enumerate()
-            .all(|(block_index, _)| remove_positions.contains(&(*message_index, block_index)));
-        if !owner_becomes_empty {
-            continue;
-        }
-        if let Some(result) = slots.get(message_index + 1) {
+    for (id, message_index, block_index) in duplicates {
+        let call_id = |block: &WireBlock| match block.kind() {
+            wire::BlockKind::ToolCall { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        let ahead = slots[*message_index].content()[..*block_index].iter();
+        let mut kept = ahead.filter_map(call_id).filter(|own| own == id).count();
+        for (at, result) in slots.iter().enumerate().skip(*message_index) {
+            if at > *message_index && result.content().iter().find_map(call_id).is_some() {
+                break;
+            }
             for (block_index, block) in result.content().iter().enumerate() {
                 if matches!(
                     block.kind(),
                     wire::BlockKind::ToolResult { id: result_id, .. } if result_id == id
                 ) {
-                    remove_positions.insert((message_index + 1, block_index));
+                    if kept == 0 {
+                        remove_positions.insert((at, block_index));
+                    }
+                    kept = kept.saturating_sub(1);
                 }
             }
         }
     }
 
-    // Each removal position names a duplicate's message or the message after it, both in `slots`.
+    // Each removal position names a duplicate's message or one behind it, both in `slots`.
     let mut loses_a_block = vec![false; slots.len()];
     for (message_index, _) in &remove_positions {
         loses_a_block[*message_index] = true;
@@ -14502,8 +14550,10 @@ fn build_output_with_tags(
                     let drop_indexes: HashSet<usize> = blocks
                         .iter()
                         .filter(|block| match block.wire.kind() {
-                            wire::BlockKind::ToolCall { id, .. }
-                            | wire::BlockKind::ToolResult { id, .. } => full_drop_ids.contains(id),
+                            wire::BlockKind::ToolCall { .. }
+                            | wire::BlockKind::ToolResult { .. } => {
+                                full_drop_ids.contains(exchange_id(block))
+                            }
                             _ => false,
                         })
                         .map(|block| block.block_index)
@@ -28072,6 +28122,7 @@ pub(crate) mod tests {
         expected.remove(8);
         expected[7] = message("result-beside-text", "tool", vec![text("trailer")]);
         expected.remove(6);
+        expected.remove(3);
         expected[2] = message("call-beside-text", "assistant", vec![text("note")]);
         for slots in [ready(window.clone()), rendered(window)] {
             let duplicates = duplicate_tool_use_locations(&slots);
@@ -32681,6 +32732,354 @@ pub(crate) mod tests {
             let waiting: Vec<_> = pending.iter().map(|row| row.target_id.as_str()).collect();
             assert_eq!(waiting, ["fresh#0"], "{cfg}");
         }
+    }
+
+    pub(crate) fn answered_call(
+        call: &str,
+        result: &str,
+        names: [&str; 2],
+        text: &str,
+    ) -> [IngressMessage; 2] {
+        let mut asked = assistant_tool_call(call, 0, call);
+        let mut answered = tool_result(result, 0, call, text);
+        for (message, name) in [&mut asked, &mut answered].into_iter().zip(names) {
+            match message.ck.content_mut()[0].kind_mut() {
+                wire::BlockKind::ToolCall { name: tool, .. }
+                | wire::BlockKind::ToolResult {
+                    tool_name: tool, ..
+                } => *tool = name.to_string(),
+                other => unreachable!("{other:?}"),
+            }
+        }
+        [asked, answered]
+    }
+
+    /// A typed message, answered calls of `question`, `read` and `todowrite`, and 20 more messages, as `profile`'s window
+    /// holds them, and the blocks of the first four texts. OpenCode's window has a call and its result in one message of
+    /// the assistant's, and Pi's has the result in a message of its own. Under Pi a tool named `question` is an
+    /// extension's, so its result is without OpenCode's sentence. The result of the question names the tool `answered_as`.
+    pub(crate) fn window_with_a_typed_answer(
+        profile: SerializerProfile,
+        answered_as: &str,
+    ) -> (Vec<IngressMessage>, [&'static str; 4]) {
+        let (answer, blocks) = match profile {
+            SerializerProfile::OpencodeAiSdk => (
+                "User has answered your questions: \"What comes before a merge?\"=\"Rebase onto wallaby-1013.\". You can now continue with the user's answers in mind.",
+                ["typed#0", "ask#1", "look#1", "list#1"],
+            ),
+            _ => (
+                "Rebase onto wallaby-1013.",
+                ["typed#0", "answer#0", "output#0", "listed#0"],
+            ),
+        };
+        let mut messages = vec![item("typed", 0, "Squash with the taipan-1012 template.")];
+        for (call, result, names, text) in [
+            ("ask", "answer", ["question", answered_as], answer),
+            ("look", "output", ["read"; 2], "old tool output"),
+            ("list", "listed", ["todowrite"; 2], "old to-do list"),
+        ] {
+            let [mut asked, mut answered] = answered_call(call, result, names, text);
+            if profile == SerializerProfile::OpencodeAiSdk {
+                asked.ck.content_mut().append(answered.ck.content_mut());
+                messages.push(asked);
+            } else {
+                messages.extend([asked, answered]);
+            }
+        }
+        messages.extend((1..=20).map(|n| item(&format!("m{n}"), 0, &format!("text {n}"))));
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        (messages, blocks)
+    }
+
+    /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
+    /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
+    /// another tool, that goes by OpenCode's sentence or by the result's own name alone, or that drops the call and its
+    /// result with it.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
+        for (profile, answered_as) in [
+            (SerializerProfile::OpencodeAiSdk, "question"),
+            (SerializerProfile::Pi, "question"),
+            (SerializerProfile::Pi, "tool"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let (messages, [typed, answer, output, listed]) =
+                window_with_a_typed_answer(profile, answered_as);
+            let targets = [typed, answer, "ask#0", output, listed];
+            let request = |cfg: &str| {
+                let mut request = profile_req(profile, "answered", cfg, messages.clone());
+                request.tool_present = true;
+                request
+            };
+            // The second pass serves the tags the first one minted, so the newest 20 are protected.
+            run(&store, &request("cfg0"), &spine());
+            run(&store, &request("cfg0"), &spine());
+            store
+                .append_pending_agent_drops("answered", &targets.map(str::to_string), 1)
+                .unwrap();
+
+            let served = run(&store, &request("cfg1"), &spine());
+            let profile = format!("{}, {answered_as}", profile.wire_id());
+            assert_eq!(served.action, "HARD", "{profile}");
+            let wire = serde_json::to_string(served.messages()).unwrap();
+            assert!(
+                wire.contains("taipan-1012"),
+                "the typed message is served: {profile}"
+            );
+            assert!(
+                wire.contains("wallaby-1013"),
+                "the typed answer is served: {profile}"
+            );
+            for other in ["old tool output", "old to-do list"] {
+                assert!(
+                    !wire.contains(other),
+                    "the other tool's result is dropped: {profile}: {other}"
+                );
+            }
+            let frozen = frozen_red_targets(&store.load("answered").unwrap().core);
+            for (target, dropped) in targets.iter().zip([false, false, false, true, true]) {
+                assert_eq!(frozen.contains(*target), dropped, "{profile}: {target}");
+            }
+            let pending = store.load_pending_agent_drops("answered").unwrap();
+            assert!(pending.is_empty(), "{profile}: {pending:?}");
+        }
+    }
+
+    /// A daemon that names the oldest results as reclaimable by their kind alone fails here: it asks for the drop of
+    /// four answers that it refuses. One that takes a tool of a like name for the question tool leaves out a result that
+    /// it would drop. A number that stands for no stored tag is no handle of a drop, so of those the refusal alone is read.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_asked_for_by_no_reminder() {
+        let mut messages = Vec::new();
+        let asked = [
+            ["question"; 2],
+            ["question", "tool"],
+            ["tool", "question"],
+            ["question"; 2],
+        ];
+        let others = [
+            "Question",
+            "mcp_question",
+            "questionnaire",
+            "read",
+            "read",
+            "read",
+        ];
+        for (n, names) in (1..).zip(asked.into_iter().chain(others.map(|name| [name; 2]))) {
+            let text = format!("output {n} {}", "word ".repeat(150));
+            messages.extend(answered_call(
+                &format!("c{n}"),
+                &format!("r{n}"),
+                names,
+                &text,
+            ));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("reminded", "cfg0", messages).messages).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let minted = tag_mint_inputs(&projection, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], minted.inputs, 100);
+        let named =
+            |hint: Vec<(i64, String)>| hint.into_iter().map(|(tag, _)| tag).collect::<Vec<_>>();
+
+        let tags = active_tags_for_nudge(&core, &meta, &projection, &rows, None);
+        assert_eq!(named(oldest_reclaimable_hint(&tags, 1)), [5, 6, 7, 8]);
+        let tags = active_tags_for_channel2(&core, &meta, &projection, &rows, None);
+        assert_eq!(named(oldest_channel2_hint(&tags, 1)), [5, 6, 7, 8]);
+        let derived = active_tags_for_channel2(&core, &meta, &projection, &[], None);
+        let refused = derived.iter().map(|tag| tag.refuses_drop);
+        assert!(refused.eq((1..=10).map(|n| n <= 4)));
+    }
+
+    /// A provider can give a later call the id of an earlier one. A daemon that takes an exchange out by the call's id takes
+    /// the answer along with the old result and fails here.
+    #[test]
+    fn an_agent_drop_of_an_old_result_leaves_an_answer_under_the_same_call_id() {
+        for later in ["question", "grep"] {
+            one_later_exchange_under_the_id(later);
+        }
+    }
+
+    fn one_later_exchange_under_the_id(name: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut messages = Vec::from(answered_call("same", "looked", ["read"; 2], "old output"));
+        messages.extend((1..=21).map(|n| item(&format!("m{n}"), 0, &format!("text {n}"))));
+        let mut pass = |cfg: &str, more: Vec<IngressMessage>| {
+            messages.extend(more);
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            let mut request = profile_req(SerializerProfile::Pi, "call-id", cfg, messages.clone());
+            request.tool_present = true;
+            serde_json::to_string(run(&store, &request, &spine()).messages()).unwrap()
+        };
+        pass("cfg0", Vec::new());
+        pass("cfg0", Vec::new());
+        store
+            .append_pending_agent_drops("call-id", &["looked#0".to_string()], 1)
+            .unwrap();
+        assert!(!pass("cfg1", Vec::new()).contains("old output"));
+
+        let later = under_one_id("ask", [name; 2], "wallaby-1013");
+        let served = pass(
+            "cfg1",
+            [Vec::from(later), vec![item("last", 0, "go on")]].concat(),
+        );
+        assert!(
+            !served.contains("old output"),
+            "the old result stays dropped"
+        );
+        assert!(
+            served.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !served.contains(r#""name":"read""#),
+            "its call went with it"
+        );
+        assert!(served.contains(&format!(r#""name":"{name}""#)), "{name}");
+    }
+
+    fn under_one_id(mid: &str, names: [&str; 2], text: &str) -> [IngressMessage; 2] {
+        let [mut asked, answered] = answered_call("same", &format!("{mid}-result"), names, text);
+        asked.mid = mid.to_string();
+        asked.ck.meta.harness_id = Some(mid.to_string());
+        [asked, answered]
+    }
+
+    /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`.
+    #[test]
+    fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
+        let mut messages = Vec::new();
+        for (mid, names) in [
+            ("look", ["read", "read"]),
+            ("ask", ["question", "question"]),
+            ("odd", ["tool", "question"]),
+            ("list", ["tool", "read"]),
+        ] {
+            messages.extend(under_one_id(mid, names, "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("split", "cfg0", messages).messages).unwrap();
+        let queued = projection
+            .blocks
+            .iter()
+            .zip(1..)
+            .map(|(block, id)| PendingAgentDrop {
+                id,
+                target_id: block.id.clone(),
+                queued_at_ms: 1,
+                command_id: None,
+                command_first_applied_at_ms: None,
+            });
+        let (refused, _) = split_user_text_drops(queued.collect(), &projection);
+        let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
+        assert_eq!(refused, ["ask#0", "ask-result#0", "odd#0", "odd-result#0"]);
+    }
+
+    /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
+    /// text, and `.` stands for a block that the guard takes out. The guard sees what a drop has left of the exchanges under
+    /// one id. A provider refuses a result without its call, so a guard that leaves one fails here, and so does one that
+    /// takes out the result of the call that stays or changes a window with no id twice.
+    #[test]
+    fn an_agent_drop_of_one_of_three_exchanges_leaves_no_result_without_its_call() {
+        for (window, left) in [
+            (&["a", "A", "-a", "A"][..], &["a", "A", "-.", "."][..]),
+            (&["a", "A", "-ab", "B", "A"], &["a", "A", "-.b", "B", "."]),
+            (
+                &["a", "A", "a", "A-", "a", "A"],
+                &["a", "A", ".", ".-", ".", "."],
+            ),
+            (&["a", "A", "-", "aA"], &["a", "A", "-", ".."]),
+            (&["aa", "A", "A"], &["a.", "A", "."]),
+            (&["aAa-A"], &["aA.-."]),
+            (
+                &["a", "A", "b", "B-", "-c", "C"],
+                &["a", "A", "b", "B-", "-c", "C"],
+            ),
+        ] {
+            let message = |(at, letters): (usize, &&str)| {
+                let block = |(index, letter): (usize, char)| {
+                    let text = format!("text {at} {index}");
+                    let id = letter.to_lowercase().to_string();
+                    Some(wire::WireBlock::bare(match letter {
+                        '.' => return None,
+                        '-' => wire::BlockKind::Text { text },
+                        'A'..='Z' => wire::BlockKind::ToolResult {
+                            id,
+                            tool_name: "read".to_string(),
+                            output: wire::ToolOutput::bare(wire::OutputKind::Text { text }),
+                            provider_executed: false,
+                        },
+                        _ => wire::BlockKind::ToolCall {
+                            id,
+                            name: "read".to_string(),
+                            input: json!({ "path": text }),
+                            provider_executed: false,
+                        },
+                    }))
+                };
+                let content: Vec<_> = letters.chars().enumerate().filter_map(block).collect();
+                let (extras, meta) = (wire::ProviderExtras::new(), wire::HarnessMeta::default());
+                WireMessage::from_parts("assistant", content, None, extras, meta)
+            };
+            let slots = |letters: &[&str]| -> Vec<ServedSlot<'static>> {
+                let messages = letters.iter().enumerate().map(message);
+                let held = messages.filter(|message| !message.content().is_empty());
+                held.map(|message| ServedSlot::Rendered(message, None))
+                    .collect()
+            };
+            let served = |slots: Vec<ServedSlot<'_>>| -> Vec<Vec<u8>> {
+                let served = slots.into_iter().map(ServedSlot::into_served);
+                served
+                    .map(|message| message.canonical_bytes().to_vec())
+                    .collect()
+            };
+            let duplicates = duplicate_tool_use_locations(&slots(window));
+            let healed = served(drop_later_tool_uses(slots(window), &duplicates));
+            assert_eq!(healed, served(slots(left)), "{window:?}");
+        }
+    }
+
+    /// Pi's own rows, whose results name no tool. A daemon that goes by the result's name alone drops the answer and fails
+    /// here, and so does one that refuses each result without a name.
+    #[test]
+    fn an_agent_drop_of_an_answer_that_names_no_tool_is_refused() {
+        let mut rows = Vec::new();
+        for (name, text) in [("question", "wallaby-1013"), ("read", "old output")] {
+            rows.push(json!({ "id": name, "message": { "role": "assistant", "usage": {}, "stopReason": "toolUse", "timestamp": 1,
+                "content": [{ "type": "toolCall", "id": name, "name": name, "arguments": {} }] } }));
+            rows.push(json!({ "id": text, "message": { "role": "toolResult", "toolCallId": name, "isError": false, "timestamp": 1,
+                "content": [{ "type": "text", "text": text }] } }));
+        }
+        rows.extend((1..=21).map(|n| {
+            json!({ "id": format!("m{n}"), "message": { "role": "user", "content": "text", "timestamp": 1 } })
+        }));
+        let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let messages = crate::codec::pi::decode_pi_rows(&rows).unwrap().messages;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let pass = |cfg: &str| {
+            let mut request = profile_req(SerializerProfile::Pi, "unnamed", cfg, messages.clone());
+            request.tool_present = true;
+            serde_json::to_string(run(&store, &request, &spine()).messages()).unwrap()
+        };
+        pass("cfg0");
+        pass("cfg0");
+        let targets = ["wallaby-1013#0", "old output#0"].map(str::to_string);
+        (store.append_pending_agent_drops("unnamed", &targets, 1)).unwrap();
+        let served = pass("cfg1");
+        assert!(served.contains("wallaby-1013") && !served.contains("old output"));
+        assert!((store.load_pending_agent_drops("unnamed").unwrap()).is_empty());
     }
 
     #[test]

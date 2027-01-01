@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::delete::{Words, archived, open_for, refused_with};
-use crate::identity::new_handle;
+use crate::identity::{new_handle, shared_scope};
 use crate::memory_file::{Revision, RevisionState, written};
 use crate::route::{Failure, Route};
 use crate::seed::worded;
@@ -91,8 +91,9 @@ impl WorkspaceExport {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let page = page_of(&route).await;
+        let workspace = shared_scope(route.project_root());
         route.close().await;
-        let (file, line) = held(page.map_err(|word| refused(&word))?)?;
+        let (file, line) = held(&workspace, page.map_err(|word| refused(&word))?)?;
         let placed = place(file.as_bytes(), &self.to)?;
         tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)))
     }
@@ -137,8 +138,8 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
 
 const UNRECOGNIZED: &str = "unrecognized_answer";
 
-/// The file and the operator's line for the page of an archived workspace.
-fn held(page: Page) -> Result<(String, Exported), String> {
+/// The file and the operator's line for the page of the archived workspace that the term `workspace` names.
+fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
     if !page.is_archived {
         return Err("archive the workspace first; nothing was written".to_owned());
     }
@@ -159,7 +160,7 @@ fn held(page: Page) -> Result<(String, Exported), String> {
         left_out,
         state: "written",
     };
-    Ok((written(&rows), line))
+    Ok((written(workspace, &rows), line))
 }
 
 /// Puts `file` at `to` once it is whole on the disk, under a name of its own beside it until then, and gives the file
