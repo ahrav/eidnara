@@ -539,20 +539,19 @@ impl<D: Daemon> Binding<D> {
         self.sources.iter().any(|source| source == name)
     }
 
-    /// The class that Bind's answer names for each source that a part of `form` states; `None` for one that Bind's `sources`
-    /// does not list and for one that no capability does, as an alias.
-    fn classes_of(&self, form: &CaptureForm) -> Vec<Option<Retention>> {
+    /// [`capture::unkept`] of the class that Bind's answer names for each source that a part of `form` states: none for one
+    /// that Bind's `sources` does not list and for one that no capability does, as an alias.
+    fn unkept(&self, form: &CaptureForm) -> Option<CaptureBody> {
         let CaptureForm::Offer(OfferForm { parts }) = form else {
-            return Vec::new();
+            return None;
         };
-        let served = capabilities(self.version);
         let class = |name: &String| {
-            let mut served = served.iter();
-            let own = served.find(|of| of.source == *name && self.lists(name));
-            own.map(Capability::retention_class)
+            let mut served = capabilities(self.version).into_iter();
+            let own = served.find(|of| of.source == *name && self.lists(name))?;
+            Some(own.retention_class())
         };
         let named = parts.iter().filter_map(|part| part.source.as_ref());
-        named.map(class).collect()
+        capture::unkept(named.map(class))
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
@@ -1068,7 +1067,7 @@ impl<D: Daemon> Gateway<D> {
     pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
         let served = self.binding(&request.handle).ok().and_then(|binding| {
             let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
-            Some((source, capture::unkept(binding.classes_of(&request.form))))
+            Some((source, binding.unkept(&request.form)))
         });
         let body = match served {
             None => CaptureBody::Answered(CaptureOutcome::Denied),

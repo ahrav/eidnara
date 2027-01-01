@@ -1,6 +1,6 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
-//! its bounds. Bind's `sources` and `operations`, a Find's `sources`, a Read's `source` and a `write`'s take any word of
-//! the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
+//! its bounds. Bind's `sources` and `operations`, a Find's `sources`, a Read's `source`, a `write`'s and that of a part
+//! of an `offer` take any word of the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
 //! word but `memory` and `host_records`, and so is the source of an `end`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
@@ -832,10 +832,12 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
-    // the decoder gives its error no place, as for a bare operation word, whose line holds no object, and for a `write`
-    // or a `capture` of another number of forms than one, where no one member is at fault.
+    // the decoder gives its error no place, as for a bare operation word, whose line holds no object. A `write` or a
+    // `capture` of another number of forms than one and a `result` of another number of answers have no one member at
+    // fault, and the place of the last is behind the object, at a member that may follow it.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
+        _ if message.starts_with(NOT_ONE_FORM) => None,
         (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
             Some(member)
         }

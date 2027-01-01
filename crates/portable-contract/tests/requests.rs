@@ -811,6 +811,15 @@ fn each_value_of_a_result_is_held_to_its_bound() {
             refused_with_id(&line);
             faults(&line, "out_of_range", Some("result"));
         }
+        // An outcome lifts no bound of the name beside it.
+        let form = format!(r#""result":{{"work_id":"{work_id}","outcome":"failed"}}"#);
+        let line = capture_of(&form);
+        if (1..=128).contains(&work_id.len()) {
+            decoded(&line);
+        } else {
+            refused_with_id(&line);
+            faults(&line, "out_of_range", Some("result"));
+        }
     }
 }
 
@@ -1000,6 +1009,23 @@ fn each_value_of_an_offer_is_held_to_its_bound() {
             &offer(PART).replace(r#""deadline_ms":10"#, &deadline),
             is_inside,
         );
+    }
+}
+
+/// A `result` of no answer or of both names no member, wherever it stands in its line and whatever stands between it and the
+/// next member, which is at no fault.
+#[test]
+fn a_count_of_answers_names_no_member_wherever_the_result_stands() {
+    let both = RESULT.replace('}', r#","outcome":"failed"}"#);
+    for form in [r#""result":{"work_id":"w"}"#, both.as_str()] {
+        for ahead_of_the_next in [",", " ,"] {
+            let line = capture_of(form);
+            let deadline = r#","deadline_ms":10,"#;
+            let first = format!(",{form}{ahead_of_the_next}\"deadline_ms\":10");
+            let line = line.replace(&format!("{deadline}{form}"), &first);
+            refused_with_id(&line);
+            faults(&line, "out_of_range", None);
+        }
     }
 }
 
