@@ -177,6 +177,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
                        no speaker and is no sign of the user's own word. An opening such as `User stated:` is the \
                        writer's text too, and can stand beside `assistant`.";
     assert!(reads.is_some_and(|text| text.contains(source_kind)));
+    let read_again = "before you act on text read earlier, read its `key` and `revision` again. For `changed`, read again";
+    assert!(reads.is_some_and(|text| text.contains(read_again)));
     for tool in [0, 1] {
         let described = listed["tools"][tool]["description"].as_str();
         let described = described.expect("a description");

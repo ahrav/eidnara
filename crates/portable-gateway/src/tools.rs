@@ -933,7 +933,8 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     history and look for the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution and holds over a labeled \
     one, whatever their order; where one labeled `inferred` on the same matter says something else, tell \
-    the user that both stand. For `changed`, read \
+    the user that both stand. A record can change after you read it, and other answers may not say so: before you act \
+    on text read earlier, read its `key` and `revision` again. For `changed`, read \
     again with the same `source` and both returned values, `key` and `revision`, at most three follows per original \
     Read. For `missing`, drop the saved key without inferring why it is missing. For `denied`, do not resend; ask the \
     operator to check the binding if access was expected. For `unavailable`, retry only a limited number of times or \
