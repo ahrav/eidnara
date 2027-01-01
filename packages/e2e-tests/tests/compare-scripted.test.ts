@@ -76,6 +76,7 @@ import { toolUseEvents } from "../src/bedrock-peer/eventstream";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { withVariables } from "../src/installed-release";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import {
     buildDaemonExample,
@@ -867,9 +868,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // The daemon is started without the route, since no payload stands here, and what it would say of its index is the
         // test's own. The harness is Pi, whose own route each question has to take.
         const start = HermeticHostStack.start.bind(HermeticHostStack);
-        const host = spyOn(HermeticHostStack, "start").mockImplementation((options) =>
-            start({ ...options, productionSearchManifest: undefined }),
-        );
+        const host = spyOn(HermeticHostStack, "start").mockImplementation(async (options) => {
+            const stack = await start({ ...options, productionSearchManifest: undefined });
+            await awaitStore(stack, join(options.dataDir, "../work"));
+            return stack;
+        });
         let prompts = 0;
         let events: string[] = [];
         const waited: { root: string; prompts: number; taken: number; events: string[] }[] = [];
