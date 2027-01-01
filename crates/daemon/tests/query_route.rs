@@ -1351,56 +1351,78 @@ async fn h583_fixture(count: usize) -> Fixture {
     Fixture::build_with(&extra).await
 }
 
+/// Runs the search `zeta` over `fixture` `runs` times at `now_ms` under `limits` and prints what the last run answered
+/// with the least, the median and the greatest time.
+fn h583_measure(
+    fixture: &Fixture,
+    count: usize,
+    label: &str,
+    now_ms: u64,
+    limits: &QueryRouteLimits,
+    runs: usize,
+) {
+    let mut micros = Vec::new();
+    let mut last = None;
+    for _ in 0..runs {
+        let (_token, budget) = request_budget(10_000);
+        let start = std::time::Instant::now();
+        let outcome = fixture.run_at(now_ms, limits, budget.shared(), "zeta", |_| {});
+        micros.push(start.elapsed().as_micros());
+        last = Some(outcome);
+    }
+    micros.sort_unstable();
+    match last.unwrap() {
+        Ok(outcome) => {
+            let named = decisions(&outcome.body);
+            let live: Vec<&str> = ["live-1", "live-2"]
+                .into_iter()
+                .filter(|object| named.contains(object))
+                .collect();
+            println!(
+                "H583 E={count} {label}: entries={} live={live:?} truncated={} degraded={} kind={} statuses={:?} runs={runs} us_min={} us_median={} us_max={}",
+                outcome.body["entries"].as_array().unwrap().len(),
+                outcome.body["truncated"],
+                outcome.body["degraded"],
+                outcome.body["kind"],
+                outcome.statuses,
+                micros[0],
+                micros[runs / 2],
+                micros[runs - 1],
+            );
+        }
+        Err(failure) => println!("H583 E={count} {label}: failure={failure:?}"),
+    }
+}
+
 /// Prints, for each count of the sweep, what the search `zeta` answers a millisecond before the approaches expire
-/// (`before`), at the instant they have (`at`), and at that instant with the lexical lane and the fused union each
-/// wider by the count (`wider`), the seat's stand-in for a lane that accepts rows until as many as its bound have not
-/// expired. The first two run at the production limits. `H583_RUNS` is the number of runs of each, 7 where it is
-/// unset. It asserts nothing: its lines are the table.
+/// (`before`), at the instant they have (`at`), at that instant with the lexical lane and the fused union each wider
+/// by the count (`wider`), the seat's stand-in for a lane that accepts rows until as many as its bound have not
+/// expired, and at that instant once the expired approaches are retired and the projection is built anew (`vacuumed`),
+/// the seat's stand-in for an index that holds no row of what has expired. All but `wider` run at the production
+/// limits. `H583_RUNS` is the number of runs of each, 7 where it is unset. It asserts nothing: its lines are the table.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn h583_expired_sweep_prints_what_a_search_answers() {
     let runs: usize = std::env::var("H583_RUNS").map_or(7, |n| n.parse().unwrap());
     let production = QueryRouteLimits::production();
     for count in h583_sweep() {
-        let fixture = h583_fixture(count).await;
+        let mut fixture = h583_fixture(count).await;
         let mut wider = QueryRouteLimits::production();
         wider.lexical_accepted = NonZeroUsize::new(wider.lexical_accepted.get() + count).unwrap();
         wider.fused_union = NonZeroUsize::new(wider.fused_union.get() + count).unwrap();
-        for (label, now_ms, limits) in [
-            ("before", NOW_MS - 1, &production),
-            ("at", NOW_MS, &production),
-            ("wider", NOW_MS, &wider),
-        ] {
-            let mut micros = Vec::new();
-            let mut last = None;
-            for _ in 0..runs {
-                let (_token, budget) = request_budget(10_000);
-                let start = std::time::Instant::now();
-                let outcome = fixture.run_at(now_ms, limits, budget.shared(), "zeta", |_| {});
-                micros.push(start.elapsed().as_micros());
-                last = Some(outcome);
+        h583_measure(&fixture, count, "before", NOW_MS - 1, &production, runs);
+        h583_measure(&fixture, count, "at", NOW_MS, &production, runs);
+        h583_measure(&fixture, count, "wider", NOW_MS, &wider, runs);
+        // The fixture's materializer takes no commit of more than about 200 of these records a second time.
+        if count <= 200 {
+            for n in 0..count {
+                fixture.retire(&format!("expired-{n:03}")).await;
             }
-            micros.sort_unstable();
-            match last.unwrap() {
-                Ok(outcome) => {
-                    let named = decisions(&outcome.body);
-                    let live: Vec<&str> = ["live-1", "live-2"]
-                        .into_iter()
-                        .filter(|object| named.contains(object))
-                        .collect();
-                    println!(
-                        "H583 E={count} {label}: entries={} live={live:?} truncated={} degraded={} kind={} statuses={:?} runs={runs} us_min={} us_median={} us_max={}",
-                        outcome.body["entries"].as_array().unwrap().len(),
-                        outcome.body["truncated"],
-                        outcome.body["degraded"],
-                        outcome.body["kind"],
-                        outcome.statuses,
-                        micros[0],
-                        micros[runs / 2],
-                        micros[runs - 1],
-                    );
-                }
-                Err(failure) => println!("H583 E={count} {label}: failure={failure:?}"),
-            }
+            fixture.rebuild_projection();
+            h583_measure(&fixture, count, "vacuumed", NOW_MS, &production, runs);
+        } else {
+            println!(
+                "H583 E={count} vacuumed: not run, the fixture refuses its commit at this size"
+            );
         }
         fixture.daemon.shutdown().await;
     }
