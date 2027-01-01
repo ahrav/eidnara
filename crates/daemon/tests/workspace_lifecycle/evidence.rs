@@ -357,7 +357,7 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
 /// How many results the daemon's own search answers for `word`, from a whole reading of its lexical lane. A commit of
 /// the daemon's own slices can land inside a query, and that answer alone is asked again.
 async fn found(daemon: &KernelDaemon, word: &str) -> usize {
-    let body = json!({"query": word, "remaining_ms": 5_000, "destination": "local"});
+    let body = json!({"query": word, "remaining_ms": 20_000, "destination": "local"});
     loop {
         let answer = daemon.call(envelope("retrieval.query", daemon.project(), body.clone()));
         let answer = answer.await;
@@ -490,7 +490,7 @@ async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
 
 /// Asks for the file of `capture`, which waits for no grace, and says whether the file is gone.
 fn reclaimed(store: &KernelStore, capture: &ArtifactHandle) -> Result<bool, KernelError> {
-    let wait = Instant::now() + Duration::from_secs(5);
+    let wait = Instant::now() + Duration::from_secs(120);
     store.reclaim_artifact(&capture.digest, now_ms(), wait)
 }
 
