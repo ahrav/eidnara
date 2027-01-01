@@ -1561,9 +1561,10 @@ session file holds the summaries.
    rule, and in the daemon's where that is another one. What you type while it is off is not read into memory when you
    turn Eidnara on again; what was stored before stays, and is served again then. A session that you delete in OpenCode
    meanwhile is noted. Its stored history, with a message of it that still waits to be read for memory, is deleted once
-   OpenCode runs with Eidnara on again over the same data, when the first turn ends there or, with capture on and a
-   summarizer model named, the first session is opened. Until then it stays in the store, where a review of your
-   sessions, if you turned that on, can read it; the memories that were made of the session stay. Where the plugin is
+   OpenCode runs with Eidnara on again over the same data and its daemon has answered: the deletion is sent when the
+   first turn ends there or, with capture on and a summarizer model named, the first session is opened. Until then it
+   stays in the store, where a review, if you turned one on, can read it; the memories that were made of the session
+   stay. Where the plugin is
    taken out of OpenCode, or refuses your configuration file, nobody notes the deletion: delete such a session before.
    Turn it on by changing the file, not
    by removing it: [the capture settings](#configuration) name that and two more cases in which it can be read. A file
@@ -1648,8 +1649,8 @@ oh-my-opencode's own config files, which that command does not read.
    meanwhile, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with the entry
    back, type `/eidnara-memory-mark drop-waiting` in a session of that project and then the line that it names, which ends
    in `--yes`. Once the reply says `Dropped` or `Nothing Waits`, take the setting out again. No message of the project that
-   waited under the name in force there is then read for memory, those of its other sessions in OpenCode included. A review
-   of your sessions, if you turned that on, can still read what was stored of the session, which stays until you
+   waited in OpenCode under the name in force there is then read for memory, those of its other sessions included. A review,
+   if you turned one on, can still read what was stored of the session, which stays until you
    remove what Eidnara stored.
 4. If you mean to delete what Eidnara stored as well, do the next section first: its two commands lie in this directory.
    Delete the directory that you installed into. What Eidnara stored stays until you delete it, as the next section
