@@ -694,26 +694,24 @@ fn artifact_byte_length_agrees_with_read_artifact_on_liveness() {
 }
 
 /// Only a damaged database holds a length below zero. It rejects an answer of 0, which a caller takes for a small
-/// text, and one of no length, which a caller takes for a changed source. A stored 0 stays a size.
+/// text, and one of no length, which a caller takes for a changed source. The 0 of an empty text stays a size.
 #[test]
 fn a_stored_length_below_zero_is_no_size() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
     let handle = ingest(&store, "length", b"eight by");
-    let stored = |length: i64| {
-        let edited = inspect(root.path()).execute(
-            "UPDATE evidence_meta SET byte_length=?1 WHERE evidence_id=?2",
-            params![length, handle.evidence_id],
-        );
-        assert_eq!(edited.unwrap(), 1);
-        store.artifact_byte_length(&handle)
-    };
+    let edited = inspect(root.path()).execute(
+        "UPDATE evidence_meta SET byte_length=-1 WHERE evidence_id=?1",
+        [&handle.evidence_id],
+    );
+    assert_eq!(edited.unwrap(), 1);
     assert_eq!(
-        stored(-1).unwrap_err().kind(),
+        store.artifact_byte_length(&handle).unwrap_err().kind(),
         ArtifactErrorKind::ReferenceUnavailable
     );
-    assert_eq!(stored(0).unwrap(), Some(0));
+    let empty = ingest(&store, "empty", b"");
+    assert_eq!(store.artifact_byte_length(&empty).unwrap(), Some(0));
 }
 
 /// `has_live_evidence` ends at the first live capture of a digest, behind an ended one that sorts ahead of it. It

@@ -24,7 +24,7 @@ impl KernelStore {
             .load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// The stored byte length of the artifact `handle` names, or `None` when [`Self::read_artifact`] would refuse the reference: no live evidence row pairs that evidence id with that digest, or the digest carries a purge tombstone. Reads metadata only, so a caller can bound a read before issuing it.
+    /// The stored byte length of the artifact `handle` names, or `None` when [`Self::read_artifact`] would refuse the reference: no live evidence row pairs that evidence id with that digest, or the digest carries a purge tombstone. Reads metadata only, so a caller can hold the length against a bound before it issues a read. The length is as stored and is not checked against the object: a damaged row can understate it, and it does not bound what [`Self::read_artifact`] reads.
     ///
     /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read or the stored length is below zero.
     pub fn artifact_byte_length(
