@@ -2469,7 +2469,7 @@ describe("what a file turns off stays off in both loaders", () => {
         const up = `kept/../${kept}`;
         const latin = (name: string) => Buffer.from(name, "latin1");
         const byLatin = (path: string) => {
-            writeFileSync(latin(join(path, "../\u00e8")), "{}");
+            writeFileSync(Buffer.concat([Buffer.from(join(path, "../")), latin("\u00e8")]), "{}");
             symlinkSync(latin("\u00e8"), path);
         };
         const link = (to: string) => (path: string) => symlinkSync(join(path, "..", to), path);
@@ -2535,6 +2535,9 @@ describe("what a file turns off stays off in both loaders", () => {
             for (const [loader, load] of Object.entries(loaders)) {
                 for (const tier of ["user", "project"] as const) {
                     for (const [state, make, user, project, counts] of rows) {
+                        // Other systems than Linux have no names that are no UTF-8.
+                        if (state === "by texts not UTF-8" && process.platform !== "linux")
+                            continue;
                         const said = tier === "user" ? user : project;
                         for (const follow of follows) follow.mockClear();
                         const { on, warnings, line } = loadPair(load, tier, make);
