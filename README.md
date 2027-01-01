@@ -1270,7 +1270,7 @@ reaches it. The example `live_question` asks one question over the memory and ov
 host's own gives for one person, and reads each result again before it prints it, and needs a gateway built from this
 checkout's source. The example `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs
 such a gateway too; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
-with version 2 among the Bind's `versions`. For
+with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
@@ -1322,7 +1322,10 @@ between characters, each quoted behind a `--seed` of its own. The parts are join
 statement that the shell split at a word `--seed` of its own text is written without that word. The gateway makes one
 commit request of the statement, and the daemon refuses a request over 1 MiB of JSON before it reads it: the statement
 answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
-build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
+build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`. The pinned
+build's client matches an answer to its request by the request id alone, so it prints one that does not fit the
+request, such as a `content` at another revision. The client built from this checkout discards such an answer, as the
+contract's client rules ask.
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
@@ -1459,7 +1462,8 @@ that beside it, since a program in a gateway's place may answer calls that the b
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
-2's cases too, within the limits that its page lists; at the tag `contract-release-1` it carries version 1 alone.
+2's cases too, within the limits that its page lists; at the tag `contract-release-1`, and at the tag of each release up
+to `eidnara-2026.12.29`, it carries version 1 alone.
 `ThroughClient` carries version 1's cases alone, and the contract crate's own client has no `capture` yet.
 
 ```rust
@@ -2275,7 +2279,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
-| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
