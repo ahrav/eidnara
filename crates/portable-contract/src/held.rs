@@ -6,7 +6,7 @@ use std::fmt;
 use crate::{
     Attribution, Coverage, FindAnswer, FindBody, FindResult, Freshness, HOST_RECORDS_SOURCE, Label,
     MAX_LIST_ENTRIES, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
-    SourceReport,
+    SourceReport, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 
 /// The most bytes of text a client holds: each record's source, key, three text fields, source kind, lineage, author and
@@ -159,6 +159,19 @@ impl Held {
                 bytes,
             },
         );
+    }
+
+    /// Takes the answer to a `write`. One that takes the form's record from the binding, a `missing` or the `written` of a
+    /// `retire`, drops what is held under the request's source and key, as a Read's `missing` does.
+    pub(crate) fn withdraw(&mut self, request: &WriteRequest, reply: &Reply<WriteAnswer>) {
+        use WriteOutcome::{Missing, Written};
+        let Reply::Answer(answer) = reply else { return };
+        let key = match (&request.form, &answer.body) {
+            (WriteForm::Retire(form), WriteBody::Answered(Written { .. } | Missing)) => &form.key,
+            (WriteForm::Correct(form), WriteBody::Answered(Missing)) => &form.key,
+            _ => return,
+        };
+        self.drop_where(|pair| (&pair.0, &pair.1) == (&request.source, key));
     }
 
     /// Drops the records whose pairs `gone` names, and their bytes. A holder that keeps nothing more before the next

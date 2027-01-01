@@ -315,7 +315,9 @@ describe("the README's lines", () => {
 
     it("name the harness in one row, with tool access and memory writes alone", () => {
         const rows = README.split("\n").filter((line) => line.startsWith("| Claude Code"));
-        expect(rows).toEqual([expect.stringMatching(/(?: \| yes: [^|]+){2}(?: \| no: [^|]+){2} \|$/)]);
+        expect(rows).toEqual([
+            expect.stringMatching(/(?: \| yes: [^|]+){2}(?: \| no: [^|]+){2} \|$/),
+        ]);
     });
 
     it.each([

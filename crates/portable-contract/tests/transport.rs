@@ -1410,7 +1410,9 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_pending_write_runs
         (memory, RETIRE, changed_line("k-1", 4)),
         (references, RETIRE, changed_line("k-1", 4)),
         (references, RETIRE, changed_line("k-2", 5)),
+        (references, CORRECT, changed_line("k-1", 5)),
         (references, REFER, written_line("k-1", 5)),
+        (references, REFER, written_line("k-2", 4)),
         (references, REFER, changed_line("k-2", 4)),
         (references, REFER, protected()),
         ("notes", CORRECT, changed_line("k-1", 5)),
@@ -1451,6 +1453,7 @@ fn every_other_answer_of_a_write_fits_its_request() {
         (memory, CORRECT, changed_line("k-2", 4)),
         (memory, CORRECT, word("missing")),
         (memory, CORRECT, refusal("record_protected")),
+        (memory, CORRECT, refusal("write_id_reused")),
         (memory, RETIRE, written_line("k-1", 4)),
         (memory, RETIRE, changed_line("k-1", 5)),
         (memory, RETIRE, changed_line("k-2", 4)),
@@ -1460,6 +1463,7 @@ fn every_other_answer_of_a_write_fits_its_request() {
         (references, RETIRE, changed_line("k-1", 5)),
         (references, REFER, written_line("k-1", 4)),
         (references, REFER, changed_line("k-1", 4)),
+        (references, REFER, changed_line("k-1", 5)),
         (references, REFER, word("missing")),
     ] {
         let (delivered, _) = exchanged(Asked::Write(source, form), &[&line], 5000);
@@ -1472,18 +1476,17 @@ fn every_other_answer_of_a_write_fits_its_request() {
 }
 
 /// A pending `write` is answered `unavailable` by the client at its deadline plus the grace, with the gateway left
-/// serving, and its answer behind that is dropped and not taken for the next write's. Rejects a client that waits for a
-/// `write` with no bound, one that leaves the grace out, and one that ends the gateway there as a `reach` does.
+/// serving, and its answer, which comes a second behind the line, is dropped and not taken for the next write's. Rejects a
+/// client that waits for a `write` with no bound or by another bound than its deadline, one that leaves the grace out, and one that ends the gateway there as a `reach` does.
 #[test]
 fn a_write_answered_behind_the_deadline_and_the_grace_is_dropped() {
     let (mut client, peer) = connect(|mut peer, _| {
-        let late = peer.request_id();
-        let next = peer.request_id();
-        for (id, key) in [(late, "k-late"), (next, "k-next")] {
-            peer.send(&format!(
-                r#"{{"request_id":"{id}",{}}}"#,
-                written_line(key, 1)
-            ));
+        // A client that waits past its own 300 ms takes the first answer.
+        for (key, behind) in [("k-late", 1000), ("k-next", 0)] {
+            let id = peer.request_id();
+            thread::sleep(Duration::from_millis(behind));
+            let written = written_line(key, 1);
+            peer.send(&format!(r#"{{"request_id":"{id}",{written}}}"#));
         }
         peer.remaining()
     });

@@ -1,4 +1,4 @@
-//! What the client holds of its Reads' answers, and what a `reach` and an `end` do to that and to the gateway, against
+//! What the client holds of its Reads' answers, and what a `write`, a `reach` and an `end` do to that and to the gateway, against
 //! a scripted peer that answers the client's lines in their order. Each expected answer is written out by hand, and each test names the wrong clients it fails.
 
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ use portable_contract::{
     Attribution, BindReply, BindRequest, Candidate, Client, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, HeldContent, Label, MemoryContent,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, Request, Scope, decode_request,
+    ReadRequest, Refusal, Reply, Request, Scope, WriteAnswer, WriteBody, decode_request,
 };
 use serde_json::{Value, json};
 
@@ -1789,5 +1789,68 @@ fn a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway
         assert!(unavailable, "{outcome}");
         assert_eq!(finished(peer), 0, "{outcome}: a later line");
         assert!(client.take_end(), "{outcome}: the gateway is ended");
+    }
+}
+
+/// An answer to a `write` that takes its record from the binding, a `missing` or the `written` of a `retire`, withdraws what
+/// is held of the request's key, and every other answer leaves it: the record stands then, or nothing is known of it, and
+/// the next Find decides. What is held of another key stays at each. Rejects a client that goes on giving the text of a
+/// record that it has just retired, one that drops what it holds at every `write`, and one that drops the whole source.
+#[test]
+fn a_write_withdraws_what_is_held_of_the_record_that_it_takes_from_the_binding_alone() {
+    let content_form = json!({"category": "FACT", "summary": "port 9", "rationale": ""});
+    let correct = json!({"correct": {"key": "k-1", "revision": 4, "content": content_form}});
+    let retire = json!({"retire": {"key": "k-1", "revision": 4}});
+    let put = json!({"put": {"content": content_form}});
+    let pair = |outcome: &str, revision: u64| json!({"outcome": outcome, "key": "k-1", "revision": revision});
+    let word = |outcome: &str| json!({"outcome": outcome});
+    for (form, answer, stands) in [
+        (&retire, pair("written", 4), false),
+        (&retire, word("missing"), false),
+        (&correct, word("missing"), false),
+        (&retire, pair("changed", 5), true),
+        (&retire, word("denied"), true),
+        (&retire, word("unavailable"), true),
+        (&retire, json!({"refusal": "record_protected"}), true),
+        (&correct, pair("written", 5), true),
+        (&put, pair("written", 1), true),
+    ] {
+        let other = result("memory", "k-2", 1, None);
+        let (mut client, peer) = connect(vec![
+            content(4, "port 4321"),
+            content(1, "port 80"),
+            found(&[first(), other.clone()]),
+            answer.clone(),
+        ]);
+        read(&mut client, "k-1", 4);
+        read(&mut client, "k-2", 1);
+        find(&mut client);
+        assert!(client.held(&first()).is_some(), "the control");
+        let mut body = form.clone();
+        for (member, value) in [
+            ("request_id", "x"),
+            ("handle", "h-1"),
+            ("source", "memory"),
+            ("write_id", "a-lamp"),
+        ] {
+            body[member] = json!(value);
+        }
+        body["deadline_ms"] = json!(5000);
+        let line = json!({"write": body}).to_string();
+        let Ok(Request::Write(write)) = decode_request(line.as_bytes()) else {
+            panic!("{line} is a `write`");
+        };
+        let reply = client.write(write);
+        let Reply::Answer(WriteAnswer { body, .. }) = reply else {
+            panic!("{reply:?} is an answer");
+        };
+        assert_eq!(
+            matches!(body, WriteBody::Refused { .. }),
+            answer.get("refusal").is_some()
+        );
+        assert_eq!(client.held(&first()).is_some(), stands, "{form}: {answer}");
+        assert!(client.held(&other).is_some(), "{form}: {answer}");
+        drop(client);
+        finished(peer);
     }
 }

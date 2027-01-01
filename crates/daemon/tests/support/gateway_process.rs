@@ -30,6 +30,12 @@ const STDERR_CAP: u64 = 1024 * 1024;
 /// so a process that writes on ends, and the next call that takes a line fails.
 const UNTAKEN_CAP: usize = 1024;
 
+/// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
+pub fn holds_a_handle(text: &str) -> bool {
+    text.split(|letter: char| !letter.is_ascii_hexdigit())
+        .any(|run| run.len() == 64)
+}
+
 /// One `eidnara-host gateway` process; its standard error is kept in a file for the test to read.
 pub struct GatewayProcess {
     child: Child,

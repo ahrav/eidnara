@@ -326,14 +326,21 @@ impl Client {
 
     /// Sends a `write` of version 2 under a request id of the client's own and waits for its answer until its deadline and
     /// the grace, as [`Client::read`] does. The host calls it on a binding of version 2 whose Bind listed `write` and the
-    /// request's source; the client does not check that. It changes nothing of what [`Client::held`] gives.
+    /// request's source, where Bind's answer lists `write` for that source; the client does not check that. A `missing`, and
+    /// the `written` of a `retire`, withdraw what is held of the request's key in its source, as [`Client::held`] says.
     ///
     /// Behind [`Reply::Unavailable`], as behind the outcome `unavailable`, the write may stand or may still take effect,
-    /// and the client sends nothing again: a caller settles a `write` of `memory` by the same one under its `write_id`.
+    /// and the client sends nothing again: a caller settles a `write` of `memory` by the same one under its `write_id`, on a
+    /// binding of the same store, workspace identity and principal alone.
     pub fn write(&mut self, mut request: WriteRequest) -> Reply<WriteAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
-        reply(self.exchange(&Request::Write(request), wait))
+        let request = Request::Write(request);
+        let reply = reply(self.exchange(&request, wait));
+        if let Request::Write(request) = &request {
+            self.held.withdraw(request, &reply);
+        }
+        reply
     }
 
     /// Sends a `reach` of version 2 under a request id of the client's own and waits for its answer at most `wait`
@@ -413,14 +420,14 @@ impl Client {
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
-    /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read of its key
-    /// that answers `missing`, a Read or a Find's report that answers `denied` for its source, and [`Client::end`]
-    /// for its source. A `denied` does so whatever its cause: a request under a handle that names no binding is answered
+    /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read or a
+    /// `write` of its key that answers `missing`, a `retire` of it that answers `written`, a Read or a Find's report that
+    /// answers `denied` for its source, and [`Client::end`] for its source. A `denied` does so whatever its cause: a request under a handle that names no binding is answered
     /// so too. Behind a `missing` or a `denied` the caller takes the action for that word, and reads on a `None` again
     /// once a later Find names the pair.
     /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind, an `end`, a `missing` or a `denied` as above, or the gateway's end, or
-    /// until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,
+    /// what is held stays until the next Bind, an `end`, a `missing`, a `retire` or a `denied` as above, or the gateway's end,
+    /// or until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,
     /// which drops all of it and holds nothing more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {

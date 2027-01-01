@@ -18,7 +18,8 @@ use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, holds_a_handle, private_dir,
+    put, read, text,
 };
 
 const README: &str = include_str!("../../../../README.md");
@@ -157,46 +158,43 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     assert!(write.get("annotations").is_none(), "{write}");
     let writes = write["description"].as_str().expect("a description");
     for says in [
-        "A record written with this tool is found by a search of memory; it is not placed in a session's memory without a \
-         search. Pi and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing \
+        "A record written with this tool is found by a search of memory; it gets no line of its own in a session's \
+         memory. Pi and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing \
          of that kind.",
         "This tool is not read-only.",
         "a call repeated under its `write_id` has no further effect",
     ] {
         assert!(writes.contains(says), "{says}: {writes}");
     }
-    let forms = &write["inputSchema"]["properties"];
-    for (form, member, bound) in [
-        ("put", "/category", range(WRITE_CATEGORY_BYTES)),
+    let content = "/put/properties/content";
+    let pair = |form: &str, member: &str| format!("/{form}/properties/{member}");
+    for (place, bound) in [
+        ("/write_id".to_owned(), range(WRITE_ID_BYTES)),
         (
-            "correct",
-            "",
+            format!("{content}/properties/category"),
+            range(WRITE_CATEGORY_BYTES),
+        ),
+        (
+            content.to_owned(),
             format!("at most {MAX_WRITE_CONTENT_BYTES} bytes together"),
         ),
+        (pair("correct", "key"), range(KEY_BYTES)),
+        (pair("retire", "key"), range(KEY_BYTES)),
+        (
+            pair("correct", "revision"),
+            format!(", 0 to {MAX_REVISION}."),
+        ),
+        (
+            pair("retire", "revision"),
+            format!(", 0 to {MAX_REVISION}."),
+        ),
     ] {
-        let place = match member {
-            "" => "/properties/content/description".to_owned(),
-            _ => format!("/properties/content/properties{member}/description"),
-        };
-        let described = forms[form].pointer(&place).and_then(Value::as_str);
+        let schema = write["inputSchema"]["properties"].pointer(&place);
+        let described = schema.and_then(|schema| schema["description"].as_str());
         let described = described
             .expect("a description")
             .replace("131,072", "131072");
-        assert!(described.contains(&bound), "{form}: {bound}: {described}");
-    }
-    let named = forms["write_id"]["description"].as_str();
-    assert!(named.is_some_and(|text| text.contains(&range(WRITE_ID_BYTES))));
-    for (member, bound) in [
-        ("key", range(KEY_BYTES)),
-        ("revision", format!(", 0 to {MAX_REVISION}.")),
-    ] {
-        for form in ["correct", "retire"] {
-            let described = forms[form]["properties"][member]["description"].as_str();
-            assert!(
-                described.is_some_and(|text| text.contains(&bound)),
-                "{form}"
-            );
-        }
+        assert!(described.contains(&bound), "{place}: {bound}: {described}");
     }
 
     let reads = listed["tools"][1]["description"].as_str();
@@ -854,12 +852,6 @@ fn tool_mode_section() -> &'static str {
     &section[..end]
 }
 
-/// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
-pub(super) fn holds_a_handle(text: &str) -> bool {
-    text.split(|letter: char| !letter.is_ascii_hexdigit())
-        .any(|run| run.len() == 64)
-}
-
 /// I5: neither the log nor a result, but for an answer's own `content`, holds a handle, the daemon's key, a query, a
 /// memory's text, the workspace, the principal or the project's directory, over a session with a Find, a Read, a
 /// refused call, a call of another tool and an unread line, once under a launch of a workspace alone and once under one
@@ -1463,7 +1455,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
 }
 
 /// The result of an answer that is no refusal: its `line`, a block for each of `behind`, and the line's JSON.
-fn answered(line: &str, behind: &[String]) -> Value {
+pub(super) fn answered(line: &str, behind: &[String]) -> Value {
     let answer: Value = serde_json::from_str(line).expect("an answer");
     let blocks: Vec<Value> = std::iter::once(line)
         .chain(behind.iter().map(String::as_str))

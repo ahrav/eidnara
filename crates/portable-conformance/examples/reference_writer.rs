@@ -8,8 +8,9 @@
 //! `changed` with the pair named in the reply, up to three times.
 //!
 //! Each answer is one JSON line on standard output as the client decoded it. Bind's lacks its one member `handle`, and
-//! nothing stands in its place. A `write` answered `unavailable`, or not at all in its time, is sent again under its
-//! `write_id`, at most three times, since neither says whether the write stands.
+//! nothing stands in its place. A `write` answered `unavailable` is sent again under its `write_id`, at most three times,
+//! since that answer does not say whether the write stands. One that gets no answer in its time is not: its line may still
+//! occupy the gateway, so a caller settles it by a new start of this client with the same `write_id`.
 //!
 //! The status is 0 behind `written` or `content`, 2 for a usage error, and 1 otherwise, behind a line on standard error
 //! that says why and holds no value of the arguments. The gateway's log stands on standard error too.
@@ -156,26 +157,27 @@ fn served(client: &mut Client, bind: BindRequest, request: Request) -> Result<()
     else {
         return Err("the Bind was refused");
     };
-    let mut writes = capabilities.iter().filter(|it| it.source == "memory");
+    let writes = (capabilities.iter())
+        .any(|it| it.source == "memory" && it.operations.contains(&Operation::Write));
     match request {
         Request::Read(read) => follow(client, ReadRequest { handle, ..read }),
-        Request::Write(write) if writes.any(|it| it.operations.contains(&Operation::Write)) => {
-            settle(client, &WriteRequest { handle, ..write })
-        }
+        Request::Write(write) if writes => settle(client, &WriteRequest { handle, ..write }),
         _ => Err("the gateway's build serves no write"),
     }
 }
 
-/// Sends `write` until an answer says what became of it, within the bound on resends.
+/// Sends `write` until an answer says what became of it, within the bound on resends. A `denied` to a resend leaves open
+/// whether an earlier send took effect.
 fn settle(client: &mut Client, write: &WriteRequest) -> Result<(), &'static str> {
-    for _ in 0..=MAX_RESENDS {
+    for resends in 0..=MAX_RESENDS {
         let Reply::Answer(answer) = client.write(write.clone()) else {
-            continue;
+            break;
         };
         print(&answer)?;
         match answer.body {
             WriteBody::Answered(WriteOutcome::Written { .. }) => return Ok(()),
             WriteBody::Answered(WriteOutcome::Unavailable) => {}
+            WriteBody::Answered(WriteOutcome::Denied) if resends > 0 => break,
             _ => return Err("the write was not answered `written`"),
         }
     }

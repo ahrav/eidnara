@@ -42,11 +42,11 @@
     "capabilities": {
         "tool_access": {
             "state": "yes",
-            "reason": "Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search"
+            "reason": "Find and Read through the tool mode, and `write` where the server's launch binds it; release 2.1.358 names the two reading tools to its model and loads their listing on the model's own search"
         },
         "memory_writes": {
-            "state": "no",
-            "reason": "no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
+            "state": "yes",
+            "reason": "through the tool mode's `memory_write`, where the server's launch binds `write`; a later session is given such a memory by a search alone; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
         },
         "automatic_capture": {
             "state": "no",

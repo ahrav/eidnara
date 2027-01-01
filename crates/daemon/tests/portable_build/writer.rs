@@ -1,12 +1,14 @@
 //! The example `reference_writer` on a real build, where it writes, corrects, retires and reads through the contract's
 //! client, and behind stand-in gateways, which show what it sends and how often.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
 use portable_conformance::{Provider as _, Statement};
 use serde_json::{Value, json};
 
+use super::gateway_process::holds_a_handle;
 use super::resumed_task::{ended, is_of_the_log};
 use super::{BIN, Build, example};
 
@@ -15,12 +17,6 @@ const CORRECTED: &str = "a velvet quay";
 
 /// What the example says where the last answer leaves a write's outcome unknown.
 const MAY_STAND: &str = "the write may stand; to settle it, send it again under its write_id";
-
-/// Whether `text` holds a run of 64 hexadecimal digits, the form of a handle.
-fn holds_a_handle(text: &str) -> bool {
-    text.split(|letter: char| !letter.is_ascii_hexdigit())
-        .any(|run| run.len() == 64)
-}
 
 /// A decision, a correction and a retirement by the example alone, in a workspace of its own and in a project that a
 /// directory maps, each by a new process and a new gateway: a `put` prints the pair that a read answers, and prints it
@@ -67,6 +63,7 @@ fn the_reference_writer_writes_corrects_retires_and_reads_on_a_real_build() {
                 "{act:?}"
             );
             assert!(!log.contains("velvet"), "{log}");
+            assert!(said.iter().any(|line| is_of_the_log(line)), "{act:?}");
             let bound = answers.remove(0);
             let members: Vec<&String> = bound.as_object().expect("an answer").keys().collect();
             assert_eq!(members, ["capabilities", "request_id", "scope", "version"]);
@@ -145,17 +142,18 @@ while read -r line; do
 done
 "#;
 
-/// Starts the example with a `put` behind [`STAND_IN`], and returns its status, what it printed and said, and the lines
-/// that the gateway read behind the Bind.
+/// Starts the example with `act` behind [`STAND_IN`], and returns its status, what it printed and said, and the lines that
+/// the gateway read behind the Bind.
 fn behind_a_stand_in(
     file: &Path,
+    act: &[&str],
     arguments: &[&str],
 ) -> (i32, Vec<Value>, Vec<String>, Vec<Value>) {
     let mut command = Command::new(example("reference_writer"));
     command
-        .args([
-            "ws", "put", "a-lamp", "FACT", SUMMARY, "", "sh", "-c", STAND_IN,
-        ])
+        .arg("ws")
+        .args(act)
+        .args(["sh", "-c", STAND_IN])
         .arg(file)
         .args(arguments);
     let (code, printed, said) = ended(command);
@@ -168,26 +166,36 @@ fn behind_a_stand_in(
 }
 
 /// A write answered `unavailable` is sent again three times and no more, each time the same line but for its request id,
-/// and then the example says that it may stand. One that is answered `written` at its third send is sent no fourth time.
-/// Behind a gateway that ends at the first send nothing more is sent, and to one whose capabilities list no `write`
-/// nothing is. An example that took `unavailable` for a refusal sends one line, one that made a new `write_id` for a send
-/// sends another line, and one without a bound never ends. Bind's printed answer is the gateway's less the handle.
+/// and then the example says that it may stand. One that is answered `written` at its third send is sent no fourth time. A
+/// `denied` ends the sends, and behind an `unavailable` the example still says that the write may stand, which it does not
+/// say of a write that was `denied` at once. A write that gets no answer that fits it in its time is not sent again, since
+/// its line may still occupy the gateway, and behind a gateway that ends the example says the same. To a gateway whose
+/// capabilities list no `write` nothing is sent. An example that took `unavailable` for a refusal sends one line, one that
+/// made a new `write_id` for a send sends another line, and one without a bound never ends. Bind's printed answer is the
+/// gateway's less the handle.
 #[test]
 fn the_reference_writer_sends_an_unavailable_write_four_times_and_no_more() {
     let scratch = tempfile::tempdir().expect("a directory");
     let (serves, unavailable) = (r#"["read","write"]"#, r#""outcome":"unavailable""#);
     let written = r#""outcome":"written","key":"k-1","revision":1"#;
+    let (denied, missing) = (r#""outcome":"denied""#, r#""outcome":"missing""#);
     let no_write = "the gateway's build serves no write";
+    let not_written = "the write was not answered `written`";
     #[rustfmt::skip]
     let rows = [
         (vec![serves, unavailable], 1, 4, 4, Some(MAY_STAND)),
         (vec![serves, unavailable, unavailable, written], 0, 3, 3, None),
+        (vec![serves, unavailable, denied, written], 1, 2, 2, Some(MAY_STAND)),
+        (vec![serves, denied, written], 1, 1, 1, Some(not_written)),
+        // No answer of a `put`, which the client discards.
+        (vec![serves, missing, written], 1, 0, 1, Some(MAY_STAND)),
         (vec![serves, "end"], 1, 0, 1, Some(MAY_STAND)),
         (vec![r#"["find","read"]"#, written], 1, 0, 0, Some(no_write)),
     ];
     for (at, (arguments, status, answers, sends, why)) in rows.into_iter().enumerate() {
         let file = scratch.path().join(at.to_string());
-        let (code, printed, said, mut sent) = behind_a_stand_in(&file, &arguments);
+        let put = ["put", "a-lamp", "FACT", SUMMARY, ""];
+        let (code, printed, said, mut sent) = behind_a_stand_in(&file, &put, &arguments);
         let why: Vec<String> = why
             .iter()
             .map(|why| format!("reference_writer: {why}"))
@@ -198,33 +206,60 @@ fn the_reference_writer_sends_an_unavailable_write_four_times_and_no_more() {
             "capabilities": [{"source": "memory", "operations": operations}]});
         assert_eq!(printed[0], bound);
         assert_eq!(printed.len(), 1 + answers, "{printed:?}");
-        let mut ids = Vec::new();
+        let mut ids = HashSet::new();
         for line in &mut sent {
             let write = line["write"].as_object_mut().expect("a `write`");
-            ids.push(write.remove("request_id").expect("a request id"));
+            ids.insert(
+                write
+                    .remove("request_id")
+                    .expect("a request id")
+                    .to_string(),
+            );
         }
         let content = json!({"category": "FACT", "summary": SUMMARY, "rationale": ""});
         let line = json!({"write": {"handle": "a-long-handle", "source": "memory", "write_id": "a-lamp",
             "deadline_ms": 5000, "put": {"content": content}}});
         assert_eq!(sent, vec![line; sends], "{arguments:?}");
-        ids.dedup();
         assert_eq!(ids.len(), sends, "{ids:?}");
     }
 }
 
+/// A read follows `changed` three times and no more, by the client rule's bound: behind a gateway that answers `changed` at
+/// every Read it sends four, prints each answer and ends with 1.
+#[test]
+fn the_reference_writer_follows_changed_three_times_and_no_more() {
+    let scratch = tempfile::tempdir().expect("a directory");
+    let changed = r#""outcome":"changed","key":"k-2","revision":7"#;
+    let other = r#""outcome":"changed","key":"k-1","revision":1"#;
+    let answers = [r#"["read","write"]"#, changed, other, changed, other];
+    let file = scratch.path().join("read");
+    let (code, printed, said, sent) = behind_a_stand_in(&file, &["read", "k-1", "1"], &answers);
+    let told = ["reference_writer: the Read was not answered `content`"];
+    assert_eq!((code, printed.len()), (1, 5), "{printed:?}");
+    assert_eq!(said, told);
+    let pairs: Vec<Value> = (sent.iter())
+        .map(|line| json!([line["read"]["key"], line["read"]["revision"]]))
+        .collect();
+    let [first, named] = [json!(["k-1", 1]), json!(["k-2", 7])];
+    assert_eq!(pairs, [first.clone(), named.clone(), first, named]);
+}
+
 /// An act without one of its arguments, an unknown act, a revision that is no number and an act with no gateway behind it
-/// are usage errors, status 2, and start nothing.
+/// are usage errors, status 2, and start no gateway, which would leave a file.
 #[test]
 fn the_reference_writer_refuses_what_it_does_not_take() {
     let program = example("reference_writer");
+    let scratch = tempfile::tempdir().expect("a directory");
+    let started = scratch.path().join("started");
+    let file = started.to_str().expect("a UTF-8 path");
     for arguments in [
         &[][..],
         &["ws"],
         &["ws", "put", "a-lamp", "FACT", SUMMARY, ""],
         &["ws", "put", "a-lamp", "FACT", SUMMARY],
-        &["ws", "retire", "a-lamp", "k", "one", "true"],
+        &["ws", "retire", "a-lamp", "k", "one", "touch", file],
         &["ws", "read", "k", "1"],
-        &["ws", "erase", "a-lamp", "k", "1", "true"],
+        &["ws", "erase", "a-lamp", "k", "1", "touch", file],
         &["--existing-project", "/", "ws"],
     ] {
         let mut command = Command::new(&program);
@@ -234,5 +269,6 @@ fn the_reference_writer_refuses_what_it_does_not_take() {
         assert_eq!(output.status.code(), Some(2), "{arguments:?}: {said}");
         assert!(said.starts_with("usage: reference_writer ") && output.stdout.is_empty());
         assert!(!said.contains("velvet"), "{said}");
+        assert!(!started.exists(), "{arguments:?}");
     }
 }
