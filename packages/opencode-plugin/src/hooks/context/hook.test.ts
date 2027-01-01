@@ -12116,6 +12116,45 @@ describe("eidnara hook", () => {
         }
     });
 
+    // Rejects a request whose system prompt goes without the folder's question where its pass had no answer: its wait then
+    // ended some five seconds ahead of that of a session at a checkout's root, whose guidance call waits for its own route,
+    // and a quit right behind the answer found no daemon. Rejects as well one that asks briefly, and one that goes by a
+    // guess where the daemon stays away.
+    it("asks the folder's question again for the guidance of a request whose pass had no answer, for as long as the guidance call waits", async () => {
+        useTempDataHome("hook-guidance-asks-");
+        const tree = checkoutTree();
+        try {
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+            );
+            const sessionID = "ses-guidance-asks";
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const prompt = () =>
+                hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+            const guided = () =>
+                fake.calls.flatMap((call) =>
+                    call.method === "guidance.get" ? [call.projectRoot] : [],
+                );
+            fake.folders.holds = () => {
+                throw Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+            };
+            await runTurn(hook, sessionID);
+            expect(fake.folders.asked).toHaveLength(1);
+            fake.folders.limits.length = 0;
+            await prompt();
+            expect([fake.folders.asked.length, guided()]).toEqual([2, []]);
+            for (const limit of fake.folders.limits) expect(limit).toBeWithin(4_000, 5_001);
+            // The daemon comes up inside that wait, and the folder is in use.
+            fake.folders.holds = () => ({ memories: 1 });
+            await prompt();
+            expect(guided()).toEqual([tree.below]);
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("asks for as long as a message does where it comes beside a poll of a daemon that is slow to start", async () => {
         useTempDataHome("hook-beside-a-poll-");
         const tree = checkoutTree();

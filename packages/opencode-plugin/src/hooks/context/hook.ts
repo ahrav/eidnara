@@ -1605,7 +1605,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // and blocks the guidance explains.
     const fetchGuidance = createGuidanceFetcher({
         moduleClient,
-        projectRootForSession: projectRootForLiveSession,
+        // Where the request's pass left the question of the session's folder with no answer, it is asked again here for the
+        // five seconds that this call waits for its own route: a request in a folder waits for a daemon on its way up as
+        // long as one at a checkout's root does, and a quit right behind its answer finds that daemon.
+        projectRootForSession: (sessionId) => {
+            askRootAgain(sessionDirectoryDeps, sessionId);
+            return projectRootForLiveSession(sessionId);
+        },
         promptSurfaceRuntime: deps.promptSurfaceRuntime,
         promptSurface: deps.config.prompt_surface,
         language: deps.config.language,
