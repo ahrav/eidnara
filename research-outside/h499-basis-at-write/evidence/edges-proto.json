@@ -1,0 +1,117 @@
+{
+ "host": "/data/tsw/tmp/h499.9AiLas/bin/eidnara-host-proto",
+ "lines": [
+  {
+   "what": "put A",
+   "answer": "{\"request_id\":\"g2-w2\",\"outcome\":\"written\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":1}"
+  },
+  {
+   "what": "put B",
+   "answer": "{\"request_id\":\"g2-w3\",\"outcome\":\"written\",\"key\":\"mem_08e194e5a5d9d405b614f41979b0bd69\",\"revision\":1}"
+  },
+  {
+   "what": "put C over [A, B], both current",
+   "answer": "{\"request_id\":\"g2-w4\",\"outcome\":\"written\",\"key\":\"mem_fcac772250c758d9da2bc2fbadfac397\",\"revision\":1}"
+  },
+  {
+   "what": "Read of C's pair",
+   "answer": "{\"request_id\":\"g3-r2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"FACT\",\"summary\":\"C: made from A and B\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\",\"author\":\"p-1\"}}"
+  },
+  {
+   "what": "correct A on a second gateway",
+   "answer": "{\"request_id\":\"g3-w3\",\"outcome\":\"written\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":2}"
+  },
+  {
+   "what": "put D over [A's old pair, B]",
+   "answer": "{\"request_id\":\"g2-w5\",\"outcome\":\"changed\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":2}"
+  },
+  {
+   "what": "put D over [B, A's old pair] (the stale pair second)",
+   "answer": "{\"request_id\":\"g2-w6\",\"outcome\":\"changed\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":2}"
+  },
+  {
+   "what": "Find for D: nothing was written",
+   "answer": "{\"request_id\":\"g2-f7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_fcac772250c758d9da2bc2fbadfac397\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  {
+   "what": "put D over [A's new pair, B]",
+   "answer": "{\"request_id\":\"g2-w8\",\"outcome\":\"written\",\"key\":\"mem_b5b893505419619d8c782d9a2a08b655\",\"revision\":1}"
+  },
+  {
+   "what": "correct B over [A's new pair]",
+   "answer": "{\"request_id\":\"g2-w9\",\"outcome\":\"written\",\"key\":\"mem_08e194e5a5d9d405b614f41979b0bd69\",\"revision\":2}"
+  },
+  {
+   "what": "correct B over [A's old pair]",
+   "answer": "{\"request_id\":\"g2-w10\",\"outcome\":\"changed\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":2}"
+  },
+  {
+   "what": "correct of B's old pair over [A's new pair]: the write's own pair is judged as before",
+   "answer": "{\"request_id\":\"g2-w11\",\"outcome\":\"changed\",\"key\":\"mem_08e194e5a5d9d405b614f41979b0bd69\",\"revision\":2}"
+  },
+  {
+   "what": "retire of C over [A's old pair]",
+   "answer": "{\"request_id\":\"g2-w12\",\"outcome\":\"changed\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":2}"
+  },
+  {
+   "what": "put E over [A's new pair], write_id w-sent-again",
+   "answer": "{\"request_id\":\"g2-w13\",\"outcome\":\"written\",\"key\":\"mem_f9cf5b26fd57399bde5fe6a9048c4e66\",\"revision\":1}"
+  },
+  {
+   "what": "correct A once more",
+   "answer": "{\"request_id\":\"g3-w4\",\"outcome\":\"written\",\"key\":\"mem_477b7a31bf5d983d34ba093f8030d6ce\",\"revision\":3}"
+  },
+  {
+   "what": "the same write sent again behind the correction",
+   "answer": "{\"request_id\":\"g2-w14\",\"outcome\":\"written\",\"key\":\"mem_f9cf5b26fd57399bde5fe6a9048c4e66\",\"revision\":1}"
+  },
+  {
+   "what": "the same write_id over another basis",
+   "answer": "{\"request_id\":\"g2-w15\",\"refusal\":\"write_id_reused\"}"
+  },
+  {
+   "what": "the same write_id with no basis",
+   "answer": "{\"request_id\":\"g2-w16\",\"refusal\":\"write_id_reused\"}"
+  },
+  {
+   "what": "retire B",
+   "answer": "{\"request_id\":\"g2-w17\",\"outcome\":\"written\",\"key\":\"mem_08e194e5a5d9d405b614f41979b0bd69\",\"revision\":2}"
+  },
+  {
+   "what": "put F over [B's retired pair]",
+   "answer": "{\"request_id\":\"g2-w18\",\"outcome\":\"missing\"}"
+  },
+  {
+   "what": "put F over a key never written",
+   "answer": "{\"request_id\":\"g2-w19\",\"outcome\":\"missing\"}"
+  },
+  {
+   "what": "put F over a pair of another workspace",
+   "answer": "{\"request_id\":\"g4-w2\",\"outcome\":\"missing\"}"
+  },
+  {
+   "what": "put H over 16 pairs",
+   "answer": "{\"request_id\":\"g2-w36\",\"outcome\":\"written\",\"key\":\"mem_66edf2e574ebc29a5a59ff56fd7fd981\",\"revision\":1}"
+  },
+  {
+   "what": "put H over 17 pairs",
+   "answer": "{\"request_id\":\"g2-w37\",\"refusal\":\"malformed_request\"}"
+  },
+  {
+   "what": "put H over an empty list",
+   "answer": "{\"request_id\":\"g2-w38\",\"refusal\":\"malformed_request\"}"
+  },
+  {
+   "what": "put H over one pair named twice",
+   "answer": "{\"request_id\":\"g2-w39\",\"refusal\":\"malformed_request\"}"
+  },
+  {
+   "what": "put H over a pair with a further member",
+   "answer": "{\"request_id\":\"g2-w40\",\"refusal\":\"malformed_request\"}"
+  },
+  {
+   "what": "put H over a revision past 2^53-1",
+   "answer": "{\"request_id\":\"g2-w41\",\"refusal\":\"malformed_request\"}"
+  }
+ ]
+}

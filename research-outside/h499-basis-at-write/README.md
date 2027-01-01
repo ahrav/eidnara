@@ -1,0 +1,77 @@
+# Outside seat h499 (explore, fields): the basis of a write
+
+Research of an outside seat of campaign eid-1, for the source's statement O4.3 ("a read whose expected revision is no
+longer current reports the change, so a delayed search result is refreshed and never used as current"). It stands on the
+seat's own branch `eid-outside/eid-1/outside-h499-fields` and lands in no ticket's tree.
+
+**The question.** The contract reports a change at a Read: a Read of a pair that is no longer current answers `changed`.
+What the host does with the text behind a `content` answer is the host's alone (rows 2.6b and 3.2b of
+`docs/shared-acceptance-cases.md`), and a `put` "names no pair", so a record that a host writes from pairs it read is
+stored whatever became of those pairs between its last Read and the write. A database calls the cure the validation of a
+transaction's read set inside its commit (optimistic concurrency control: Kung and Robinson, "On Optimistic Methods for
+Concurrency Control", 1981; the read conflict ranges of a FoundationDB transaction; the compares of an etcd transaction).
+The Kernel store has that rule already: `kernel.commit` takes mutation tokens, each an object and the snapshot it was
+read at, and checks them in the transaction that applies the operations (`check_token` in
+`crates/kernel/src/envelope.rs`, `run` in `crates/daemon/src/kernel_routes/commit.rs`). The gateway's `write` sends none
+but the one of its receipt look-up. The seat measures the gap on the default branch's tip and prototypes the tokens
+handed through the contract.
+
+**The builds.** x86_64 Linux (`uname -m`), 96 cores. Both with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build
+--release -p daemon --bin eidnara-host --locked`: the release profile with debug assertions on, which takes a
+development payload (the one `crates/daemon/tests/portable_build.rs` starts). The tip is `afc17cd30a`; the prototype is
+this branch's head. One daemon a data root; every gateway is the process `eidnara-host gateway`, bound at version 2. No
+model and no harness take part, and no production payload was built.
+
+**The prototype** (`crates/portable-contract`, `crates/portable-gateway`).
+
+- A `write` of `memory` may carry `basis`: 1 to 16 pairs of key and revision, no pair twice, beside a `put`, a
+  `correct` or a `retire`. An empty list, a seventeenth pair and a basis beside a `refer` are refused as any line out of
+  its bounds is.
+- The gateway asks for the write's receipt first, so a write sent again answers as its first send did whatever became of
+  its basis. Then it reads the head of each pair as a Read does (one lookup of all keys and one read of all heads where
+  every pair is current, else each pair as a Read of it). A pair that a Read would not answer with `content` ends the
+  write: `changed` with the pair that stands for the first such pair, or `missing`.
+- The heads go as the mutation tokens of the write's one `kernel.commit`. The daemon refuses the commit with a conflict
+  where a head was replaced, retired or changed behind the snapshot it was read at; the gateway then reads the basis
+  once more and answers `changed` or `missing`, or, where every pair is still current (a person's mark on a record is no
+  part of a pair), sends the commit once more over the heads as read then.
+- The request digest of a write with a basis covers its pairs: the same `write_id` over another basis is another write.
+  A write with no basis keeps its digest, and its line and its answers are as on the tip.
+
+**Files.**
+
+- `rig.ts`: a daemon on a data root of its own, gateways as child processes, the instants of each line. Adapted from the
+  rig of the outside seat h478 (`research-outside/h478-result-set/rig.ts` on `eid-outside/eid-1/outside-h478-fields`).
+- `stale-read.ts`: for the statement. A correction on one gateway, a Read of the old pair on a second while it is under
+  way, and a Read on a third the moment the `written` answer is read.
+- `use-race.ts`: against the statement. A host that holds n pairs, reads each and puts a record made from them, beside a
+  corrector whose correction of one of the n records is sent at an instant drawn evenly over the host's sequence; the
+  modes `rules` (the client rules as they stand), `rules+basis` and `basis`.
+- `cost.ts`: the milliseconds and lines of a write over n pairs by the client rules and by the prototype, and of a plain
+  `put`, the three in one round in a drawn order.
+- `edges.ts`: the edges of the member as answer lines.
+- `smoke.ts`: the first run of the rig.
+- `evidence/`: `*-tip*` from the tip's build, `*-proto*` from the prototype's.
+
+**To run it again.**
+
+```
+S=$(mktemp -d "$TMPDIR/h499.XXXXXX")
+CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon --bin eidnara-host --locked
+cd research-outside/h499-basis-at-write
+export PATH=/opt/node/line-24/bin:$PATH H499_SCRATCH=$S H499_HOST=$PWD/../../target/release/eidnara-host
+bun stale-read.ts evidence/stale-read-proto.json 3000 499
+bun use-race.ts evidence/use-race-proto-rules.json rules 400 499
+bun use-race.ts evidence/use-race-proto-rules-basis.json rules+basis 400 499
+bun use-race.ts evidence/use-race-proto-basis.json basis 400 499
+bun cost.ts evidence/cost-proto-run1.json 300 499
+bun edges.ts evidence/edges-proto.json
+```
+
+On the tip, `use-race.ts` runs in the mode `rules` alone and `cost.ts` leaves the prototype's column out.
+
+**Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md` and
+`OUTSIDE-explore-result-table.md`: one host, one daemon, a development payload, stores of a few thousand records; the
+share of races lost follows the seat's own draw of instants and says nothing of a real host's rate; a `changed` answer
+does not say which pair of the basis it is for; a mark that lands between the reading of the basis and the commit was
+not run; a merge and a fold were not run; the contract document and the conformance suite are unchanged.
