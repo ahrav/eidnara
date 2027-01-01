@@ -1586,8 +1586,9 @@ repository.
   A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
   content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
   one as well, and for the fourth at least, so the next part is halved at once and the note can come behind five such
-  runs. So does one that ended on a provider's error that can be about the content of the request, which is not sent
-  again, and a request over the 512 KiB that the host takes, which goes to no model. An outage, a key and the
+  runs. So does one that ended on a provider's error that can be about the content of the request, which goes to
+  no further model in that firing, and counts as a known stop does, and a request over the 512 KiB that the host takes,
+  which goes to no model. An outage, a key and the
   name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
