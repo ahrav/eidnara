@@ -204,6 +204,15 @@ fn pi_windows() -> Vec<(&'static str, Vec<Value>)> {
             "content": [{ "type": "toolCall", "id": "c", "name": "bash", "arguments": { "items": vec![json!({ "x": 0 }); 50_000] } }],
             "usage": {}, "stopReason": "toolUse", "timestamp": 1
         }))]),
+        // The names of a script's calls are copied beside its result.
+        ("many_nested_names", vec![pi(1, json!({
+            "role": "toolResult", "toolCallId": "c", "toolName": "codemode", "content": [], "isError": false, "timestamp": 1,
+            "nestedCalls": { "complete": true, "calls": (0..50_000).map(|i| json!({ "name": i.to_string() })).collect::<Vec<_>>() }
+        }))]),
+        ("long_nested_names", vec![pi(1, json!({
+            "role": "toolResult", "toolCallId": "c", "toolName": "codemode", "content": [], "isError": false, "timestamp": 1,
+            "nestedCalls": { "complete": true, "calls": (0..8).map(|i| json!({ "name": format!("{i}{long}") })).collect::<Vec<_>>() }
+        }))]),
     ]
 }
 
