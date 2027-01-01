@@ -2073,7 +2073,8 @@ Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Some things of a listed tool are still kept in this version. A line of a result that comes back word for word from the agent or a tool is left
-out, where it has 24 bytes or more and the result still stands in the conversation. What the agent says of a result in
+out, where it has 24 bytes or more and the result still stands in what your harness sends; once Eidnara has summarized
+that part of the conversation, a later repeat is kept. What the agent says of a result in
 other words is kept as any text is, and it can go into a summary or a memory. So is what a script keeps of a result with
 `store()` and prints in another form from a later script, which calls no listed tool: list `codemode` too where your
 scripts do that. When Eidnara or your harness has started again since, and the result or the beginning of the conversation has left
