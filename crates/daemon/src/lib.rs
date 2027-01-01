@@ -11906,7 +11906,9 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
-        // Looked up once for a run, so that its documents and the row that its commit writes are of one directory.
+        // Looked up once for a run, so that its documents and the row that its commit writes are of one directory. The commit
+        // resolves it again, which finds another only where a link took the place of the directory itself. A name that is not
+        // UTF-8 cannot be handed on, so such a run goes by the opened path and its fold proves nothing for any root.
         let directory = memory_store::canonical_root(&binding.project_root);
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
@@ -11914,7 +11916,8 @@ impl HandlerCore {
             project_path,
             note_project_path,
             project_directory: directory.to_str().unwrap_or(route_project_root),
-            root_moved: directory.as_os_str() != binding.kernel_project.root().as_os_str(),
+            root_moved: directory.to_str().is_none()
+                || directory.as_os_str() != binding.kernel_project.root().as_os_str(),
             history_budget_tokens: parsed
                 .history_budget_tokens
                 .filter(|budget| budget.is_finite() && *budget >= 0.0)

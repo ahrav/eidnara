@@ -2859,6 +2859,21 @@ async fn a_turned_link_neither_files_an_m0_under_another_root_nor_proves_one() {
     let (action, m0) = m0_of(8).await;
     assert_eq!(action, "SOFT+");
     assert!(m0.contains("alpha-only document, edited"), "{m0}");
+
+    // The name of this directory cannot be handed on, so its fold names the project of its memory beside m0.
+    let lossy: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"lossy-\xFF");
+    let lossy = dir.path().join(lossy);
+    std::fs::create_dir(&lossy).unwrap();
+    turn(&link, &lossy);
+    let has_inventory = |session: &str| {
+        let units = store.load(session).unwrap().core.frozen_units;
+        units.iter().any(|unit| unit.key == "m0-inventory")
+    };
+    handler.bind_route(test_route(9), binding(link.to_str().unwrap(), "ses"));
+    let rows = pi_rows(&[ck("m1", 1, "hello")]);
+    let fold = serve_on(&handler, 9, &rows, (1_000, 200_000)).await;
+    assert_eq!(fold["action"], "HARD");
+    assert!(has_inventory("ses") && !has_inventory(TURNED));
 }
 
 /// A session under Eidnara's own folds that begins with no message.

@@ -1204,5 +1204,7 @@ fn a_deferred_answer_of_another_reader_at_another_root_holds_that_readers_memory
         assert_eq!(deferred.project_memory, his.project_memory_composition());
         let stored = s.stored().concat();
         assert!(stored.contains("alpha-only document") && !stored.contains("only rule"));
+        let record = s.store.load(SESSION).unwrap().meta.project_memory;
+        assert_eq!(record, None, "{profile:?}: it went with the block");
     }
 }
