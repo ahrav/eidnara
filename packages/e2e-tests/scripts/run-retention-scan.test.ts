@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -14,7 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { requireTrustedAncestors } from "../src/atomic-publish";
+import { type Places, POINTS, type Point, type Shown } from "../src/retention-report";
+import type { SessionOptions } from "../src/retention-sessions";
 import { requireNothingAbove } from "../src/rust-runner/data-root";
+import { runSessions } from "./run-retention-scan";
 
 /** What a session's data root adds to `TMPDIR`: `/rs-` and 6, `/opencode-e2e-` and 12, `/data`. */
 const ADDED = 41;
@@ -137,5 +140,73 @@ describe.skipIf(OUTSIDE === "")("the retention scan's refusals", () => {
     it("let it go on to its first program with a data root of 82 bytes", () => {
         const { said: _, ...rest } = start(ofLength(82 - ADDED), OUTSIDE);
         expect(rest).toEqual({ status: 1, isStarted: true, left: [] });
+    });
+});
+
+describe("the retention scan's sessions", () => {
+    const STORE = "data/eidnara/context/store.db";
+    const KERNEL = "data/eidnara/context/kernel";
+    /** Where a text that is kept stands behind a stop, as the report asks it of a later answer and of an unlisted tool. */
+    const KEPT = [
+        `${KERNEL}/artifacts/objects/<object>: bytes: value`,
+        `${KERNEL}/artifacts/objects/<object>: name: hex digest`,
+        `${KERNEL}/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest`,
+        `${STORE}: cell tags.source_bytes: value`,
+        ...["content", "p1", "p2"].map(
+            (column) => `${STORE}: cell history_segments.${column}: value`,
+        ),
+    ];
+    const places = (product: string[]): Places => ({
+        product: { places: product, further: [] },
+        harness: ["a session: bytes: value"],
+    });
+    const at = (point: Point) => {
+        const kept = places(point === "behind one turn" ? [] : KEPT);
+        const none = places([]);
+        return { answered: none, added: none, repeated: kept, summarized: none, logged: kept };
+    };
+    /** A session with the tool listed that shows no fault. */
+    const SOUND: Shown = {
+        harness: "Pi",
+        isListed: true,
+        found: Object.fromEntries(POINTS.map((point) => [point, at(point)])) as Shown["found"],
+        isSummarized: false,
+        answers: { queued: 1, never: 1 },
+        isFirstAnswerQueued: false,
+        isNewestAnswerQueued: false,
+        hasDigestOf: { result: false, answer: false },
+        searched: {
+            first: { isHit: false, isMiss: true, saysWithheld: true, refused: 0 },
+            later: { isHit: true, isMiss: false, saysWithheld: false, refused: 0 },
+        },
+        isHistoryMarked: true,
+    };
+
+    it("run in both harnesses, listed and not, and end the run with 1 where a session shows a fault", async () => {
+        const printed = spyOn(console, "log").mockImplementation(() => {});
+        try {
+            const ran: unknown[] = [];
+            const gives = (shown: Shown) => async (options: SessionOptions) => {
+                ran.push([options.harness, options.isListed, options.payloadManifest]);
+                return shown;
+            };
+            const each = (manifest?: string) => [
+                ["Pi", false, manifest],
+                ["Pi", true, manifest],
+                ["OpenCode", false, manifest],
+                ["OpenCode", true, manifest],
+            ];
+            expect(await runSessions({ fixtureBin: "/fixture" }, undefined, gives(SOUND))).toBe(0);
+            expect(printed.mock.calls.at(-1)).toEqual(["4 sessions, 0 faults"]);
+            expect(ran.splice(0)).toEqual(each());
+            const faulty = gives({ ...SOUND, isHistoryMarked: false });
+            expect(await runSessions({ fixtureBin: "/fixture" }, "/a/manifest.json", faulty)).toBe(
+                1,
+            );
+            expect(printed.mock.calls.at(-1)).toEqual(["8 sessions, 8 faults"]);
+            expect(ran).toEqual([...each(), ...each("/a/manifest.json")]);
+        } finally {
+            printed.mockRestore();
+        }
     });
 });
