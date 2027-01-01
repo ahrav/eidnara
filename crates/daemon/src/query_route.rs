@@ -1,4 +1,4 @@
-//! Payload bytes are never read here; packing consumes the ranking and materializes payloads under its own bounds.
+//! The projection's payload bytes are never read here; packing consumes the ranking and materializes payloads under its own bounds. Claim validation has the kernel read a claim's causal record and a rejected approach's text, each within a byte bound of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -71,7 +71,7 @@ use crate::vector_reader::{
 use crate::{HandlerCore, invalid_params_error};
 
 pub(crate) const OPERATION: &str = "retrieval.query";
-/// Causal payload bytes the claim facts read may hold for one ranked result's claims. A rejected approach whose stored payload is longer is served whatever expiry it names.
+/// Causal payload bytes the claim facts read may hold for one ranked result's claims.
 const CLAIM_CAUSAL_PAYLOAD_BYTES: std::num::NonZeroU64 =
     std::num::NonZeroU64::new(1024 * 1024).expect("nonzero");
 
@@ -1769,6 +1769,8 @@ pub struct Admitted<'a> {
     direct: bool,
     pub exact: ExactReport,
     terms: BTreeMap<OccurrenceId, OccurrenceCandidate>,
+    /// The instant the request arrived, by which [`select`] judges expiry.
+    now_ms: u64,
     projection: &'a SearchProjection,
     kernel: &'a KernelStore,
     authority: Authority<'a>,
@@ -1805,9 +1807,10 @@ pub fn execute(
         budget,
         query,
         dense,
+        now_ms,
         &mut before_phase,
     )?;
-    select(admitted, now_ms, before_phase)
+    select(admitted, before_phase)
 }
 
 /// Reads and judges every declared lane; ends at the admission phase.
@@ -1821,6 +1824,7 @@ pub fn admit_lanes<'a>(
     budget: &'a SharedBudget,
     query: &str,
     dense: DenseLane<'_>,
+    now_ms: u64,
     mut before_phase: impl FnMut(Phase),
 ) -> Result<Admitted<'a>, QueryFailure> {
     before_phase(Phase::Probes);
@@ -1938,6 +1942,7 @@ pub fn admit_lanes<'a>(
         direct,
         exact: exact_report,
         terms,
+        now_ms,
         projection,
         kernel,
         authority,
@@ -1946,10 +1951,9 @@ pub fn admit_lanes<'a>(
     })
 }
 
-/// Fuses, revalidates, and materializes the response from admitted lanes. A rejected approach that has expired at `now_ms` takes no place in it.
+/// Fuses, revalidates, and materializes the response from admitted lanes. A rejected approach that had expired when the request arrived takes no place in it; the survivors keep the positions and scores that the lanes and fusion gave them.
 pub fn select(
     admitted: Admitted<'_>,
-    now_ms: u64,
     mut before_phase: impl FnMut(Phase),
 ) -> Result<QueryOutcome, QueryFailure> {
     let Admitted {
@@ -1958,6 +1962,7 @@ pub fn select(
         direct,
         exact: exact_report,
         terms,
+        now_ms,
         projection,
         kernel,
         authority,
@@ -2265,7 +2270,11 @@ fn validate_claims(
         Surface::ExplicitSearch,
         bounds.facts,
         budget.eval(),
-        |kind, summary| portable_contract::expired(kind, summary, now_ms),
+        // Only a memory expires, so a decision of another domain with that kind and text keeps its row.
+        |claim, summary| {
+            claim.object.domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
+                && portable_contract::expired(&claim.decision.decision_kind, summary, now_ms)
+        },
     )
     .map_err(refused)?;
     let (snapshot, incarnation) = judged_at

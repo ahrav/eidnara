@@ -30,7 +30,7 @@
 //! `kernel.read` counts a decision's terms with a [`TermMatcher`], or for some payloads in their stored bytes, to
 //! choose the candidates it reads, and orders with
 //! [`rank_counted`] the rows a scan counts, as [`ScannedRow`] states them, where it is asked for its best rows, as
-//! the host wire document defines.
+//! the host wire document defines. The daemon's ranked search takes [`expired`] alone.
 //!
 //! For a provider's log, which the contract does not define, [`decode_request_or_fault`] gives beside the refusal why
 //! the line was refused, and [`request_fault`] gives it alone: a [`Rule`] and a member of the request tables, never

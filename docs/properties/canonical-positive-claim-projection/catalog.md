@@ -25,7 +25,7 @@ Each record states its own class and the evidence for it.
 - `default-production`: reached by the daemon with no configuration.
 - `explicit-config-only`: reached by the daemon only after an owner installs a
   search admission manifest and campaign evidence
-  (`crates/daemon/src/projection_admission.rs:220`) that admit the hooks the
+  (`crates/daemon/src/projection_admission.rs#install`) that admit the hooks the
   path takes.
 - `test-only`: constructed only by tests under `crates/kernel/tests/` and
   `crates/daemon/tests/`.
@@ -117,9 +117,7 @@ them for an older S. That is fail-closed serving, not a snapshot fact.
 erase, which overwrites both in place for every S
 (`crates/kernel/src/cas/forget.rs#forget_artifact_address`), and so is the
 causality of a `DirectObservation` whose evidence was overwritten so: it reads
-as `Unknown(EvidenceUnavailable)` at every S. `rejected_summary` is excluded
-behind an operator's redaction, which overwrites the decision's payload in place
-for every S (`crates/kernel/src/envelope.rs#remediate_text_inner`).
+as `Unknown(EvidenceUnavailable)` at every S.
 Check: `always` - for each returned claim, own and lineage admission fields,
 decision fields, and registry fields equal the rows selected at S by an
 independent query; re-reading S after further commits yields an equal value
@@ -220,18 +218,18 @@ runs `ClaimMaterializer` (`:619`, the materializer call at `:638`) and grants
 and checks no projection-gate admission before it publishes claim source
 descriptors. Claim validation on the query route is `explicit-config-only`:
 `validate_claims` (`crates/daemon/src/query_route.rs#validate_claims`) runs inside the
-unit that first calls `SearchLifecycleOwner::pin` (`query_route.rs:2571`),
+unit that first calls `SearchLifecycleOwner::pin` (`crates/daemon/src/query_route.rs:2580`),
 which admits `ProjectionHook::EmbeddingBootstrap` through
 `SearchSelection::admit_reader`
 (`crates/daemon/src/search_replacement/selection.rs:430`). That hook needs
 `CanonicalClaims` coverage (`crates/daemon/src/projection_gates.rs:80-84`) and
 opens only under an installed search admission. `validate_claims` reads the
 kernel's claim facts through `retrieval::claims::judge_selected_for_surface`
-(`query_route.rs:2260`; `crates/retrieval/src/claims.rs#judge_selected_for_surface`), which calls
+(`crates/daemon/src/query_route.rs:2265`; `crates/retrieval/src/claims.rs#judge_selected_for_surface`), which calls
 `KernelStore::judge_surface_eligibility_with_selected_claims`
-(`claims.rs:524`); `read_selected_claims`
-(`crates/retrieval/src/claims.rs#read_selected_claims`) reads only the
-projection rows.
+(`crates/retrieval/src/claims.rs:525`); `read_selected_claims`
+(`crates/retrieval/src/claims.rs#read_selected_claims`) reads the projection
+rows and the kernel's commit target, and no claim facts.
 Status: active
 Exercised: not yet - no test asserts that claim projection or delivery stops
 without an admitted claim hook, because no such hook exists.

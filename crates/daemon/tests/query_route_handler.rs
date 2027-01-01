@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 use support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
+use support::query_route::insert;
 use tokio_util::sync::CancellationToken;
 
 fn limits() -> QueryRouteLimits {
@@ -1008,15 +1009,12 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     let created = daemon
         .commit(
             "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
+            vec![insert(
+                "rule",
+                "PROJECT_RULES",
+                "Keep the public contract explicit.",
+                "because rule",
+            )],
         )
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
@@ -1030,20 +1028,7 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     daemon.shutdown().await;
 }
 
-/// The operation that inserts a memory of `kind` under the object `id`.
-fn insert(id: &str, kind: &str, summary: &str, rationale: &str) -> Value {
-    json!({"op": "insert_decision", "spec": {
-        "decision_id": format!("{id}-decision"),
-        "object_id": id,
-        "domain_id": "memory",
-        "decision_kind": kind,
-        "payload": {"summary": summary, "rationale": rationale},
-        "source_id": format!("{id}-lineage"),
-        "source_revision": 1,
-    }})
-}
-
-/// The handler judges expiry by the wall clock in milliseconds: of ten memories that say the word it answers the live one and the rejected approach that expires in an hour, and none of the eight that expired a minute ago and say it more often. The plugins' search gives each decision of the answer a place of its limit, an expired one too, so a search of five finds the live memory.
+/// The handler judges expiry by the wall clock in milliseconds: of ten memories that say the word it answers the live one and the rejected approach that expires in an hour, and none of the eight that expired as they were written and say it more often. The plugins' search gives each decision of the answer a place of its limit, an expired one too, so a search of five finds the live memory.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn the_handler_answers_the_live_memories_among_eight_expired_by_the_wall_clock() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
@@ -1056,12 +1041,16 @@ async fn the_handler_answers_the_live_memories_among_eight_expired_by_the_wall_c
             "Trigger: {words}\nRejected strategy: {words}\nRejection reason: {words}\nExpires at: {expires_at}"
         )
     };
-    let expired = approach("zeta zeta", now() - 60_000);
+    // Behind the daemon's start, so an instant that it kept from there would leave these in.
+    let expired = approach("zeta zeta", now());
     let lasting = approach("a zeta call", now() + 3_600_000);
     let mut memories: Vec<Value> = (0..8)
         .map(|n| insert(&format!("expired-{n}"), "REJECTED_APPROACH", &expired, ""))
         .collect();
-    memories.push(insert("lasting", "REJECTED_APPROACH", &lasting, ""));
+    // Each control character is stored in six bytes, so the two payloads are over 1 MiB, the bound of a causal record.
+    let long = "\u{1}".repeat(180 * 1024);
+    memories[0]["spec"]["payload"]["rationale"] = json!(long);
+    memories.push(insert("lasting", "REJECTED_APPROACH", &lasting, &long));
     let live = "The gateway retries a zeta call once.";
     memories.push(insert("live", "PROJECT_RULES", live, ""));
     let created = daemon.commit("create", memories).await;
@@ -1119,27 +1108,8 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
         .commit(
             "create",
             vec![
-                json!({"op": "insert_decision", "spec": {
-                    "decision_id": "paste-decision",
-                    "object_id": "paste",
-                    "domain_id": "memory",
-                    "decision_kind": "PASTED_TEXT",
-                    "payload": {
-                        "summary": "From a user message: The staging import stopped again after the schema change, this is what the worker printed:\n```\n14:02:12 row 8841: column \"region\" is null\n```",
-                        "rationale": "{\"source\":\"memory_capture\",\"session\":\"ses\",\"message\":\"native-user-1\",\"lifetime\":\"status\",\"speaker\":\"other\"}",
-                    },
-                    "source_id": "paste-lineage",
-                    "source_revision": 1,
-                }}),
-                json!({"op": "insert_decision", "spec": {
-                    "decision_id": "rule-decision",
-                    "object_id": "rule",
-                    "domain_id": "memory",
-                    "decision_kind": "PROJECT_RULES",
-                    "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                    "source_id": "rule-lineage",
-                    "source_revision": 1,
-                }}),
+                insert("paste", "PASTED_TEXT", "From a user message: The staging import stopped again after the schema change, this is what the worker printed:\n```\n14:02:12 row 8841: column \"region\" is null\n```", "{\"source\":\"memory_capture\",\"session\":\"ses\",\"message\":\"native-user-1\",\"lifetime\":\"status\",\"speaker\":\"other\"}"),
+                insert("rule", "PROJECT_RULES", "Keep the public contract explicit.", "because rule"),
             ],
         )
         .await;
@@ -1519,15 +1489,12 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
     let created = daemon
         .commit(
             "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
+            vec![insert(
+                "rule",
+                "PROJECT_RULES",
+                "Keep the public contract explicit.",
+                "because rule",
+            )],
         )
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");

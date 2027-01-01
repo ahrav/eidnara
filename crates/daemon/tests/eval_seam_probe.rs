@@ -72,7 +72,7 @@ fn every_evaluator_seam_is_reachable_under_all_features() {
     );
     // `execute` and its halves take an `impl FnMut`, so a non-executed call names each.
     let _ = |p, k, a, c, l, b, q, d, n| execute(p, k, a, c, l, b, q, d, n, |_| {});
-    let _ = |p, k, a, c, l, b, q, d| admit_lanes(p, k, a, c, l, b, q, d, |_| {});
-    let _ = |admitted, n| select(admitted, n, |_| {});
+    let _ = |p, k, a, c, l, b, q, d, n| admit_lanes(p, k, a, c, l, b, q, d, n, |_| {});
+    let _ = |admitted| select(admitted, |_| {});
     assert_eq!(MAX_REVISION_LEAD_MS, eval_core::MAX_REVISION_LEAD_MS);
 }

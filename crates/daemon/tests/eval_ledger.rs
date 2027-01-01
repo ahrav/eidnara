@@ -84,6 +84,7 @@ fn drive(
         budget.shared(),
         query,
         dense,
+        NOW_MS,
         &mut before_phase,
     ) {
         Ok(admitted) => admitted,
@@ -98,7 +99,7 @@ fn drive(
     };
     let view = LaneView::of(&admitted);
     observe_lanes(&mut ledger, &view, &mut incarnations);
-    let outcome = select(admitted, NOW_MS, before_phase);
+    let outcome = select(admitted, before_phase);
     match &outcome {
         Ok(outcome) => observe_outcome(&mut ledger, outcome, &mut incarnations),
         Err(failure) => observe_refusal(&mut ledger, failure),

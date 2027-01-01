@@ -16,8 +16,8 @@ use retrieval::fusion::Lane;
 use retrieval::install_identity;
 use serde_json::{Value, json};
 use support::query_route::{
-    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, intent, limits, projection_identity,
-    request_budget,
+    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, insert, intent, limits,
+    projection_identity, request_budget,
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -891,7 +891,7 @@ async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
         "Trigger: a slow zeta call\nRejected strategy: retry it at once\nRejection reason: it doubles the load\nExpires at: {}",
         NOW_MS + 60_000
     );
-    let fixture = Fixture::build_with_kinds(&[
+    let fixture = Fixture::build_with(&[
         ("expired-1", "REJECTED_APPROACH", &expired),
         ("expired-2", "REJECTED_APPROACH", &expired),
         ("lasting", "REJECTED_APPROACH", &lasting),
@@ -905,18 +905,21 @@ async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
     let (_token, budget) = request_budget(10_000);
     let mut narrow = limits();
     narrow.result_rows = NonZeroUsize::MIN;
-    let answer = fixture
-        .run_at(NOW_MS, &narrow, budget.shared(), "zeta", |_| {})
-        .unwrap();
-    let served = decisions(&answer.body);
-    assert!(
-        served.len() == 1 && served.is_subset(&BTreeSet::from(["lasting", "live"])),
-        "{served:?}"
-    );
-    let answer = fixture
-        .run_at(NOW_MS, &limits(), budget.shared(), "zeta", |_| {})
-        .unwrap();
-    assert_eq!(decisions(&answer.body), BTreeSet::from(["lasting", "live"]));
+    let search = |now_ms: u64, limits: &QueryRouteLimits| {
+        let answer = fixture.run_at(now_ms, limits, budget.shared(), "zeta", |_| {});
+        answer.unwrap().body["entries"].as_array().unwrap().clone()
+    };
+    let is_expired = |entry: &Value| {
+        let decision = &entry["canonical"]["decision_object_id"];
+        decision == "expired-1" || decision == "expired-2"
+    };
+    // Before they expire the two stand ahead of the live ones; behind it the live ones keep their rows, order, positions and scores.
+    let mut entries = search(NOW_MS - 2, &limits());
+    assert!(entries[..2].iter().all(is_expired), "{entries:?}");
+    entries.retain(|entry| !is_expired(entry));
+    assert!(entries.len() >= 2, "{entries:?}");
+    assert_eq!(search(NOW_MS, &limits()), entries);
+    assert_eq!(search(NOW_MS, &narrow), entries[..1]);
     fixture.daemon.shutdown().await;
 }
 
@@ -935,7 +938,7 @@ async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() 
         "The gateway retries a zeta call once.",
     ));
     extra.push(("live-2", "NAMING", "A zeta handler ends in Handler."));
-    let fixture = Fixture::build_with_kinds(&extra).await;
+    let fixture = Fixture::build_with(&extra).await;
     let (_token, budget) = request_budget(10_000);
     let production = QueryRouteLimits::production();
     let search = |now_ms: u64| {
@@ -956,6 +959,7 @@ async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() 
     let answer = search(NOW_MS);
     assert_eq!(decisions(&answer), BTreeSet::from(["live-1", "live-2"]));
     assert_eq!(answer["truncated"], false);
+    assert_eq!(search(NOW_MS - 1), crowded, "the index keeps their rows");
 
     let stored = fixture
         .daemon
@@ -968,7 +972,7 @@ async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() 
     fixture.daemon.shutdown().await;
 }
 
-/// Only a rejected approach whose `Expires at` parses and lies at or before the request's instant is left out, whether words or an `id:` selector rank it.
+/// Only a rejected approach whose whole summary parses and whose `Expires at` lies at or before the request's instant is left out, whether words or an `id:` selector rank it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_memory_that_has_not_expired_keeps_its_row() {
     let past = rejected_approach(1);
@@ -976,12 +980,14 @@ async fn a_memory_that_has_not_expired_keeps_its_row() {
     let a_millisecond_on = rejected_approach(NOW_MS + 1);
     let in_the_future = rejected_approach(NOW_MS + 60_000);
     let unparsed = rejected_approach("next spring");
-    let fixture = Fixture::build_with_kinds(&[
+    let repeats_a_label = format!("{past}\nTrigger: zeta");
+    let fixture = Fixture::build_with(&[
         ("past", "REJECTED_APPROACH", &past),
         ("at-the-instant", "REJECTED_APPROACH", &at_the_instant),
         ("a-millisecond-on", "REJECTED_APPROACH", &a_millisecond_on),
         ("in-the-future", "REJECTED_APPROACH", &in_the_future),
         ("unparsed", "REJECTED_APPROACH", &unparsed),
+        ("repeats-a-label", "REJECTED_APPROACH", &repeats_a_label),
         ("another-category", "PROJECT_RULES", &past),
     ])
     .await;
@@ -995,6 +1001,7 @@ async fn a_memory_that_has_not_expired_keeps_its_row() {
             "a-millisecond-on",
             "another-category",
             "in-the-future",
+            "repeats-a-label",
             "unparsed"
         ])
     );
@@ -1011,6 +1018,29 @@ async fn a_memory_that_has_not_expired_keeps_its_row() {
     fixture.daemon.shutdown().await;
 }
 
+/// The contract's rule is of a memory: of two decisions with one kind and one expired text, the one of another domain keeps its row.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_text_of_another_domain_keeps_its_row() {
+    let text = rejected_approach(NOW_MS);
+    let mut fixture = Fixture::build_with(&[("memory", "REJECTED_APPROACH", &text)]).await;
+    let mut note = insert("note", "REJECTED_APPROACH", &text, "");
+    note["spec"]["domain_id"] = json!("notes");
+    let created = fixture.daemon.commit("note", vec![note]).await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    fixture.rebuild_projection();
+    let (_token, budget) = request_budget(10_000);
+    for (now_ms, expected) in [
+        (NOW_MS - 1, BTreeSet::from(["memory", "note"])),
+        (NOW_MS, BTreeSet::from(["note"])),
+    ] {
+        let answer = fixture
+            .run_at(now_ms, &limits(), budget.shared(), "zeta", |_| {})
+            .unwrap();
+        assert_eq!(decisions(&answer.body), expected);
+    }
+    fixture.daemon.shutdown().await;
+}
+
 /// The batches of one request are judged at the request's instant: these records expire a millisecond behind it, years before the test runs, so a batch that read a clock of its own would leave them out.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
@@ -1020,7 +1050,7 @@ async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
         .iter()
         .map(|object| (object.as_str(), "REJECTED_APPROACH", text.as_str()))
         .collect();
-    let fixture = Fixture::build_with_kinds(&extra).await;
+    let fixture = Fixture::build_with(&extra).await;
     let (_token, budget) = request_budget(10_000);
     let mut bounded = limits();
     bounded.validation_batch = NonZeroUsize::new(2).unwrap();
@@ -1044,9 +1074,15 @@ async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_commit_between_claim_validation_batches_refuses_the_answer() {
     let bulk: Vec<String> = (0..12).map(|n| format!("bulk{n}")).collect();
-    let extra: Vec<(&str, &str)> = bulk
+    let extra: Vec<(&str, &str, &str)> = bulk
         .iter()
-        .map(|object| (object.as_str(), "An explicit contract stays explicit."))
+        .map(|object| {
+            (
+                object.as_str(),
+                "PROJECT_RULES",
+                "An explicit contract stays explicit.",
+            )
+        })
         .collect();
     let fixture = Fixture::build_with(&extra).await;
     let query = "explicit contract";
@@ -1113,11 +1149,17 @@ async fn a_commit_between_claim_validation_batches_refuses_the_answer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_run_of_denied_claims_is_validated_in_logarithmically_many_batches() {
     let bulk: Vec<String> = (0..12).map(|n| format!("bulk{n}")).collect();
-    let mut extra: Vec<(&str, &str)> = bulk
+    let mut extra: Vec<(&str, &str, &str)> = bulk
         .iter()
-        .map(|object| (object.as_str(), "An explicit contract stays explicit."))
+        .map(|object| {
+            (
+                object.as_str(),
+                "PROJECT_RULES",
+                "An explicit contract stays explicit.",
+            )
+        })
         .collect();
-    extra.push(("keeper", "A contract."));
+    extra.push(("keeper", "PROJECT_RULES", "A contract."));
     let fixture = Fixture::build_with(&extra).await;
     // The kernel retires every matching decision but the keeper while their descriptors stay live, so revalidation admits their occurrences and claim validation denies them.
     let retired: Vec<serde_json::Value> = bulk

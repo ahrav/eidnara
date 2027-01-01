@@ -11,7 +11,8 @@
 //! `validate_for_surface` is the final-use gate: it re-judges `Current`
 //! candidates against the kernel's current policy for one surface at a fresh
 //! snapshot, so a restriction that landed after classification denies the use
-//! whatever the projection still holds.
+//! whatever the projection still holds. It asks no expiry, which
+//! `judge_selected_for_surface` alone does.
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::NonZeroUsize;
@@ -473,7 +474,7 @@ pub struct SelectedJudgement {
 
 /// `judge_selected_for_surface` reads eligibility verdicts and canonical claim facts at one kernel snapshot and classifies every selected row with those facts. A row is permitted when the kernel permits its object, revision, and artifact on `surface` and the row classifies `Current`. A row whose artifact digest fails the eligibility shape check is classified from the facts alone.
 ///
-/// `expired` answers, for the kind and the summary of a rejected approach, whether it has expired at the request's instant. A `Current` row of an expired one is judged `Stale`: the row stays in the projection and is denied here.
+/// `expired` answers, for the facts and the summary of a permitted rejected approach, whether it has expired at the request's instant. A `Current` row of an expired one is judged `Stale`: the row stays in the projection and is denied here.
 ///
 /// # Errors
 ///
@@ -487,7 +488,7 @@ pub fn judge_selected_for_surface(
     surface: Surface,
     bounds: ClaimFactBounds,
     budget: &EvalBudget,
-    expired: impl Fn(&str, &str) -> bool,
+    expired: impl Fn(&ClaimFacts, &str) -> bool,
 ) -> Result<SelectedJudgement, ClaimCandidateError> {
     let check_budget = || {
         budget
@@ -550,8 +551,8 @@ pub fn judge_selected_for_surface(
         let mut state = classify(row, row_facts);
         if state == CandidateState::Current
             && let Some(facts) = row_facts
-            && let Some(summary) = &facts.rejected_summary
-            && expired(&facts.decision.decision_kind, summary)
+            && let Some(summary) = &facts.rejected_approach_summary
+            && expired(facts, summary)
         {
             state = CandidateState::Stale;
         }
