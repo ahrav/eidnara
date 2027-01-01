@@ -29,7 +29,7 @@ use super::workspaces::{missing, parsed, rows};
 pub const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 
@@ -1340,9 +1340,11 @@ async fn first_pass(daemon: &FixtureProcess, project: &Path, person: &str) -> St
 
 /// A sentence that a person typed stands in the first block of another session of hers under the first root. Behind the
 /// import her new name's session under the second has no line of it, and a Read and a search there find it, labeled as a
-/// statement that the seeding mode wrote there is.
+/// statement that the seeding mode wrote there is. Work that was ended, in the form that capture keeps its record, is
+/// read `outdated` there.
 ///
-/// Rejects an import that carries the approval of a sentence, and one that stores a memory which no search finds.
+/// Rejects an import that carries the approval of a sentence, one that stores a memory which no search finds, and one
+/// that loses the record of an end.
 #[tokio::test]
 async fn an_imported_record_reads_as_a_seeded_statement_does() {
     let roots = roots();
@@ -1351,31 +1353,39 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
     let daemons = [from, opened(to).await];
     let project = unmapped_root(SUBJECT);
     capture_one_and_leave_one(&daemons[0], &project, "alice", CAPTURED, None).await;
+    let seed = |root: &Path, author: &str, memory: Value| {
+        std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
+        let statement = json!({"workspace": SUBJECT, "author": author, "own": true,
+            "write": {"put": {"name": "seeded", "memory": memory}}});
+        let (status, stdout, stderr) =
+            ended(gateway_command(root, &["--seed", &statement.to_string()]));
+        assert_eq!(status, 0, "{stderr}");
+        printed(&stdout)["object_id"].as_str().unwrap().to_owned()
+    };
+    let mut plan = text("User stated: Next, paint the boathouse.");
+    plan["lineage"] = json!("memory_capture");
+    let end = json!({"memory": "mem_1", "session": "s2"});
+    let record = json!({"source": "memory_capture", "lifetime": "current_work", "ended_by": end});
+    plan["rationale"] = json!(record.to_string());
+    let plan = seed(&roots.from, "alice", plan);
     let source = first_pass(&daemons[0], &project, "alice").await;
     assert!(source.contains(CAPTURED), "{source}");
     let file = exported(&roots.from, &NAMED, &roots.file);
     let imported = import_in(&roots.to, &roots.file, &["alice=ada"]);
-    assert_eq!(imported, done([1, 1, 1], 0));
+    assert_eq!(imported, done([2, 2, 2], 0));
     let target = first_pass(&daemons[1], &project, "ada").await;
     assert!(!target.contains(CAPTURED), "{target}");
 
-    std::fs::write(roots.to.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    let statement = json!({"workspace": SUBJECT, "author": "ada", "own": true,
-        "write": {"put": {"name": "seeded", "memory": text("The staging lantern is lit.")}}});
-    let (status, stdout, stderr) = ended(gateway_command(
-        &roots.to,
-        &["--seed", &statement.to_string()],
-    ));
-    assert_eq!(status, 0, "{stderr}");
+    let seeded = seed(&roots.to, "ada", text("The staging lantern is lit."));
     let key = revisions(&file)[0]["object_id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let seeded = printed(&stdout)["object_id"].as_str().unwrap().to_owned();
-    let keys = [key.clone(), seeded].map(|key| (key, 1));
-    let [read, seeded] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
-        panic!("not two answers");
+    let keys = [key.clone(), seeded, plan].map(|key| (key, 1));
+    let [read, seeded, plan] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
+        panic!("not three answers");
     };
+    assert_eq!(plan["provenance"]["label"], "outdated", "{plan}");
     assert!(
         read["content"]["summary"]
             .as_str()
@@ -1851,13 +1861,19 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 }
 
 /// The records that capture keeps of three memories name one another and a memory that the file lacks, in each form of its
-/// writers. Behind an import under another id each name is the new key, by which the memory that contests the first is read,
-/// and nothing else is changed: no session, message or evidence that is named as a memory is, no number that no value tree
-/// holds, no first of a member that stands twice, no reason of an agent that revised a captured memory, and no record of a
-/// memory that capture did not write. A second run changes no row. A later sentence that replaces the first retires its note.
+/// writers; the id of the one that the file lacks is one that JSON writes with an escape, and one name stands behind a text
+/// with a letter of two bytes. Behind an import under another id each name is the new key, by which the memory that contests
+/// the first is read, and nothing else is changed: no session, message or evidence that is named as a memory is, no number
+/// that no value tree holds, no first of a member that stands twice, no member of another shape than its writers give it (a
+/// number or `null` where a name belongs, a text where a list or an object does, a list where an object does), no reason of
+/// an agent that revised a captured memory, and no record of a memory that capture did not write. A second run changes no
+/// row. A later sentence that replaces the first retires its note. Under the file's own id each record stands as the file
+/// has it.
 ///
 /// Rejects an import that leaves these names as they are: the statement then reads as one that nobody contests, and its
-/// note outlives it.
+/// note outlives it. Rejects one that ends at a member of another shape, which stores nothing of such a file; one that makes
+/// a name's key of its JSON text, where the memory's own is made of its id; one that counts a name's place in letters; and
+/// one that gives the names anew under the workspace that the file was written from, where each memory keeps its key.
 #[tokio::test]
 async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     let roots = roots();
@@ -1870,9 +1886,9 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
         let records = [
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report")), "replaces_observation": {"recorded_seq": 3}}),
-            json!({"source": source, "session": session, "contests": [key("said"), " ", key("absent")], "citation_evidence": ["note"]}),
-            json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
-            json!({"source": source, "session": session, "changed_by": {"effect": "moot"}}),
+            json!({"source": source, "session": session, "contests": [key("said"), " ", key("ab\\sent")], "citation_evidence": ["note"]}),
+            json!({"source": source, "session": session, "lead": "n\u{e9}e", "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
+            json!({"source": source, "session": session, "changed_by": {"effect": "moot"}, "restates": 7, "typed_before": null, "contests": "said", "contested_by": ["said"], "ended_by": "said"}),
             json!({"session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
@@ -1921,6 +1937,11 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         count(&roots.to, &format!("{ended}'{}'", key(id)))
     };
     assert_eq!(["said", "note", "report"].map(ended), [1, 1, 0]);
+
+    let own = import_in(&roots.to, &roots.file, &["alice=ada"]);
+    assert_eq!(own, done([8, 8, 8], 0));
+    let held = ids.map(|id| payload(&roots.to, id)["rationale"].clone());
+    assert_eq!(json!(held), json!(records(&str::to_owned)));
     daemon.shutdown();
 }
 

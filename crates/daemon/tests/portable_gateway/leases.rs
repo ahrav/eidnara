@@ -17,9 +17,10 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
+use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
-use super::memory_off::{end, user_tier};
+use super::memory_off::{checkout, end, user_tier};
 use super::reach::{reach_of, without_id};
 use super::support::direct_host::request_json;
 use super::support::in_process_host::Host as InProcess;
@@ -145,26 +146,27 @@ impl Host {
         self.word(result_of(&work.work_id, &output)).await
     }
 
-    /// The key and the summary of each result of a Find of `query`, as a Read of its pair answers it.
-    async fn found(&self, query: &str) -> Vec<(String, String)> {
+    /// The key, the revision and the summary of each result of a Find of `query`, as a Read of its pair answers it.
+    async fn found(&self, query: &str) -> Vec<(String, u64, String)> {
         let request = find_request(&self.handle, query, 32);
         let found = json!(self.gateway.find(&request, Received::now()).await);
         assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
         let mut read = Vec::new();
         for result in found["results"].as_array().unwrap() {
             let key = result["key"].as_str().unwrap();
-            let request = read_request(&self.handle, key, 1);
+            let revision = result["revision"].as_u64().expect("a result's revision");
+            let request = read_request(&self.handle, key, revision);
             let answer = json!(self.gateway.read(&request, Instant::now()).await);
             let summary = answer["content"]["summary"].as_str();
             let summary = summary.unwrap_or_else(|| panic!("no content: {answer}"));
-            read.push((key.to_owned(), summary.to_owned()));
+            read.push((key.to_owned(), revision, summary.to_owned()));
         }
         read
     }
 
     async fn summaries(&self, query: &str) -> Vec<String> {
         let found = self.found(query).await.into_iter();
-        found.map(|(_, summary)| summary).collect()
+        found.map(|(_, _, summary)| summary).collect()
     }
 }
 
@@ -403,10 +405,10 @@ async fn an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins
         let mut records = Vec::new();
         for query in ["delta", "4321"] {
             let found = host.found(query).await;
-            let [(key, _)] = &found[..] else {
+            let [(key, revision, _)] = &found[..] else {
                 panic!("not one record of {query}: {found:?}");
             };
-            let request = read_request(&host.handle, key, 1);
+            let request = read_request(&host.handle, key, *revision);
             let read = host.gateway.read(&request, Instant::now()).await;
             records.push((json!(read), admission(&root, key)));
         }
@@ -496,6 +498,47 @@ async fn an_offer_that_met_a_full_queue_is_sent_again_and_queues_each_part_once(
     assert_eq!(sources(&host.work().await), [KITE, LAMP]);
 }
 
+/// An `offer` that answered `unavailable` ahead of its binding's `reach` is sent again behind the `reached` with the
+/// `source` of each part of `assistant` stated, since the same `offer` unchanged is refused there and takes nothing in.
+/// It is `accepted` whether the first send took the part in, as it did the first of the two, or not, as the second, and
+/// each part is one source: none is held twice, and none is refused as one that was used before.
+#[tokio::test]
+async fn an_offer_sent_again_behind_a_reach_states_its_sources_and_queues_each_part_once() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let other = Host::bind(&daemon, ["ws-alpha", "p-1", "s-2"]).await;
+    let filler = [("a-first", "user", "beta")];
+    assert_eq!(other.offer(&filler).await, "accepted");
+    fill(&root, 1_022, None);
+    let mut bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    bind.sources.push("notes".to_owned());
+    bind.operations.push("reach".to_owned());
+    let mut host = Host::on(daemon.gateway(), &bind).await;
+    let parts = [("a-kite", "assistant", KITE), ("a-lamp", "assistant", LAMP)];
+    let own = || {
+        let rows = queued(&root).into_iter();
+        let own = rows.filter(|(_, text, _)| [KITE, LAMP].contains(&text.as_str()));
+        own.map(|(role, text, _)| (role, text)).collect::<Vec<_>>()
+    };
+    let [kite, lamp] = [KITE, LAMP].map(|text| ("assistant".to_owned(), text.to_owned()));
+    assert_eq!(host.offer(&parts).await, "unavailable");
+    assert_eq!(own(), std::slice::from_ref(&kite));
+    make_room(&root);
+    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
+    let reached = json!(host.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    let refused = json!({"refusal": "unsupported_use"});
+    assert_eq!(host.answer(offer_of(&parts)).await, refused);
+    assert_eq!(own(), std::slice::from_ref(&kite));
+    let mut stated = offer_of(&parts);
+    for part in stated["offer"]["parts"].as_array_mut().unwrap() {
+        part["source"] = json!("memory");
+    }
+    assert_eq!(host.word(stated).await, "accepted");
+    assert_eq!(own(), [kite, lamp]);
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+}
+
 /// With 8,192 sources waiting under other projects, an `offer` answers `unavailable` and nothing beside the word, and so
 /// tells nothing of them; `idle` is all that a `work` says. Once there is room the same `offer` is `accepted`.
 #[tokio::test]
@@ -538,7 +581,7 @@ async fn a_part_handed_in_again_behind_a_restart_makes_no_second_row_and_no_seco
     end(&daemon, host.gateway).await;
     let host = Host::bind(&daemon, names).await;
     let statement = host.found("delta").await;
-    let [(_, summary)] = &statement[..] else {
+    let [(_, _, summary)] = &statement[..] else {
         panic!("not one statement: {statement:?}");
     };
     assert_eq!(*summary, stated(KITE));
@@ -814,6 +857,70 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
             kept.push(first);
         }
         kept.push(second);
+    }
+}
+
+/// An `end` takes back nothing that was handed in or leased ahead of it. A part of `user` that waits at the `end` of the
+/// binding's one alias is the next piece of that binding, and the lease of that piece, which stands at the `end` of the
+/// whole binding, is settled by a `result` on a new binding of the same names. That binding has reached nothing, and
+/// takes a part of `assistant` that names no source.
+#[tokio::test]
+async fn an_end_takes_back_no_waiting_part_and_no_standing_lease() {
+    let daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let mut bind = bind_of(names);
+    bind.sources.push("notes".to_owned());
+    bind.operations.extend(["reach", "end"].map(str::to_owned));
+    let mut host = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
+    let reached = json!(host.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let ended = host.gateway.end(&end_request(&host.handle, Some("notes")));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    // As the serving loop does ahead of its next line, so the part outlives the close of the alias's route.
+    host.gateway.close_ended().await;
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    let gone = daemon.ended_connections().await;
+    let ended = host.gateway.end(&end_request(&host.handle, None));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    host.gateway.close_ended().await;
+    // The lease outlives the first binding's connection, which the daemon has given up by now.
+    daemon.await_ended_connections(gone + 1).await;
+    let second = Host::bind(&daemon, names).await;
+    assert_eq!(second.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(second.summaries("delta").await, [stated(KITE)]);
+    // The first binding's `reach` marks that binding alone: one of the same names that has reached nothing takes the part.
+    let unnamed = [("a-lamp", "assistant", LAMP)];
+    assert_eq!(second.offer(&unnamed).await, "accepted");
+}
+
+/// A part that waits is worked by a binding of the same `workspace` id mapped alike, with its principal and host session,
+/// and by no other. A binding of the same id whose Bind maps an existing project, where the first mapped none, is given
+/// `idle`; so is one of another id that maps the first one's project, though the two have one workspace identity, since
+/// the session that the gateway binds is of the id. The control of each is a new binding as the first was.
+#[tokio::test]
+async fn a_waiting_part_is_worked_under_its_workspace_id_mapped_alike_alone() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "project");
+    let bind = |id: &str, session: &str, is_mapped: bool| {
+        let mut bind = bind_of([id, "p-1", session]);
+        bind.directory = is_mapped.then(|| project.to_str().unwrap().to_owned());
+        bind.existing_project = is_mapped;
+        bind
+    };
+    for (session, first, other) in [
+        ("s-1", ("ws-alpha", false), ("ws-alpha", true)),
+        ("s-2", ("ws-one", true), ("ws-two", true)),
+    ] {
+        let first = bind(first.0, session, first.1);
+        let host = Host::on(daemon.gateway(), &first).await;
+        assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+        let other = Host::on(daemon.gateway(), &bind(other.0, session, other.1)).await;
+        assert_eq!(other.word(work()).await, "idle", "{session}");
+        let alike = Host::on(daemon.gateway(), &first).await;
+        assert_eq!(sources(&alike.work().await), [KITE], "{session}");
     }
 }
 
