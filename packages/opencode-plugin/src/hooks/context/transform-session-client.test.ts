@@ -1006,9 +1006,20 @@ describe("transform session client over plain data", () => {
 
     // Behind the daemon's refusal the pass looks at what was served last, and that look can fail or begin again. Rejects a
     // client that tells of the look's failure alone, and one that asks for the anchors, or sends a pass, once more.
-    it("tells of the daemon's refusal where the look at what was served last fails or begins anew", async () => {
+    it.each([
+        [
+            "refusal",
+            new HostCallError("terminal", "not open on this route", "session_unresolved"),
+            { sessionUnresolved: "not open on this route" },
+        ],
+        [
+            "silence",
+            new HostCallError("outcome_unknown", "no answer", "request_deadline"),
+            { gotNoAnswer: true },
+        ],
+    ] as const)("tells of the daemon's %s where the look at what was served last fails or begins anew", async (_what, error, member) => {
         const refusal: Reply = () => {
-            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+            throw error;
         };
         const isSmall = (value: unknown) => (value as { text: string }).text === "cut";
         for (const edit of ["a duplicate id", "a window that ends elsewhere"]) {
@@ -1036,11 +1047,7 @@ describe("transform session client over plain data", () => {
                     : { id: "m2", text: "cut" };
             expect([edit, await run()]).toEqual([
                 edit,
-                {
-                    kind: "declined",
-                    servedLastApplied: false,
-                    sessionUnresolved: "not open on this route",
-                },
+                { kind: "declined", servedLastApplied: false, ...member },
             ]);
             expect(host.published).toHaveLength(published);
             const called = transport.calls.map(({ method }) => method);
@@ -4258,6 +4265,9 @@ describe("a request that the daemon does not answer", () => {
         looks.push(unanswered, unanswered);
         expect(await send()).toEqual(said);
         expect(await send({ summarizes: true })).toEqual(bare);
+        // So is a question that the adapter asks ahead of the pass, as on the folder of a session.
+        const preflight = async () => unanswered({}) as never;
+        expect(await send({ preflight })).toEqual(said);
         const warm = lone(longHost(9), NOW, true);
         warm.looks.push(page);
         warm.passes.push(foldReply(null), unanswered);

@@ -1872,7 +1872,8 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or is there and gave no answer, the notice about the
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or is there and
+  gave no answer, the notice about the
   project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
   fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,

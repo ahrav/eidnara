@@ -3492,7 +3492,7 @@ export function createTransformSessionClient(
                 const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
                 const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                if (error instanceof PassDeclined ? error.gotNoAnswer : gotNoAnswer(error))
+                if (refusal instanceof PassDeclined ? refusal.gotNoAnswer : gotNoAnswer(refusal))
                     deliveries.outcome = { ...deliveries.outcome, gotNoAnswer: true };
                 else if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
