@@ -118,7 +118,11 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
                     }
                     if (!name || isHanded[tool]) return null;
                     isHanded[tool] = true;
-                    const call = { id: `toolu_${tool}`, name, input: tool === "task" ? handed : input };
+                    const call = {
+                        id: `toolu_${tool}`,
+                        name,
+                        input: tool === "task" ? handed : input,
+                    };
                     return {
                         content: [{ type: "tool_use", ...call }],
                         stop_reason: "tool_use" as const,
@@ -138,12 +142,14 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
                 const isIn = (place: string) => files.some((file) => file.includes(place));
                 return { files, row: isIn("/store.db"), source: isIn("/artifacts/objects/") };
             };
-            // The turn behind the read is stored and captured, so its pass, which offers the read too, was.
+            // The turn behind the read is stored and captured, so its pass, which offers what this session read or was told, was.
             expect(placesOf("close the session")).toMatchObject({ row: true, source: true });
             const isKept = listed.length === 0;
             const planted = placesOf(PLANTED);
             expect(planted).toMatchObject({ row: isKept, source: isKept });
             expect(planted.files.length > 0, planted.files.join("\n")).toBe(isKept);
+            // No report repeats this line of the read, so it stands only where the reader's own session stored it.
+            expect(placesOf(`made line ${PLANTED_AT - 1}`).row).toBe(isKept);
         } finally {
             await h.dispose();
         }
