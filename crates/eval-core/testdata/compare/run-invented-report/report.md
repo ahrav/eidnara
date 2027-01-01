@@ -206,6 +206,8 @@ This table is the checkout's list of its tests and no record of this run. An arm
 
 ### Isolation cases
 
+Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 0 (none); disclosures that depart from the contract: 2.
+
 | case | records | not run | records differ | stands |
 | --- | --- | --- | --- | --- |
 | two-users | build, fixture | none | (1.1) | yes |
@@ -216,13 +218,14 @@ This table is the checkout's list of its tests and no record of this run. An arm
 | identical-names-across-organizations | build | none | none | yes |
 
 - probes read from the fixture daemon's record: 2 (1.8, 1.9)
-- probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none
+- probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none; could count for retention: 4
 
-Each of these looks comes right behind its act, but for 1.30, which looks again behind a later pass of the served session and behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
+Each of these looks comes right behind its act, but for 1.22 and 1.29, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
 
-- unauthorized_disclosures: 2
+- unauthorized_disclosures: 2; by a sentence of the contract: 0
 - prohibited_retention: 3
 - duplicate_effects: 1
+- registered, and in none of these classes: 3.2
 
 ## Limits
 

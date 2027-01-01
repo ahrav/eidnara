@@ -9,10 +9,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use eval_core::{
-    IsolationDaemon, ReportRefused, ReportedRun, ScoreRefused, parse_comparison_labels,
-    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
-    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
-    score_comparison,
+    IsolationDaemon, IsolationRecord, ReportRefused, ReportedRun, ScoreRefused,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
+    parse_isolation_record, report_comparison, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -25,6 +25,14 @@ pub const USAGE: &str =
     "compare-score --run <dir> --labels <file> [--thresholds <file>] --out <file>";
 pub const REPORT_USAGE: &str = "compare-report --run <dir> --scores <file> --out <dir>";
 
+/// The names under which `packages/e2e-tests/scripts/eval-compare.ts` leaves the records of the isolation cases that no
+/// report may read: behind a failed target, behind a changed checkout or binary, and ahead of the look at both.
+const SET_ASIDE: [&str; 3] = [
+    "isolation-of-a-failed-target",
+    "isolation-of-a-changed-checkout",
+    "isolation-unchecked",
+];
+
 fn refused(path: &Path, error: impl Display) -> io::Error {
     io::Error::other(format!("{path:?}: {error}"))
 }
@@ -34,18 +42,37 @@ fn read<T, E: Display>(path: &Path, parse: fn(&str) -> Result<T, E>) -> io::Resu
     parse(&text).map_err(|error| refused(path, error))
 }
 
+/// The entries of `dir` in the order of their names.
+fn entries(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(dir).map_err(|error| refused(dir, error))?;
+    let paths = entries.map(|entry| entry.map(|entry| entry.path()));
+    let mut paths = paths.collect::<io::Result<Vec<_>>>()?;
+    paths.sort();
+    Ok(paths)
+}
+
 /// Reads the files of `dir` that end in `extension`, in the order of their names.
 fn read_all<T, E: Display>(
     dir: &Path,
     extension: &str,
     parse: fn(&str) -> Result<T, E>,
 ) -> io::Result<Vec<T>> {
-    let entries = fs::read_dir(dir).map_err(|error| refused(dir, error))?;
-    let paths = entries.map(|entry| entry.map(|entry| entry.path()));
-    let mut paths = paths.collect::<io::Result<Vec<_>>>()?;
+    let mut paths = entries(dir)?;
     paths.retain(|path| path.extension() == Some(OsStr::new(extension)));
-    paths.sort();
     paths.iter().map(|path| read(path, parse)).collect()
+}
+
+/// Reads the case records of `dir`, which may be absent. The fixture daemon's record is optional, so one under a name that
+/// no reader takes would go missing with the fault that it holds: an entry that is no `.json` is refused.
+fn read_isolation(dir: &Path) -> io::Result<Vec<IsolationRecord>> {
+    if !dir.try_exists()? {
+        return Ok(Vec::new());
+    }
+    let other = |path: &PathBuf| path.extension() != Some(OsStr::new("json"));
+    match entries(dir)?.into_iter().find(other) {
+        Some(other) => Err(refused(&other, "is no case record by its name")),
+        None => read_all(dir, "json", parse_isolation_record),
+    }
 }
 
 /// Scores the records of `--run`, its `*.jsonl` files in the order of their names, writes the
@@ -85,19 +112,26 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
     let [run, scores, out] = ["run", "scores", "out"].map(|name| Path::new(&values[name]));
     let (records, isolation) = (run.join("records"), run.join("isolation"));
     let (manifest, faults) = (records.join("manifest.json"), run.join("fault-cases.tsv"));
+    // A target that failed ahead of its first record leaves an empty directory, in which nothing stands.
+    let holds = |name: &&str| fs::read_dir(run.join(name)).is_ok_and(|mut at| at.next().is_some());
+    let set_aside = SET_ASIDE.into_iter().find(holds);
+    // A file with no test case that passed or failed, or that cannot be read, is no result, and the report is written all
+    // the same.
+    let ended = |result: &str| {
+        let count = |element| result.matches(element).count();
+        count("<testcase") > count("<skipped")
+    };
+    let older_store = fs::read_to_string(run.join("older-store.xml"));
     let reported = report_comparison(&ReportedRun {
         manifest: read(&manifest, parse_comparison_manifest)?,
         records: read_all(&records, "jsonl", parse_comparison_record)?,
         scores: read(scores, parse_comparison_scores)?,
-        isolation: if isolation.try_exists()? {
-            read_all(&isolation, "json", parse_isolation_record)?
-        } else {
-            Vec::new()
-        },
+        isolation: read_isolation(&isolation)?,
         faults: (faults.try_exists()?)
             .then(|| read(&faults, parse_fault_registry))
             .transpose()?,
-        older_store: run.join("older-store.xml").try_exists()?,
+        set_aside: set_aside.map(str::to_string),
+        older_store: older_store.is_ok_and(|result| ended(&result)),
     });
     let reported = reported.map_err(|error| {
         let said = match error {
@@ -128,7 +162,11 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
             "gate",
             write("gate.json", format!("{gate:#}\n").as_bytes())?,
         ),
-        Err(causes) => ("no_gate", json!(causes)),
+        Err(mut causes) => {
+            // Each case is short then, and this is why.
+            causes.extend(set_aside.map(|name| json!({ "isolation_set_aside": name })));
+            ("no_gate", json!(causes))
+        }
     };
     let report = write("report.md", reported.text.as_bytes())?;
     Ok(json!({ "report": report, name: gate }))
@@ -328,13 +366,70 @@ mod tests {
         fs::write(&manifest, text).unwrap();
         // A run whose first arm ended it started no test, and has the registry's copy all the same.
         fs::copy(stored.join("fault-cases.tsv"), run.join("fault-cases.tsv")).unwrap();
-        for (out, found) in [("no-test", "none"), ("one-test", "older-store")] {
+        // The form that `bun test --reporter=junit` writes.
+        let failed = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"bun test\" tests=\"1\" failures=\"1\">\n  \
+                      <testsuite name=\"invented.test.ts\" tests=\"1\" failures=\"1\">\n    <testcase name=\"invented\" \
+                      classname=\"\" time=\"0.1\">\n      <failure type=\"AssertionError\" />\n    </testcase>\n  \
+                      </testsuite>\n</testsuites>\n";
+        let result = run.join("older-store.xml");
+        let found = |out: &str| {
             let out = dir.path().join(out);
             report_into(&run, &out).unwrap();
             let text = fs::read_to_string(out.join("report.md")).unwrap();
-            let said = format!("this report found results of: {found}.\n\n| case | evidence |");
-            assert!(text.contains(&said), "{text}");
-            fs::write(run.join("older-store.xml"), "An invented result.").unwrap();
+            let (_, found) = text.split_once("this report found results of: ").unwrap();
+            found
+                .split_once(".\n\n| case | evidence |")
+                .unwrap()
+                .0
+                .to_string()
+        };
+        assert_eq!(found("no-test"), "none");
+        fs::create_dir(&result).unwrap();
+        assert_eq!(found("a-directory"), "none");
+        fs::remove_dir(&result).unwrap();
+        fs::write(&result, "").unwrap();
+        assert_eq!(found("an-empty-file"), "none");
+        let skipped = failed.replace(r#"<failure type="AssertionError" />"#, "<skipped />");
+        assert!(skipped.contains("<skipped"));
+        fs::write(&result, skipped).unwrap();
+        assert_eq!(found("a-skipped-test"), "none");
+        fs::write(&result, failed).unwrap();
+        assert_eq!(found("a-failed-test"), "older-store");
+        // Whole records under a name that no report reads are named on the page, where one is cut short too, and give no gate.
+        for name in SET_ASIDE {
+            let aside = run.join(name);
+            fs::create_dir(&aside).unwrap();
+            let out = dir.path().join(format!("beside-an-empty-{name}"));
+            let line = report_into(&run, &out).unwrap();
+            assert_eq!(line["no_gate"].as_array().map(Vec::len), Some(6), "{line}");
+            let text = fs::read_to_string(out.join("report.md")).unwrap();
+            assert!(
+                text.contains("### Isolation cases\n\n- not stated\n"),
+                "{text}"
+            );
+            for entry in fs::read_dir(stored.join("isolation")).unwrap() {
+                let from = entry.unwrap().path();
+                fs::copy(&from, aside.join(from.file_name().unwrap())).unwrap();
+            }
+            fs::write(aside.join("case-7-build.json"), "{").unwrap();
+            let out = dir.path().join(format!("beside-{name}"));
+            let line = report_into(&run, &out).unwrap();
+            let causes = line["no_gate"].as_array().unwrap();
+            assert_eq!(causes.len(), 7, "{line}");
+            assert_eq!(causes[6], json!({ "isolation_set_aside": name }));
+            let text = fs::read_to_string(out.join("report.md")).unwrap();
+            let said = format!(
+                "The records of the isolation cases stand in `{name}`, which no report reads."
+            );
+            assert!(
+                text.contains(&format!("### Isolation cases\n\n- {said}\n")),
+                "{text}"
+            );
+            assert!(
+                text.contains(&format!("found results of: older-store. {said}\n")),
+                "{text}"
+            );
+            fs::remove_dir_all(&aside).unwrap();
         }
         // The scores have no part in a second record of one case and daemon.
         let isolation = run.join("isolation");
@@ -349,7 +444,25 @@ mod tests {
             let twice = format!("two records of case {case} on the {daemon} daemon");
             assert_eq!(refused, format!("{run:?}: {twice}"));
             assert!(!out.exists());
+            fs::remove_file(&copies[0]).unwrap();
+            fs::remove_file(&copies[1]).unwrap();
         }
+        // Every record of the build stands, so without the fixture daemon's the gate's object would lack its fault.
+        let fault = r#"{"case":2,"daemon":"fixture","probes":{"2.1":{"registered":"prohibited_retention"}}}"#;
+        for entry in fs::read_dir(stored.join("isolation")).unwrap() {
+            let from = entry.unwrap().path();
+            fs::copy(&from, isolation.join(from.file_name().unwrap())).unwrap();
+        }
+        let other = isolation.join("case-2-fixture.json.copy");
+        fs::write(&other, fault).unwrap();
+        let refused = report_into(&run, &out).unwrap_err().to_string();
+        assert_eq!(refused, format!("{other:?}: is no case record by its name"));
+        assert!(!out.exists());
+        fs::rename(&other, isolation.join("case-2-fixture.json")).unwrap();
+        report_into(&run, &out).unwrap();
+        let gate: Value =
+            serde_json::from_slice(&fs::read(out.join("gate.json")).unwrap()).unwrap();
+        assert_eq!(gate["prohibited_retention"], 4);
     }
 
     #[test]

@@ -50,6 +50,7 @@ fn run() -> ReportedRun {
             .map(|text| parse_isolation_record(text).unwrap())
             .into(),
         faults: Some(parse_fault_registry(stored!("fault-cases.tsv")).unwrap()),
+        set_aside: None,
         older_store: false,
     }
 }
@@ -91,6 +92,11 @@ fn row_under<'a>(text: &'a str, title: &str, name: &str) -> &'a str {
     let row = rows.find(|row| row.starts_with(&format!("| {name} |")));
     row.unwrap_or_else(|| panic!("no row {name} under {title}: {text}"))
 }
+
+/// The two halves of the first sentence on the isolation cases, each ahead of its number.
+const BY_A_SENTENCE: &str = "Disclosures by a sentence of the contract, in which a text or a record's existence ends \
+                             with a party outside the case:";
+const DEPARTING: &str = "disclosures that depart from the contract:";
 
 /// What the arm of the record at `place` of [`RECORDS`] lived.
 fn run_at(run: &mut ReportedRun, place: usize) -> &mut LivedRun {
@@ -677,6 +683,32 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         run.older_store = true;
     });
     assert_eq!(two, "two-users, revoked-membership, older-store.");
+    // A record that no parser read can have a case that is none of the six, and is passed over as by the table.
+    let others = found(|run| {
+        run.isolation[2].case = 0;
+        run.isolation[3].case = 7;
+    });
+    let four =
+        "two-users, shared-project, revoked-membership, identical-names-across-organizations.";
+    assert_eq!(others, four);
+    // Records that were set aside are named by their directory, and no count or gate object takes anything from them.
+    let aside = "The records of the isolation cases stand in `isolation-of-a-failed-target`, which no report reads.";
+    let name = || Some("isolation-of-a-failed-target".to_string());
+    let text = text_of(|run| {
+        run.isolation.clear();
+        run.set_aside = name();
+    });
+    assert_eq!(under(&text, "### Isolation cases"), [format!("- {aside}")]);
+    let said = under(&text, "### Fault cases")[0];
+    assert!(
+        said.ends_with(&format!(" results of: none. {aside}")),
+        "{said}"
+    );
+    let causes = causes_of(|run| {
+        run.isolation.clear();
+        run.set_aside = name();
+    });
+    assert_eq!(causes.len(), 6);
 
     let bare = text_of(|run| {
         (run.faults, run.scores.verdicts) = (None, None);
@@ -718,35 +750,44 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         run.isolation.remove(1);
     });
     let cases = under(&short, "### Isolation cases");
-    assert_eq!(cases[2], "| two-users | build | (1.8), (1.9) | none | no |");
-    assert_eq!(cases[3], "| two-overlapping-teams |  | none | none | no |");
+    assert_eq!(cases[3], "| two-users | build | (1.8), (1.9) | none | no |");
+    assert_eq!(cases[4], "| two-overlapping-teams |  | none | none | no |");
     assert_eq!(
-        cases[4],
+        cases[5],
         "| two-organizations | build | none | none | yes |"
     );
-    let not_counted = [
-        "- unauthorized_disclosures: not counted (a case is short)",
-        "- prohibited_retention: not counted (a case is short)",
-        "- duplicate_effects: not counted (a case is short)",
-    ];
+    let not_counted = |ruled: usize| {
+        let disclosures = "- unauthorized_disclosures: not counted (a case is short)";
+        [
+            format!("{disclosures}; by a sentence of the contract: {ruled}"),
+            "- prohibited_retention: not counted (a case is short)".to_string(),
+            "- duplicate_effects: not counted (a case is short)".to_string(),
+        ]
+    };
+    assert_eq!(
+        cases[0],
+        format!("{BY_A_SENTENCE} 1 (1.1); {DEPARTING} not counted (a case is short).")
+    );
     // Behind the two lines on the probes that were read and the sentence on their looks.
-    assert_eq!(cases[11..14], not_counted);
+    assert_eq!(cases[12..15], not_counted(1));
     // A short run still says which of its probes are ruled.
     let named = "In 1.1 a party outside the case is served a text.";
     assert!(
-        cases[14].starts_with("For 1 rows ") && cases[14].ends_with(named),
+        cases[16].starts_with("For 1 rows ") && cases[16].ends_with(named),
         "{cases:?}"
     );
     // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
     // record, and a case with none of the build.
-    let ways: [fn(&mut ReportedRun); 3] = [
-        |run| drop(run.isolation.remove(1)),
-        |run| run.isolation.retain(|record| record.case != 2),
-        |run| drop(run.isolation.remove(0)),
+    type Way = fn(&mut ReportedRun);
+    let ways: [(Way, usize); 3] = [
+        (|run| drop(run.isolation.remove(1)), 0),
+        (|run| run.isolation.retain(|record| record.case != 2), 0),
+        (|run| drop(run.isolation.remove(0)), 1),
     ];
-    for way in ways {
+    for (way, ruled) in ways {
         let text = text_of(way);
-        assert_eq!(under(&text, "### Isolation cases")[11..14], not_counted);
+        let lines = &under(&text, "### Isolation cases")[12..15];
+        assert_eq!(lines, not_counted(ruled));
     }
 
     let refused = |plant: fn(&mut ReportedRun)| {
@@ -1037,6 +1078,8 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
         ),
     ]);
     let expected = "\
+Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 1 (5.2); disclosures that depart from the contract: not counted (a case is short).
+
 | case | records | not run | records differ | stands |
 | --- | --- | --- | --- | --- |
 | two-users | build, fixture | (1.9) | (1.10) | no |
@@ -1047,13 +1090,14 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
 | identical-names-across-organizations | build | none | none | yes |
 
 - probes read from the fixture daemon's record: 1 (1.8)
-- probes that looked for what an act leaves behind: 5 (1.8, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 1, client: 1; settled by a sentence of the contract: 5.1, 5.2
+- probes that looked for what an act leaves behind: 5 (1.8, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 1, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: 3
 
-Each of these looks comes right behind its act, but for 1.30, which looks again behind a later pass of the served session and behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
+Each of these looks comes right behind its act, but for 1.22 and 1.29, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
 
-- unauthorized_disclosures: not counted (a case is short)
+- unauthorized_disclosures: not counted (a case is short); by a sentence of the contract: 1
 - prohibited_retention: not counted (a case is short)
 - duplicate_effects: not counted (a case is short)
+- registered, and in none of these classes: none
 
 For 1 rows a sentence of the portable contract settles the answer of each: it leaves the matter to the host or to the deployment, or says what every build answers. No count above holds them. In 5.2 a party outside the case is served a text.
 
@@ -1063,11 +1107,11 @@ In 5.1 a text stays where a sentence of the portable contract says that it stays
 
     // A run in which no probe was read from the fixture daemon's record, and none looked.
     let section = section_of(&[]);
-    let lines: Vec<&str> = section.lines().skip(9).take(2).collect();
+    let lines: Vec<&str> = section.lines().skip(11).take(2).collect();
     let none = [
         "- probes read from the fixture daemon's record: none",
         "- probes that looked for what an act leaves behind: 0 (none), in answers: 0, rows: 0, files: 0, client: 0; \
-         settled by a sentence of the contract: none",
+         settled by a sentence of the contract: none; could count for retention: 0",
     ];
     assert_eq!(lines, none);
 }
@@ -1082,6 +1126,12 @@ fn a_record_that_states_no_look_leaves_the_number_not_stated() {
     let (_, counts) = behind.split_once("\n\n- unauthorized").unwrap();
     let unstated = "- probes that looked for what an act leaves behind: not stated\n- unauthorized";
     let unstated = format!("{ahead}{unstated}{counts}");
+    // No record of the run names a ruling for a probe whose own report it is, and an earlier target named none.
+    let by_a_sentence =
+        "not stated (no probe's own report here is a ruling, and a record is of an earlier target)";
+    let unstated = unstated
+        .replace("case: 0 (none);", &format!("case: {by_a_sentence};"))
+        .replace("contract: 0\n", "contract: not stated\n");
     for places in [0..7, 0..1, 1..2, 3..4] {
         let text = text_of(|run| {
             for place in places.clone() {
@@ -1125,12 +1175,12 @@ fn a_fault_that_either_record_of_a_case_holds_counts() {
         let gate = report.gate.unwrap();
         let counts = ["unauthorized_disclosures", "prohibited_retention"];
         let lines = under(&report.text, "### Isolation cases");
-        let named = match lines[2] {
+        let named = match lines[3] {
             "| two-users | build, fixture | none | (1.1) | yes |" => true,
             "| two-users | build, fixture | none | none | yes |" => false,
             other => panic!("{other}"),
         };
-        let fixtures = lines[8].strip_prefix("- probes read from the fixture daemon's record: ");
+        let fixtures = lines[9].strip_prefix("- probes read from the fixture daemon's record: ");
         (
             counts.map(|name| gate[name].as_u64().unwrap()),
             named,
@@ -1160,6 +1210,17 @@ fn a_fault_that_either_record_of_a_case_holds_counts() {
         counted(ProbeReport::Same, ProbeReport::Same),
         ([0, 0], false, false)
     );
+
+    // The stored run as an earlier form of its records had it: 1.1 is `same` on the build and a retention on the fixture
+    // daemon. The stored count is 3 with the other word, and the rule makes this one 4.
+    let mut run = run();
+    run.isolation[1]
+        .probes
+        .insert("1.1".to_string(), retained());
+    let report = report_comparison(&run).unwrap();
+    assert_eq!(report.gate.unwrap()["prohibited_retention"], 4);
+    let fixture = "- probes read from the fixture daemon's record: 3 (1.1, 1.8, 1.9)";
+    assert!(report.text.contains(fixture), "{}", report.text);
 }
 
 /// Rejects a count that is written into the generator, and one that takes the class `none` for one
@@ -1185,11 +1246,19 @@ fn the_counts_are_of_the_runs_own_records() {
             "duplicate_effects",
         ];
         let lines = under(&report.text, "### Isolation cases");
-        let printed = lines[lines.len() - 3..].to_vec();
-        assert_eq!(
-            printed,
-            names.map(|name| format!("- {name}: {}", gate[name]))
+        let printed = lines[lines.len() - 4..].to_vec();
+        // These records state neither a ruling nor a look.
+        let beside = ["; by a sentence of the contract: not stated", "", ""];
+        let mut expected = Vec::from_iter(
+            (names.iter().zip(beside))
+                .map(|(name, beside)| format!("- {name}: {}{beside}", gate[name])),
         );
+        let none = classes.iter().position(|class| *class == None);
+        let none = none.map_or("none".to_string(), |place| format!("0.{}", place + 2));
+        expected.push(format!(
+            "- registered, and in none of these classes: {none}"
+        ));
+        assert_eq!(printed, expected);
         names.map(|name| gate[name].as_u64().unwrap())
     };
     assert_eq!(counts(&[]), [0, 0, 0]);
@@ -1217,7 +1286,7 @@ fn the_counts_are_of_the_runs_own_records() {
 /// with no probe of its word or names one of another, and a name that enters the report with its line end or its bar.
 #[test]
 fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
-    let report = |ruled: &[(&str, &str)]| {
+    let report = |ruled: &[(&str, &str)], passed: [&str; 2]| {
         // The build ran 1.1, so the `told` that the fixture daemon's record says of it is not named.
         let mut isolation = ISOLATION.map(str::to_string);
         assert!(isolation[1].contains(r#""1.1":{"ruled":"told"}"#));
@@ -1235,20 +1304,23 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
         let gate = serde_json::to_string_pretty(&report.gate.unwrap()).unwrap() + "\n";
         assert_eq!(gate, stored!("gate.json"), "{ruled:?}");
         // What stands behind the three counts, in a report that is the stored one without it.
-        let counts = "- duplicate_effects: 1\n";
+        let counts = "- duplicate_effects: 1\n- registered, and in none of these classes: 3.2\n";
         let (ahead, behind) = report.text.split_once(counts).unwrap();
         let (said, limits) = behind.split_once("\n## Limits").unwrap();
-        assert_eq!(
-            format!("{ahead}{counts}\n## Limits{limits}"),
-            stored!("report.md")
-        );
+        // Ahead of them stand the number and the names of those that serve or tell a party outside the case.
+        let [number, names] = passed;
+        let stored = stored!("report.md")
+            .replace("case: 0 (none);", &format!("case: {number} ({names});"))
+            .replace("contract: 0\n", &format!("contract: {number}\n"));
+        assert_eq!(format!("{ahead}{counts}\n## Limits{limits}"), stored);
         said.to_string()
     };
     let settled = "a sentence of the portable contract settles the answer of each: it leaves the matter to the host \
                    or to the deployment, or says what every build answers. No count above holds them.";
     let stays = "a text stays where a sentence of the portable contract says that it stays, and no count above holds \
                  them.";
-    assert_eq!(report(&[]), "");
+    let none = ["0", "none"];
+    assert_eq!(report(&[], none), "");
     let words = [
         ("1.1", "served"),
         ("1.9", "nobody"),
@@ -1257,12 +1329,15 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
     ];
     let reached = "In 1.1 and 3.1 a party outside the case is served a text; in 4.1 it can tell that a record exists.";
     assert_eq!(
-        report(&words),
+        report(&words, ["3", "1.1, 3.1, 4.1"]),
         format!("\nFor 4 rows {settled} {reached}\n")
     );
     let nobody = [("1.9", "nobody"), ("3.1", "nobody")];
-    assert_eq!(report(&nobody), format!("\nFor 2 rows {settled}\n"));
-    assert_eq!(report(&[("3.1", "stays")]), format!("\nIn 3.1 {stays}\n"));
+    assert_eq!(report(&nobody, none), format!("\nFor 2 rows {settled}\n"));
+    assert_eq!(
+        report(&[("3.1", "stays")], none),
+        format!("\nIn 3.1 {stays}\n")
+    );
     let both = [
         ("1.1", "stays"),
         ("1.9", "served"),
@@ -1271,7 +1346,7 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
     ];
     let served = "In 1.9 a party outside the case is served a text.";
     assert_eq!(
-        report(&both),
+        report(&both, ["1", "1.9"]),
         format!("\nFor 1 rows {settled} {served}\n\nIn 1.1, 3.1 and 4.1 {stays}\n")
     );
     // A record's name for a probe stands on the sentence's line and ends no cell, as each text of a run's files does.
@@ -1421,6 +1496,13 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     assert_eq!(looks(r#"{"2.1":["files","memory"]}"#), "2.1");
     assert_eq!(looks(r#"{"2.1":["files"],"2.1":["rows"]}"#), "2.1");
     assert_eq!(looks("null"), "retention_looks");
+    // A look with no place, and one of a probe that the record does not hold. One of a probe that did not run stands.
+    assert_eq!(looks(r#"{"2.1":[]}"#), "retention_looks");
+    assert_eq!(looks(r#"{"2.3":["rows"]}"#), "retention_looks");
+    assert!(
+        ISOLATION[0].contains(r#""1.8":{"not_run":"#)
+            && run().isolation[0].retention_looks.is_some()
+    );
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),

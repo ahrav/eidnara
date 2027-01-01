@@ -630,7 +630,9 @@ isolation target or the older-store test failed, where the checkout or a binary 
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
 where the isolation target failed, where the checkout or a binary changed during the run, where the isolation records are of
 the fixture daemon alone, where a case is short, or where two records of a cell differ in a fixed input; the scoring step
-refuses such records, and the command ends there with that step's line and status.
+refuses such records, and the command ends there with that step's line and status. But for the name of the directory in
+which a run of record sets their records aside, the report does not name a failed target or test: a case that left no record
+reads there as one that was never started, and the command's last lines name the failure.
 
 Where an arm ends the run, the command starts nothing more but the two steps over the records that stand: `broken-arm.txt`
 holds what ended the run, and such a run has no gate object. Its report prints the checkout's list of fault cases and says
