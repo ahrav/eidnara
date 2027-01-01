@@ -2595,9 +2595,8 @@ serve versions 1 and 2 already.
   promises nothing of it.
 - Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
   and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
-  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
-  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
+  a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has the
+  status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
   and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
   and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
   not those of a start.

@@ -178,13 +178,7 @@ sessions, and a long session keeps working inside its context window where the h
   it holds neither a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
-  itself goes with the new project. Each message goes to the project that its session was in as you typed it, also where
-  it is handed in only behind the `git init` or a new start of the harness. A session that is open in OpenCode stays
-  with the checkout until OpenCode starts again. Where the folder of an earlier project is no project of its own any
-  more, or a link to another one, by the time a message is handed in, that message is stored nowhere, unless the project
-  is back within 48 hours; OpenCode then looks again at its next start. The same holds for a message that the daemon
-  refuses for an earlier project, since it takes the messages of a session for one project alone. A new project at the
-  path of an earlier one is given the earlier one's statements.
+  itself goes with the new project. A new project at the path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
   queued for new memory. Eidnara says so. So can a
