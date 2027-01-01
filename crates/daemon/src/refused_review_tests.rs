@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use host_runtime::model_execution::backend::{
     BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal, ErrorClass,
-    EventSink, FinishReason, LlmExecutionBackend,
+    EventSink, FinishReason, LlmExecutionBackend, PI_CONTENT_FILTER_MESSAGE,
 };
 
 use super::*;
@@ -21,6 +21,8 @@ type Failure = (ErrorClass, &'static str);
 #[derive(Default)]
 struct Scripted {
     script: Mutex<VecDeque<Option<Failure>>>,
+    /// Called at each send.
+    at_send: Mutex<Option<Box<dyn Fn() + Send>>>,
     sent: Mutex<Vec<(Instant, BackendRequest)>>,
 }
 
@@ -32,6 +34,9 @@ impl LlmExecutionBackend for Scripted {
         _: CancellationToken,
     ) -> BackendFuture {
         let sent = (Instant::now(), request.clone());
+        if let Some(at_send) = &*self.at_send.lock().unwrap() {
+            at_send();
+        }
         self.sent.lock().unwrap().push(sent);
         let failure = self.script.lock().unwrap().pop_front().flatten();
         Box::pin(async move {
@@ -263,14 +268,78 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
         let scripted = Arc::new(Scripted::default());
         let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
         assert_eq!(select_apart(&rig).await, 1);
-        // Room for the first wait of five seconds and none for the second of ten.
-        let end = crate::now_ms() + 9_900;
-        let set = format!("UPDATE memory_reviewer_jobs SET queue_deadline_ms = {end}");
-        rig.store.execute_tag_sql_for_test(&set).unwrap();
+        // The review keeps the end that it took the job with, which has no room for the second wait of ten seconds, however
+        // slow the machine is. The ledger's end moves off at each send, so that it cuts no attempt.
+        let ends_in = |store: &MemoryStore, room: i64| {
+            let end = crate::now_ms() + room;
+            let set = format!("UPDATE memory_reviewer_jobs SET queue_deadline_ms = {end}");
+            store.execute_tag_sql_for_test(&set).unwrap();
+        };
+        ends_in(&rig.store, 9_990);
+        let store = Arc::clone(&rig.store);
+        let move_off = move || ends_in(&store, 1_000_000);
+        *scripted.at_send.lock().unwrap() = Some(Box::new(move_off));
         scripted.ends(&script);
-        assert_eq!(drained(&rig).await, (1, vec![5]));
+        let (settled, waits) = drained(&rig).await;
+        assert_eq!(settled, 1);
+        // A machine that took five seconds to the first refusal has no room for the first wait either.
+        assert!(waits.iter().all(|wait| *wait == 5), "{waits:?}");
         assert_eq!(scripted.sends(), 4, "the next attempt follows at once");
         assert_eq!(rig.active_review_holds(), 1);
+        host.end().await;
+    }
+}
+
+/// A request that the provider refused for its content is sent once, as the host names such an end for Pi and for OpenCode:
+/// no wait, no further send and no counted failure, in a session review, in a memory review's first stage, and at its own
+/// model. Rejects a further send for the class that stands beside the stop, and a stop that is taken for a failed attempt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_refused_for_its_content_is_sent_once() {
+    let of_opencode =
+        "opencode provider's content filter ended the response before it exited with status 1";
+    for message in [PI_CONTENT_FILTER_MESSAGE, of_opencode] {
+        let stop = Some((ErrorClass::Transient, message));
+        let scripted = Arc::new(Scripted::default());
+        let (rig, host) = session_to_review(&scripted).await;
+        let (before, [passes, requests, given_up]) = (scripted.sends(), rig.session_counts());
+        scripted.ends(&[stop]);
+        assert_eq!(drained(&rig).await, (1, vec![]), "{message}");
+        rig.worker.end_detection_waits_for_test();
+        assert_eq!(drained(&rig).await, (0, vec![]), "{message}");
+        assert_eq!(scripted.sends(), before + 1, "{message}");
+        let counts = [passes + 1, requests + 1, given_up];
+        assert_eq!(rig.session_counts(), counts, "{message}");
+        host.end().await;
+        for script in [vec![stop], vec![None, stop]] {
+            let scripted = Arc::new(Scripted::default());
+            let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
+            scripted.ends(&script);
+            assert_eq!(drained(&rig).await, (1, vec![]), "{message}");
+            let sent = scripted.sent.lock().unwrap().clone();
+            assert_eq!(sent.len(), 2, "{message}");
+            assert_ne!(sent[0].1.prompt, sent[1].1.prompt, "{message}");
+            host.end().await;
+        }
+    }
+}
+
+/// A run that carries both a refused credential and a lost connection ends as the credential: one send, no wait, and
+/// review closed. Rejects a lost connection that is read ahead of the class.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_credential_wins_over_a_lost_connection() {
+    let both = Some((ErrorClass::AuthRequired, BROKEN.unwrap().1));
+    for session_review in [true, false] {
+        let scripted = Arc::new(Scripted::default());
+        let (rig, host) = if session_review {
+            session_to_review(&scripted).await
+        } else {
+            thursday_to_review(&scripted, memory_config()).await
+        };
+        let before = scripted.sends();
+        scripted.ends(&[both; 3]);
+        assert_eq!(drained(&rig).await.1, [0_u64; 0]);
+        assert_eq!(scripted.sends(), before + 1);
+        assert_ne!(rig.status.activation_state(), ActivationState::Open);
         host.end().await;
     }
 }

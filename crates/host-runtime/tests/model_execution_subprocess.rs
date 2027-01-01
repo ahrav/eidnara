@@ -4217,6 +4217,12 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::AuthRequired);
     let (terminal, _) = run_pi_transcript(&pi_error_lines("upstream said 503, try later"));
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
+    let refused = "Made up: 503, against the policy. Please try again with another prompt.";
+    let (terminal, _) = run_pi_transcript(&pi_error_lines(refused));
+    assert_eq!(failed(&terminal).class, ErrorClass::Permanent);
+    assert!(host_runtime::model_execution::backend::is_content_filter(
+        &failed(&terminal).message
+    ));
 }
 
 fn opencode_filter_passes_only_its_tally() {
@@ -4233,7 +4239,8 @@ fn opencode_filter_passes_only_its_tally() {
         ("1", false, 10, false, Some(tally)),
         ("0", true, 10, false, Some(tally)),
         ("1", true, 0, false, None),
-        ("1", true, 10, true, None),
+        // The stop is the end also where the connection was lost behind it, and its step was finished and counted.
+        ("1", true, 10, true, Some(tally)),
     ] {
         let mut lines = opencode_success_lines(UNKEPT);
         lines[2]["part"]["reason"] = json!("content-filter");
@@ -4251,11 +4258,7 @@ fn opencode_filter_passes_only_its_tally() {
         });
         let (terminal, events) = run_opencode_exiting(&lines, exit);
         let error = failed(&terminal);
-        if lost {
-            assert!(error.message.contains("connection"), "{error:?}");
-        } else {
-            assert!(is_content_filter(&error.message), "{error:?}");
-        }
+        assert!(is_content_filter(&error.message), "{error:?}");
         assert!(!error.message.contains(UNKEPT));
         assert_eq!(
             error.message.ends_with(" before it exited with status 1"),

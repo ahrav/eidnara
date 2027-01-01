@@ -2074,6 +2074,9 @@ pub(crate) fn abnormal_end_terminal(
         SubprocessEnd::Exited(0) | SubprocessEnd::DrainKilled => return None,
         SubprocessEnd::Exited(code) => {
             let stderr_text = String::from_utf8_lossy(stderr);
+            if names_content_refusal(&stderr_text) {
+                return Some(super::backend::content_filter_stop(harness));
+            }
             BackendError {
                 class: classify_failure_text(&stderr_text),
                 message: format!("{name}{EXIT_STATUS_DETAIL}{code}"),
@@ -2143,6 +2146,42 @@ pub(crate) fn parse_failure(harness: Harness, detail: &str) -> BackendTerminal {
         provider_code: None,
     })
 }
+
+/// Whether an error's `text` refuses the request for its content: it names a policy, a filter, a flag or a violation, whatever else it says, as "try again" with another prompt. The same request meets the same refusal again, so each reader of a harness's words asks this ahead of [`classify_failure_text`] and ends the run as a stop of the provider's content filter. A refused credential and a denied model are told apart from it, since the text of either can name an access policy.
+pub(crate) fn names_content_refusal(text: &str) -> bool {
+    const REFUSAL: [&str; 8] = [
+        "polic", "filter", "flagged", "violat", "moderat", "safety", "harmful", "prohibit",
+    ];
+    let lower = text.to_ascii_lowercase();
+    REFUSAL.iter().any(|word| lower.contains(word))
+        && !lower.contains("accessdenied")
+        && !lower.contains("not authorized to perform")
+        && classify_failure_text(text) != ErrorClass::AuthRequired
+}
+
+/// Made-up texts of errors that refuse a request for its content, each with a status: alone, and beside words of a failure that passes or of a lost connection. Each reader of a harness's words has to end on a stop for them.
+#[cfg(test)]
+pub(super) const REFUSED_CONTENT: [(&str, u16); 5] = [
+    ("Made up: this goes against our usage policy.", 400),
+    (
+        "Made up: against the policy. Please try again with another prompt.",
+        400,
+    ),
+    ("Made up: flagged, and temporarily unavailable.", 503),
+    ("Made up: rate limit of violations reached, try again", 429),
+    ("Made up: closed by a content filter: socket hang up", 400),
+];
+
+/// Texts that are no such refusal: one for load, one of a credential, and one that denies a model.
+#[cfg(test)]
+pub(super) const NO_REFUSED_CONTENT: [(&str, u16); 3] = [
+    ("The model is overloaded, try again", 529),
+    ("401: the credential was refused under the policy", 401),
+    (
+        "Not authorized to perform: bedrock:InvokeModel, as no policy allows it",
+        400,
+    ),
+];
 
 /// Authentication and context-overflow classes are checked first because their phrasing can also mention retries.
 pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
@@ -7168,7 +7207,7 @@ mod tests {
             super::abnormal_end_terminal(
                 Harness::Pi,
                 super::SubprocessEnd::Exited(1),
-                b"output blocked by the content filter",
+                b"made up: the output was lost",
                 &limits,
             )
             .expect("a nonzero exit is a failure"),
@@ -7250,6 +7289,26 @@ mod tests {
                 "{}",
                 error.message
             );
+        }
+    }
+
+    /// A harness that exits with a refusal of the request's content on its stderr ends as a stop by the content filter.
+    #[test]
+    fn a_harness_that_exits_with_a_refusal_of_the_content_ends_as_a_stop() {
+        use crate::model_execution::backend::{Harness, content_filter_stop};
+
+        let limits = super::SubprocessLimits::default();
+        for harness in [Harness::OpenCode, Harness::Pi] {
+            let end = |text: &str| {
+                let exited = super::SubprocessEnd::Exited(2);
+                super::abnormal_end_terminal(harness, exited, text.as_bytes(), &limits)
+            };
+            for (text, _) in super::REFUSED_CONTENT {
+                assert_eq!(end(text), Some(content_filter_stop(harness)), "{text}");
+            }
+            for (text, _) in super::NO_REFUSED_CONTENT {
+                assert_ne!(end(text), Some(content_filter_stop(harness)), "{text}");
+            }
         }
     }
 

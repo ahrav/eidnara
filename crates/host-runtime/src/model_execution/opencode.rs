@@ -465,7 +465,6 @@ fn parse_opencode_transcript(
     let mut terminal: Option<BackendTerminal> = None;
     // An accepted step can have no report. A repeated filter stop cannot replace that first result.
     let mut step_report = None;
-    let mut was_filtered = false;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -540,9 +539,7 @@ fn parse_opencode_transcript(
                     // OpenCode's AI-SDK finish reason is `length`.
                     Some("length") => FinishReason::Length,
                     Some("content-filter") => {
-                        if terminal.as_ref() != Some(&content_filter_stop()) {
-                            commit_terminal(&mut terminal, content_filter_stop(), line_no)?;
-                        }
+                        terminal = Some(content_filter_stop());
                         if step_report.is_none() {
                             step_report = Some(read_report());
                         }
@@ -561,12 +558,10 @@ fn parse_opencode_transcript(
             }
             "error" => {
                 let failure = error_terminal(&value);
-                // OpenCode writes an error of its own behind the step. A connection that was lost there is the cause.
-                if terminal.as_ref() == Some(&content_filter_stop())
-                    && (failure == content_filter_stop() || is_connection_lost(&failure))
-                {
-                    was_filtered = true;
-                    terminal = Some(failure);
+                // The same request meets the filter's stop again, so the stop is the run's end whatever error stands beside it: OpenCode writes one of its own behind the step, and a connection can be lost there.
+                let stop = content_filter_stop();
+                if failure == stop || terminal.as_ref() == Some(&stop) {
+                    terminal = Some(stop);
                     continue;
                 }
                 if before_exit_1 {
@@ -588,8 +583,8 @@ fn parse_opencode_transcript(
     let Some(mut terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
-    // A model that wrote text was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
-    if (was_filtered || !events.is_empty())
+    // A model that wrote text was reached. The connection was lost behind that.
+    if !events.is_empty()
         && let BackendTerminal::Failed(error) = &mut terminal
         && backend::is_provider_unreached(&error.message)
     {
@@ -608,20 +603,8 @@ fn parse_opencode_transcript(
     Ok((events, terminal))
 }
 
-/// The end of a run whose answer the provider's content filter ended.
 fn content_filter_stop() -> BackendTerminal {
-    BackendTerminal::Failed(BackendError {
-        class: ErrorClass::Permanent,
-        message: backend::OPENCODE_CONTENT_FILTER_MESSAGE.to_owned(),
-        retry_after_secs: None,
-        provider_code: None,
-    })
-}
-
-fn is_connection_lost(terminal: &BackendTerminal) -> bool {
-    matches!(terminal, BackendTerminal::Failed(error)
-        if backend::is_provider_unreached(&error.message)
-            || error.message == subprocess::connection_lost(Harness::OpenCode, ""))
+    backend::content_filter_stop(Harness::OpenCode)
 }
 
 /// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
@@ -688,6 +671,10 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let status_code = data
         .and_then(|data| data.get("statusCode"))
         .and_then(serde_json::Value::as_u64);
+    // Ahead of the status and of `isRetryable`, but for the two statuses of a refused credential.
+    if !matches!(status_code, Some(401 | 403)) && subprocess::names_content_refusal(message) {
+        return content_filter_stop();
+    }
     let retryable = data
         .and_then(|data| data.get("isRetryable"))
         .and_then(serde_json::Value::as_bool)
@@ -863,12 +850,12 @@ mod tests {
     fn provider_errors_are_provider_reported() {
         for (data, reported) in [
             (
-                serde_json::json!({"message": "Output blocked by content filtering policy", "statusCode": 400}),
+                serde_json::json!({"message": "Made up: the request is malformed", "statusCode": 400}),
                 true,
             ),
             // Without a status the text classification alone cannot separate a refusal from an unknown model.
             (
-                serde_json::json!({"message": "Output blocked by content filtering policy"}),
+                serde_json::json!({"message": "Made up: the request is malformed"}),
                 false,
             ),
             (
@@ -928,12 +915,22 @@ mod tests {
             error("ContentFilterError", message)
         };
         let named = || error("ContentFilterError", "Blocked. No credential was refused.");
+        let cause = |cause| error("UnknownError", cause);
+        let refused = "connect ECONNREFUSED 127.0.0.1:9";
         for lines in [
             vec![text(), step("content-filter"), filtered()],
             vec![text(), filtered(), step("content-filter")],
             vec![text(), step("content-filter"), named(), named()],
             vec![text(), named()],
             vec![text(), step("content-filter")],
+            // The same request meets the stop again, whatever else the run tells beside it.
+            vec![text(), step("content-filter"), cause("read ECONNRESET")],
+            vec![text(), step("content-filter"), cause(refused)],
+            vec![step("content-filter"), cause(refused)],
+            vec![filtered(), cause(refused), cause(refused)],
+            vec![cause(refused), filtered()],
+            vec![step("content-filter"), error("APIError", "no")],
+            vec![step("stop"), filtered()],
             vec![
                 text(),
                 step("content-filter"),
@@ -974,33 +971,48 @@ mod tests {
                 "a later step must not supply or replace the first step's tally"
             );
         }
-        // The model wrote or finished a step, or the provider's filter stopped it, ahead of the lost connection. So it was reached whatever the cause says.
-        let cause = |cause| error("UnknownError", cause);
-        let refused = "connect ECONNREFUSED 127.0.0.1:9";
-        for lost in [
-            vec![text(), step("content-filter"), cause("read ECONNRESET")],
-            vec![text(), step("content-filter"), cause(refused)],
-            vec![step("content-filter"), cause(refused)],
-            vec![text(), cause(refused)],
-            vec![filtered(), cause(refused)],
-            vec![filtered(), cause(refused), cause(refused)],
-        ] {
-            let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
-            assert!(!backend::is_provider_stop(&told.message), "{told:?}");
-            assert_eq!(
-                told.message,
-                "opencode connection to the provider failed or broke off before it exited with status 1",
-                "{lost:?}"
-            );
-            assert!(!backend::is_provider_unreached(&told.message), "{lost:?}");
+        // The model wrote ahead of the lost connection, so it was reached whatever the cause says.
+        let lost = [text(), cause(refused)];
+        let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
+        assert_eq!(
+            told.message,
+            "opencode connection to the provider failed or broke off before it exited with status 1"
+        );
+        assert!(ended(subprocess::SubprocessEnd::Exited(1), &[step("other")]).is_none());
+    }
+
+    /// An error that refuses the request for its content is the filter's stop, whatever its status, OpenCode's own word that
+    /// a retry can pass, and the words beside it say. Rejects a class that is taken from one of those ahead of the refusal,
+    /// and a stop for a refusal for load, for a refused credential or for a denied model.
+    #[test]
+    fn an_error_that_refuses_the_content_is_the_filters_stop() {
+        let ends = |text: &str, status: u16| {
+            let known =
+                serde_json::json!({"message": text, "statusCode": status, "isRetryable": true});
+            [
+                ("APIError", known),
+                ("UnknownError", serde_json::json!({"message": text})),
+            ]
+            .map(|(name, data)| failed_as(name, data))
+        };
+        let BackendTerminal::Failed(stop) = content_filter_stop() else {
+            unreachable!()
+        };
+        for (text, status) in subprocess::REFUSED_CONTENT {
+            assert_eq!(ends(text, status), [stop.clone(), stop.clone()], "{text}");
         }
-        for lines in [
-            vec![step("other")],
-            vec![step("content-filter"), error("APIError", "no")],
-            vec![step("stop"), filtered()],
+        for (text, status) in subprocess::NO_REFUSED_CONTENT {
+            assert!(!ends(text, status).contains(&stop), "{text}");
+        }
+        let [load, credential, _] = subprocess::NO_REFUSED_CONTENT;
+        for ((text, status), class) in [
+            (load, ErrorClass::Transient),
+            (credential, ErrorClass::AuthRequired),
         ] {
-            let told = ended(subprocess::SubprocessEnd::Exited(1), &lines);
-            assert!(told.is_none(), "{lines:?}");
+            assert!(
+                ends(text, status).iter().all(|end| end.class == class),
+                "{text}"
+            );
         }
     }
 
