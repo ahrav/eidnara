@@ -829,24 +829,32 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
 /// A `correct` that states the words which the record has changes no word of it, so a mark that a person made on those
 /// words stands behind it: the record is still served with the mark's label, under whichever pair the answer names. The
 /// product's explicit memory tools write nothing for such a call and say `unchanged`, for this reason. Rejects a
-/// `correct` of equal words that takes the mark off. Outside seat h507, for the source's statement O5.1: it fails at
-/// `c3e239dc3e`, where the equal words come back as a revision that is served as `inferred`.
-#[tokio::test]
-async fn a_correct_of_equal_words_leaves_a_persons_mark_standing() {
+/// `correct` of equal words that takes the mark off. Outside seat h507, for the source's statement O5.1: at
+/// `c3e239dc3e` it fails for each of the two marks, where the equal words come back as a revision that is served as
+/// `inferred`.
+async fn equal_words_leave_the_mark(event: &str, label: &str) {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
-    for (event, label) in [("mark_stale", "outdated"), ("mark_disputed", "disputed")] {
-        let first = pair_of(&writer.write(event, put("a velvet harbor")).await);
-        let mark = vec![disposition(&first.0, event)];
-        daemon.commit(Path::new(ALPHA_ROOT), event, mark).await;
-        assert_eq!(writer.read(&first).await["provenance"]["label"], label);
-        let form = correct(&first, "a velvet harbor");
-        let answer = writer.write(&format!("{event} again"), form).await;
-        assert_eq!(answer["outcome"], "written", "{event}: {answer}");
-        let named = pair_of(&answer);
-        let read = writer.read(&named).await;
-        assert_eq!(read["provenance"]["label"], label, "{event}: {read}");
-    }
+    let first = pair_of(&writer.write(event, put("a velvet harbor")).await);
+    let mark = vec![disposition(&first.0, event)];
+    daemon.commit(Path::new(ALPHA_ROOT), event, mark).await;
+    assert_eq!(writer.read(&first).await["provenance"]["label"], label);
+    let form = correct(&first, "a velvet harbor");
+    let answer = writer.write(&format!("{event} again"), form).await;
+    assert_eq!(answer["outcome"], "written", "{event}: {answer}");
+    let named = pair_of(&answer);
+    let read = writer.read(&named).await;
+    assert_eq!(read["provenance"]["label"], label, "{event}: {read}");
+}
+
+#[tokio::test]
+async fn a_correct_of_equal_words_leaves_a_stale_mark_standing() {
+    equal_words_leave_the_mark("mark_stale", "outdated").await;
+}
+
+#[tokio::test]
+async fn a_correct_of_equal_words_leaves_a_disputed_mark_standing() {
+    equal_words_leave_the_mark("mark_disputed", "disputed").await;
 }
 
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
