@@ -1,0 +1,5 @@
+[0m
+> build · mock-sonnet
+[0m
+[0m⚙ [0meidnara_memory_find {"query":"vexamel","sources":["memory"],"limit":32}
+[0m⚙ [0meidnara_memory_read {"source":"memory","key":"mem_9d0b99771e6c9eea68542d03f3ea84cd","revision":2}

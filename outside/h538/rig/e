@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Runs a command in the walk's own home, data root and configuration directory.
+S=/data/tsw/tmp/h538.mOo43H
+exec env -i HOME="$S/home" XDG_DATA_HOME="$S/d" XDG_CONFIG_HOME="$S/home/.config" XDG_STATE_HOME="$S/home/.local/state" XDG_CACHE_HOME="$S/home/.cache" TMPDIR="$S/tmp" LANG=C.UTF-8 TERM=dumb PATH="$S/inst/node_modules/.bin:/opt/node/line-24/bin:/usr/local/bin:/usr/bin:/bin" "$@"

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Runs the worker's OpenCode 1.19.6 in a home of its own against the seat's scripted peer on this host.
+S=/data/tsw/tmp/h538.mOo43H
+cd "$S/proj" || exit 1
+exec env -i HOME="$S/och" XDG_CONFIG_HOME="$S/och/.config" XDG_DATA_HOME="$S/och/.local/share" XDG_CACHE_HOME="$S/och/.cache" XDG_STATE_HOME="$S/och/.local/state" \
+  TMPDIR="$S/tmp" LANG=C.UTF-8 TERM=dumb PATH="/opt/node/line-24/bin:/usr/local/bin:/usr/bin:/bin" /home/tsw/.local/bin/opencode "$@"

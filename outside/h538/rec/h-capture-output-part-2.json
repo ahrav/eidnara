@@ -1,0 +1,1 @@
+{"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"The project always rebases before merging.","quote":"We always rebase before merging in this project.","lifetime":"lasting","speaker":"user"}]}]}

@@ -1,0 +1,7 @@
+seed o1 (author=mirel own=true assistant/eidnara_memory): exit 0 {"object_id":"mem_48fd36e354304e6ae493b9a80164dd76","revision":1} 
+seed o2 (author=mirel own=true assistant/eidnara_memory): exit 0 {"object_id":"mem_dcabcd99a449f2e14b01ec91192e40b8","revision":1} 
+seed o3 (author=mirel own=true user/memory_capture): exit 0 {"object_id":"mem_a11e30f4573da1db4395332784e88a15","revision":1} 
+seed o4 (author=mirel own=true user/memory_capture): exit 0 {"object_id":"mem_06e359c33b8ef32436cf4295afeabdb9","revision":1} 
+seed t1 (author=tomas own=true assistant/eidnara_memory): exit 0 {"object_id":"mem_15cd0c5d878950f1c6f8ef0bddf0559a","revision":1} 
+seed w1 (author=mirel own=false assistant/eidnara_memory): exit 0 {"object_id":"mem_8b26b22d535988fc5cf9efc8ce5a0e25","revision":1} 
+seed w2 (author=none own=none assistant/eidnara_memory): exit 0 {"object_id":"mem_9d0b99771e6c9eea68542d03f3ea84cd","revision":1} 

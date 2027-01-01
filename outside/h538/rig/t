@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# One launch of the README's tool mode and one tool call through it, in the model's place.
+# usage: t <principal> <versions, as [1,2]> <tool> <arguments as JSON> [list]
+# Prints the reply line of the call; the launch's log goes to rec/last-launch.err.
+set -euo pipefail
+S=/data/tsw/tmp/h538.mOo43H
+principal=$1; versions=$2; tool=$3; arguments=$4; what=${5:-call}
+host="$S/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host"
+ops='["find","read","write"]'
+if [ "$versions" = "[1]" ]; then ops='["find","read"]'; fi
+bind=$(jq -cn --arg p "$principal" --argjson v "$versions" --argjson o "$ops" --arg d "$S/proj" \
+  '{request_id:"launch",versions:$v,workspace:"ws-1",principal:$p,host_session:("tools-"+$p),sources:["memory"],operations:$o,directory:$d,existing_project:true}')
+{
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h538-script","version":"0"}}}'
+  printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  if [ "$what" = "list" ]; then
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+  else
+    jq -cn --arg t "$tool" --argjson a "$arguments" '{jsonrpc:"2.0",id:2,method:"tools/call",params:{name:$t,arguments:$a}}'
+  fi
+} | "$S/e" "$host" gateway --tools "$bind" 2> "$S/rec/last-launch.err" | jq -c 'select(.id==2)'

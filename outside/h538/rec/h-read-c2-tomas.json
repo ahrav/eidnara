@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"outcome\":\"missing\"}","type":"text"},{"text":"Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding.","type":"text"}],"structuredContent":{"outcome":"missing","request_id":"call-1"}}}

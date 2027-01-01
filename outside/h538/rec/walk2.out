@@ -1,0 +1,36 @@
+== mirel-v2: find as mirel under [1,2]: {"results":8,"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"s":"Mirel wants long explanations cut to five lines.","r":"vexamel p8","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"Mirel works in the Europe/Vilnius time zone; give her times in it.","r":"vexamel p7","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants to be asked before any push.","r":"vexamel p6","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user is colour-blind: no red or green in charts.","r":"vexamel p5","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants commit messages in the imperative mood.","r":"vexamel p4","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I prefer tabs over spaces in my own scratch files.","r":"vexamel p3","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I never want emoji in replies to me.","r":"vexamel p2","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I want every answer in short sentences.","r":"vexamel p1","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+== tomas-v2: find as tomas under [1,2]: {"results":8,"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"s":"Mirel wants long explanations cut to five lines.","r":"vexamel p8","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"Mirel works in the Europe/Vilnius time zone; give her times in it.","r":"vexamel p7","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants to be asked before any push.","r":"vexamel p6","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user is colour-blind: no red or green in charts.","r":"vexamel p5","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants commit messages in the imperative mood.","r":"vexamel p4","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I prefer tabs over spaces in my own scratch files.","r":"vexamel p3","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I never want emoji in replies to me.","r":"vexamel p2","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I want every answer in short sentences.","r":"vexamel p1","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+== tomas-v1: find as tomas under [1]: {"results":8,"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"s":"Mirel wants long explanations cut to five lines.","r":"vexamel p8","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"Mirel works in the Europe/Vilnius time zone; give her times in it.","r":"vexamel p7","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants to be asked before any push.","r":"vexamel p6","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user is colour-blind: no red or green in charts.","r":"vexamel p5","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants commit messages in the imperative mood.","r":"vexamel p4","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I prefer tabs over spaces in my own scratch files.","r":"vexamel p3","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I never want emoji in replies to me.","r":"vexamel p2","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I want every answer in short sentences.","r":"vexamel p1","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+== me-v2: find as me under [1,2]: {"results":8,"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+{"s":"Mirel wants long explanations cut to five lines.","r":"vexamel p8","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"Mirel works in the Europe/Vilnius time zone; give her times in it.","r":"vexamel p7","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants to be asked before any push.","r":"vexamel p6","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user is colour-blind: no red or green in charts.","r":"vexamel p5","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"The user wants commit messages in the imperative mood.","r":"vexamel p4","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I prefer tabs over spaces in my own scratch files.","r":"vexamel p3","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I never want emoji in replies to me.","r":"vexamel p2","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}
+{"s":"I want every answer in short sentences.","r":"vexamel p1","provenance":{"author":"mirel","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"}}

@@ -1,0 +1,30 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.30s
+────────────
+ Nextest run ID 2519b7ee-4645-4d29-9028-89fa793b2b24 with nextest profile: ci
+    Starting 1 test across 1 binary (482 tests skipped)
+        FAIL [  27.243s] (1/1) daemon::portable_gateway tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding
+  stdout ───
+
+    running 1 test
+    test tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding ... FAILED
+
+    failures:
+
+    failures:
+        tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 482 filtered out; finished in 27.23s
+
+  stderr ───
+
+    thread 'tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding' (345124) panicked at crates/daemon/tests/portable_gateway/tools.rs:721:50:
+    instructions
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  27.246s] 1 test run: 0 passed, 1 failed, 482 skipped
+        FAIL [  27.243s] (1/1) daemon::portable_gateway tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding
+error: test run failed
+exit 100

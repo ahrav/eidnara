@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"outcome\":\"missing\"}","type":"text"},{"text":"For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write.","type":"text"}],"structuredContent":{"outcome":"missing","request_id":"call-1"}}}

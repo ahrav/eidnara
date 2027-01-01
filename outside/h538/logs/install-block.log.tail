@@ -1,0 +1,40 @@
+npm notice integrity: sha512-BVgheoCvD/cTk[...]v/uy0wCfH/egg==
+npm notice total files: 7
+npm notice
+eidnara-cli-0.1.0.tgz
+npm notice
+npm notice 📦  @eidnara/host-linux-x64-gnu@0.1.0
+npm notice Tarball Contents
+npm notice 1.1kB LICENSE
+npm notice 338.6kB NOTICE
+npm notice 2.5kB README.md
+npm notice 643B package.json
+npm notice 2.3kB payload-manifest.json
+npm notice 81.4MB payload/bin/eidnara-host
+npm notice 1.2kB payload/model/gte-modernbert-base-f32/config.json
+npm notice 49.1kB payload/model/gte-modernbert-base-f32/corpus.json
+npm notice 1.2kB payload/model/gte-modernbert-base-f32/manifest.json
+npm notice 596.4MB payload/model/gte-modernbert-base-f32/model.onnx
+npm notice 694B payload/model/gte-modernbert-base-f32/special_tokens_map.json
+npm notice 20.9kB payload/model/gte-modernbert-base-f32/tokenizer_config.json
+npm notice 3.6MB payload/model/gte-modernbert-base-f32/tokenizer.json
+npm notice 2.2MB payload/native/shm_native.node
+npm notice 22.1MB payload/ort/libonnxruntime.so
+npm notice Tarball Details
+npm notice name: @eidnara/host-linux-x64-gnu
+npm notice version: 0.1.0
+npm notice filename: eidnara-host-linux-x64-gnu-0.1.0.tgz
+npm notice package size: 381.0 MB
+npm notice unpacked size: 706.1 MB
+npm notice shasum: bda2e3e18bd04ccd2afb6c6487944e6d0d851904
+npm notice integrity: sha512-lQIyZykcvWLQm[...]O50ddc/ImjBYg==
+npm notice total files: 15
+npm notice
+eidnara-host-linux-x64-gnu-0.1.0.tgz
+total 375416
+-rw-r--r--. 1 tsw tsw    940076 Jan  1 13:10 eidnara-cli-0.1.0.tgz
+-rw-r--r--. 1 tsw tsw 380990801 Jan  1 13:11 eidnara-host-linux-x64-gnu-0.1.0.tgz
+-rw-r--r--. 1 tsw tsw   1692287 Jan  1 13:10 eidnara-opencode-0.1.0.tgz
+-rw-r--r--. 1 tsw tsw    775479 Jan  1 13:10 eidnara-pi-0.1.0.tgz
+-rw-r--r--. 1 tsw tsw     14733 Jan  1 13:10 eidnara-shm-native-0.1.0.tgz
+exit 0

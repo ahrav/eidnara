@@ -1,0 +1,40 @@
+        PASS [  74.949s] (517/532) daemon::portable_gateway write_effects::an_object_under_a_writes_operation_key_decides_nothing_of_the_write
+        PASS [  79.817s] (518/532) daemon::portable_gateway tools::a_call_that_the_launch_withheld_is_denied
+        PASS [  79.621s] (519/532) daemon::portable_gateway tools::a_finds_sentence_goes_by_its_report_and_its_results
+        PASS [  79.144s] (520/532) daemon::portable_gateway tools::a_launch_that_allows_host_references_serves_none_of_them
+        PASS [  78.512s] (521/532) daemon::portable_gateway tools::a_server_keeps_the_memory_switch_its_launch_found
+        PASS [  78.267s] (522/532) daemon::portable_gateway tools::an_answer_without_a_label_is_as_today
+        PASS [  78.591s] (523/532) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        PASS [  79.426s] (524/532) daemon::portable_gateway tools::a_launch_that_allows_host_records_lets_no_call_send_one
+        PASS [  78.176s] (525/532) daemon::portable_gateway tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+        PASS [  78.218s] (526/532) daemon::portable_gateway tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+        FAIL [  78.223s] (527/532) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+  stdout ───
+
+    running 1 test
+    test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name has been running for over 60 seconds
+    test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... FAILED
+
+    failures:
+
+    failures:
+        tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 482 filtered out; finished in 78.21s
+
+  stderr ───
+
+    thread 'tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name' (144945) panicked at crates/daemon/tests/portable_gateway/tools.rs:1032:9:
+    a result holds 10 of the list
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  78.020s] (528/532) daemon::portable_gateway tools::the_working_directory_the_environment_and_the_client_move_no_answer
+        PASS [  80.524s] (529/532) daemon::portable_gateway tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+        PASS [  78.057s] (530/532) daemon::portable_gateway tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+        PASS [  78.842s] (531/532) daemon::portable_gateway tools::an_empty_find_reads_the_same_for_every_cause
+        PASS [  81.375s] (532/532) daemon::portable_gateway write_calls::a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend
+────────────
+     Summary [ 294.736s] 532 tests run: 531 passed (102 slow), 1 failed, 0 skipped
+        FAIL [  78.223s] (527/532) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+error: test run failed
+exit 100

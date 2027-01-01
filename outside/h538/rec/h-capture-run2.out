@@ -1,0 +1,5 @@
+bind: {"request_id":"b1","version":2,"capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-1","principal":"mirel"}}
+offer: {"request_id":"o1","outcome":"accepted"}
+work: {"outcome":"work","work_id":"07ad828bd5a7b43295f4333030f18270","lease_ms":180000,"max_output_tokens":8192,"system_bytes":11043,"prompt_bytes":136}
+result: {"request_id":"r1","outcome":"taken"}
+work after: {"request_id":"w9","outcome":"idle"}

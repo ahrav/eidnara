@@ -1,0 +1,12 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.95s
+────────────
+ Nextest run ID efc466b2-83bb-454f-b6dc-039ddb4e0221 with nextest profile: ci
+    Starting 4 tests across 1 binary (479 tests skipped)
+        PASS [  27.727s] (1/4) daemon::portable_gateway tools::the_answer_to_initialize_names_the_principal_of_a_version_2_binding
+        PASS [  27.842s] (2/4) daemon::portable_gateway tools::the_listing_is_the_readmes_and_states_the_contracts_bounds
+        PASS [  27.852s] (3/4) daemon::portable_gateway tools::each_message_gets_the_reply_of_its_arm
+        PASS [  28.129s] (4/4) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+────────────
+     Summary [  28.132s] 4 tests run: 4 passed, 479 skipped
+exit 0

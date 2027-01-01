@@ -1,0 +1,40 @@
+        PASS [   6.343s] (5506/5540) daemon::portable_build host_references::a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_again
+        PASS [   6.842s] (5507/5540) daemon::portable_build no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics
+        PASS [   8.680s] (5508/5540) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [   9.806s] (5509/5540) daemon::portable_build host_references::a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives
+        PASS [   9.988s] (5510/5540) daemon::portable_build host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+        PASS [  10.085s] (5511/5540) daemon::portable_build host_references::behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands
+        PASS [  10.653s] (5512/5540) daemon::portable_build host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+        PASS [  13.070s] (5513/5540) daemon::portable_build one_build_has_one_program_at_the_interface_and_behind_a_program_on_either_side
+        PASS [  15.143s] (5514/5540) daemon::portable_build host_references::an_erase_of_a_memory_leaves_the_reference_under_the_same_key
+        PASS [  16.922s] (5515/5540) daemon::portable_build generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  44.119s] (5516/5540) daemon::portable_build the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+        PASS [   3.784s] (5517/5540) daemon::portable_build the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+        PASS [   2.113s] (5518/5540) daemon::portable_build the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input
+        PASS [   0.580s] (5519/5540) daemon::portable_build the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input
+        PASS [  56.420s] (5520/5540) daemon::portable_build the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+        SLOW [> 60.000s] (─────────) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [  60.700s] (5521/5540) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [   2.841s] (5522/5540) daemon::portable_build the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading
+        PASS [  30.764s] (5523/5540) daemon::portable_build the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+        SLOW [> 60.000s] (─────────) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [ 110.316s] (5524/5540) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [   0.006s] (5525/5540) eval-core qualification::tests::the_catalog_covers_every_tier_and_shape_against_the_10k_control
+        PASS [   0.007s] (5526/5540) eval-core qualification::tests::the_outage_judge_fires_on_each_failure
+        PASS [   0.007s] (5527/5540) eval-core qualification::tests::a_censored_operation_ranks_above_every_completed_one
+        PASS [   0.007s] (5528/5540) eval-core scale::tests::the_ledger_field_lists_are_the_row_struct_fields
+        PASS [   0.007s] (5529/5540) eval-core qualification::tests::drain_arrival_and_schedules_follow_the_fixed_rules
+        PASS [   0.007s] (5530/5540) eval-core qualification::tests::the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps
+        PASS [   0.009s] (5531/5540) eval-core qualification::tests::growth_gates_compare_exact_per_operation_rates
+        PASS [   0.013s] (5532/5540) eval-core qualification::tests::passing_results_pass_and_each_gate_fires_alone_on_a_failing_case
+        PASS [   0.190s] (5533/5540) eval-core qualification::tests::only_a_complete_passing_run_on_the_dedicated_runner_qualifies
+        PASS [   0.268s] (5534/5540) eval-core scale::tests::the_ratio_interval_equals_an_independent_replay_of_the_draws
+        PASS [   0.685s] (5535/5540) daemon::portable_build writer::the_reference_writer_says_what_a_write_did_that_it_cannot_print
+        PASS [   0.687s] (5536/5540) daemon::portable_build writer::the_reference_writer_follows_changed_three_times_and_no_more
+        PASS [   0.699s] (5537/5540) daemon::portable_build writer::the_reference_writer_ends_with_1_unbound_and_with_2_for_a_usage_error
+        PASS [   0.703s] (5538/5540) daemon::portable_build writer::the_reference_writer_sends_an_act_only_where_the_binding_serves_it
+        PASS [   2.721s] (5539/5540) daemon::portable_build writer::the_reference_writer_writes_corrects_reads_and_retires_on_a_real_build
+        PASS [   8.734s] (5540/5540) daemon::portable_build writer::the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more
+────────────
+     Summary [ 579.680s] 5540 tests run: 5540 passed (7 slow), 18 skipped
+exit 0

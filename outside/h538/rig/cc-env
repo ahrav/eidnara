@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs Claude Code 2.1.358 in a home of its own against the seat's scripted peer on this host.
+S=/data/tsw/tmp/h538.mOo43H
+cd "$S/proj" || exit 1
+exec env -i HOME="$S/cch" CLAUDE_CONFIG_DIR="$S/cch/.claude" TMPDIR="$S/tmp" LANG=C.UTF-8 TERM=dumb \
+  ANTHROPIC_BASE_URL="http://127.0.0.1:18538" ANTHROPIC_API_KEY="sk-ant-made-up-h538-0000" \
+  DISABLE_TELEMETRY=1 DISABLE_AUTOUPDATER=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  CLAUDE_CODE_MCP_STARTUP_WAIT_MS=20000 \
+  PATH="$S/cc/node_modules/.bin:/opt/node/line-24/bin:/usr/local/bin:/usr/bin:/bin" "$@"

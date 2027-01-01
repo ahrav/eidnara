@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"refusal\":\"record_protected\"}","type":"text"},{"text":"Not retryable: this change is not allowed for the requested pair.","type":"text"}],"structuredContent":{"refusal":"record_protected","request_id":"call-1"}}}
