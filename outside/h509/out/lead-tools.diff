@@ -1,0 +1,27 @@
+diff --git a/crates/portable-gateway/src/tools.rs b/crates/portable-gateway/src/tools.rs
+index 70ef9bc4c9..492a3e3ee3 100644
+--- a/crates/portable-gateway/src/tools.rs
++++ b/crates/portable-gateway/src/tools.rs
+@@ -496,7 +496,6 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+     }
+     let mut result = json!({});
+     result["content"] = blocks.into();
+-    result["structuredContent"] = answer;
+     if is_malformed {
+         result["isError"] = json!(true);
+     }
+@@ -601,7 +600,13 @@ fn write_step(word: &str) -> &'static str {
+             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
+              earlier write."
+         }
+-        "record_protected" => "Not retryable: this change is not allowed for the requested pair.",
++        "record_protected" => {
++            "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a \
++             record rests on the user's own statement or approval, or was captured from a session, and this tool does \
++             not correct or retire it. Tell the user so, and the ways that are open: state the new rule as a plain \
++             sentence in a Pi or OpenCode session of this project, which normally replaces the old one, or mark the \
++             old one stale there. A `put` of the new fact is found by search and does not take the rule's place."
++        }
+         _ => {
+             "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same \
+              `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace \

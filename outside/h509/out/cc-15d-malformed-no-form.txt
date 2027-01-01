@@ -1,0 +1,4 @@
+== 05:57:25 [cc-15d-malformed-no-form] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"h509-bad-4"}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","refusal":"malformed_request"}
+The call holds no form or more than one; `memory_write` takes `source`, `write_id` and exactly one of `put`, `correct` and `retire`. Fix the call; the same call is refused again.
+== 05:57:25 [cc-15d-malformed-no-form] exit 0

@@ -1,0 +1,12 @@
+{"cell":"real-ph-t3-r1","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":1,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:16:53"}
+{"cell":"real-ph-t3-r2","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":2,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:17:02"}
+{"cell":"real-ph-t3-r3","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":3,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:17:10"}
+{"cell":"real-ph-t3-r4","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":4,"exit":0,"secs":9,"own_memory_files":0,"ended":"06:17:19"}
+{"cell":"real-ph-t3-r5","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":5,"exit":0,"secs":9,"own_memory_files":0,"ended":"06:17:28"}
+LANE DONE ph 06:17:28
+{"cell":"real-ph-t5-r1","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":5,"rep":1,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:17:35"}
+{"cell":"real-ph-t5-r2","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":5,"rep":2,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:17:43"}
+{"cell":"real-ph-t5-r3","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":5,"rep":3,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:17:51"}
+{"cell":"real-ph-t5-r4","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":5,"rep":4,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:17:58"}
+{"cell":"real-ph-t5-r5","wording":"named","model":"global.anthropic.claude-haiku-5-5","task":5,"rep":5,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:18:06"}
+LANE DONE ph 06:18:06

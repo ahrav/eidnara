@@ -1,0 +1,4 @@
+{"at":"06:01:31","opened":"/data/tsw/tmp/h509.sBC2w0/p/tidepool","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"06:01:31","typed":"Hello.","agent":"Noted."}
+{"at":"06:01:31","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+{"at":"06:01:31","quit":true,"stderrTail":""}

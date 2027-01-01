@@ -1,0 +1,16 @@
+{"cell":"real-ch-t1-r1","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":1,"rep":1,"exit":0,"secs":10,"own_memory_files":0,"ended":"06:26:49"}
+{"cell":"real-ch-t1-r2","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":1,"rep":2,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:26:57"}
+{"cell":"real-ch-t1-r3","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":1,"rep":3,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:27:05"}
+{"cell":"real-ch-t1-r4","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":1,"rep":4,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:27:13"}
+{"cell":"real-ch-t1-r5","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":1,"rep":5,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:27:21"}
+{"cell":"real-ch-t2-r1","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":2,"rep":1,"exit":0,"secs":6,"own_memory_files":0,"ended":"06:27:27"}
+{"cell":"real-ch-t2-r2","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":2,"rep":2,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:27:34"}
+{"cell":"real-ch-t2-r3","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":2,"rep":3,"exit":0,"secs":8,"own_memory_files":0,"ended":"06:27:42"}
+{"cell":"real-ch-t2-r4","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":2,"rep":4,"exit":0,"secs":7,"own_memory_files":0,"ended":"06:27:49"}
+{"cell":"real-ch-t2-r5","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":2,"rep":5,"exit":0,"secs":6,"own_memory_files":0,"ended":"06:27:55"}
+{"cell":"real-ch-t3-r1","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":1,"exit":0,"secs":10,"own_memory_files":0,"ended":"06:28:05"}
+{"cell":"real-ch-t3-r2","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":2,"exit":0,"secs":11,"own_memory_files":0,"ended":"06:28:16"}
+{"cell":"real-ch-t3-r3","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":3,"exit":0,"secs":13,"own_memory_files":0,"ended":"06:28:30"}
+{"cell":"real-ch-t3-r4","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":4,"exit":0,"secs":11,"own_memory_files":0,"ended":"06:28:42"}
+{"cell":"real-ch-t3-r5","wording":"plain","model":"global.anthropic.claude-haiku-5-5","task":3,"rep":5,"exit":0,"secs":10,"own_memory_files":0,"ended":"06:28:53"}
+LANE DONE ch 06:28:53

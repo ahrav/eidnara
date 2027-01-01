@@ -1,0 +1,4 @@
+== 05:57:25 [cc-15c-malformed-extra-member] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"h509-bad-3","forProject":true,"put":{"content":{"category":"PROJECT_RULES","summary":"Tag every tidepool release with a rail number.","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","refusal":"malformed_request"}
+The call holds an argument or a member of one that `memory_write` does not take; it takes `source`, `write_id` and exactly one of `put`, `correct` and `retire`. Fix the call; the same call is refused again.
+== 05:57:25 [cc-15c-malformed-extra-member] exit 0

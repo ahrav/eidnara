@@ -1,0 +1,13 @@
+{"at":"06:30:35","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/1/tidepool","ship":"mem_60a0b21acee522e8e1ebfffee9cad781","lint":"mem_abca91072f10fcb65c5009eba1a44d34","kelp":"mem_8631454d66f67c4588237473195210b6"}
+seeded bs 1 {"at":"06:30:35","ship":"mem_60a0b21acee522e8e1ebfffee9cad781","lint":"mem_abca91072f10fcb65c5009eba1a44d34","kelp":"mem_8631454d66f67c4588237473195210b6"} "key":"mem_d0d3e7e8d82afa02bfb24252088f2d62"
+{"at":"06:30:48","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/2/tidepool","ship":"mem_57d09bf51a696e369f486f27cfc1c7be","lint":"mem_85b3249f426a013b0db1b8d65f9826ce","kelp":"mem_a9fecdc98ea9463f1f9cce86726ea120"}
+seeded bs 2 {"at":"06:30:48","ship":"mem_57d09bf51a696e369f486f27cfc1c7be","lint":"mem_85b3249f426a013b0db1b8d65f9826ce","kelp":"mem_a9fecdc98ea9463f1f9cce86726ea120"} "key":"mem_cee6e412a72e768e35fd451b63fe9a95"
+{"at":"06:31:01","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/3/tidepool","ship":"mem_bbc3da563c0ebefee64d6b0f3517a1bf","lint":"mem_9ca7410ce5daa09946ea059d6af9a706","kelp":"mem_08315f324732cdc3295f4372d92cc26a"}
+seeded bs 3 {"at":"06:31:01","ship":"mem_bbc3da563c0ebefee64d6b0f3517a1bf","lint":"mem_9ca7410ce5daa09946ea059d6af9a706","kelp":"mem_08315f324732cdc3295f4372d92cc26a"} "key":"mem_8aed6187fde78dd75340f607c3f69de8"
+{"at":"07:02:38","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/4/tidepool","ship":"mem_cae51172eeecb5ee7d0a921e715d20df","lint":"mem_1961d0f0e318cc721c8061e15f8f5fc8","kelp":"mem_465d46d6a502315f6eea93f57992bb06"}
+seeded bs 4 {"at":"07:02:38","ship":"mem_cae51172eeecb5ee7d0a921e715d20df","lint":"mem_1961d0f0e318cc721c8061e15f8f5fc8","kelp":"mem_465d46d6a502315f6eea93f57992bb06"} "key":"mem_1af3bc264a9ffd08e5e826e36ea3c710"
+{"at":"07:02:51","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/5/tidepool","ship":"mem_53ca357b065c8437496692c6a98acb0c","lint":"mem_7d05d257eb05d4c794011caba00f7214","kelp":"mem_db79b5d06a5dc15d3b7c7afade3dd3b4"}
+seeded bs 5 {"at":"07:02:51","ship":"mem_53ca357b065c8437496692c6a98acb0c","lint":"mem_7d05d257eb05d4c794011caba00f7214","kelp":"mem_db79b5d06a5dc15d3b7c7afade3dd3b4"} "key":"mem_f96b88917208047d7234ae10c1f3f6f6"
+SEED DONE bs 4 5 07:02:52
+{"at":"07:03:04","place":"/data/tsw/tmp/h509.sBC2w0/r/bs/11/tidepool","ship":"mem_0c9a75f41b7a77b5ec750b5834587910","lint":"mem_266c9cf7583feafb2560855fc1ac9a99","kelp":"mem_75937672a3d2579fb09a8db58ff931be"}
+seeded bs 11 {"at":"07:03:04","ship":"mem_0c9a75f41b7a77b5ec750b5834587910","lint":"mem_266c9cf7583feafb2560855fc1ac9a99","kelp":"mem_75937672a3d2579fb09a8db58ff931be"} "key":"mem_1ac890f4c075dff436260246f259767d"

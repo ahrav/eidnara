@@ -1,0 +1,4 @@
+== 05:57:25 [cc-15b-malformed-no-rationale] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"h509-bad-2","put":{"content":{"category":"PROJECT_RULES","summary":"Tag every tidepool release with a rail number."}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","refusal":"malformed_request"}
+An argument or a member of one is missing, or is one that `memory_write` does not take. Fix the call; the same call is refused again.
+== 05:57:25 [cc-15b-malformed-no-rationale] exit 0
