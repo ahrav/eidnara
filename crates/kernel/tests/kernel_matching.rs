@@ -985,20 +985,18 @@ fn insert_principals(store: &KernelStore, names: &[String]) {
     );
 }
 
-/// A reader with no scope of its own is walked by the commits of the whole store where more than 511 principals of the
-/// project have a scope beside the shared one, which are more scopes than the list keeps. Short of that it is walked
-/// by the rows of the shared scope, and where there is none it steps to one principal's row, to judge that scope,
-/// and to no row of two principals' scopes: each such walk is served under a budget of one row more than the shared
-/// scopes, which a walk by the commits spends. Its candidates are the shared row, where there is one, and no
-/// principal's.
+/// A walk reads the rows of its reader's scopes beside any number of the project's principals, also where more than
+/// 511 of them have a scope beside the shared one, which are more scopes than a list keeps: the walk then lists the
+/// scopes that no exact `entity` term rules out for its reader. A reader with no scope of its own reads the shared
+/// scope's rows; where there is none it steps to one principal's row, to judge that scope, and to no row of two
+/// principals' scopes. The first principal reads her own row and the shared one. Each walk is served under a budget
+/// of the rows it reads and one more for each scope it judges, which a walk by the commits spends, and its candidates
+/// are no other principal's.
 #[test]
-fn more_principals_than_the_list_keeps_turn_the_other_readers_walks_to_the_commits() {
-    for (shared, principals, by_scope) in
-        [(1, 511, true), (1, 512, false), (0, 1, true), (0, 2, true)]
-    {
+fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_of_principals() {
+    for (shared, principals) in [(1, 511), (1, 512), (0, 1), (0, 2)] {
         let root = tempfile::tempdir().unwrap();
         let store = store_of_scopes(root.path(), shared);
-        store.set_matching_walk_rows_for_test(if by_scope { shared + 1 } else { usize::MAX });
         let names: Vec<String> = (0..principals).map(|index| format!("p-{index}")).collect();
         insert_principals(&store, &names);
         let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
@@ -1007,15 +1005,17 @@ fn more_principals_than_the_list_keeps_turn_the_other_readers_walks_to_the_commi
             .map(|index| format!("object-rows-scope-a-{index}"))
             .collect();
         let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
-        let nobody = everyone.clone().with_entity("principal:nobody");
+        let [nobody, first] = ["nobody", "p-0"]
+            .map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
+        let what = format!("{shared} shared, {principals} principals");
+        store.set_matching_walk_rows_for_test(shared + 1);
         for reader in [everyone, nobody] {
-            let what = format!("{shared} shared, {principals} principals");
-            assert_eq!(
-                walk_of(&store, &reader),
-                (by_scope, expected.clone()),
-                "{what}"
-            );
+            assert_eq!(walk_of(&store, &reader), (true, expected.clone()), "{what}");
         }
+        store.set_matching_walk_rows_for_test(2 * shared + 2);
+        let mut hers = vec!["object-own-scope-p-0".to_string()];
+        hers.extend(expected);
+        assert_eq!(walk_of(&store, &first), (true, hers), "{what}");
     }
 }
 

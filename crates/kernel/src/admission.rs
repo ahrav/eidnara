@@ -3802,8 +3802,9 @@ impl KernelStore {
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
-    /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot
-    /// answers no lists.
+    /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot answers
+    /// no lists. Where they are more than a list keeps, it lists those that no exact `entity` term rules out for
+    /// `project`, which names none of the others: a scope so left out is not judged and fails no walk of this reader.
     ///
     /// `keeps` is handed each payload with its decision's object id, since a walk that gives way, below, hands them in
     /// another order than its candidates stand in. It runs while the walk holds a pooled reader and its transaction: it
@@ -3854,8 +3855,11 @@ impl KernelStore {
             let matching_scope_ids: Option<BTreeSet<String>> =
                 match lists.at(tx, self.incarnation(), scope)? {
                     Some(lists) => decoded(&lists.matching),
-                    None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
-                        .and_then(|scopes| decoded(&scopes)),
+                    None => match matching_scopes(tx, scope).map_err(map_sqlite)? {
+                        Some(scopes) => decoded(&scopes),
+                        None => (reader_scopes(tx, scope, project.entity()).map_err(map_sqlite)?)
+                            .and_then(|scopes| decoded(&scopes)),
+                    },
                 };
             let mut judge = ScopeJudge {
                 tx,
@@ -4231,6 +4235,44 @@ impl ScopeJudge<'_, '_> {
                 .names_project(crate::scope::load_scope_terms(self.tx, scope_id)?.as_deref());
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
+    }
+}
+
+/// [`matching_scopes`] without the scopes that an exact `entity` term of another value than `entity` rules out, for
+/// the reader of a matching walk, who resolves that dimension to `entity` or to nothing: the scopes of the other
+/// principals of a project, which a [`crate::ProjectScope`] never names, where those are more than a list keeps.
+fn reader_scopes(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+    entity: Option<&str>,
+) -> rusqlite::Result<Option<MatchingScopes>> {
+    static READER_SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT json_group_array(scope_id),COUNT(*) FROM ({}
+                AND NOT EXISTS(SELECT 1 FROM scope_term e WHERE e.scope_id=t.scope_id AND e.dimension='entity'
+                               AND e.operator='exact' AND e.exact_value IS NOT :entity)
+                LIMIT {})",
+            matching_scopes_sql(),
+            MOST_KEPT_SCOPES + 1
+        )
+    });
+    let params = rusqlite::named_params! {
+        ":scope_dimension": scope.dimension.as_str(),
+        ":scope_value": scope.value,
+        ":entity": entity,
+    };
+    let listed = tx.query_row_cached(&READER_SQL, params, |row| {
+        let scopes = bytes_column(row, 0)?.unwrap_or_default().to_vec();
+        Ok((MatchingScopes(scopes), row.get::<_, i64>(1)?))
+    });
+    match listed {
+        Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
+        Err(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -8535,6 +8577,79 @@ mod tests {
             None,
         );
         assert_eq!(chunk.map(|chunk| chunk.scope_commits), Ok(true));
+    }
+
+    /// The list a matching walk falls back on, where more scopes can match than a list keeps, leaves out each scope
+    /// that an exact `entity` term rules out for the walk's reader, and no other. Of 513 principals' scopes of one
+    /// project beside a shared one, a reader with no principal is listed the shared scope, and a principal that and
+    /// her own; a scope whose `entity` term is a set is listed for both, since the scope's terms judge a set. The
+    /// list answers none where the scopes it leaves are more than a list keeps, and where it passes SQLite's length
+    /// limit for a value, lowered here on the store's readers.
+    #[test]
+    fn a_walks_own_list_leaves_out_the_scopes_that_an_entity_term_rules_out_for_its_reader() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let numbered = |last: i64| {
+            format!(
+                "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<{last})
+                 INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)"
+            )
+        };
+        let own = format!(
+            "{0} SELECT 'of-'||n,0,'project','exact','one' FROM numbered;
+             {0} SELECT 'of-'||n,1,'entity','exact','principal:'||n FROM numbered;
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+             VALUES('shared',0,'project','exact','one',NULL),('set',0,'project','exact','one',NULL),
+                   ('set',1,'entity','set',NULL,CAST('[\"principal:1\"]' AS BLOB));",
+            numbered(513)
+        );
+        let connection = fixture_rows(directory.path(), &own);
+        let listed = |entity: Option<&str>| {
+            let list = |tx: &Transaction<'_>, _| {
+                reader_scopes(tx, PROJECT_ONE, entity).map_err(map_sqlite)
+            };
+            store.read_snapshot(0, list).unwrap().1.map(|scopes| {
+                let mut ids: Vec<String> = serde_json::from_slice(&scopes.0).unwrap();
+                ids.sort();
+                ids
+            })
+        };
+        let of = |ids: &[&str]| Some(ids.iter().map(|id| (*id).to_string()).collect::<Vec<_>>());
+        let all = |tx: &Transaction<'_>, _| matching_scopes(tx, PROJECT_ONE).map_err(map_sqlite);
+        assert!(store.read_snapshot(0, all).unwrap().1.is_none());
+        assert_eq!(listed(None), of(&["set", "shared"]));
+        assert_eq!(listed(Some("principal:7")), of(&["of-7", "set", "shared"]));
+        let more = |count: i64| {
+            let shared = format!(
+                "{} SELECT printf('more-%064d',n),0,'project','exact','one' FROM numbered",
+                numbered(count)
+            );
+            connection.execute_batch(&shared).unwrap();
+        };
+        more(100);
+        assert_eq!(listed(None).map(|ids| ids.len()), Some(102));
+        for reader in &store.readers {
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            reader.lock().unwrap().set_limit(limit, 4096).unwrap();
+        }
+        assert_eq!(
+            listed(None),
+            None,
+            "a list of 102 ids of 69 bytes passes 4,096 bytes"
+        );
+        for reader in &store.readers {
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            reader
+                .lock()
+                .unwrap()
+                .set_limit(limit, 1_000_000_000)
+                .unwrap();
+        }
+        connection
+            .execute_batch("DELETE FROM scope_term WHERE scope_id LIKE 'more-%'")
+            .unwrap();
+        more(511);
+        assert_eq!(listed(None), None, "513 scopes are left");
     }
 
     /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half

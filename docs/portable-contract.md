@@ -2052,13 +2052,12 @@ says so.
   principal's own records, and passes over no entry of another workspace or of another principal: it tests no text and
   counts no record outside those two scopes, and its time does not grow with the entries that others wrote. A Find for
   a principal for whom no such record was ever written, and one under version 1, scans as the section
-  above states. One case is left for each of them. Where records of their own were ever written for more than 511
-  principals of one workspace, a page of a Find of that workspace can pass over entries of the whole store, in place
-  of the release 1 rule that it passes over no memory of another: it tests no text and counts no record outside the
-  scopes that it searches. Its time can then grow with the whole store, so in a large store it can meet its deadline
-  sooner, and a caller may tell from it roughly how many entries the store holds, that others were written and that
-  records of their own were written for principals of that workspace, and neither whose the entries are, for which
-  principals the records were written, nor what any of them holds.
+  above states. The same holds for each of the three where records of their own were ever written for more than 511
+  principals of one workspace, with one difference: the build then keeps no list of that workspace's scopes, so each
+  page reads short entries of every scope that the store holds, as the section above states of a build that keeps no
+  list, and a Find's time can grow with the number of scopes. In a store written otherwise a page steps over the
+  entries of every workspace where three or more scopes name the binding's project for the binding, in place of the
+  second such scope of the section above, or where a record stands out of the order of its commits.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
