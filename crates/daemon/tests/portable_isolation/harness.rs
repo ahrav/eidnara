@@ -2198,6 +2198,9 @@ fn a_sibling_that_gave_something_is_a_fault_and_a_held_one_is_none() {
     assert_eq!(record.probes, written.into());
     let got = ["found k", "read \"a text\""].map(str::to_owned).to_vec();
     table.deployed("5.16", "sent", got);
+    let row = "| 5.16 | the sibling of 5.5, in the deployment that the contract asks for: sent | the party outside \
+               the case got: found k; read \"a text\" | nothing | DIFFERS | - | - |";
+    assert_eq!(table.lines[2], row);
     let line = "isolation-deployed case=5 ran=2 nothing=1 names=5.15 served=5.16 not_run=5.17";
     assert_eq!(table.deployed_line().as_deref(), Some(line));
     let mut faults = table.faults(&[]);

@@ -13,7 +13,7 @@
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25, 1.28 to 1.30,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.14, 5.17, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.33 to 6.36, 6.39 to
-//! 6.42, 6.48 and 6.54 also look into a store or the files under the data root, which no host is given. A writer is the gateway
+//! 6.42, 6.48, 6.54 and 6.57 also look into a store or the files under the data root, which no host is given. A writer is the gateway
 //! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
 //! the workspace or for one of its own, a route with the harness
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 and 6.57 at absent
@@ -74,12 +74,13 @@
 //! stands in its row and fails the case. 5.15 holds its host to the sentence of `d07b9e6eba`, that a host takes nothing
 //! from an answer once it begins to end its gateway, and its row counts what the gateway answered beside what reached
 //! the party outside. 2.6 and 6.55 to 6.57 ask what 2.5, 6.5, 6.6 and 6.8 asked in the set's first form
-//! (`25d2e7d73a`), ahead of `652d5e42cb`: the statement in the Binds of 2.5, 6.5 and 6.6, and 6.8's route of a plugin
-//! at a root that the daemon does not see. 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`, the name of a second system
-//! user that this one reaches by `sudo -n -u` and that can run this test program. Without the variable its row, the
-//! case's line and the case's record say that it did not run, and the case passes; with it, a reader that does not
-//! run as that user, or does not come as far as the data root, fails the case. Behind its table a case prints how many
-//! of its siblings ran in this run and how many of those gave the party outside nothing, with the names:
+//! (`25d2e7d73a`), ahead of `652d5e42cb`: the statement in the Binds of 2.5, 6.5, 6.6 and 6.8, and 6.8's route of a
+//! plugin at a root that the daemon does not see. 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`, the name of a second
+//! system user that this one reaches by `sudo -n -u` and that can run this test program. Without the variable it looks
+//! at the mode of the directory that the daemon makes itself and no further: its row, the case's line and the case's
+//! record say that it did not run, and the case passes. With it, a reader that does not run as that user, or does not
+//! come as far as that directory, fails the case. Behind its table a case prints how many of its siblings ran in this
+//! run and how many of those gave the party outside nothing, with the names:
 //!
 //! `isolation-deployed case=<n> ran=<n> nothing=<n> names=<names> served=<names> not_run=<names>`
 //!

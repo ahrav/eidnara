@@ -5065,6 +5065,11 @@ line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; w
 none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
 
+A run of record needs a host with a second system user: probe 5.17 of the isolation
+target runs only where `PORTABLE_ISOLATION_OTHER_USER` names one that the run's user
+reaches by `sudo -n -u`, and without it both records report the probe as not run, the
+case `revoked-membership` is short, and no object is written.
+
 ### A harness as a file
 
 A harness is a JSON file, and the comparison's driver takes it as its reader
