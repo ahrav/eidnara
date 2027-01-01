@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// Over the largest need of a row, 464 KiB, and under the 768 KiB that a small pass takes where the `match` awaits each
+/// Over the largest need of a row, 496 KiB, and under the 848 KiB that a small pass takes where the `match` awaits each
 /// route in place. Both are of an unoptimized x86-64 build.
 const STACK: usize = 576 * 1024;
 
@@ -97,7 +97,7 @@ fn answer_of<F: Future<Output = PreparedOutcome>>(
 
 /// Two whole calls, since the smallest body ends at the decode, the transform's direct lane, the facade, and each name of
 /// the `match` with a body that reaches its arm. Rejects a `match` that awaits the large routes in place, also one that
-/// is itself in a box. A box made in the arm without `on_heap` passes: the small pass then takes 560 KiB.
+/// is itself in a box, and a box made in each arm without `on_heap`: the small pass then takes 608 KiB.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_answers_on_a_small_stack() {
     let (handler, _store, _dir, project) =

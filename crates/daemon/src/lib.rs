@@ -17249,7 +17249,9 @@ impl HandlerCore {
                 "health" | "status" | "diagnostics" => {
                     if request.get("session_id").is_some_and(Value::is_string) {
                         let asked = Some(self.first_marks());
-                        if let Err(outcome) = self.bound_session(channel, &request, method).await {
+                        if let Err(outcome) =
+                            on_heap(|| self.bound_session(channel, &request, method)).await
+                        {
                             return outcome;
                         }
                         // The handler takes its own store, and one that opened behind the question was not asked.
@@ -17329,7 +17331,9 @@ impl HandlerCore {
                 }
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request).await,
                 "session.flush" => self.handle_session_flush_value(channel, &request).await,
-                "session.recomp" => self.handle_session_recomp_value(channel, &request).await,
+                "session.recomp" => {
+                    on_heap(|| self.handle_session_recomp_value(channel, &request)).await
+                }
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
@@ -17337,7 +17341,7 @@ impl HandlerCore {
                     } else {
                         None
                     };
-                    self.session_status_behind(looked, channel, &request).await
+                    on_heap(|| self.session_status_behind(looked, channel, &request)).await
                 }
                 "session.delete" => {
                     on_heap(|| entry.core.handle_session_delete_value(channel, &request)).await
