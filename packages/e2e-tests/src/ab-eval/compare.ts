@@ -4,7 +4,7 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
@@ -93,6 +93,8 @@ export interface Comparison {
     productionSearchManifest?: string;
     /** What the manifest says of the run beside what it was asked to hold. */
     stated?: RunStated;
+    /** Called once behind the manifest and ahead of the first arm. What it throws ends the comparison there. */
+    onManifest?: () => void;
 }
 
 export const KINDS = ["development", "held_out"] as const;
@@ -941,7 +943,14 @@ async function runArm(
         run: livedRun(arm, lived),
         tasks: rows.length,
     };
-    writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // The scorer refuses all records beside one that was cut short, so each gets its name once it is whole.
+    const staged = join(dir, "records", `${name}.staged`);
+    try {
+        writeFileSync(staged, recordText(head, rows), { flag: "wx" });
+        linkSync(staged, join(dir, "records", `${name}.jsonl`));
+    } finally {
+        rmSync(staged, { force: true });
+    }
     // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
     const marks = join(context.resultsDir, "marks.json");
     writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
@@ -1092,6 +1101,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     };
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
     writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
+    comparison.onManifest?.();
     const reports: ArmReport[] = [];
     for (const cell of cells) {
         for (const means of meansOf(comparison, cell.harness)) {

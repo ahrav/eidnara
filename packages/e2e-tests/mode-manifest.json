@@ -266,6 +266,14 @@
             ]
         },
         {
+            "path": "tests/permission-rule-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made; the plugin's log holds no text of the written memories",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
@@ -632,6 +640,14 @@
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-saved-copy-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed, or with another tool alone, one does",
             "contract_refs": [
                 "U5-PORT"
             ]

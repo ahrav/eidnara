@@ -23,10 +23,10 @@ use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
-    EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed, ReachCall,
-    ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_cases, may_name, named_by_version_2, one_report,
+    BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
+    EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
+    ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
     source_name, takes_form,
 };
 use crate::provider::{
@@ -69,12 +69,20 @@ pub struct Report {
     pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
+    /// The SHA-256 of the build's own program, `eidnara-host`, in 64 lower-case hexadecimal digits, whichever way the build
+    /// was started, or `None` where the provider does not know which program that is. For a `BuildProvider` that `new` made it
+    /// is the program that `BuildProvider::name_program` named, else the launcher itself where that is an ELF file, also one
+    /// that is not the build, and `None` behind a script. For one made from a build file it is the launcher in that file,
+    /// also where that is a script.
+    pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
+    /// The case files that [`run_dir`] ran, or `None` behind [`run`], which is given cases and no directory.
+    pub case_set: Option<CaseSet>,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
@@ -91,6 +99,10 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
+    /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
+    /// stands in the gateway's place behind the provider. Two runs that differ in what stood there have no counts to compare.
+    pub answered_in_place: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,15 +143,18 @@ pub struct NotServed {
     pub capability: Lacked,
 }
 
-/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
-/// stops the suite before any call.
+/// Reads and checks every case file of `dir` as [`load_cases`](crate::load_cases) does, then runs them all; a refused
+/// file or directory stops the suite before any call.
 pub fn run_dir(
     provider: &mut dyn Provider,
     dir: &Path,
     host_revision: &str,
 ) -> Result<Report, CaseError> {
-    let cases = load_cases(dir)?;
-    Ok(run(provider, &cases, host_revision))
+    let (cases, case_set) = load_set(dir)?;
+    Ok(Report {
+        case_set: Some(case_set),
+        ..run(provider, &cases, host_revision)
+    })
 }
 
 /// Runs cases in their order, each on a store of its own. A case that `Case::check` refuses fails before any call
@@ -147,6 +162,14 @@ pub fn run_dir(
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs)
+}
+
+/// Runs the cases that [`Case::check`] takes as [`run`] does, for a provider whose `seed` applies a caution and a hide, the two marks, though its Bind
+/// lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): what it must list leaves out a mark's need of that Find, which the check still weighs,
+/// and not a Find's own. A case fails at a mark that `seed` refuses, and at a Find, or a Read of `memory` or a mapped alias, that returns a hidden memory
+/// all the same. The report does not name the function, so a caller that keeps one notes it beside.
+pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs_without_marks)
 }
 
 /// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case
@@ -168,6 +191,7 @@ fn report(
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
 ) -> Report {
+    let before = provider.answered_in_place();
     let mut run = Run {
         provider,
         sent: 0,
@@ -228,12 +252,15 @@ fn report(
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
         build: run.provider.build_identity(),
+        program: run.provider.program(),
         host_revision: host_revision.to_owned(),
+        case_set: None,
         cases,
         not_served,
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        answered_in_place: run.provider.answered_in_place().saturating_sub(before),
     }
 }
 
@@ -300,7 +327,7 @@ struct CaseState {
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
     /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
-    /// binding and the revision that stands behind it, `None` behind a `retire`.
+    /// binding and the revision that stands behind it, `None` behind a `retire` and behind a delete of the workspace.
     references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
@@ -609,6 +636,9 @@ impl Run<'_> {
                     .filter(|memory| memory.home == delete.workspace)
                     .for_each(|memory| memory.gone = true);
                 (state.quoted).retain(|(home, _)| *home != delete.workspace);
+                for (names, _, standing) in &mut state.references {
+                    standing.take_if(|_| names[0] == delete.workspace);
+                }
             }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");

@@ -1282,8 +1282,9 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, the lineage rule, session lane wait, and unit permit,
-less the derivation), `derivation_us` (the charge and derivation of a native profile's CK
+decode, request checks, the lineage rule, session lane wait, the walk of the
+transient answers where the route lists a tool, and unit permit, less the
+derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
 `daemon_total_us`, which the transform response carries as `timings.ledger`
@@ -5034,15 +5035,20 @@ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. It takes no answer, no stage text, no label and no
-value of a bound from its inputs; the names, keys, reasons and open values that it
-prints are unscreened.
+verdicts and the three counts. Where a case is short, the three counts are printed
+as not counted, and where no case left a record the section says `not stated`. Where
+the records hold a ruled probe, it says behind the counts for how many probes of the
+records a sentence of the contract settles the answer, and names those that serve or
+tell a party outside the case; those of a text that stays have a sentence of their
+own. It takes no answer, no stage text, no label and no value of a bound from its
+inputs; the names, keys, reasons and open values that it prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
-its report (`same`, `registered` with its class, or `not_run` with its reason). No
-reader checks that the records are of the run's build: the caller runs the target on
-that build into a new directory.
+its report (`same`, `ruled` with whom it serves or tells or that a text stays,
+`registered` with its class, or `not_run` with its reason). A record of an earlier
+build says `same` for a ruled probe. No reader checks that the records are of the
+run's build: the caller runs the target on that build into a new directory.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,

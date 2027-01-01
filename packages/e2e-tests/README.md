@@ -349,8 +349,11 @@ Environment:
   `target/debug/examples/eval_runner`, built on demand with the
   `direct-host-fixture` and `eval-runner` features). A set variable must name
   an executable file; a stale path fails the prerequisite check and the build
-  step rather than falling back to a build. `scripts/check-rust-prerequisites.ts
-  --build` builds whichever examples are not yet resolved.
+  step rather than falling back to a build. A runner built before
+  a change of the isolation record's form refuses the record at the report's
+  step: build it anew with
+  `cargo build -p daemon --example eval_runner --features eval-runner --locked`.
+  `scripts/check-rust-prerequisites.ts --build` builds whichever examples are not yet resolved.
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
 - `EIDNARA_E2E_PAYLOAD_DIR` names a built payload package, such as
@@ -635,6 +638,18 @@ isolation target or the older-store test failed, where the checkout or a binary 
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
 where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
 a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
+
+Where an arm ends the run, the command starts nothing more but the two steps over the records that stand: `broken-arm.txt`
+holds what ended the run, and such a run has no gate object. The command does not look for a changed checkout or binary there,
+and neither does a report that is made by hand over such a run. What the arms ahead of it lack stands in the report alone.
+Ahead of the first arm the scoring step runs once over the manifest alone. Where it refuses the labels or the thresholds, the
+command ends with its line and status, and the same `--out` serves again; labels with a task more or less than the workflow's
+are told behind the arms. A run that was stopped from outside, or that ended in one line behind its manifest, has no report.
+Copy its `records/` into a new directory, and run
+`eval_runner compare-score --run <new>/records --labels <file> [--thresholds <file>] --out <new>/scores.json` and
+`eval_runner compare-report --run <new> --scores <new>/scores.json --out <new>/report` with the run's own labels and
+thresholds. Such a report has no gate object and says that the fault cases are not stated; without the thresholds of a run
+that had them it says that no bound was given.
 
 Keep a run's report outside the repository.
 
