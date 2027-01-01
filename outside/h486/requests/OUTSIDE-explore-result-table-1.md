@@ -31,3 +31,22 @@ The head of the branch is `de9dfe8f53`: `45beac2d1e`, then `4b7fb161dd` with row
 ### The tip of the seat's last hour
 
 At 01:50 UTC on 1 January the default branch stood at `479679e536`, 131 commits on from `103c6626f2`, none of them in the five files of the prototype. On that tip's product code the seat's seven cases end `1 passed; 6 failed` with `H486-DOOR cases=1134 kept_in_form=216 lowered=918 failed=1836`, and the five tables are byte for byte those of `103c6626f2` (`cmp`). With the prototype's five files laid on that tip: `cargo test -p daemon --lib --locked history_open_items` ends `59 passed; 0 failed; 1 ignored`, `… history_summarizer` ends `393 passed; 0 failed; 1 ignored`, the door's line reads `failed=0`, and the five tables are byte for byte those of the prototype on `103c6626f2`. `git merge-tree --write-tree origin/main de9dfe8f53` exits 0: the branch merges onto that tip with no conflict. One open branch of the campaign touches one of the five files: `eid/eid-1/2561-no-imported-profile-line` deletes one line of `history_open_items_tests.rs`.
+
+### Through a daemon process (row 14)
+
+What I did: a case of the crate's integration tests by the pattern of `fold_faults.rs` (`crates/daemon/tests/outside_h486_process.rs`, commit `d1c929a27d`). It starts the direct-host fixture's daemon on a data root of its own under `$TMPDIR`, with its own configuration directory and a model child of the seat's own (a shell script behind `EIDNARA_FIXTURE_SUMMARIZER_COMMAND`: it writes the constraint line wherever a fold presents the sentence, with a claim that cites the sentence by the alias ahead of it and the bytes between). A Pi session of 31 turns is driven through six `transform` passes over the wire at 70 percent of the window until it is folded, once with the sentence in the user's first prompt and once with it in the result of a `read` call; the lines of the last answer that name the key are read.
+
+```
+H486_PROCESS=process.txt cargo test -p daemon --test outside_h486_process --features direct-host-fixture --locked -- --nocapture
+```
+
+On the tip's product code (`test result: FAILED. 0 passed; 1 failed`, 13.09 s; `process-tip.txt`):
+
+```
+a prompt of the user (control) | the lines of the last answer that name the key: ["Constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."]
+a prompt of the user (control) | the model child's calls (first, last, citation): ["1 73 [s1:28-83]", "74 97 none"]
+the result of a tool | the lines of the last answer that name the key: ["Constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."]
+the result of a tool | the model child's calls (first, last, citation): ["1 73 [s3:61-116]", "74 97 none"]
+```
+
+At the head (`test result: ok. 1 passed`, twice, 14.65 s and 13.04 s; `process-proto.txt`): the first two lines as above, and for the tool's result `["Unconfirmed constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."]`. So a daemon process of the tip, asked over the wire, tells the agent of a limit of the user's whose words a tool printed; the prototype's daemon tells it as unconfirmed, and proves the typed one by the claim that a model child computed from the transcript alone (`[s1:28-83]`). The head of the branch is now `d1c929a27d` and commits of records behind it; `cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings` exits 0 there.
