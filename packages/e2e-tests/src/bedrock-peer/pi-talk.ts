@@ -1,8 +1,16 @@
 import { PiRpcClient } from "../pi-runner/rpc-client";
-import type { PiIsolatedEnv } from "../pi-runner/spawn";
+import type { PiIsolatedEnv, PiRunnerOptions } from "../pi-runner/spawn";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
-import { AWS_ENV, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
+import {
+    AWS_ENV,
+    chosen,
+    MODEL,
+    MODEL_REF,
+    type Peers,
+    peerDiagnostics,
+    type SessionSettings,
+} from "./scenario";
 
 /**
  * Pi over its RPC mode with the plugin that `env` links and the prompt templates of its project, one process for each
@@ -17,7 +25,13 @@ export function piTalk(
         command,
         principal,
         extraArgs,
-    }: { command?: string; principal?: string; extraArgs?: readonly string[] } = {},
+        extraEnv,
+        settings,
+        piSettingsExtra,
+    }: { command?: string; principal?: string; settings?: SessionSettings } & Pick<
+        PiRunnerOptions,
+        "extraArgs" | "extraEnv" | "piSettingsExtra"
+    > = {},
 ): Talk & { client(): PiRpcClient; close(): Promise<void>; readonly notices: readonly string[] } {
     let rpc: PiRpcClient | undefined;
     const notices: string[] = [];
@@ -34,11 +48,12 @@ export function piTalk(
         rpc = new PiRpcClient({
             ...(command === undefined ? {} : { command }),
             extraArgs,
+            piSettingsExtra,
             mockProviderURL: peers.sentinel.http1Url,
             env,
             sessionFile,
             // As a shell has it, which keeps the name of a directory that was entered through a link.
-            extraEnv: { PWD: env.workdir },
+            extraEnv: { PWD: env.workdir, ...extraEnv },
             promptTemplates: true,
             modelContextLimit: 30_000,
             bedrock: {
@@ -58,6 +73,7 @@ export function piTalk(
                     auto_search: { enabled: false },
                     git_commit_indexing: { enabled: false },
                 },
+                ...chosen(settings),
             },
         });
         rpc.onEvent((event) => {

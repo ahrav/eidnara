@@ -156,6 +156,104 @@ describe("runContextResearcher", () => {
         expect(client.session.delete).not.toHaveBeenCalled();
     });
 
+    // OpenCode 1.19.6 leaves this error in a session that a client of its server aborted.
+    const ABORTED = { name: "MessageAbortedError", data: { message: "Aborted" } };
+    const boom = { name: "UnknownError", data: { message: "Aborted" } };
+    /** The answer behind a list of three models, each of which leaves the next of `answers`, or the last one again. */
+    const behind = async (...answers: { role?: string; error?: unknown; parts: unknown[] }[]) => {
+        const messages: unknown[] = [];
+        const asked: unknown[] = [];
+        const client = createContextResearcherClient({ messages });
+        (client.session.prompt as ReturnType<typeof mock>).mockImplementation(async ({ body }) => {
+            const { role, error, parts } = answers[asked.length] ?? answers[answers.length - 1];
+            const time = { created: asked.length };
+            asked.push(body.model?.modelID ?? "primary");
+            messages.push({ info: { role: role ?? "assistant", time, error }, parts });
+        });
+        const answer = await runContextResearcher({
+            client,
+            projectPath: "/repo/project",
+            userMessage: "Which prefix do temporary files take here?",
+            config: { ...baseConfig, fallback_models: ["custom/second", "custom/third"] },
+            // The command hands its own signal on, which nobody aborts here.
+            signal: new AbortController().signal,
+        });
+        return { answer, asked };
+    };
+
+    // The last row rejects a cure that reads the session's first answer, or heeds a cancel of the first model alone.
+    it("asks no further model of the list where OpenCode ended the researcher's session by its own cancel", async () => {
+        const logged = spyOn(logger, "log").mockImplementation(() => {});
+        const failed = (...asked: string[]) => ({ answer: { kind: "failed" }, asked });
+        const cutOff = [{ type: "text", text: "<think>cut off mid-" }];
+        const aborted = { error: ABORTED, parts: [] };
+        expect(await behind(aborted)).toEqual(failed("primary"));
+        expect(await behind({ ...aborted, parts: cutOff })).toEqual(failed("primary"));
+        expect(await behind({ parts: [] }, aborted)).toEqual(failed("primary", "second"));
+        expect(logged).toHaveBeenLastCalledWith(
+            "[eidnara] context_researcher failed:",
+            new Error("OpenCode aborted its session."),
+        );
+    });
+
+    // Rejects a cure that picks the answer whose error it reads by another rule than the answer whose text it reads.
+    it("reads the error of the newest answer, wherever it stands and whatever else cannot be read", async () => {
+        const unreadable = {
+            get info(): never {
+                throw new Error("trap");
+            },
+        };
+        const of = (created: number, error?: unknown) => ({
+            info: { role: "assistant", time: { created }, error },
+            parts: [],
+        });
+        for (const [messages, prompts] of [
+            [[unreadable, of(2, ABORTED), of(1)], 1],
+            [[unreadable, of(2), of(1, ABORTED)], 2],
+        ] as const) {
+            const client = createContextResearcherClient({ messages: [...messages] });
+            const config = { ...baseConfig, fallback_models: ["custom/second"] };
+            await runContextResearcher({ client, projectPath: "/p", userMessage: "x", config });
+            expect(client.session.prompt).toHaveBeenCalledTimes(prompts);
+        }
+    });
+
+    // Rejects a cure that ends the list behind every empty answer. The last row is what OpenCode leaves of an abort ahead
+    // of the answer's message: it records none.
+    it("asks each further model of the list behind an answer with no text and no such error", async () => {
+        const prompt = { role: "user", parts: [{ type: "text", text: "Which prefix?" }] };
+        for (const last of [{ parts: [] }, { error: boom, parts: [] }, prompt])
+            expect(await behind(last)).toEqual({
+                answer: { kind: "failed" },
+                asked: ["primary", "second", "third"],
+            });
+    });
+
+    // Rejects a cure that reads the error ahead of the text, which would take the answer from the prompt.
+    it("keeps the text that the researcher had written where OpenCode ended its session", async () => {
+        const parts = [{ type: "text", text: "Relevant memory briefing" }];
+        expect(await behind({ error: ABORTED, parts })).toEqual({
+            answer: { kind: "found", text: "Relevant memory briefing" },
+            asked: ["primary"],
+        });
+    });
+
+    it("logs a transcript that OpenCode refuses as an answer with no output", async () => {
+        const client = createContextResearcherClient();
+        (client.session.messages as ReturnType<typeof mock>).mockResolvedValue({ error: boom });
+        const logged = spyOn(logger, "log").mockImplementation(() => {});
+        await runContextResearcher({
+            client,
+            projectPath: "/p",
+            userMessage: "x",
+            config: baseConfig,
+        });
+        expect(logged).toHaveBeenCalledWith(
+            "[eidnara] context_researcher failed:",
+            new Error("ContextResearcher returned no assistant output."),
+        );
+    });
+
     it("fails when prompting fails and still deletes the child session", async () => {
         const client = createContextResearcherClient();
         (client.session.prompt as ReturnType<typeof mock>).mockRejectedValue(

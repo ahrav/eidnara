@@ -20,8 +20,8 @@ const UNSERVED: [(&str, Operation); 5] = [
     ("summarize-without-infer", Operation::Summarize),
 ];
 
-/// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
-/// does not hold, and holds the whole report: each case once, in
+/// Runs version 2's cases and the three of [`erases_beside_a_directory`], [`deletes_an_own_memory`] and
+/// [`quotes_beside_a_refused_offer`], which the directory does not hold, and holds the whole report: each case once, in
 /// order, passes but the five of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`.
 /// The names are pinned here, so a case file that names another word fails it.
@@ -31,8 +31,12 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 87);
-    cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
+    assert_eq!(cases.len(), 95);
+    cases.extend([
+        erases_beside_a_directory(),
+        deletes_an_own_memory(),
+        quotes_beside_a_refused_offer(),
+    ]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
@@ -93,6 +97,36 @@ fn deletes_an_own_memory() -> Case {
         2,
     ));
     let name = "a delete of a workspace that holds a principal's own memory";
+    serde_json::from_value(json!({"name": name, "steps": steps})).expect("a case")
+}
+
+/// Two accepted parts hold the words that a `result` quotes of the first. A refused `offer` names the first one's id with the
+/// second one's text, so a stand-in that keeps its parts finds two places for the quotation and writes no output.
+fn quotes_beside_a_refused_offer() -> Case {
+    let quote = "delta is the word for a paper kite";
+    let longer = format!("a lamp is made of tin and {quote}");
+    let capture = |form: Value, expect: Value| json!({"capture": {"gateway": "g", "deadline_ms": 1000, "form": form, "expect": expect}});
+    let accepted = json!([{"id": "k", "by": "user", "text": quote}, {"id": "l", "by": "user", "text": longer}]);
+    let refused = json!([{"id": "k", "by": "user", "text": longer, "source": "host_records"}]);
+    let answer = json!([{"id": "k", "quote": quote, "speaker": "user"}]);
+    let steps = [
+        json!({"workspace": {"name": "a"}}),
+        json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
+            "sources": ["memory", "host_records"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}}),
+        capture(json!({"offer": {"parts": accepted}}), json!("accepted")),
+        capture(
+            json!({"offer": {"parts": refused}}),
+            json!({"refused": "unsupported_use"}),
+        ),
+        capture(json!({"work": {"piece": "both"}}), json!("work")),
+        capture(
+            json!({"result": {"piece": "both", "answer": answer}}),
+            json!("taken"),
+        ),
+        json!({"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+            "expect": {"count": 1, "user_stated": 1}}}),
+    ];
+    let name = "a quotation of an accepted part whose id a refused offer names with another text";
     serde_json::from_value(json!({"name": name, "steps": steps})).expect("a case")
 }
 

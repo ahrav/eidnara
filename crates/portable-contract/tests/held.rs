@@ -1201,6 +1201,7 @@ fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
     let retire = WriteForm::Retire(RetireForm {
         key: "k-1".to_owned(),
         revision: 4,
+        order: None,
     });
     let correct = WriteForm::Correct(CorrectForm {
         key: "k-1".to_owned(),

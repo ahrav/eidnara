@@ -373,7 +373,10 @@ impl Seam for Workspaces {
         let step = match step {
             CaptureStep::HandIn(messages) => json!({ "messages": messages }),
             CaptureStep::Next => json!("next"),
-            CaptureStep::Submit { lease, output } => json!({"lease": lease, "output": output}),
+            CaptureStep::Submit { lease, result } => match result {
+                Ok(output) => json!({"lease": lease, "output": output}),
+                Err(error) => json!({"lease": lease, "error": error}),
+            },
         };
         store.steps.push((route.root.clone(), step));
         let answer = store.step_answers.pop_front().expect("no step is expected");
@@ -1392,6 +1395,38 @@ async fn a_record_hidden_between_the_checks_of_two_sources_is_no_result() {
         double.store().behind = Some((0, "heads", Box::new(hide)));
         let answer = bound.find(&order, "alpha", 4).await;
         assert_eq!(answer, found(results, reports), "{takes_ms} ms, {fails:?}");
+    }
+}
+
+/// The budget is read behind the second read of a source's heads as behind the first. The tip moves between the heads of
+/// `a` and those of `b`, so `a` is read once more at the state of `b`. Where the clock is in time when that page is
+/// decoded and spent at the next reading, `a` was still searched at the deadline: it is `partial` with `deadline` and has
+/// no result, and `b`, whose row was confirmed ahead of that, keeps its own. A clock that stands still is the control: the
+/// same three reads of heads, and both rows. Rejects a search that reads no clock behind that page, one that names `b`
+/// late in the place of `a` or beside it, and one that names `a` late and keeps its row.
+#[tokio::test]
+async fn a_deadline_behind_the_second_read_of_a_sources_heads_leaves_it_no_result() {
+    let rows: &[_] = &[("b", "in-b"), ("a", "in-a")];
+    for (spent_ms, results, of_a) in [(0, rows, complete("a")), (1000, &rows[..1], late("a"))] {
+        let double = Workspaces::default();
+        double.write("w-a", 1, "in-a", "alpha");
+        double.write("w-b", 2, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        // Time passes behind the first reading of the clock that follows the second answer of the heads of `a`, which is
+        // the one that decodes the page.
+        let spend = move |store: &mut Store| store.tick = Duration::from_millis(spent_ms);
+        // A commit that hides nothing moves the tip behind the first read of the heads of `a`.
+        let moved = move |store: &mut Store| {
+            store.tip = 3;
+            store.behind = Some((1, "heads", Box::new(spend)));
+        };
+        double.store().behind = Some((0, "heads", Box::new(moved)));
+        let answer = bound.find(&["a", "b"], "alpha", 4).await;
+        let reports = vec![of_a, complete("b")];
+        assert_eq!(answer, found(results, reports), "{spent_ms} ms");
+        let calls = double.store().calls.clone();
+        let heads = calls.iter().filter(|(_, kind)| *kind == "heads");
+        assert_eq!(heads.count(), 3, "{spent_ms} ms");
     }
 }
 

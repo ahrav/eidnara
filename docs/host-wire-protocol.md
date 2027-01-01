@@ -447,7 +447,7 @@ Routed requests on the `local_embeddings/management_surface` route are UTF-8 JSO
 
 Every request body is parsed strictly: duplicate object keys, non-object roots, invalid UTF-8, unknown `method` values, wrong field types, and out-of-bound sizes are rejected before hashing or inference. Whole-body nesting is bounded at 8 levels, counted so that each open object or array is one level and a scalar or key is one more level below its container: at most 7 nested containers may hold a value, an empty 8th container is accepted, and a value nested inside 8 containers is rejected before typed decoding. So `{"a":{"b":{"c":{"d":{"e":{"f":{"g":1}}}}}}}` is valid and `{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":1}}}}}}}}` is not; no valid request needs more than 5 levels. JSON delimiters inside strings never count toward depth. `embed.batch` accepts between one and `max_batch_items` elements inclusive, and rejects the element after the maximum before decoding any of its fields. The host's resident-byte cap (`max_resident_bytes`) additionally covers LocalEmbeddings request parser scratch and request-owned inputs (query text, queued batch items, retained job key and item metadata, and the id/hash copies a ready result page holds while its response is encoded) as named logical payloads; it is an accounting boundary, not an exact process-RSS claim. Those payloads draw on a reserved slice of the cap that is separate from the pool admitting inbound frames, so LocalEmbeddings parse scratch and retained job inputs can never delay or fail another connection's frame admission, and the LocalEmbeddings queue and retained-result limits below remain separate, independent gates. A body whose parse reservation exceeds that reserved slice can never be served by this host and is rejected as `schema_violation`, not `queue_full`, so a client does not retry a permanently unservable size.
 
-`embed.query` admits one running query plus at most `max_waiting_queries` waiters. The default is zero, preserving immediate loss-system rejection. Once all `1 + max_waiting_queries` slots are held, the next query receives `queue_full` with `query_retry_after_ms`. Query waiters are served in the order they register for the CPU permit, ahead of waiting `embed.batch` texts; after eight consecutive query grants made while a batch text waits, the next grant serves the oldest waiting batch text. This bounds each waiter's wait in both classes and rules out starvation; concurrent requests have no wire-level total order, so the host does not promise that service order matches admission order. A queued query retains its decoded text charge, observes the original request deadline, and performs no engine call if its deadline expires, its route disappears, or shutdown starts before it obtains the CPU permit. A deadline that expires while the engine call is already running fails the request as `timeout`: a vector produced after the deadline is discarded rather than returned. Startup validates that all query slots, the full queued-batch byte budget, and the worst parse reservation fit together in the reserved scratch pool, and that the query slots leave at least one free general handler-task slot; an infeasible combination of configured limits fails host startup with the violated bound rather than silently disabling the lane. The scratch pool carries headroom for up to four waiters at the default text limits; a larger `max_waiting_queries` requires lowering `max_queued_request_bytes`, `max_text_bytes`, or another queue budget, and the rejection message names the candidates.
+`embed.query` admits one running query plus at most `max_waiting_queries` waiters. The default is zero, preserving immediate loss-system rejection. Once all `1 + max_waiting_queries` slots are held, the next query receives `queue_full` with `query_retry_after_ms`. Query waiters are served in the order they register for the CPU permit, ahead of waiting `embed.batch` texts; after eight consecutive query grants made while a batch text waits, the next grant serves the oldest waiting batch text. This bounds each waiter's wait in both classes and rules out starvation; concurrent requests have no wire-level total order, so the host does not promise that service order matches admission order. A queued query retains its decoded text charge, observes the original request deadline, and performs no engine call if its deadline expires, its route disappears, or shutdown signals its queued work before it obtains the CPU permit. A deadline that expires while the engine call is already running fails the request as `timeout`: a vector produced after the deadline is discarded rather than returned. Startup validates that all query slots, the full queued-batch byte budget, and the worst parse reservation fit together in the reserved scratch pool, and that the query slots leave at least one free general handler-task slot; an infeasible combination of configured limits fails host startup with the violated bound rather than silently disabling the lane. The scratch pool carries headroom for up to four waiters at the default text limits; a larger `max_waiting_queries` requires lowering `max_queued_request_bytes`, `max_text_bytes`, or another queue budget, and the rejection message names the candidates.
 
 The application error vocabulary is closed:
 
@@ -1399,7 +1399,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below), or the first queued of all where each has had three; a source that has had three is read and extracted only where each source of the window has.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below). Where each has had three, it is the one whose last dispatch is longest ago, and of several dispatched together the first queued; one whose last dispatch is dated ahead of the host's clock goes before them. A source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
@@ -1895,6 +1895,11 @@ decisions alone; those further decisions count toward the document's byte bound 
 bound of one decision for each source nor its bound of 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 `store_failed`, and, on an observational route (Section 8.2), `unavailable`; mismatched models and malformed envelopes are errors.
+If the daemon finds that the lease stands for this caller but an earlier
+submission has taken its work and is still being settled, it drops the later
+submission and answers `pending` with `settling` set to `true`. It records
+nothing from the later submission; the earlier one can end the lease or leave
+it standing. No other answer holds `settling`.
 
 The `pending` reply to an extraction that ended in `provider_unavailable` holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue without a
@@ -2509,7 +2514,7 @@ off, but for the minute behind a look that found a no and while another such loo
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
 or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
 the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
-`eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under which the daemon
+`eidnara.json`, which gives no setting beside it, says yes now, or where the path of the directory under which the daemon
 looks for that file goes up with `..`, also from a directory that is there. A file that does not answer in time settles
 nothing, also where its answer comes later: the operation takes nothing, and the next look that has its answer decides
 over what the harness offers again. Beside the settled time, each yes passes over what bears a time at or before the
@@ -3087,9 +3092,10 @@ at most three paths, newest commit first, each the path and the day of that comm
 is a markdown file at the repository root or one level under `docs/`, whose name the named-file recorder would store as
 written and that passes the named-file path check below. One compose reads at most 256 entries of the root and of
 `docs/` and asks history about the 56 such paths changed on disk last (a checkout or a pull sets that time; ties by
-path), so a document past either cap is not listed. A project with no memory row and no named-file row lists nothing;
-the beginning is the oldest such row, and this build writes none. A read of the file does not clear the line. The next
-element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the agent then used. Each
+path), so a document past either cap is not listed. Where the route reads no memory row and no named-file row,
+nothing is listed; the beginning is the oldest such row, and this build writes none. A read of the file does not clear
+the line. The next element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the
+agent then used. Each
 transform pass of a primary Pi session whose configuration permits memory capture, and whose request carries the empty
 `working_directory` (the session works in the project root), is observed before its window is resolved. The observation
 reads the last message of the user and the rows after it. A message of the user is a row that Pi gives the user role: a
@@ -3134,21 +3140,29 @@ block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `
 host's trusted kernel procfs view of the calling thread to establish that the file is on the root descriptor's mount. It
 refuses symbolic links, reads only the held inode, and withholds a file whose confinement it cannot establish. A pass
 whose transform the daemon refuses offers nothing. Each path is recorded once for the session: one labeled decision of
-kind `named_file_use` in the Kernel domain `named-files`, scoped to the project, with source kind `named_file_recorder`,
-whose summary is the path and whose rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of
-the pass. Its id derives from the project, the session, and the path, so a second write replays the first and leaves its
-time. A session records 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256
-sessions that recorded a path last and until it restarts; a path the store already holds for the session then takes one
-of a pass's eight places once more, and its write replays. At most four passes' records are written at once, a write
+kind `named_file_use` in the Kernel domain `named-files`, with source kind `named_file_recorder`. Its summary is the
+path, and its rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of the pass. On a route
+that names a principal, the daemon keeps the decision for that principal alone (Section 7.2), with the principal's name
+as its `author` and its `applies_to`. On a route that names none, the daemon keeps the decision for the project, and the
+decision holds neither member. Its id derives from the project, the route's principal where it names one, the session,
+and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
+written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
+use on a route that names a principal, it records the path once more, for that principal alone. In a session that a
+route naming another principal has served, or for which such a route is open, a pass records no use. A session records
+64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
+path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
+once more, and its write replays. Routes of one session id can name different principals, or none. The daemon holds and
+counts these paths for each principal, and for the routes that name none, as for a session of its own. Each has 64 paths
+of its own and counts as one of the 256 sessions. At most four passes' records are written at once, a write
 that waits for its turn among them. A write that finds the Kernel ready takes the gate that capture's publications and
 `session.delete` take. Once it holds the gate, the paths of the pass share one five-second deadline for the Kernel's
 writer and are committed one by one: a path whose commit that deadline ends or the Kernel refuses stays unrecorded, the
 paths committed before it stay recorded, and the paths after it are tried under the same deadline. A pass that finds
 four being written, a pass observed before a `session.delete` that passes the check under the capture gate and that its
-write follows, also when that delete ends partway, a session id the redaction would rewrite, a project root that cannot
-be opened, a Kernel that is unavailable, and a daemon that is shutting down record nothing; a later pass that shows the
-same use is observed and written under the same rules. The records hold no text of a file. The domain's own row takes
-the id `domain:named-files`. In a store where
+write follows, also when that delete ends partway, a session id or a principal's name that the redaction would rewrite,
+a project root that cannot be opened, a Kernel that is unavailable, and a daemon that is shutting down record nothing; a
+later pass that shows the same use is observed and written under the same rules. The records hold no text of a file. The
+domain's own row takes the id `domain:named-files`. In a store where
 another row holds that id, which a caller could write before the id was reserved, it takes the first of `nfd_0` to
 `nfd_7` that the registry holds no row for, live or invalidated; the older rows stay as they are, the records name the
 domain by `named-files` whichever id its row has, and a store that holds no live row of the domain and a row under every
@@ -5013,7 +5027,7 @@ The operation retires no observation but the source descriptors that the daemon 
 
 ### 7.22 Keeping a host's reference
 
-`{"op":"refer_reference", ...}` and `{"op":"retire_reference", ...}` are operations of `kernel.commit` that keep, in the domain `host-references` under the route's bound project and principal, at most one live row a key: the key, the revision, the order and the fields that the caller hands in, and the principal's name as its `author` and `applies_to`. Each stands alone in its commit and in no preview, and a route that names no principal is refused. A `refer_reference` whose order is not above the row's changes no row and answers what stands; one that takes effect overwrites the preceding stored revision's payload in the same commit, where there is one. A `retire_reference` of the revision that stands overwrites its payload and retires the row in the same commit, leaving the order and a digest of the key; the receipts keep the revisions that were answered. An answer never names the key, and a caller puts no text of the reference into the request's `intent` and makes its `request_digest` over no field and not over the key, since the store keeps both. A `kernel.commit` operation that names the domain, or that replaces, retires or marks one of its rows that the route reads, is refused as `invalid_input`, and so is an artifact that names the domain; Section 7.9 lists the reserved id prefixes. A `refer_reference` whose key or field the store would mask as a secret writes nothing and is refused. `erase_project` reaches the rows as it reaches every decision. Behind a commit that overwrote, the daemon attempts one truncating checkpoint of the Kernel store's write-ahead log; where it is held back or does not run, the earlier text can remain in the store's file or in its log until a truncating checkpoint succeeds, and the answer does not say so. An overwrite also leaves what Section 7.16 puts outside an erase. The checkpoint waits for the store's writer until the later of the request's deadline and five seconds behind the commit, and then, holding the writer, up to five seconds for a reader or a lock, so the answer can come about ten seconds behind the deadline. A matching page of `kernel.read` with `decisions_of` set to the domain serves the matching rows live at its snapshot for the route's principal; where memory is off it reads none unless `user_list` is `true` (Section 7.12).
+`{"op":"refer_reference", ...}` and `{"op":"retire_reference", ...}` are operations of `kernel.commit` that keep, in the domain `host-references` under the route's bound project and principal, at most one live row a key: the key, the revision, the order and the fields that the caller hands in, and the principal's name as its `author` and `applies_to`. Each stands alone in its commit and in no preview, and a route that names no principal is refused. A `refer_reference` whose order is not above the row's changes no row and answers what stands; one that takes effect overwrites the preceding stored revision's payload in the same commit, where there is one. Where a reference stands, a `retire_reference` is judged by its order alone, and its revision is not compared: where the row's order is not above the operation's, the operation overwrites the payload of the reference and retires the row in the same commit, leaving the row's own order and a digest of the key; where the row's order is above it, the reference stays as it was. Of a key that stands retired it answers `done` at any order, and it raises no row's order and writes no row for a key that has none; the receipts keep the revisions that were answered. An answer never names the key, and a caller puts no text of the reference into the request's `intent` and makes its `request_digest` over no field and not over the key, since the store keeps both. A `kernel.commit` operation that names the domain, or that replaces, retires or marks one of its rows that the route reads, is refused as `invalid_input`, and so is an artifact that names the domain; Section 7.9 lists the reserved id prefixes. A `refer_reference` whose key or field the store would mask as a secret writes nothing and is refused. `erase_project` reaches the rows as it reaches every decision. Behind a commit that overwrote, the daemon attempts one truncating checkpoint of the Kernel store's write-ahead log; where it is held back or does not run, the earlier text can remain in the store's file or in its log until a truncating checkpoint succeeds, and the answer does not say so. An overwrite also leaves what Section 7.16 puts outside an erase. The checkpoint waits for the store's writer until the later of the request's deadline and five seconds behind the commit, and then, holding the writer, up to five seconds for a reader or a lock, so the answer can come about ten seconds behind the deadline. A matching page of `kernel.read` with `decisions_of` set to the domain serves the matching rows live at its snapshot for the route's principal; where memory is off it reads none unless `user_list` is `true` (Section 7.12).
 
 The members beside `op`, each of them required:
 
@@ -5021,7 +5035,7 @@ The members beside `op`, each of them required:
 | --- | --- | --- |
 | `key` | both | A string of 1 to 512 bytes, the host's own name of its record. |
 | `revision` | both | An integer from 0 to 2^53 - 1, the host's revision of the record. |
-| `order` | `refer_reference` | An integer from 0 to 2^53 - 1, the host's count of its hand-ins of the key. |
+| `order` | both | An integer from 0 to 2^53 - 1: in a `refer_reference` the host's count of its hand-ins of the key, in a `retire_reference` the highest order of a reference that it takes out. |
 | `fields` | `refer_reference` | An array of 0 to 16 strings of at most 512 bytes together. |
 
 An operation with an extra or missing member, a member of another type, or an integer outside the signed 64-bit range does not parse and is refused with `invalid_params`, unless Section 7.12 refuses it first. Once the checks of the route, of the body's shape and of its size have passed, each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written, unless Section 7.12, 7.20 or 7.21 refuses it first: either operation beside any other one, a second of its kind among them, in a preview, or on a route that names no principal; a member outside its bounds; and a `refer_reference` whose key or field the store would mask, or whose fields it would mask as it stores them side by side. Sections 7.12, 7.20 and 7.21 refuse both operations as ordinary writes, not as erases. A `refer_reference` that would write on a route whose principal's name holds a secret answers `invalid:invalid_input` too, as Section 7.12 says of an `insert_decision` there.
@@ -5030,8 +5044,8 @@ An `available` answer from the commit of either operation carries the member `re
 
 | `outcome` | Beside it | Where |
 | --- | --- | --- |
-| `done` | `revision` and `order` of a `refer_reference`, `order` of a `retire_reference` | The `refer_reference` took effect, being above the row's order or of a key with no row, or is equal in every member to the reference that stands. The `retire_reference` named the revision that stands, or its key stands retired. |
-| `stands` | `revision` and `order` of the reference that stands | The `refer_reference` is not above that order and is another one, or the `retire_reference` names another revision. |
+| `done` | `revision` and `order` of a `refer_reference`, the row's own `order` behind a `retire_reference` | The `refer_reference` took effect, being above the row's order or of a key with no row, or is equal in every member to the reference that stands. The `retire_reference` is at or above the order of the reference that stands, at any revision, or its key stands retired, at any order. |
+| `stands` | `revision` and `order` of the reference that stands | The `refer_reference` is not above that order and is another one, or the `retire_reference` is below that order, also where it names the revision that stands. |
 | `retired` | `order` | The `refer_reference` is not above the order of a key that stands retired. |
 | `missing` | nothing | The `retire_reference` is of a key with no row. |
 
