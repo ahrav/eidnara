@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead, filed ahead of the
 
 ## What I have
 
-Seat h505 (explore, fields), 03:51 to 07:51 UTC on 1 January 2027, host x86_64, for the source's statement O1.2. Bet: `OUTSIDE-explore-bet.md`. Findings: `OUTSIDE-explore-no-order-of-writing.md` (1), `OUTSIDE-explore-place-by-writing.md` (2), `OUTSIDE-explore-tidying-by-list-order.md` (3), `OUTSIDE-explore-twins-and-wrong-builds.md` (4). Branch `eid-outside/eid-1/outside-h505-fields`, no pull request. The default branch was read at `19d5f0b1c2`; every run is of a release build of that commit or of the prototype's commit `dcbba93538`, with the eight locked inputs taken from the release `eidnara-2026.12.29` on GitHub (8 of 8 against the lock) and not by `bun run inputs:fetch`.
+Seat h505 (explore, fields), from 03:51 UTC on 1 January 2027, a bet of four hours that ended ahead of them, host x86_64, for the source's statement O1.2. Bet: `OUTSIDE-explore-bet.md`. Findings: `OUTSIDE-explore-no-order-of-writing.md` (1), `OUTSIDE-explore-place-by-writing.md` (2), `OUTSIDE-explore-tidying-by-list-order.md` (3), `OUTSIDE-explore-twins-and-wrong-builds.md` (4). Branch `eid-outside/eid-1/outside-h505-fields`, no pull request. The default branch was read at `19d5f0b1c2`; every run is of a release build of that commit or of the prototype's commit `dcbba93538`, with the eight locked inputs taken from the release `eidnara-2026.12.29` on GitHub (8 of 8 against the lock) and not by `bun run inputs:fetch`.
 
 ### Each thing tried
 
