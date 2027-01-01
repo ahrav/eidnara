@@ -6,6 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -14,7 +15,6 @@ import {
     captureStatusText,
     memoryOffBeside,
     memoryStatusText,
-    newNameLine,
 } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
@@ -214,8 +214,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
                 const person = dialogDeps.person?.(root);
                 const name = `\n${personLine(person)}`;
-                const { offersCapture } = dialogDeps;
-                const changed = newNameLine(person, daemonStatus, offersCapture);
+                const changed = newNameLine(person, ctx.mode);
                 lines.push(name + changed);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
@@ -236,7 +235,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
-                    captureStatusText(daemonStatus, !!offersCapture, !person && !changed),
+                    captureStatusText(
+                        daemonStatus,
+                        dialogDeps.offersCapture === true,
+                        !person && !changed,
+                    ),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,

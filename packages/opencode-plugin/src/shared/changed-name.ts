@@ -5,21 +5,25 @@ import { type NamedPerson, shownPersonName } from "./named-person";
 const quoted = (person: Pick<NamedPerson, "name">): string => `"${shownPersonName(person)}"`;
 
 /**
- * What a session is told whose route goes by `person`, or by nobody, while the user's file as it stands holds another name
- * or none. Whom its statements are kept for is left out while capture `isOff`, since then none is kept. `undefined` where the
- * two agree and where {@link principalInUserFile} cannot tell. The route goes on under the name that it was opened with, until
- * the user takes the step that the last sentence names.
+ * What a session is told whose route goes by `person`, or by nobody, while the user's file holds another name or none.
+ * `undefined` where the two agree and where {@link principalInUserFile} cannot tell. Nothing here changes the route: it goes on
+ * under its name until it is opened anew, by the step that the last sentence names or by itself, behind a restart of the
+ * daemon or a changed provider key, and then takes the name that the process read last. `mode` is Pi's: its terminal alone
+ * has `/reload`. What is said of whom things are kept for holds also while capture takes nothing.
  */
-export function newNameText(
-    person: NamedPerson | undefined,
-    isOff: () => boolean,
-): string | undefined {
+export function newNameText(person: NamedPerson | undefined, mode?: string): string | undefined {
     const name = principalInUserFile();
     if (name === undefined || name === (person?.name ?? null)) return undefined;
     const now = name === null ? "nobody" : quoted({ name });
     const opened = person ? `as ${quoted(person)}` : "under no name";
     const keeper = person ? `under ${quoted(person)}` : "for the project";
-    const kept = isOff() ? "" : `: what you state is kept ${keeper}`;
-    const step = getHarness() === "pi" ? "Run /reload" : "Restart OpenCode";
-    return `Your file now names ${now}. This session was opened ${opened} and goes on so${kept}. ${step} and start a new session for the new name.`;
+    const again = mode === "tui" ? "Run /reload" : "Start Pi again";
+    const step = getHarness() === "pi" ? again : "Restart OpenCode";
+    return `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${keeper}. ${step} and start a new session for the new name.`;
+}
+
+/** {@link newNameText} as the line of a status behind the one of the name, its line break ahead of it, or nothing. */
+export function newNameLine(person: NamedPerson | undefined, mode?: string): string {
+    const text = newNameText(person, mode);
+    return text === undefined ? "" : `\n${text}`;
 }

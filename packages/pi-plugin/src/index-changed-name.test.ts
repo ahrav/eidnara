@@ -6,10 +6,13 @@ import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/contex
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import { daemonByName } from "@eidnara/opencode/testing/daemon-by-name";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
+import { type CtxStatusEntryData, shownEntryText } from "./commands/pi-command-utils";
 import eidnaraPiExtension, { __test } from "./index";
+import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const ENV = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", EIDNARA_PI_SUBAGENT_ENV];
@@ -19,7 +22,7 @@ describe("the user's file names another person while Pi runs", () => {
     let restore: (() => void)[];
     let daemon: ReturnType<typeof daemonByName>;
     const forgetNotice = () =>
-        Reflect.deleteProperty(globalThis, Symbol.for("eidnara.changed-name-notice-shown"));
+        Reflect.deleteProperty(globalThis, Symbol.for("eidnara.pi.new-name-notice-shown"));
 
     beforeEach(() => {
         forgetNotice();
@@ -60,16 +63,29 @@ describe("the user's file names another person while Pi runs", () => {
     /** Starts the extension for one session, as Pi does at its start and at `/reload`. */
     const open = async (sessionId: string) => {
         const { pi, allHandlers, commandHandlers } = createCountingPi();
+        // Pi hands what an extension sends to the input handlers, and shows an entry by its live text.
+        const sent: Promise<void>[] = [];
+        const entries: CtxStatusEntryData[] = [];
+        Object.assign(pi, {
+            sendUserMessage: (text: string) =>
+                sent.push(run("input", { text, source: "extension" })),
+            appendEntry: (_type: string, data: CtxStatusEntryData) => entries.push(data),
+        });
         await eidnaraPiExtension(pi);
         const branch: { id: string }[] = [];
         const notified: string[] = [];
+        /** One entry for each notice that fails from here on. */
+        const fails: true[] = [];
         const ctx = {
             cwd: join(root, "project"),
             hasUI: true,
             mode: "rpc",
             model: { provider: "openai", id: "test" },
             ui: {
-                notify: (text: string) => notified.push(text),
+                notify: (text: string) => {
+                    if (fails.splice(0, 1).length > 0) throw new Error(`not shown: ${text}`);
+                    notified.push(text);
+                },
                 setStatus: () => undefined,
                 setWidget: () => undefined,
             },
@@ -77,6 +93,7 @@ describe("the user's file names another person while Pi runs", () => {
                 getSessionId: () => sessionId,
                 getLeafId: () => branch.at(-1)?.id ?? null,
                 getEntries: () => branch,
+                getBranch: () => branch,
                 getEntry: (id: string) => {
                     const at = branch.findIndex((entry) => entry.id === id);
                     return at < 0
@@ -92,10 +109,22 @@ describe("the user's file names another person while Pi runs", () => {
         };
         await run("session_start", { reason: "startup" });
         return {
+            ctx,
+            fails,
             status: async () => {
                 notified.length = 0;
+                entries.length = 0;
                 await commandHandlers.get("eidnara-status")?.("", ctx);
-                return notified.splice(0).join("\n");
+                return [...notified.splice(0), ...entries.map(shownEntryText)].join("\n");
+            },
+            /** Gives `/eidnara-aug` a prompt, which goes out as the plugin's own message, and gives the count of those and what the
+             * session was told of its name. */
+            augments: async (text: string) => {
+                notified.length = 0;
+                await commandHandlers.get("eidnara-aug")?.(text, ctx);
+                await Promise.all(sent);
+                const told = notified.splice(0).filter((each) => each.startsWith("Your file"));
+                return [sent.length, ...told];
             },
             /** Sends a prompt alone, and gives what the session was told. */
             prompt: async (text: string, source = "interactive", hasUI = true) => {
@@ -124,8 +153,10 @@ describe("the user's file names another person while Pi runs", () => {
         };
     };
 
-    const goesOn = (now: string, opened: string, kept?: string) =>
-        `Your file now names ${now}. This session was opened ${opened} and goes on so${kept === undefined ? "" : `: what you state is kept ${kept}`}. Run /reload and start a new session for the new name.`;
+    /** The sentences for a client of RPC, which has no `/reload`. */
+    const goesOn = (now: string, opened: string, kept: string, step = "Start Pi again") =>
+        `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. ${step} and start a new session for the new name.`;
+    const SAYS = goesOn('"alice"', "under no name", "for the project");
     const OFF = { memory: { auto_capture: false } };
     const ALICE = { principal: "alice" };
     const BOB = { principal: "bob" };
@@ -170,25 +201,83 @@ describe("the user's file names another person while Pi runs", () => {
         await later.end();
     });
 
-    // Rejects words on whom a statement is kept for where none is, and none where nobody says so. The notice has no answer of
-    // the daemon at hand and goes by the plugin's own settings.
+    // Rejects words by which a statement is kept where capture takes none of the session, or nobody says whether it does.
     it.each([
-        ["the daemon takes nothing", {}, "off", false, true],
-        ["the daemon refuses the session", {}, "refused", false, true],
-        ["the settings that the plugin loaded say no", OFF, "on", false, false],
-        ["the daemon does not say", {}, undefined, true, true],
-        ["the daemon cannot tell", {}, "unanswered", true, true],
-        ["the folder is no project", {}, "on", false, false, true],
-    ] as const)("where %s, the words on whom a statement is kept for go by that", async (_case, own, capture, inStatus, inNotice, isHome = false) => {
-        if (isHome) __setProjectIdentityTestHooks({ homeDirectory: () => join(root, "project") });
+        ["the daemon takes nothing", {}, "off"],
+        ["the daemon refuses the session", {}, "refused"],
+        ["the plugin's own settings say no", OFF, "on"],
+        ["the daemon cannot tell", {}, "unanswered"],
+    ] as const)("where %s, the status and the notice claim of no statement that it is kept", async (_case, own, capture) => {
         save(own);
         Object.assign(daemon.status, { capture });
         const session = await open("ses-open");
         save({ ...own, ...ALICE });
-        const says = (isKept: boolean) =>
-            goesOn('"alice"', "under no name", isKept ? "for the project" : undefined);
-        expect(await session.prompt("Always use tabs.")).toEqual([says(inNotice)]);
-        expect(await session.status()).toContain(`\n\nName: none\n${says(inStatus)}\n\n`);
+        expect(await session.prompt("Always use tabs.")).toEqual([SAYS]);
+        expect(await session.status()).toContain(`\n\nName: none\n${SAYS}\n\n`);
+        await session.end();
+    });
+
+    // Rejects a command that the client does not have.
+    it("names /reload in Pi's terminal alone", async () => {
+        save({});
+        const session = await open("ses-open");
+        session.ctx.mode = "tui";
+        save(ALICE);
+        const says = goesOn('"alice"', "under no name", "for the project", "Run /reload");
+        expect(await session.prompt("Always use tabs.")).toEqual([says]);
+        expect(await session.status()).toContain(`\n\nName: none\n${says}\n\n`);
+        session.ctx.mode = "rpc";
+        expect(await session.status()).toContain(`\n\nName: none\n${SAYS}\n\n`);
+        await session.end();
+    });
+
+    // Rejects a notice that passes over what the user typed behind `/eidnara-aug`, and one at each such prompt.
+    it("comes with a prompt that goes out by /eidnara-aug", async () => {
+        const result = { ok: false, reason: "error", error: "no model answered", durationMs: 1 };
+        const runner = spyOn(subagentModule, "PiSubagentRunner").mockImplementation(
+            () => ({ harness: "pi", run: async () => result }) as never,
+        );
+        restore.push(() => runner.mockRestore());
+        const config = { context_researcher: { model: "test/model" } };
+        save(config);
+        const session = await open("ses-open");
+        await session.type("Always run the linter.");
+        save({ ...config, ...ALICE });
+        expect(await session.augments("Always use tabs.")).toEqual([1, SAYS]);
+        expect(await session.augments("Never push on a Friday.")).toEqual([2]);
+        await session.end();
+    });
+
+    // Rejects a notice that counts as shown where it failed, one whose failure writes the names to the log, and one in a
+    // project whose settings keep Eidnara off.
+    it("is tried again behind a failure of which nothing is logged, and waits for a project that Eidnara serves", async () => {
+        save({});
+        const session = await open("ses-open");
+        await session.type("Always run the linter.");
+        save(ALICE);
+        const log = everyLogCall(spyOn);
+        restore.push(() => log.restore());
+        session.fails.push(true);
+        expect(await session.prompt("Always use tabs.")).toEqual([]);
+        expect(log.text()).not.toMatch(/Your file now names|alice/);
+        const refused = join(root, "refused");
+        mkdirSync(join(refused, ".git"), { recursive: true });
+        mkdirSync(join(refused, ".eidnara"));
+        writeFileSync(join(refused, ".eidnara/eidnara.jsonc"), '{ "no_such_key": 1 }');
+        const { cwd } = session.ctx;
+        session.ctx.cwd = refused;
+        expect(await session.prompt("Keep the changelog short.")).toEqual([]);
+        // Nor does it cost a read of that project's settings where the names agree.
+        save({});
+        await session.prompt("Keep each file short.");
+        const reads = spyOn(regularFile, "readRegularFileBytesSync");
+        restore.push(() => reads.mockRestore());
+        await session.prompt("Sort the imports.");
+        expect(reads).not.toHaveBeenCalled();
+        save(ALICE);
+        session.ctx.cwd = cwd;
+        expect(await session.prompt("Never push on a Friday.")).toEqual([SAYS]);
+        expect(await session.prompt("Name each test by its rule.")).toEqual([]);
         await session.end();
     });
 
@@ -199,9 +288,8 @@ describe("the user's file names another person while Pi runs", () => {
         await session.type("Always run the linter.");
         save(ALICE);
         configurePrincipal({ name: "alice", file: join(root, "config"), readAtMs: Date.now() });
-        const says = goesOn('"alice"', "under no name", "for the project");
-        expect(await session.type("Always use tabs.")).toEqual([says]);
-        expect(await session.status()).toContain(`\n\nName: none\n${says}\n\n`);
+        expect(await session.type("Always use tabs.")).toEqual([SAYS]);
+        expect(await session.status()).toContain(`\n\nName: none\n${SAYS}\n\n`);
         await session.end();
     });
 

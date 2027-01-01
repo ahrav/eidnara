@@ -7,6 +7,7 @@ import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
 import { beginAugmentationWait } from "../../shared/augmentation-wait";
+import { newNameLine } from "../../shared/changed-name";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -28,7 +29,6 @@ import {
     markOpenCodeCommandParts,
     memoryOffBeside,
     memoryStatusText,
-    newNameLine,
     type sessionMemoryOff,
     statusOfRoot,
     TYPED_AT,
@@ -968,11 +968,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const client = named
                     ? deps.kernelClient?.({ sessionId, projectRoot: named })
                     : undefined;
-                const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
-                const changed = newNameLine(person, rustStatus, !isSubagent && offers);
+                const changed = newNameLine(person);
                 lines.push("", sessionNameLines(person, client) + changed);
                 lines.push("", ...statusProjectLines(projectRoot));
+                const isSubagent = await deps.isSubagentSession(sessionId);
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const isRootKnown = named === projectRoot;

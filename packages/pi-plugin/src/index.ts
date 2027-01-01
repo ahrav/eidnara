@@ -114,7 +114,6 @@ import {
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
-    noticeNewName,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -355,6 +354,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
 
 /** As the ones above, for the notice of a list of transient tools that cannot be read. */
 const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
+
+/** As the ones above, for the notice that the user's file names another person than the session goes by. */
+const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -1219,23 +1221,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
         }
     });
-    pi.on("input", ({ source }, ctx) => {
+    /** Says it with what the user has just typed, and not where Eidnara is off in the project. A notice that failed is tried
+     * again at the next prompt, and nothing is logged of it: an error can quote the names. */
+    const tellNewName = (sessionId: string, ctx: ExtensionContext): void => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_NEW_NAME_NOTICE_SHOWN] === true) return;
         try {
-            const sessionId = sessionIdFromContext(ctx);
-            if (!sessionId || !ctx.hasUI || source === "extension") return;
-            const deps = resolveProjectDepsOrRefusal(ctx);
-            if (typeof deps === "string") return;
-            const isOff = () => !deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config);
-            const root = resolveProjectRootDirectory(ctx.cwd);
-            const person = moduleClient.personOf?.(sessionId, root);
-            noticeNewName(newNameText(person, isOff), (text) => {
-                ctx.ui.notify(text, "warning");
-                return true;
-            });
-        } catch (error) {
-            warnFailed(readableSessionId(ctx), "changed name notice not shown:", error);
-        }
-    });
+            const person = moduleClient.personOf?.(sessionId, resolveProjectRootDirectory(ctx.cwd));
+            const text = newNameText(person, ctx.mode);
+            if (text === undefined || typeof resolveProjectDepsOrRefusal(ctx) === "string") return;
+            ctx.ui.notify(text, "warning");
+            shown[PI_NEW_NAME_NOTICE_SHOWN] = true;
+        } catch {}
+    };
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
@@ -1827,6 +1825,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
+            if (source) tellNewName(sessionId, ctx);
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);

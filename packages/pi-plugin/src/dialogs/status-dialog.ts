@@ -20,6 +20,7 @@ import {
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
@@ -35,7 +36,6 @@ import {
     captureStatusText,
     memoryOffBeside,
     memoryStatusText,
-    newNameLine,
 } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
@@ -700,9 +700,9 @@ export function buildPiStatusDetail(
             .join(" ") || undefined;
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
     const person = deps.person?.(root);
-    const { offersCapture } = deps;
-    const changed = newNameLine(person, daemonStatus, offersCapture);
-    const captureText = captureStatusText(daemonStatus, !!offersCapture, !person && !changed);
+    const changed = newNameLine(person, "tui");
+    const isUnnamed = !person && !changed;
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);
 

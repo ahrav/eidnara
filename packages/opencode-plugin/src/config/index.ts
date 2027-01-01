@@ -808,9 +808,11 @@ export interface UserTierLoad {
     admission: ConfigAdmission;
     /**
      * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
-     * object, and where it writes a name that no route takes.
+     * object, and where no harness would start with it: for a key that it does not know, or a name that no route takes.
      */
     principal?: string | null | undefined;
+    /** Whether the name can become another one while the file stands as it is: a token gives it, or the file could not be read. */
+    isFleeting?: boolean;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -863,9 +865,12 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     const optOutTiers = optOutTierOf(loaded);
+    let principal: string | null | undefined;
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
+        if (loaded && !loaded.outcome.startsWith("project-file-"))
+            principal = config.principal ?? null;
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});
         admission = {
@@ -878,7 +883,8 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
-    const namesNobody =
-        loaded !== null && !optOutTiers[0]?.unread && loaded.config.principal === undefined;
-    return { config, admission, principal: config.principal ?? (namesNobody ? null : undefined) };
+    const isFleeting =
+        loaded?.outcome === "project-file-io-error" ||
+        /"principal"\s*:[^"]*"[^"\n]*\{(?:env|file):/.test(loaded?.writtenText ?? "");
+    return { config, admission, principal, isFleeting };
 }

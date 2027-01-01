@@ -17,14 +17,12 @@ import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
-import { newNameText } from "./changed-name";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import type { NamedPerson } from "./named-person";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
@@ -572,22 +570,6 @@ export function captureStatusText(
     return captureRefusalText(status, offers);
 }
 
-/**
- * {@link newNameText} as the line of a status behind the one of the name, its line break ahead of it, or nothing. Capture
- * is off where `offers`, as in {@link captureStatusText}, is a no, and where the daemon's `status` says that it takes nothing
- * of the session. Where neither tells, the line says whom a statement is kept for.
- */
-export function newNameLine(
-    person: NamedPerson | undefined,
-    status: unknown,
-    offers: boolean | undefined,
-): string {
-    const capture = record(status)?.capture;
-    const isOff = offers === false || capture === "off" || capture === "refused";
-    const text = newNameText(person, () => isOff);
-    return text === undefined ? "" : `\n${text}`;
-}
-
 /** The notice of a line that was passed over since no listing names its command. Of the line it holds the name alone.
  * An earlier process can have read the line, and nothing tells this one. */
 export function unlistedCommandNotice(name: string): string {
@@ -608,7 +590,6 @@ const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
 const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
-const CHANGED_NAME_NOTICE_SHOWN = Symbol.for("eidnara.changed-name-notice-shown");
 
 /** Whether the user could see a notice. */
 type Shown = boolean | Promise<boolean>;
@@ -667,11 +648,6 @@ export function noticeUnreadText(
             : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const notice = `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`;
     showOnce(UNREAD_NOTICE_SHOWN, notice, show);
-}
-
-/** Tells the user, once in a process, what {@link newNameText} gives, where it gives anything. */
-export function noticeNewName(notice: string | undefined, show: (notice: string) => Shown): void {
-    if (notice !== undefined) showOnce(CHANGED_NAME_NOTICE_SHOWN, notice, show);
 }
 
 /** Tells the user, once in a process, why an extraction failed. It names no project, no model and no message. */

@@ -512,7 +512,7 @@ describe("Pi /eidnara-status", () => {
             const settingsFile = join(root, "eidnara", "eidnara.jsonc");
             writeFileSync(settingsFile, '{ "principal": "caroline" }');
             const says =
-                'Your file now names "caroline". This session was opened as "alice" and goes on so: what you state is kept under "alice". Run /reload and start a new session for the new name.';
+                'Your file now names "caroline". This session was opened as "alice" and goes on so: what is kept of what you state is kept under "alice". Run /reload and start a new session for the new name.';
             const { pi, run } = harness();
             const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
             const settings = (offersCapture: boolean) => () => ({
@@ -527,29 +527,16 @@ describe("Pi /eidnara-status", () => {
             await run("eidnara-status", "", { hasUI: true, ui });
             const at = drawn.findIndex((line) => evenBlanks(line).includes(ALICE_LINE));
             expect(drawn[at + 1]).toContain(says);
-            // Where nothing that is said is taken, by the plugin's settings or by the daemon, nothing is kept.
-            for (const [offersCapture, capture] of [
-                [false, "on"],
-                [true, "refused"],
-            ] as const) {
-                const off = harness();
-                const { client } = fakeModuleClient(() => ({
-                    result: { ...DAEMON_STATUS, capture },
-                }));
-                registerCtxStatusCommand(off.pi, {
-                    ...statusDeps({ ...client, personOf: () => ALICE }),
-                    resolveProjectSettings: settings(offersCapture),
-                });
-                drawn.length = 0;
-                await off.run("eidnara-status", "", { hasUI: true, ui });
-                expect(drawn[at + 1]).toContain('opened as "alice" and goes on so. Run /reload');
-            }
-            // None says that no name is set beside the word of a name in the file, nor in a session with a name.
-            for (const [person, inFile, isUnnamed] of [
-                [undefined, undefined, true],
-                [ALICE, "alice", false],
-                [undefined, "caroline", false],
-                [ALICE, "caroline", false],
+            // Each change of the name, in the row behind that of the name. None says that no name is set beside it, nor in a
+            // session with a name.
+            const goesOn = (now: string, opened: string, kept: string) =>
+                `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. Run /reload and start a new session for the new name.`;
+            for (const [person, inFile, sentence] of [
+                [undefined, undefined, undefined],
+                [ALICE, "alice", undefined],
+                [undefined, "caroline", goesOn('"caroline"', "under no name", "for the project")],
+                [ALICE, undefined, goesOn("nobody", 'as "alice"', 'under "alice"')],
+                [ALICE, "caroline", says],
             ] as const) {
                 writeFileSync(settingsFile, JSON.stringify({ principal: inFile }));
                 const on = harness();
@@ -561,8 +548,12 @@ describe("Pi /eidnara-status", () => {
                 });
                 drawn.length = 0;
                 await on.run("eidnara-status", "", { hasUI: true, ui });
-                expect(drawn.join("\n")).toContain("Capture is on: ");
-                expect(drawn.join("\n").includes("No name is set")).toBe(isUnnamed);
+                const text = drawn.join("\n");
+                const named = drawn.findIndex((line) => line.includes("Name: "));
+                if (sentence === undefined) expect(text).not.toContain("Your file now names");
+                else expect(drawn[named + 1]).toContain(sentence);
+                expect(text).toContain("Capture is on: ");
+                expect(text.includes("No name is set")).toBe(!person && !sentence);
             }
             const [entry] = await run("eidnara-status", "", { mode: "tui" });
             expect(evenBlanks(shownEntryText(entry as CtxStatusEntryData))).toContain(

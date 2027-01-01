@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { newNameNoticed } from "./hooks/context/hook";
 import { configurePrincipal } from "./hooks/context/module-transport";
 import { HostClient } from "./shared/host-client";
 import { closeProcessHostClients } from "./shared/host-client/owner";
@@ -9,6 +10,7 @@ import * as hostLifecycle from "./shared/host-lifecycle";
 import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
+    acknowledgeNotifications,
     registerNotificationSink,
 } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
@@ -36,11 +38,14 @@ describe("the user's file names another person while OpenCode runs", () => {
     let daemon: ReturnType<typeof daemonByName>;
     let details: Detail[];
     let toasts: string[];
-    const forgetNotice = () =>
-        Reflect.deleteProperty(globalThis, Symbol.for("eidnara.changed-name-notice-shown"));
+    /** What OpenCode waits for ahead of its answer on a session. */
+    let held: Record<string, Promise<void>>;
+    /** The sessions whose record OpenCode does not give, each for so many reads. */
+    let unread: Record<string, number>;
 
     beforeEach(() => {
-        forgetNotice();
+        newNameNoticed.clear();
+        unread = {};
         root = mkdtempSync(join(tmpdir(), "eidnara-changed-name-"));
         for (const name of ["config/eidnara", "project", "other"])
             mkdirSync(join(root, name), { recursive: true });
@@ -54,6 +59,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         daemon = daemonByName();
         details = [];
         toasts = [];
+        held = {};
         const start = spyOn(EidnaraRpcServer.prototype, "start").mockResolvedValue(0 as never);
         const handle = spyOn(EidnaraRpcServer.prototype, "handle").mockImplementation(
             (method, handler) => {
@@ -75,15 +81,24 @@ describe("the user's file names another person while OpenCode runs", () => {
         __blankScreenForTest();
         __resetNotificationStateForTests();
         configurePrincipal(undefined);
-        forgetNotice();
+        newNameNoticed.clear();
         rmSync(root, { recursive: true, force: true });
     });
 
     const save = (config: object) =>
         writeFileSync(join(root, "config/eidnara/eidnara.jsonc"), JSON.stringify(config));
-    /** The answer to a command goes there. A notice goes to OpenCode's own toasts. */
-    const connectTerminal = () =>
-        registerNotificationSink({ sessionId: "ses_terminal", protocol: 2, send: () => true });
+    /** Connects a terminal that shows `sessionId`, says that it has shown each answer, and puts each toast into `seen`. */
+    const connectTerminal = (sessionId = "ses_open", seen = toasts) => {
+        const scope = { sessionId, protocol: 2 };
+        return registerNotificationSink({
+            ...scope,
+            send: ({ id, type, payload }) => {
+                if (type === "toast") seen.push(String(payload.message));
+                queueMicrotask(() => acknowledgeNotifications([id], scope));
+                return true;
+            },
+        });
+    };
     const open = async (name = "project") => {
         const directory = join(root, name);
         const client = {
@@ -97,20 +112,25 @@ describe("the user's file names another person while OpenCode runs", () => {
                 showToast: async ({ body }: { body: { message: string } }) =>
                     void toasts.push(body.message),
             },
+            command: { list: async () => ({ data: [{ name: "review" }] }) },
             session: {
                 list: async () => [],
                 messages: async () => ({ data: [] }),
-                get: async ({ path }: { path: { id: string } }) => ({
-                    data: {
+                get: async ({ path }: { path: { id: string } }) => {
+                    await held[path.id];
+                    unread[path.id] = (unread[path.id] ?? 0) - 1;
+                    if ((unread[path.id] ?? 0) >= 0) throw new Error("no answer");
+                    const data = {
                         id: path.id,
                         projectID: "project",
-                        directory,
+                        directory: path.id === "ses_elsewhere" ? join(root, "other") : directory,
                         title: "A session",
                         version: "1.19.6",
-                        time: { created: 1, updated: 1 },
+                        time: { created: path.id === "ses_fork" ? Date.now() : 1, updated: 1 },
                         ...(path.id === "ses_child" ? { parentID: "ses_open" } : {}),
-                    },
-                }),
+                    };
+                    return { data };
+                },
             },
         };
         const hooks = (await (
@@ -119,18 +139,41 @@ describe("the user's file names another person while OpenCode runs", () => {
         const detail = details.at(-1) as Detail;
         const run = (hook: string, input: object, output: object) =>
             (hooks[hook] as Hook)(input, output);
-        const prompt = (sessionID: string, text: string) => {
+        const prompt = (sessionID: string, text: string, mark: object = {}) => {
             const model = { providerID: "provider", modelID: "model" };
             const message = { id: `msg_${text}`, role: "user", sessionID };
-            const parts = [{ type: "text", text }];
+            const parts = [{ type: "text", text, ...mark }];
             return run("chat.message", { sessionID, model }, { message, parts });
         };
         return {
             prompt,
+            /** Ends a question of the agent's with `answer`, as OpenCode does when the user gives it. */
+            answer: (sessionID: string, answer: string, end = Date.now()) => {
+                const state = {
+                    status: "completed",
+                    input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
+                    metadata: { answers: [[answer]] },
+                    output: `User has answered your questions: "Which?"="${answer}". You can now continue with the user's answers in mind.`,
+                    time: { start: end, end },
+                };
+                const ids = { id: `prt_${answer}`, messageID: "msg_question", callID: "call" };
+                const part = { ...ids, sessionID, type: "tool", tool: "question", state };
+                const event = { type: "message.part.updated", properties: { part } };
+                return run("event", { event }, {});
+            },
+            /** Gives `words` to a command that runs in a subagent. */
+            review: (sessionID: string, words: string) => {
+                const command = { command: "review", sessionID, arguments: words };
+                const agent = { type: "subtask", agent: "general", description: "review" };
+                const part = { ...agent, command: "review", prompt: `Review ${words}` };
+                return run("command.execute.before", command, { parts: [part] });
+            },
             /** The status as text, and what the dialog has of the name and of capture. */
             status: async (sessionID: string) => {
                 const command = { command: "eidnara-status", sessionID, arguments: "" };
+                const disconnect = connectTerminal(sessionID, []);
                 const text = await answerOf(run("command.execute.before", command, { parts: [] }));
+                disconnect();
                 const { personLine, captureStatus } = await detail({ sessionId: sessionID });
                 return { text, dialog: personLine, capture: captureStatus };
             },
@@ -148,8 +191,8 @@ describe("the user's file names another person while OpenCode runs", () => {
         };
     };
 
-    const goesOn = (now: string, opened: string, kept?: string) =>
-        `Your file now names ${now}. This session was opened ${opened} and goes on so${kept === undefined ? "" : `: what you state is kept ${kept}`}. Restart OpenCode and start a new session for the new name.`;
+    const goesOn = (now: string, opened: string, kept: string) =>
+        `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. Restart OpenCode and start a new session for the new name.`;
     const OFF = { memory: { auto_capture: false } };
     const ALICE = { principal: "alice" };
     const BOB = { principal: "bob" };
@@ -203,17 +246,13 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.end();
     });
 
-    // Rejects words on whom a statement is kept for where none is, and none where nobody says so. The notice has no answer of
-    // the daemon at hand and goes by the plugin's own settings.
+    // Rejects words by which a statement is kept where capture takes none of the session, or nobody says whether it does.
     test.each([
-        ["the daemon takes nothing", {}, "off", false, true],
-        ["the daemon refuses the session", {}, "refused", false, true],
-        ["the settings that the plugin loaded say no", OFF, "on", false, false],
-        ["the daemon does not say", {}, undefined, true, true],
-        ["the daemon cannot tell", {}, "unanswered", true, true],
-        ["OpenCode reads no file of a project", {}, "on", false, false, "1"],
-    ] as const)("where %s, the words on whom a statement is kept for go by that", async (_case, own, capture, inStatus, inNotice, flag = undefined) => {
-        if (flag !== undefined) process.env.OPENCODE_DISABLE_PROJECT_CONFIG = flag;
+        ["the daemon takes nothing", {}, "off"],
+        ["the daemon refuses the session", {}, "refused"],
+        ["the plugin's own settings say no", OFF, "on"],
+        ["the daemon cannot tell", {}, "unanswered"],
+    ] as const)("where %s, the status and the notice claim of no statement that it is kept", async (_case, own, capture) => {
         save(own);
         Object.assign(daemon.status, { capture });
         connectTerminal();
@@ -221,11 +260,11 @@ describe("the user's file names another person while OpenCode runs", () => {
         save({ ...own, ...ALICE });
         await opened.prompt("ses_open", "Always use tabs.");
         const { text, dialog } = await opened.status("ses_open");
-        const says = (isKept: boolean) =>
-            goesOn('"alice"', "under no name", isKept ? "for the project" : undefined);
-        expect(dialog).toBe(`Name: none\n${says(inStatus)}`);
+        const says = goesOn('"alice"', "under no name", "for the project");
+        expect(dialog).toBe(`Name: none\n${says}`);
         expect(text).toContain(`\n\n${dialog}\n\n### Memory Project\n`);
-        expect(toasts).toEqual([says(inNotice)]);
+        expect(toasts).toEqual([says]);
+        if (own === OFF) expect(daemon.kept).toEqual([]);
         await opened.end();
     });
 
@@ -256,10 +295,18 @@ describe("the user's file names another person while OpenCode runs", () => {
         }
         // The status tells of these files behind its own words, and of the name nothing.
         for (const change of [
-            () => save({ ...config, no_such_key: 1 }),
+            // A file that no harness starts with. Its name is not the one that a restart would take.
+            () => save({ ...ALICE, no_such_key: 1 }),
+            () => save({ no_such_key: 1 }),
             () => writeFileSync(file, '{ "memory": {'),
             () => save({ principal: 7 }),
             () => rmSync(file),
+            // One that cannot be read, beside an older one that no harness starts with.
+            () => {
+                writeFileSync(file.slice(0, -1), JSON.stringify({ ...ALICE, no_such_key: 1 }));
+                writeFileSync(file, "{}");
+                chmodSync(file, 0);
+            },
         ]) {
             change();
             await opened.type("ses_open", `Rule ${daemon.kept.length}.`);
@@ -270,12 +317,19 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.end();
     });
 
-    // Rejects a comparison with the name that the process read last, and a notice for each instance.
+    // Rejects a comparison with the name that the process read last, a notice for each instance, and a route that a start over
+    // an unchanged file opens anew.
     test("a session goes by its own route where another folder's start has read the new name", async () => {
         save({});
         connectTerminal();
+        connectTerminal("ses_other");
         const first = await open();
         await first.type("ses_open", "Always run the linter.");
+        const routes = daemon.roots.length;
+        const third = await open("third");
+        await first.type("ses_open", "Sort the imports.");
+        expect(daemon.roots).toHaveLength(routes);
+        await third.end();
         save(ALICE);
         const later = await open("other");
         await later.type("ses_other", "Always use tabs.");
@@ -296,27 +350,38 @@ describe("the user's file names another person while OpenCode runs", () => {
         await first.end();
     });
 
-    // Rejects a name that is kept from ahead of a start's read, where the file that holds it is not the settings file.
-    test("a name that a {file:} gives is told as it stood at the newest start", async () => {
+    // Rejects a name that stands while the file that gives it has another one, in both directions, and a file that gives an
+    // object behind its tokens alone taken for one that tells no name.
+    test("a name that a {file:} gives is told as it stands now, and a name that goes beside a token is told as gone", async () => {
         const name = join(root, "name.txt");
         writeFileSync(name, "bob");
-        save({ principal: `{file:${name}}` });
+        // The name as it was written here before is no name that the file gives.
+        const file = join(root, "config/eidnara/eidnara.jsonc");
+        writeFileSync(file, `{\n// "principal": "bob",\n"principal": "{file:${name}}" }`);
         connectTerminal();
-        const first = await open();
-        await first.type("ses_open", "Always run the linter.");
-        expect((await first.status("ses_open")).dialog).toMatch(/^Name: bob [^\n]*$/);
+        const opened = await open();
+        await opened.type("ses_open", "Always run the linter.");
+        const { dialog } = await opened.status("ses_open");
+        expect(dialog).toMatch(/^Name: bob [^\n]*$/);
         writeFileSync(name, "alice");
-        const later = await open("other");
-        await first.type("ses_open", "Never push on a Friday.");
-        expect(toasts).toEqual([goesOn('"alice"', 'as "bob"', 'under "bob"')]);
-        expect((await later.status("ses_other")).dialog).toMatch(/^Name: alice [^\n]*$/);
-        await later.end();
-        await first.end();
+        const says = goesOn('"alice"', 'as "bob"', 'under "bob"');
+        expect((await opened.status("ses_open")).dialog).toBe(`${dialog}\n${says}`);
+        writeFileSync(name, "bob");
+        expect((await opened.status("ses_open")).dialog).toBe(dialog);
+        rmSync(name);
+        await opened.type("ses_open", "Always use tabs.");
+        expect((await opened.status("ses_open")).dialog).toBe(dialog);
+        expect(toasts).toEqual([]);
+        writeFileSync(name, "4000");
+        writeFileSync(file, `{ "toast_duration_ms": {file:${name}} }`);
+        await opened.type("ses_open", "Never push on a Friday.");
+        expect(toasts).toEqual([goesOn("nobody", 'as "bob"', 'under "bob"')]);
+        await opened.end();
     });
 
-    // Rejects a notice that counts as shown where nobody saw it, one that a subagent's prompt brings, and one whose words are
-    // of the file as it was when it began to wait.
-    test("the notice waits for a terminal and for its turn, and says what holds then", async () => {
+    // Rejects a notice that counts as shown where nobody saw it or where a terminal of another session took it, and one whose
+    // words are of the file as it was when it began to wait.
+    test("the notice waits for a terminal of its session and for its turn, and says what holds then", async () => {
         save({});
         const opened = await open();
         await opened.type("ses_open", "Always run the linter.");
@@ -324,20 +389,15 @@ describe("the user's file names another person while OpenCode runs", () => {
         // The desktop's server: OpenCode takes a toast there that no terminal shows.
         process.env.OPENCODE_CLIENT = "desktop";
         await opened.type("ses_open", "Always use tabs.");
-        expect(toasts).toEqual([]);
+        const elsewhere: string[] = [];
+        connectTerminal("ses_another", elsewhere);
+        await opened.type("ses_open", "Keep the changelog short.");
+        expect([toasts, elsewhere]).toEqual([[], []]);
         connectTerminal();
-        await opened.prompt("ses_child", "Look for the flag.");
-        // The answer comes behind a call of the daemon, and so behind a notice that the prompt brought.
-        const child = await opened.status("ses_child");
-        // Nothing that is said there is taken.
-        const says = goesOn('"alice"', "under no name");
-        expect([child.text.includes(says), child.dialog]).toEqual([true, `Name: none\n${says}`]);
-        expect(toasts).toEqual([]);
         const { move } = movedTurnClock();
         holdScreen(1_000);
-        await opened.type("ses_open", "Keep the changelog short.");
-        // A key that Eidnara does not know leaves the name beside it as it stands.
-        save({ ...BOB, no_such_key: 1 });
+        await opened.type("ses_open", "Name each test by its rule.");
+        save(BOB);
         await move(1_000);
         expect(toasts).toEqual([]);
         // One that still holds comes at its turn.
@@ -345,7 +405,89 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.type("ses_open", "Never push on a Friday.");
         expect(toasts).toEqual([]);
         await move(1_000);
-        expect(toasts).toEqual([goesOn('"bob"', "under no name", "for the project")]);
+        const says = goesOn('"bob"', "under no name", "for the project");
+        expect([toasts, elsewhere]).toEqual([[says], []]);
+        await opened.end();
+    });
+
+    // Rejects a notice that is spent on what nobody typed: a prompt that OpenCode keeps from the model, a subagent's, also one
+    // that OpenCode's record names as such at a second read alone, an option of the agent's, and an answer that a fork copied.
+    test("what nobody typed brings no notice, and an answer to a question of the agent's brings it", async () => {
+        save(OFF);
+        connectTerminal();
+        for (const session of ["ses_child", "ses_fork"]) connectTerminal(session);
+        const opened = await open();
+        await opened.prompt("ses_open", "Always run the linter.");
+        save({ ...OFF, ...ALICE });
+        unread = { ses_child: 1 };
+        await opened.prompt("ses_open", "Eidnara's own word.", { ignored: true });
+        await opened.prompt("ses_open", "A reminder.", { synthetic: true });
+        for (let turn = 0; turn < 2; turn += 1)
+            await opened.prompt("ses_child", "Look for the flag.");
+        await opened.answer("ses_open", "jest");
+        await opened.answer("ses_fork", "vitest, always", Date.now() - 60_000);
+        // The answer comes behind a call of the daemon, and so behind a notice that one of these brought.
+        for (const session of ["ses_child", "ses_fork", "ses_open"]) await opened.status(session);
+        expect(toasts).toEqual([]);
+        await opened.answer("ses_open", "bun, always");
+        await opened.status("ses_open");
+        const says = goesOn('"alice"', "under no name", "for the project");
+        expect(toasts).toEqual([says]);
+        await opened.end();
+    });
+
+    // Rejects a notice for each session whose record OpenCode was still asked for as another one was told.
+    test("two sessions that wait for OpenCode's word at once bring one notice", async () => {
+        save(OFF);
+        for (const session of ["ses_open", "ses_slow"]) connectTerminal(session);
+        const opened = await open();
+        save({ ...OFF, ...ALICE });
+        const { move } = movedTurnClock();
+        const word = Promise.withResolvers<void>();
+        held = { ses_slow: word.promise };
+        const slow = opened.prompt("ses_slow", "Always use tabs.");
+        await opened.prompt("ses_open", "Never push on a Friday.");
+        await opened.status("ses_open");
+        const says = goesOn('"alice"', "under no name", "for the project");
+        expect(toasts).toEqual([says]);
+        word.resolve();
+        await slow;
+        await opened.status("ses_slow");
+        await move(20_000);
+        expect(toasts).toEqual([says]);
+        await opened.end();
+    });
+
+    // Rejects a notice that passes over the words behind a command, which OpenCode hands to a subagent.
+    test("the notice comes with words typed behind a command that runs in a subagent", async () => {
+        save({});
+        connectTerminal();
+        const opened = await open();
+        await opened.type("ses_open", "Always run the linter.");
+        save(ALICE);
+        await opened.review("ses_open", "main, and always use tabs");
+        await waitFor(() => daemon.kept.length === 2, "the line");
+        expect(daemon.kept.at(-1)).toEqual({ text: "main, and always use tabs", name: undefined });
+        expect(toasts).toEqual([goesOn('"alice"', "under no name", "for the project")]);
+        await opened.end();
+    });
+
+    // Rejects a look for the notice that pins the folder of the launch to a session whose record it could not read, one for
+    // the session's route in that folder, and a notice that needs a terminal with Eidnara's part.
+    test("the notice leaves the folder of a session's route to the calls that go there", async () => {
+        save(OFF);
+        const opened = await open();
+        save({ ...OFF, ...ALICE });
+        unread = { ses_elsewhere: 1 };
+        await opened.prompt("ses_elsewhere", "Always use tabs.");
+        await opened.status("ses_elsewhere");
+        expect(new Set(daemon.roots.map((folder) => basename(folder)))).toEqual(new Set(["other"]));
+        const later = await open("third");
+        expect(toasts).toEqual([]);
+        await opened.prompt("ses_elsewhere", "Never push on a Friday.");
+        await opened.status("ses_elsewhere");
+        expect(toasts).toEqual([goesOn('"alice"', "under no name", "for the project")]);
+        await later.end();
         await opened.end();
     });
 });

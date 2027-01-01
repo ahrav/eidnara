@@ -43,6 +43,7 @@ import { formatSearchAdmission } from "../shared/admission-status";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
+import { newNameLine } from "../shared/changed-name";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -75,7 +76,6 @@ import {
     isOfLoadedProject,
     memoryOffBeside,
     memoryStatusText,
-    newNameLine,
     projectCaptureOffText,
     sessionMemoryOff,
     statusOfRoot,
@@ -1175,8 +1175,7 @@ export function registerRpcHandlers(
             ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const takes = !detail.isSubagent && offers;
-        const changed = newNameLine(inputs.person, inputs.moduleStatus, takes);
+        const changed = newNameLine(inputs.person);
         const isUnnamed = !inputs.person && !changed;
         const capture = captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
         if (capture !== undefined) detail.captureStatus = capture;
