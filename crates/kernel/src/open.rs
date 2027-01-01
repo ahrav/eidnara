@@ -910,10 +910,16 @@ impl KernelStore {
         self.truncation_owed.store(true, Ordering::Release);
     }
 
-    /// Tries the truncation once where it is owed, waiting no longer than [`OWED_TRUNCATION_WAIT`] for the writer and
-    /// then for a reader or a lock. A try that fails or is held back leaves it owed.
-    pub(super) fn pay_owed_truncation(&self) {
-        if self.truncation_owed.load(Ordering::Acquire) {
+    /// Whether a truncation of the log is owed ([`Self::owe_log_truncation`]), for a caller that reports it.
+    pub fn owes_log_truncation(&self) -> bool {
+        self.truncation_owed.load(Ordering::Acquire)
+    }
+
+    /// Tries the truncation once where it is owed and the maintenance call that asks counted no failed candidate, by the
+    /// rule at the head of that call. It waits no longer than [`OWED_TRUNCATION_WAIT`] for the writer and then for a
+    /// reader or a lock. A try that fails or is held back leaves it owed.
+    pub(super) fn pay_owed_truncation(&self, failed_candidates: usize) {
+        if failed_candidates == 0 && self.truncation_owed.load(Ordering::Acquire) {
             let wait = OWED_TRUNCATION_WAIT;
             let _ = self.truncate_log(Instant::now() + wait, Some(wait));
         }
@@ -926,19 +932,16 @@ impl KernelStore {
         self.storage_step(crate::ArtifactStorageStep::LogTruncate)
             .map_err(|_| KernelError::Io)?;
         let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
-        let mut saved = None;
-        if let Some(wait) = wait {
-            let read: i32 = writer
-                .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
-                .map_err(super::map_sqlite)?;
-            writer.busy_timeout(wait).map_err(super::map_sqlite)?;
-            saved = Some(Duration::from_millis(u64::try_from(read).unwrap_or(0)));
-        }
+        let saved = wait.map(|wait| -> rusqlite::Result<Duration> {
+            let read: i32 = writer.query_row("PRAGMA busy_timeout", [], |row| row.get(0))?;
+            writer.busy_timeout(wait)?;
+            Ok(Duration::from_millis(u64::try_from(read).unwrap_or(0)))
+        });
+        let saved = saved.transpose().map_err(super::map_sqlite)?;
         let held_back = writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0));
-        if let Some(saved) = saved {
-            // By the engine's own setter, which prepares no statement, and ahead of the checkpoint's answer.
-            writer.busy_timeout(saved).map_err(super::map_sqlite)?;
-        }
+        // By the engine's own setter, which prepares no statement, and ahead of the checkpoint's answer.
+        let restored = saved.map_or(Ok(()), |saved| writer.busy_timeout(saved));
+        restored.map_err(super::map_sqlite)?;
         if held_back.map_err(super::map_sqlite)? {
             return Ok(false);
         }

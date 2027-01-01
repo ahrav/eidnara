@@ -250,9 +250,7 @@ impl KernelStore {
         drop(writer);
         let artifact_gc = self.run_artifact_gc(now, hook, faults)?;
         self.reconcile_artifact_usage();
-        if artifact_gc.failed_candidates == 0 {
-            self.pay_owed_truncation();
-        }
+        self.pay_owed_truncation(artifact_gc.failed_candidates);
         Ok(StagingMaintenanceResult {
             abandoned_runs,
             deleted_runs,
