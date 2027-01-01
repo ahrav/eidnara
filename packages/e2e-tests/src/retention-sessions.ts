@@ -114,6 +114,8 @@ interface Opened {
     summary(): string | undefined;
     /** What the plugin wrote into the harness's own store, where it stands beside what the harness wrote. */
     pluginRecords(held: Held): string;
+    /** The same of the store as it stands now, for a record that the plugin takes out again. */
+    recordsNow(): string;
     /** What the harness and its plugin printed beside the protocol of the session, the last of it. */
     printed(): string;
     /** The result of the listed tool as the daemon's block holds it, of whose JSON the daemon takes a digest. */
@@ -127,11 +129,10 @@ interface Opened {
     end(): Promise<void>;
 }
 
-/** One search of a session's directory, with the capture queue and the plugin's records as they stood in it. */
+/** One search of a session's directory, with the capture queue as it stood in it. */
 interface Look {
     readonly found: Record<Marker, Places>;
     readonly queue: readonly CaptureJob[];
-    readonly records: string;
 }
 
 interface Said {
@@ -213,6 +214,7 @@ export default (pi) => {
                     .filter((entry) => entry.summary && !isPlugins(entry))
                     .at(-1)?.summary,
             pluginRecords: (held) => piPluginRecords(held.bytes(transcript).toString()),
+            recordsNow: () => piPluginRecords(readFileSync(sessionFile, "utf8")),
             printed: () =>
                 [rpc.getStderr(), ...rpc.getMalformedLines(), ...talk.notices].join("\n"),
             output: { kind: { type: "content", blocks: [block(LEDGER), block(BESIDE)] } },
@@ -353,6 +355,7 @@ export default {
                 held.store("data/opencode/opencode.db", (store) =>
                     openCodePluginRecords(store, sessionId),
                 ),
+            recordsNow: () => ofStore((store) => openCodePluginRecords(store, sessionId)),
             printed: () => `${opencode.stdout()}\n${opencode.stderr()}`,
             output: { kind: { type: "text", text: LEDGER } },
             links: new Map(),
@@ -638,7 +641,6 @@ async function walk(
         await Bun.sleep(FLUSH_INTERVAL_MS + 100);
         requireLinks(session.links);
         let queue: CaptureJob[] = [];
-        let records = "";
         const found = await scanEach(
             root,
             [
@@ -653,9 +655,8 @@ async function walk(
                 isExempt,
                 records(held) {
                     queue = held.store("data/eidnara/context/store.db", jobsIn);
-                    records = session.pluginRecords(held);
                     return [
-                        ["the plugin's records", records],
+                        ["the plugin's records", session.pluginRecords(held)],
                         ["what the plugin asked a model", asked().join("\n")],
                         ["what the harness printed", session.printed()],
                         ["what the daemon printed", host.hostLog()],
@@ -671,11 +672,7 @@ async function walk(
             Places,
             Places,
         ];
-        return {
-            found: { answered: answeredAt, added, repeated, summarized, logged },
-            queue,
-            records,
-        };
+        return { found: { answered: answeredAt, added, repeated, summarized, logged }, queue };
     };
     /**
      * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
@@ -710,12 +707,19 @@ async function walk(
     answered.push(read, read.replace(`\n${BESIDE}`, ""));
     const isAsked = () => asked().length > 0 || undefined;
     await waitFor("the reading for memory", isAsked, WAIT_MS, talk.diagnostics);
+    // The reading is held, so OpenCode's store has the session in which the plugin asks for it, until the plugin ends the
+    // reading 90 seconds on. The waits below can take longer, so the record is read ahead of them. Pi's has no such record.
+    const isRecorded = () => session.recordsNow().includes(CAPTURED_FACT) || undefined;
+    if (harness === "OpenCode")
+        await waitFor(
+            "a record of the plugin's in OpenCode's store",
+            isRecorded,
+            30_000,
+            talk.diagnostics,
+        );
     await newestQueued();
     await settle();
     const behindOneTurn = await look();
-    // The reading is held, so OpenCode's store has the session in which the plugin asks for it. Pi's has no such record.
-    if (harness === "OpenCode" && !behindOneTurn.records.includes(CAPTURED_FACT))
-        throw new Error("no record of the plugin's was read from OpenCode's store");
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
