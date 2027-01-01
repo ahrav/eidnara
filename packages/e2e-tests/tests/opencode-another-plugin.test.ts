@@ -11,7 +11,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pluginEntryPath } from "../src/opencode-runner/spawn";
-import { RustTestHarness, type RustTestHarnessOptions } from "../src/rust-harness";
+import {
+    type RustPassLine,
+    RustTestHarness,
+    type RustTestHarnessOptions,
+} from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
@@ -49,6 +53,26 @@ export const CheckingPlugin = async () => ({
         const wasHandedSummary = JSON.stringify(output.messages).includes("Fixture-authored");
         appendFileSync(${JSON.stringify(record)}, JSON.stringify({ taken, wasHandedSummary }) + "\\n");
         output.messages.splice(0, Infinity, ...output.messages.filter(isWhole));
+    },
+});
+`;
+
+/**
+ * A plugin that, listed behind Eidnara, keeps the daemon's messages, and listed ahead of it puts them back into the next
+ * array with a text of its own in the first, and writes how many it put back in each call to `record`.
+ */
+const returningPlugin = (place: "ahead" | "behind", record: string) => `
+import { appendFileSync } from "node:fs";
+export const ReturningPlugin = async () => ({
+    "experimental.chat.messages.transform": async (_input, { messages }) => {
+        if (${JSON.stringify(place)} === "behind") {
+            globalThis.keptOfEidnara = structuredClone(messages.filter(({ info }) => info.id?.startsWith("eidnara_")));
+            return;
+        }
+        const [first, ...others] = globalThis.keptOfEidnara ?? [];
+        if (first) messages.unshift({ ...first, parts: [...first.parts, { type: "text", text: "a reminder" }] });
+        messages.push(...others);
+        appendFileSync(${JSON.stringify(record)}, \`\${first ? 1 + others.length : 0}\\n\`);
     },
 });
 `;
@@ -240,6 +264,45 @@ describe.skipIf(!prereqs.ok)(
                     rmSync(root, { recursive: true, force: true });
                 }
             }, 300_000);
+
+        it("has one summary in each request with a plugin that puts the daemon's messages back", async () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-another-plugin-returns-"));
+            const record = join(root, "returned.txt");
+            const [ahead, behind] = (["ahead", "behind"] as const).map((place) => {
+                const file = join(root, `${place}.js`);
+                writeFileSync(file, returningPlugin(place, record));
+                return `file://${file}`;
+            }) as [string, string];
+            const h = await startFolding([ahead, `file://${pluginEntryPath()}`, behind]);
+            try {
+                await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+                const sessionId = await h.createSession();
+                let passes: RustPassLine[] = [];
+                // One more request behind the first that the daemon folded, so that a summary is put back as well.
+                while (passes.slice(0, -1).every(({ reason }) => reason !== "coverage_fold")) {
+                    if (passes.length >= 40) throw new Error("no fold in 40 turns");
+                    await h.sendPrompt(sessionId, `turn ${passes.length}: ${h.ballast(1_500)}`);
+                    passes = await h.waitForRustPasses(passes.length + 1);
+                }
+                const returned = readFileSync(record, "utf8")
+                    .split("\n")
+                    .filter(Boolean)
+                    .map(Number);
+                const sent = h.mainRequests().map(({ body }) => JSON.stringify(body.messages));
+                const shown = sent.map((text) => text.split("<session-history>").length - 1);
+                console.log(`[returning plugin] put back ${returned} | summaries ${shown}`);
+
+                expect(passes.every(({ applied }) => applied)).toBe(true);
+                // The daemon was shown OpenCode's own messages alone, and wrote each of its own once.
+                expect(shown).toEqual(sent.map(() => 1));
+                expect(sent.at(-1)).toContain("Fixture-authored");
+                expect(sent.join()).not.toContain("a reminder");
+                expect(returned.slice(1).every((count) => count >= 2)).toBe(true);
+            } finally {
+                await h.dispose();
+                rmSync(root, { recursive: true, force: true });
+            }
+        }, 300_000);
 
         it("keeps the summary with a plugin behind Eidnara that takes out each message without an id or a creation time", async () => {
             const root = mkdtempSync(join(tmpdir(), "eidnara-another-plugin-checks-"));

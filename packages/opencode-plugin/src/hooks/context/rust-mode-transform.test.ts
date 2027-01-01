@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import serveGolden from "../../../../../crates/daemon/testdata/codec/serve-native-golden.json";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { HostCallError, type HostClient, RouteHandle } from "../../shared/host-client";
 import { serializedJsonText } from "../../shared/host-client/serialized-json-body";
@@ -1406,7 +1408,9 @@ describe("Rust mode transform request", () => {
             const before = { sent: bodies.length, asked: discoveries.length };
 
             transform.compacting(sessionId);
-            const cut = { messages: rows.slice(0, 2) as unknown[] };
+            // Nor does a message of the daemon's that a plugin has put back come into OpenCode's summary.
+            const old = { ...front, info: { ...front.info, id: "eidnara_old" } };
+            const cut = { messages: [old, ...rows.slice(0, 2)] as unknown[] };
             const outcome = await transform.run(sessionId, cut);
             const label = JSON.stringify({ compactionOff, answered });
             // That call is no request of the session, so its pass has no outcome either.
@@ -1501,6 +1505,8 @@ describe("Rust mode transform request", () => {
                 row("m-10", { role: "user", model }, "first"),
                 row("m-20", { role: "assistant", ...answered }, "an answer"),
                 row("m-30", { role: "user", model }, "x y ".repeat(875)),
+                // A message of the daemon's that a plugin has put back is nobody's prompt.
+                row("eidnara_m1", { role: "user" }, "the changes since"),
             ],
         };
         expect((await transform.run(sessionId, output))?.kind).toBe(kind as "applied");
@@ -4711,8 +4717,9 @@ describe("a text that another plugin puts into the first prompt", () => {
             // The daemon gives no usable answer to the last one, so the output before it goes out again.
             expect(outcome?.kind).toBe(count === 7 ? "declined" : "applied");
             const front = m0(sessionId);
+            const parts = [copy, ...front.parts];
             expect(sent).toEqual([
-                { ...front, parts: [copy, ...front.parts] },
+                { ...front, info: { ...front.info, id: sent[0]?.info.id }, parts },
                 ...messages.slice(3),
             ] as never);
             expect(countIn(sent)).toBe(1);
@@ -4722,6 +4729,33 @@ describe("a text that another plugin puts into the first prompt", () => {
         expect(bodies).toHaveLength(4);
         expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
         expect(typeof bodies[2]?.previous_output_revision).toBe("string");
+    });
+
+    it("goes out under an id of what the message shows with it", async () => {
+        const sessionId = `rust-added-text-id-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const front = m0(sessionId);
+        const since = { ...front, info: { ...front.info, id: "eidnara_m1" } };
+        const { client } = recordingClient((request, index) => {
+            if (index === 3) throw new Error("request deadline expired after a possible send");
+            return recipeResponse(request, [front, since]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        // The last pass fails, and what went out before it is served with the text of its own request.
+        for (const text of ["A", "B", "B", "A"]) {
+            const messages = given(sessionId, 4);
+            // An object that stands in two places is written out in both.
+            const mark = { a: 1 };
+            const added = Object.assign(messages[0]?.parts[0] ?? {}, { text, marks: [mark, mark] });
+            const output = { messages: [...messages] as unknown[] };
+            await transform.run(sessionId, output);
+            const parts = [added, { synthetic: true, text: "folded history", type: "text" }];
+            const sorted = parts.map((part) => Object.fromEntries(Object.entries(part).sort()));
+            const digest = createHash("sha256").update(JSON.stringify(["user", sorted]));
+            const id = `eidnara_${digest.digest("hex").slice(0, 24)}`;
+            expect(output.messages).toEqual([{ info: { ...front.info, id }, parts }, since]);
+        }
     });
 
     it("is known by the last read of OpenCode's database where the next one fails, until the session is cleared", async () => {
@@ -5149,7 +5183,9 @@ describe("fail-open after an applied pass", () => {
             parts: [text].flat().map((part) => ({ type: "text", text: part, synthetic: true })),
         });
         const whole = `${HISTORY}\n\n${MEMORY}`;
+        const GOLDEN = serveGolden.m0.parts[0]?.text ?? "";
         for (const [m0, code, later, served] of [
+            [`${GOLDEN}\n\n${MEMORY}`, "native_payload_invalid", "failed", [GOLDEN, SINCE]],
             [whole, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             // The daemon runs, and its memory store does not open.
             [whole, "storage_unavailable", "failed", [HISTORY, SINCE]],
@@ -5192,8 +5228,11 @@ describe("fail-open after an applied pass", () => {
             [`${QUOTED}mem_9: A${END}\n[masked]${END}`, "incompatible_daemon", "failed", undefined],
         ] as const) {
             const [front, since] = [ahead(m0, ids?.m0), ahead(SINCE, ids?.m1)];
-            // Two texts never go out under one id: the cut one has another than the whole, and the same in each pass.
-            const id = ids && (served?.[0] === m0 ? ids.m0 : `${ids.m0}:cut`);
+            // The cut text goes out under the id that the daemon would give it, which is a digest of the role and the parts.
+            const shown = `["user",[{"synthetic":true,"text":${JSON.stringify(served?.[0])},"type":"text"}]]`;
+            const digest = createHash("sha256").update(shown).digest("hex").slice(0, 24);
+            const id = ids && (served?.[0] === m0 ? ids.m0 : `eidnara_${digest}`);
+            if (ids && served?.[0] === GOLDEN) expect(id).toBe(serveGolden.m0.info.id);
             const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
             const rows = rawRows(6);
             const refusal = Object.assign(new Error(code), { code });
@@ -5359,13 +5398,16 @@ describe("fail-open after an applied pass", () => {
         expect(bodies[1]?.native_messages).toEqual(own);
     });
 
-    it("serves the history again behind a plugin that adds to what a failed pass served", async () => {
-        const sessionId = `rust-fail-open-edited-${Date.now()}`;
+    it.each([
+        "",
+        "\n\n<project-memory>\nmem_1: a\n</project-memory>",
+    ])("serves the history again behind a plugin that adds to what a failed pass served: %j", async (memory) => {
+        const sessionId = `rust-fail-open-edited-${crypto.randomUUID()}`;
         const rows = rawRows(5);
         const text = "<session-history></session-history>";
         const front = () => ({
             info: { id: "eidnara_m0", role: "user", sessionID: sessionId, time: { created: 0 } },
-            parts: [{ type: "text", text, synthetic: true }],
+            parts: [{ type: "text", text: text + memory, synthetic: true }],
         });
         const { client } = recordingClient((request, index) => {
             if (index > 0)
@@ -5378,8 +5420,9 @@ describe("fail-open after an applied pass", () => {
             const own = rowMessages(sessionId, rows.slice(0, count));
             const output = { messages: [...own] as unknown[] };
             await transform.run(sessionId, output);
-            expect(output.messages).toEqual([front(), ...own.slice(3)]);
             const [served] = output.messages as MessageLike[];
+            expect(output.messages.slice(1)).toEqual(own.slice(3));
+            expect(served).toMatchObject({ info: { time: { created: 0 } }, parts: [{ text }] });
             served?.parts.push({ type: "text", text: "a reminder" });
             (served?.info.time as { created: number }).created = 1;
         }

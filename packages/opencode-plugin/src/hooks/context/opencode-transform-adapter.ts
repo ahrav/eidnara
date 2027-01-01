@@ -10,6 +10,7 @@ import { shownPlainText } from "../../config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
+import { sha256Hex } from "../../shared/kernel-client";
 import { sessionLog } from "../../shared/logger";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
@@ -18,6 +19,7 @@ import {
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
 import { deleteDaemonSession } from "../../shared/session-deletions";
+import { stableStringify } from "../../shared/stable-json";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -623,7 +625,7 @@ function newestPromptId(messages: readonly unknown[]): string | undefined {
 /**
  * Takes each message of the daemon's own that another plugin has put back out of OpenCode's array, since the daemon writes
  * those anew. What reads the array behind this, the daemon included, takes each message in it for the host's. The look is at
- * the id alone. An array with a slot that cannot be read or written as plain data stays as it is, and the pass declines it.
+ * the id alone. An array with a slot that cannot be read or written as plain data stays as it is; OpenCode hands out none.
  */
 function takeOutOwn(target: unknown[]): void {
     if (publicationRejection(target, Number.POSITIVE_INFINITY)) return;
@@ -638,6 +640,19 @@ function takeOutOwn(target: unknown[]): void {
             given,
             0,
         );
+}
+
+/**
+ * A message of the daemon's that goes out with other parts than the daemon wrote, under an id of what it shows now: a digest
+ * of the role and the parts, as the daemon makes its own. One of OpenCode's, or one without an id, stays as it is.
+ */
+function identifiedAnew(value: unknown): unknown {
+    const message = value as MessageLike;
+    if (!messageId(value)?.startsWith(RESERVED_ID_PREFIX)) return value;
+    // By way of JSON, since an object that two parts share is written once alone otherwise.
+    const shown = stableStringify(JSON.parse(JSON.stringify([message.info?.role, message.parts])));
+    const id = RESERVED_ID_PREFIX + sha256Hex(shown).slice(0, 24);
+    return { ...message, info: { ...message.info, id } };
 }
 
 /** How many refusals of a session are remembered as answered with room, the oldest going first. */
@@ -901,15 +916,13 @@ export function createRustModeTransform(
                 if (!isOwn || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
-            // The cut text goes out under another id than the whole, for a plugin that keeps messages by theirs.
+            // The copy shares nothing with the message, which is kept: a later plugin can write into what goes out.
             withTextAhead(value, text) {
                 const message = value as MessageLike;
                 const [part, ...others] = message.parts as { text?: unknown }[];
                 if (others.length > 0) return undefined;
-                const info = structuredClone(message.info);
-                const id = part?.text === text ? undefined : messageId(value);
-                if (info && id !== undefined) info.id = `${id}:cut`;
-                return { ...message, info, parts: [{ ...part, text }] };
+                const copy = structuredClone({ ...message, parts: [{ ...part, text }] });
+                return part?.text === text ? copy : identifiedAnew(copy);
             },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
@@ -1114,7 +1127,10 @@ export function createRustModeTransform(
                     return firstPrompt(own.filter((message) => ids.has(messageId(message))));
                 };
                 if (!added) return publishInPlace(target, sent, own, boundaryIndex);
+                const written = [...sent];
                 handOn(sent, added);
+                for (const [at, message] of sent.entries())
+                    if (message !== written[at]) sent[at] = identifiedAnew(message);
                 const given = own.map((message) => (message === added.own ? added.whole : message));
                 return publishInPlace(target, sent, given, boundaryIndex);
             },
@@ -1136,13 +1152,13 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
         const summarizes = summarizing.delete(sessionId);
+        const target = readOwnDataProperty(output, "messages") as unknown[];
+        takeOutOwn(target);
         // OpenCode leaves its newest messages out of the array that it summarizes. A pass over that array would
         // show the daemon a session in which they are gone, and it would take summaries away for it. So the
         // array goes out as OpenCode cut it. The settings can say who folds ahead of the daemon, so only an
         // answer of the daemon's that leaves the folding to OpenCode makes the call a pass.
         if (summarizes && client.state(sessionId).nativeAuthority !== true) return undefined;
-        const target = readOwnDataProperty(output, "messages") as unknown[];
-        takeOutOwn(target);
         const turn = new AbortController();
         const onDispose = (): void => turn.abort();
         if (deps.lifetime?.aborted) turn.abort();
