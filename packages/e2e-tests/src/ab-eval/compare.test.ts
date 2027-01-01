@@ -12,6 +12,7 @@ import {
     type Heard,
     livedRun,
     type Means,
+    marksOf,
     productBehind,
     type RecordHead,
     type RecordRow,
@@ -57,6 +58,7 @@ describe("recordText", () => {
             searchAdmission: { waiting: 0, state: "invented" },
             fusedSearches: [true, false],
             workTurns: [turn("0:0", 2, 2048, 512), turn("1:4", 1, 4096, 1024)],
+            marks: [{ task: "task-1", cutAttempts: 1 }],
         };
         const arm = (memory: Means, sandboxDir: string) =>
             ({ spec: { memory }, ctx: { sandboxDir } }) as Pick<Arm, "spec" | "ctx">;
@@ -72,6 +74,17 @@ describe("recordText", () => {
             sandbox: "off",
             work_turns: lived.work_turns,
         });
+    });
+
+    it("marks a task and a turn of history by what its turn met, with no text of it, and a plain turn by nothing", () => {
+        const met = [{}, { cutAttempts: 1 }, { lateEvents: 2 }, { refusedSends: 1, lateEvents: 3 }];
+        const marks = met.flatMap((met, i) => {
+            const lived = { answer: "An invented answer.", ms: 1, ...met };
+            return marksOf(i < 3 ? { task: `task-${i}` } : { turn: "0:3" }, lived);
+        });
+        expect(JSON.stringify(marks)).toBe(
+            '[{"task":"task-1","cutAttempts":1},{"task":"task-2","lateEvents":2},{"turn":"0:3","lateEvents":3,"refusedSends":1}]',
+        );
     });
 
     it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {

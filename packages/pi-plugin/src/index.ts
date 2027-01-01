@@ -75,6 +75,7 @@ import {
     userFileMark,
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
+import { newNameText } from "@eidnara/opencode/shared/changed-name";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
     createRouteNotices,
@@ -354,6 +355,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
 /** As the ones above, for the notice of a list of transient tools that cannot be read. */
 const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
 
+/** As the ones above, for the notice that the user's file names another person than the session goes by. */
+const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
+
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
@@ -620,6 +624,10 @@ function logPiConfigLoad(args: {
 
 /** How long the end of a session waits for the daemon, all of its steps together. Pi's prompt is gone for that time. */
 const endWait = { forMs: 3_000 };
+/** What that wait has more while the daemon's first start under its data root still copies its files. */
+const FIRST_START_END_MS = 3_000;
+/** The same at a quit of Pi's terminal. Pi ends its process five seconds after its terminal is lost, and calls that a quit too. */
+const FIRST_START_TERMINAL_END_MS = 1_000;
 /** A quit in the middle of an answer has Pi stop the run first, and the session ends right behind the run's last wait. */
 const STOP_TO_END_MS = 250;
 
@@ -1213,6 +1221,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
         }
     });
+    /** Says it with what the user has just typed, and not where Eidnara is off in the project. A notice that failed is tried
+     * again at the next prompt, and nothing is logged of it: an error can quote the names. */
+    const tellNewName = (sessionId: string, ctx: ExtensionContext): void => {
+        const shown = globalThis as Record<symbol, unknown>;
+        if (!ctx.hasUI || shown[PI_NEW_NAME_NOTICE_SHOWN] === true) return;
+        try {
+            const person = moduleClient.personOf?.(sessionId, resolveProjectRootDirectory(ctx.cwd));
+            const text = newNameText(person, ctx.mode);
+            if (text === undefined || typeof resolveProjectDepsOrRefusal(ctx) === "string") return;
+            ctx.ui.notify(text, "warning");
+            shown[PI_NEW_NAME_NOTICE_SHOWN] = true;
+        } catch {}
+    };
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
@@ -1804,6 +1825,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
+            if (source) tellNewName(sessionId, ctx);
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
@@ -2857,9 +2879,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const now = performance.now();
         const isOneWait = stopWait !== undefined && now - stopWait.ended <= STOP_TO_END_MS;
         const waited = stopWait && isOneWait ? now - stopWait.began : 0;
+        const isTerminalQuit = event.reason === "quit" && ctx.mode === "tui";
+        const firstStartMs = isTerminalQuit ? FIRST_START_TERMINAL_END_MS : FIRST_START_END_MS;
+        const forFirstStart = moduleClient.awaitsFirstStart?.() ? firstStartMs : 0;
         const deadline = setTimeout(
             () => endOverdue.abort(new Error("the session ended ahead of the daemon's answer")),
-            Math.max(0, endWait.forMs - waited),
+            Math.max(0, endWait.forMs + forFirstStart - waited),
         );
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.

@@ -42,6 +42,8 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { formatSearchAdmission } from "../shared/admission-status";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
+import type { CaptureQueue } from "../shared/capture-queue";
+import { newNameLine } from "../shared/changed-name";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -62,6 +64,7 @@ import {
     disabled,
     type KernelClient,
     type KernelMemorySnapshot,
+    leavesCanonicalRows,
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
@@ -75,6 +78,7 @@ import {
     memoryStatusText,
     projectCaptureOffText,
     sessionMemoryOff,
+    statusOfRoot,
     unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
@@ -90,6 +94,7 @@ import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../shared/tail-hygiene-status";
+import { withTimeout } from "../shared/with-timeout";
 import { applyStickySnapshotCache } from "./sidebar-snapshot-cache";
 import type { PluginContext } from "./types";
 
@@ -101,6 +106,12 @@ const workMetricsCarryBySession = new BoundedSessionMap<WorkMetricsCarry>(
     WORK_METRICS_CARRY_MAX_SESSIONS,
 );
 const RUST_STATUS_CACHE_TTL_MS = 2_000;
+/**
+ * Where the status and the memories take longer than this, the detail asks for no capture queue, and what it reads of them
+ * again behind the queue has what is left of this. The terminal waits five seconds for all of it: OpenCode's record of the
+ * session can take two of them, and the queue half of one.
+ */
+const QUEUE_DEADLINE_MS = 2_000;
 /** Live entries per poll cache. Each open sidebar pane polls one `(session, directory)` pair, so the cap covers concurrent panes while bounding growth across sessions and projects. */
 const POLL_CACHE_MAX_ENTRIES = 32;
 
@@ -130,6 +141,7 @@ let registrations = 0;
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
+    queue?: CaptureQueue | undefined;
     /** The person whose name the session's route was opened with, for a user who asks. */
     person: NamedPerson | undefined;
     /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the session's own directory, and the agent's memory tools under the root of its checkout. */
@@ -155,7 +167,10 @@ interface SessionOwner {
     offersCapture: (route: string) => boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
-    /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
+    /**
+     * What the daemon of this instance says of the session; it throws where the daemon does not answer. `looks` is for a user
+     * who asks: with it the daemon looks at the user's file, and is asked for its capture queue as well.
+     */
     ask: (sessionId: string, directory: string, looks: boolean) => Promise<DaemonAnswers>;
 }
 
@@ -277,6 +292,7 @@ export interface RustSessionStatus {
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
     waiting_messages?: unknown;
+    waiting_under_no_name?: unknown;
     capture?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
@@ -914,7 +930,8 @@ export function registerRpcHandlers(
     const registration = registrations;
     /**
      * Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. With `looks`
-     * the daemon looks at the user's settings file for its answer, as for a user who asks.
+     * the daemon looks at the user's settings file for its answer, as for a user who asks, and its capture queue is asked for
+     * behind that answer. The queue stays out where nobody tells it in time.
      */
     const askWith =
         (kernelClient: ReturnType<typeof kernelClientResolver>, memoryOff: boolean) =>
@@ -935,14 +952,32 @@ export function registerRpcHandlers(
                         ),
                 );
             };
-            const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
-                readMemory(),
-            ]);
+            const readStatus = () =>
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks);
+            const load = () => Promise.all([readStatus(), readMemory()]);
+            const latest = performance.now() + QUEUE_DEADLINE_MS;
+            const first = await load();
+            const asks = looks && performance.now() < latest;
+            const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
+            // An event of the session empties the caches, and each of them holds an answer for 2,000 ms from when it came. So
+            // behind a long question for the queue the second read can go to the daemon with no event of the session. It has
+            // what is left of the first read's two seconds. The first answer stands for each part that this read does not
+            // bring whole: for both where it is late or rejects, and for the memories where their read, which rejects
+            // nothing, answers with a state and no rows.
+            const again = () => withTimeout(load(), latest - performance.now(), "a late status");
+            const [moduleStatus, second] = asks ? await again().catch(() => first) : first;
+            const isWhole = second.state.kind === "available" || leavesCanonicalRows(second.state);
+            const memory = isWhole ? second : first[1];
             // The sidebar shows no name.
             const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
             const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;
-            return { moduleStatus, memory: { ...memory, projectRoot }, person, memoryClient };
+            return {
+                moduleStatus,
+                memory: { ...memory, projectRoot },
+                person,
+                memoryClient,
+                queue,
+            };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -1000,7 +1035,7 @@ export function registerRpcHandlers(
     const locate = async (
         sessionId: string,
         requested: unknown,
-    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+    ): Promise<{ dir: string; owner: SessionOwner | undefined; named?: string }> => {
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
@@ -1017,15 +1052,17 @@ export function registerRpcHandlers(
         if (named === undefined) return { dir: pinned, owner: undefined };
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
-        if (!owner) return { dir: pinned, owner };
+        if (!owner) return { dir: pinned, owner, named };
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
+            named,
         };
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
-    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none.
+    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none, and
+    // it alone asks for the capture queue.
     const loadPollInputs = async (
         sessionId: string,
         dir: string,
@@ -1075,7 +1112,7 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        const { dir, owner } = await locate(sessionId, params.directory);
+        const { dir, owner, named: namedDir } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const unreadLines = unreadCommandLinesText(
@@ -1119,19 +1156,31 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff && foldAuthority?.edits_alone === undefined)
             detail.foldAuthorityLines?.push(`- ${compactionOff}`);
-        // What is said in a subagent's session is never taken, whatever a file says.
-        const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
+        // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
+        // that its own instance has seen deleted, while that instance still remembers the deletion.
+        const offersNothing =
+            detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
+        const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
-        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
+        const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             unreadLines,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers, noFold),
+            memoryStatusText(
+                statusOfRoot(inputs.moduleStatus, namedDir === dir),
+                owner?.memoryNotice,
+                projectOff,
+                offers,
+                noFold,
+                inputs.queue,
+            ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const capture = captureStatusText(inputs.moduleStatus, offers === true);
+        const changed = newNameLine(inputs.person);
+        const isUnnamed = !inputs.person && !changed;
+        const capture = captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
         // for none yet. Without an owner nobody here knows whether they refuse it.
@@ -1139,7 +1188,7 @@ export function registerRpcHandlers(
         const isPinned = live?.sessionDirectoryBySession.has(sessionId);
         const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;
         const memoryClient = owner && !isFallback ? inputs.memoryClient : undefined;
-        detail.personLine = sessionNameLines(inputs.person, memoryClient);
+        detail.personLine = sessionNameLines(inputs.person, memoryClient) + changed;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });
