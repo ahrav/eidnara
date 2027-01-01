@@ -1,6 +1,6 @@
 /**
  * Deletions of sessions that the daemon has not confirmed. OpenCode reports a deletion once, and a
- * daemon that is off, or whose store is refused, does not take it. So a deletion is noted in a small
+ * daemon that is off, or whose store is refused, does not take it, and a plugin that is off asks none. So it is noted in a small
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
  * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, and ahead
  * of all else of a session that comes back under its id, until
@@ -23,6 +23,7 @@ import { writeFileAtomicSync } from "./atomic-file";
 import { getDataDir, getEidnaraStorageDir } from "./data-path";
 import { isHostCallError } from "./host-client/errors";
 import { defaultConnectionFilePath } from "./host-lifecycle/paths";
+import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
 import { log, sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
@@ -297,6 +298,17 @@ export async function deleteDaemonSession(
         sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
     }
     await send(client, file, deletion, isNoted, earlier);
+}
+
+/** Notes the deletion of a session at each of `roots` for a plugin that is off, which has no daemon to ask: as a client
+ * of `store` does whose daemon does not answer, so that the next one sends the notes. None is written where the directory
+ * of that store does not stand, which the release lays beside the directory of its connection file: a machine on which
+ * Eidnara has stored nothing gets no directory. */
+export function noteDeletion(store: string | undefined, sessionId: string, roots: Set<string>) {
+    const file = namedFile(store);
+    if (!file || !existsSync(join(dirname(dirname(file)), STORAGE_SUBDIRECTORY))) return;
+    const off = { store, deleteSession: () => Promise.reject(new Error("Eidnara is off")) };
+    for (const root of roots) deleteDaemonSession(off, sessionId, root).catch(() => {});
 }
 
 /**

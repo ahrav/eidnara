@@ -14,11 +14,14 @@ import { logConfiguration } from "./config/log-configuration";
 import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { goesByHome } from "./features/context/project-identity";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    recordSession,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
@@ -39,6 +42,7 @@ import {
     showTuiToast,
     type TuiToast,
 } from "./hooks/context/send-session-notification";
+import { deletionRoots } from "./hooks/context/session-directory";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -76,7 +80,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -564,12 +568,25 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
+    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+     * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
+     * ahead of any drain. It starts, asks and shows nothing. A directory that is no project has no hook then, and no note. */
+    const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
+        const session = type === "session.deleted" ? getEventSession(properties) : null;
+        const withHome = pluginConfig.allow_home_project;
+        if (!session || (goesByHome(ctx.directory) && !withHome)) return;
+        const named = new Map<string, string>();
+        const deps = { directory: ctx.directory, withHome, namedDirectoryBySession: named };
+        recordSession(deps, session.id, session);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+    };
     return {
         tool: tools,
         dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    if (!pluginConfig.enabled) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },
