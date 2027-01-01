@@ -1479,6 +1479,7 @@ async fn a_revert_on_a_render_config_change_folds_from_the_surviving_anchor() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
     const PROFILE: &str = "Prefers short commit subjects.";
+    const RULE: &str = "Keep the public contract.";
     for (id, off) in [
         ("undo-memory-off", "memory.enabled"),
         ("undo-inject-off", "memory.auto_inject.enabled"),
@@ -1487,9 +1488,19 @@ async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
         store
             .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
             .unwrap();
+        handler.kernel.set_expected(true);
+        let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+        let cancel = handler.cancel.clone();
+        handler.kernel.open(root, policy, cancel).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let project =
+            binding(dir.path().join("project").to_str().unwrap(), session()).kernel_project;
+        let rule = [("object-rule", None, RULE)];
+        crate::kernel_routes::project::tests::lay(&kernel, &project, &rule);
         let window = ["m1", "m2", "m3", "m4", "m5", "m6"];
         let first = call(&handler, native_body(&window, Value::Null)).await;
         assert!(first.to_string().contains("summary 2"), "{off}: {first}");
+        assert!(first.to_string().contains(RULE), "{off}: {first}");
         crate::transform::tests::lay_profile_in_stored_m0(&store, session(), PROFILE);
         let steady = call(&handler, native_body(&window[3..], anchor("m4", 2))).await;
         assert!(steady.to_string().contains(PROFILE), "{off}: {steady}");
@@ -1511,6 +1522,7 @@ async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
         assert!(served.contains("summary 1"), "{off}: {served}");
         assert!(!served.contains("summary 2"), "{off}: {served}");
         assert!(!served.contains(PROFILE), "{off}: {served}");
+        assert!(!served.contains(RULE), "{off}: {served}");
         assert_eq!(durable(&store).2.len(), 1, "{off}");
 
         let next = native_body(&["m2", "m3", "m9", "m10"], anchor("m2", 1));

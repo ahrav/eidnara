@@ -505,8 +505,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
-/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer,
-/// lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
+/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer
+/// and twice that for work, lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
 /// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
 /// it passed over too. What it answered in a gateway's place it counts from [`ANSWERED`] on, three for each entry of the list.
@@ -656,6 +656,10 @@ impl Provider for Failing {
 
     fn bind_wait(&self) -> Duration {
         self.1
+    }
+
+    fn work_wait(&self) -> Duration {
+        2 * self.1
     }
 }
 
@@ -1107,8 +1111,8 @@ fn the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step() {
 /// A Bind waits the wrapped provider's `bind_wait` for the program's answer, here 3 s, behind a program that
 /// starts its relay and never answers: a form that waited a bound of its own, the 10 s start wait or the default
 /// 120 s, fails this. The program's shell holds its output open, also where `sh` runs its last command in its own
-/// place. The form names the same wait as its own `bind_wait`, to a client that stands around it; a form that kept
-/// the interface's default of 120 s fails that.
+/// place. The form names the same wait as its own `bind_wait`, to a client that stands around it, and the same `work_wait`; a form that kept
+/// the interface's defaults of 120 s and of none fails that.
 #[test]
 fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null; exit 0"#;
@@ -1133,6 +1137,7 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let failing = failing(wait);
     let form = ThroughProgram::new(failing, Vec::new(), Vec::new(), PathBuf::new());
     assert_eq!(form.bind_wait(), wait, "the form's own Bind wait");
+    assert_eq!(form.work_wait(), 2 * wait, "the form's own wait for work");
 }
 
 /// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`

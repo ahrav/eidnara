@@ -517,7 +517,9 @@ fn a_native_row_is_told_by_the_id_that_its_codec_gives() {
 
 /// Pi's codec gives two parallel calls one id where only the ends of their own ids differ, and a later turn can use an id
 /// again. A to-do result, and that of a tool named `question`, is withheld by the call that it answers: neither the result of
-/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list.
+/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list. Where the
+/// record of the to-do result names a listed tool, the next step answers it and is withheld too, with its own list. Rejects
+/// a walk that takes such a result for one that its call alone withholds.
 #[test]
 fn a_to_do_result_goes_with_its_own_call() {
     let call = |id: &str, name: &str| json!({ "type": "toolCall", "id": id, "name": name, "arguments": {} });
@@ -534,7 +536,7 @@ fn a_to_do_result_goes_with_its_own_call() {
             "content": [{ "type": "text", "text": "made" }], "timestamp": AT_MS }),
         )
     };
-    let rows = [
+    let mut rows = [
         step("a1", json!([call("c1", VAULT)])),
         result("r1", "c1", VAULT),
         step(
@@ -550,18 +552,19 @@ fn a_to_do_result_goes_with_its_own_call() {
         result("q3", "c3", "question"),
         step("a3", json!([call("c2|two", "todowrite")])),
         result("r4", "c2|two", "todowrite"),
-    ]
-    .map(Arc::new);
-    let messages = derived("pi", &rows);
-    let answers = TransientAnswers::of(
-        &messages,
-        &rows,
-        &listed(&[VAULT]),
-        &BTreeMap::new(),
-        LastWindow::default(),
-    );
+    ];
+    let of = |rows: &[Value]| {
+        let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
+        let messages = derived("pi", &rows);
+        let last = LastWindow::default();
+        let answers =
+            TransientAnswers::of(&messages, &rows, &listed(&[VAULT]), &BTreeMap::new(), last);
+        withheld(&answers, &messages)
+    };
     let expected = ["a2#0", "a2#1", "a2#2", "r3#0", "q3#0"];
-    assert_eq!(withheld(&answers, &messages), expected);
+    assert_eq!(of(&rows), expected);
+    rows[4]["message"]["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
+    assert_eq!(of(&rows), [&expected[..], &["a3#0", "r4#0"]].concat());
 }
 
 const RESULT: &str = "amber lantern folds seven quiet maps";
@@ -2932,7 +2935,7 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
 }
 
 /// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
-/// its calls nor the to-do list that Pi keeps beside the result.
+/// its calls nor the to-do list that Pi keeps beside the result, or in the record of what the to-do tool called.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_an_answer() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
@@ -2943,6 +2946,9 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
                 rows[3]["message"]["content"][1]["text"] = big.clone();
                 rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
                 rows[4]["message"]["details"] = json!({ "todos": big });
+                let call = json!({ "name": big, "arguments": { "todos": big }, "error": big });
+                rows[4]["message"]["nestedCalls"] =
+                    json!({ "calls": [call], "complete": true, "note": big });
             } else {
                 rows[2]["parts"][2]["text"] = big.clone();
                 rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });

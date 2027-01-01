@@ -40,7 +40,7 @@ pub(super) struct Turn {
     results: Vec<&'static str>,
     /// What a harness keeps of a result beside its text.
     beside: Vec<&'static str>,
-    /// The ids of the messages in which the model answers a shell line of the person's own.
+    /// The ids of the messages in which the model answers a shell line of the person's own, or a script.
     answers: Vec<&'static str>,
     /// A later exchange of the user and the assistant, by its number.
     pub(super) later: fn(u64) -> [Value; 2],
@@ -570,6 +570,8 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
         request["render_config"] = json!("cfg1");
         request["protected_tags"] = json!(0);
         let behind = source_capture_tests::pass(&handler, request).await;
+        // Source capture takes one pass at a time and counts nothing of one that comes meanwhile.
+        settled(&handler).await;
         let behind = behind.to_string();
         assert!(!behind.contains(turn.results[0]), "{behind}");
         assert!(behind.contains(turn.results[1]), "{behind}");
@@ -704,6 +706,226 @@ async fn a_listed_tools_result_is_stored_in_no_row() {
             assert_eq!(stored, *text, "{case}: {}", tag.block_id);
         }
         assert_eq!(kept.counts["transient_source_capture"], 0, "{case}");
+    }
+}
+
+/// The record of Pi's on the result of a script that called [`LEDGER`] twice, each time in vain, between two files read.
+fn nested_calls() -> Value {
+    json!({ "complete": true, "calls": [
+        { "id": "c1/1", "name": "read", "arguments": {}, "status": "ok", "durationMs": 1 },
+        { "id": "c1/2", "name": LEDGER, "arguments": {}, "status": "error", "durationMs": 1,
+            "error": "hollow comet paints the winter ladder" },
+        { "id": "c1/3", "name": LEDGER, "arguments": {}, "status": "error", "durationMs": 1 },
+        { "id": "c1/4", "name": "read", "arguments": {}, "status": "ok", "durationMs": 1 },
+    ] })
+}
+
+/// Pi, where two scripts print what the tools of `record` gave them. The second one stands in the answer to the first.
+fn script_turn(record: Value) -> Turn {
+    let says = |id: &str, at: u64, call: &str, words: &str| {
+        let content = json!([
+            { "type": "text", "text": words },
+            { "type": "toolCall", "id": call, "name": "codemode", "arguments": { "code": "text(await tools.made())" } },
+        ]);
+        pi_row(
+            id,
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + at, "content": content }),
+        )
+    };
+    let prints = |id: &str, at: u64, call: &str, text: &str| {
+        pi_row(
+            id,
+            json!({ "role": "toolResult", "toolCallId": call, "toolName": "codemode", "isError": false,
+                "content": [{ "type": "text", "text": text }], "nestedCalls": record, "timestamp": AT_MS + at }),
+        )
+    };
+    let results = vec![
+        "amber lantern folds seven quiet maps",
+        "copper kettle hums beside the north stair",
+    ];
+    let answer = "granite whistle borrows a slow umbrella";
+    let mut turn = pi_turn();
+    turn.rows.truncate(1);
+    turn.rows.extend([
+        says("a1", 1, "c1", "I count them."),
+        prints("r1", 2, "c1", results[0]),
+        says("a2", 3, "c2", answer),
+        prints("r2", 4, "c2", results[1]),
+    ]);
+    turn.shown = [
+        "codemode; completed; bytes=36",
+        "[answer withheld; bytes=39] / TC: codemode",
+    ];
+    (turn.results, turn.beside) = (
+        results,
+        vec!["hollow comet paints the winter ladder", answer],
+    );
+    turn
+}
+
+/// What a listed tool returns to a script stands in no row, summary or source unit, whether its calls succeeded, as the
+/// first script's did, or failed, as the second one's did. Neither does their error in the record, the tool's name there,
+/// or the model's answer, with its blocks' digests, though `codemode` is not listed and each script called another tool
+/// first. The words that begin and end a text are needles of their own. The model is served the results that came, each
+/// behind its tag, as where the list names another server's tool. Rejects a rule by the result's own name, by the first
+/// call, by all calls or by the failed ones, one that the mark of a block or source capture's reader leaves out, and a cut
+/// in what the harness sends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tool_behind_a_script_is_stored_in_no_row() {
+    let mut turn = script_turn(nested_calls());
+    turn.rows[2]["message"]["nestedCalls"]["calls"] = json!([
+        { "id": "c1/1", "name": "read", "arguments": {}, "status": "ok" },
+        { "id": "c1/2", "name": LEDGER, "arguments": {}, "status": "ok" },
+    ]);
+    turn.answers = vec!["a2"];
+    let ends = [
+        "amber lantern",
+        "quiet maps",
+        "copper kettle",
+        "north stair",
+        "granite whistle",
+        "slow umbrella",
+    ];
+    turn.beside.extend(ends);
+    turn.beside.push(LEDGER);
+    let kept = keep(&turn, listed(&["mcp__made__*"])).await;
+    assert_eq!(kept.found, BTreeSet::new());
+    assert_eq!(kept.identities, [TRANSIENT_DIGEST; 2]);
+    let stored: Vec<_> = kept.tags.iter().map(|tag| &tag.source_bytes[..]).collect();
+    assert_eq!(stored, [b""; 2]);
+    for shown in turn.shown.into_iter().chain([
+        "codemode; completed; bytes=36; output withheld",
+        "codemode; completed; bytes=41; output withheld",
+    ]) {
+        assert!(kept.prompts.contains(shown), "{}", kept.prompts);
+    }
+    for text in turn.results.iter().chain(&turn.beside) {
+        assert!(!kept.prompts.contains(text), "{}", kept.prompts);
+    }
+    // Both results and both answers at each of the four passes; the second answer comes behind the first pass.
+    assert_eq!(kept.counts["transient_source_capture"], 4 * 4 - 1);
+    assert_eq!(kept.counts["adapter_refused"], 0);
+
+    let other = keep(&turn, listed(&["mcp__other__*"])).await;
+    assert_eq!(kept.served, other.served);
+    let served: Value = serde_json::from_str(&kept.served).unwrap();
+    for (id, sent, tag) in [("r1", 2, 3), ("r2", 4, 5)] {
+        let mut expected = turn.rows[sent].clone();
+        let text = expected["message"]["content"][0]["text"].take();
+        expected["message"]["content"][0]["text"] =
+            json!(format!("§{tag}§ {}", text.as_str().unwrap()));
+        let rows = served["native_messages"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row["message"], expected["message"]);
+    }
+    // The scan sees what it has cleared above, but for the name, which no row holds under any list.
+    for needle in ends
+        .iter()
+        .map(|end| format!("{end:?}"))
+        .chain(["digest of block 1".to_owned()])
+    {
+        let is_found = other.found.iter().any(|found| found.ends_with(&needle));
+        assert!(is_found, "{needle}: {:#?}", other.found);
+    }
+    assert!(!other.found.iter().any(|found| found.contains(LEDGER)));
+}
+
+/// A script that called no listed tool is kept byte for byte: in its row, its identity, the summary and the source
+/// units. The identity is that of the same result without the record. Rejects a rule that takes every script for a listed
+/// tool's, and a block that serializes the names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_script_that_called_no_listed_tool_is_kept() {
+    let turn = script_turn(nested_calls());
+    let kept = keep(&turn, listed(&["mcp__other__*", "mcp__made__ledgers"])).await;
+    let mut bare = script_turn(Value::Null);
+    for row in &mut bare.rows {
+        row["message"]
+            .as_object_mut()
+            .unwrap()
+            .remove("nestedCalls");
+    }
+    let digests: Vec<String> = bare.digests().iter().map(|digest| hex(digest)).collect();
+    assert_eq!(kept.identities, digests);
+    assert_eq!(kept.tags.len(), 2);
+    for (tag, text) in kept.tags.iter().zip(&turn.results) {
+        assert_eq!(tag.source_bytes, text.as_bytes());
+        assert!(kept.prompts.contains(text), "{}", kept.prompts);
+        let unit =
+            format!("kernel.sqlite:evidence_meta.artifact_digest: the hex digest of {text:?}");
+        let is_published = kept.found.iter().any(|found| found.ends_with(&unit));
+        assert!(is_published, "{:#?}", kept.found);
+    }
+    assert_eq!(kept.counts["transient_source_capture"], 0);
+}
+
+/// A record that is not whole, or that names no tool for a call, can leave out the call of a listed tool, so the script's
+/// output is kept only where the list is empty. A whole record without a call is of no listed tool. Its own name lists a
+/// result whatever its record says. Rejects a rule by the names alone, one that takes any record for a listed tool's, one
+/// that asks the record in the place of the own name, and one that does not ask whether the list is empty. Each record is
+/// judged at the mark of its block, and the first, the last and the one that is `null` by what two scripts leave in the
+/// store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_script_whose_record_is_not_whole_is_kept_under_an_empty_list_alone() {
+    let with = |key: &str, value: Value| {
+        let mut record = nested_calls();
+        record[key] = value;
+        record
+    };
+    let records = [
+        (with("complete", json!(false)), false),
+        (with("complete", json!("true")), false),
+        (json!({ "calls": [] }), false),
+        (json!({ "complete": true }), false),
+        (
+            with("calls", json!([{ "name": "read" }, { "id": "c1/2" }])),
+            false,
+        ),
+        (with("calls", json!([{ "name": 7 }])), false),
+        (with("calls", json!([{ "name": "" }])), false),
+        (with("calls", json!([{ "name": "tool" }])), false),
+        (json!([]), false),
+        (json!(null), false),
+        (with("calls", json!([])), true),
+        (nested_calls(), true),
+    ];
+    let last = records.len() - 1;
+    let called = &script_turn(nested_calls()).messages()[2];
+    assert_eq!(*called.ck.content()[0].called_tools, [LEDGER, "read"]);
+    for (at, (record, of_no_listed_tool)) in records.into_iter().enumerate() {
+        let turn = script_turn(record.clone());
+        let messages = turn.messages();
+        for (tools, is_kept) in [
+            (listed(&["mcp__other__*"]), of_no_listed_tool),
+            (listed(&["codemode"]), false),
+            (listed(&[]), true),
+        ] {
+            let result = &messages[2].ck.content()[0];
+            assert_eq!(tools.marks(result), !is_kept, "{record}");
+            if at != 0 && at != last && !record.is_null() {
+                continue;
+            }
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            settled(&handler).await;
+            let mut tags = store.load_tags_for_session(SESSION).unwrap();
+            tags.retain(|row| row.kind == "tool_result");
+            let texts: Vec<_> = tags.iter().map(|tag| &tag.source_bytes[..]).collect();
+            let kept = |index: usize| if is_kept { turn.results[index] } else { "" };
+            assert_eq!(
+                texts,
+                [0, 1].map(|index| kept(index).as_bytes()),
+                "{record}"
+            );
+            // Of the source units and of what is left out: two results, and the answer to the first.
+            let counts = if is_kept { (2, 0) } else { (0, 3) };
+            let left_out = &counts_in_host_status(&handler).await["transient_source_capture"];
+            assert_eq!(published(&handler).1, counts.0, "{record}");
+            assert_eq!(*left_out, counts.1, "{record}");
+        }
     }
 }
 
@@ -1640,9 +1862,69 @@ fn published(handler: &Handler) -> (usize, usize) {
     (count(Messages), count(RawToolSpans))
 }
 
+/// A row is cut by its own harness's words. A part of OpenCode that says what a result of Pi's does stays whole, alone and
+/// beside a listed tool's, whose call keeps an argument of the name that a record of calls has for them: an id is made of
+/// that row. A result of Pi's goes by `toolName`, and not by a member that names a tool in OpenCode. Rejects a cut by the
+/// record in any row, one that takes a call's `arguments` for a result's, and one that reads a result's name as
+/// OpenCode's codec does.
+#[test]
+fn a_row_is_cut_by_the_words_of_its_own_harness() {
+    let record = json!({ "calls": [{ "name": VAULT }], "complete": true });
+    let other = json!({ "type": "tool", "role": "toolResult", "tool": "other", "nestedCalls": record,
+        "state": { "output": "seven amber maps" } });
+    let row = |parts: Value| json!({ "info": { "role": "assistant" }, "parts": parts });
+    let tools = listed(&[VAULT]);
+    assert_eq!(tools.without_results(&row(json!([other]))), None);
+    let args = json!({ "arguments": "make coins" });
+    let result = json!({ "type": "tool", "tool": VAULT, "args": args, "nestedCalls": record, "output": "nine pale ferries" });
+    let call = json!({ "type": "tool", "tool": VAULT, "args": args, "nestedCalls": record });
+    let cut = tools.without_results(&row(json!([result, other])));
+    assert_eq!(cut, Some(row(json!([call, other]))));
+    // So two rows without an id have two where that argument differs, or the output of the tool that is not listed, and one
+    // where the listed tool's does.
+    let with = |place: &str, text: &str| {
+        let mut row = row(json!([result, other]));
+        *row.pointer_mut(place).unwrap() = json!(text);
+        codec::opencode::message_key(&row, &tools).into_owned()
+    };
+    for (place, is_named_by_it) in [
+        ("/parts/0/args/arguments", true),
+        ("/parts/1/state/output", true),
+        ("/parts/0/output", false),
+    ] {
+        assert_eq!(
+            with(place, "a") != with(place, "b"),
+            is_named_by_it,
+            "{place}"
+        );
+    }
+
+    let result = |own: &str, other: &str| {
+        pi_row(
+            "r1",
+            json!({ "role": "toolResult", "toolName": own, "tool": other, "content": "seven amber maps" }),
+        )
+    };
+    assert_eq!(tools.without_results(&result("other", VAULT)), None);
+    let mut cut = result(VAULT, "other");
+    cut["message"].as_object_mut().unwrap().remove("content");
+    assert_eq!(tools.without_results(&result(VAULT, "other")), Some(cut));
+    // One that names no tool is of none that is known to be off the list.
+    let mut unnamed = result(VAULT, "other");
+    unnamed["message"]
+        .as_object_mut()
+        .unwrap()
+        .remove("toolName");
+    let cut = tools.without_results(&unnamed).unwrap();
+    assert_eq!(cut["message"].get("content"), None);
+    assert_eq!(listed(&[]).without_results(&unnamed), None);
+}
+
 /// Both adapters: a result of a listed tool is no source unit, whatever its content, and is counted once a pass, also
 /// where it has several texts. The rest of its record is published. An answer that the user typed into a listed
-/// `question` call stands in its result and goes with it. An image in the result of a listed tool is no refusal.
+/// `question` call stands in its result and goes with it. An image in the result of a listed tool is no refusal, and
+/// neither is a result of Pi's that names no tool, where the list holds one. A to-do result that goes with its call counts
+/// once, also where it is a listed tool's by its record or its own name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     let question = || {
@@ -1679,6 +1961,25 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         .as_array_mut()
         .unwrap())
     .push(json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" }));
+    let mut no_name = pi_turn();
+    no_name.rows[2]["message"]["toolName"].take();
+    let todos = |called: &str| {
+        let mut turn = pi_turn();
+        turn.rows.truncate(5);
+        turn.rows[3]["message"]["content"][0]["name"] = json!("todowrite");
+        turn.rows[4]["message"]["toolName"] = json!("todowrite");
+        turn.rows[4]["message"]["nestedCalls"] =
+            json!({ "calls": [{ "name": called }], "complete": true });
+        turn
+    };
+    // Each harness's result says what the other's does of a listed tool, and is of one that is not.
+    let mut of_opencode = pi_turn();
+    of_opencode.rows[2]["message"]["toolName"] = json!("other");
+    of_opencode.rows[2]["message"]["tool"] = json!(VAULT);
+    let mut of_pi = opencode_turn();
+    let part = &mut of_pi.rows[1]["parts"][3];
+    (part["tool"], part["role"]) = (json!("other"), json!("toolResult"));
+    part["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
     // What only a unit needs is not asked of a result that is left out.
     let mut no_unit = opencode_turn();
     no_unit.rows[1]["parts"][1]["state"]["output"] = json!({ "said": "amber" });
@@ -1689,6 +1990,27 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ("pi", pi_turn(), vaults(), 5, (1, 0)),
         ("pi, unlisted", pi_turn(), listed(&["other"]), 0, (1, 4)),
         ("pi, an image", with_image, vaults(), 5, (1, 0)),
+        // The result and the call behind it, which answers it.
+        ("pi, no name", no_name, listed(&["other"]), 2, (1, 3)),
+        // A result, the call that answers it, and that call's own result.
+        ("pi, a list", todos("other"), vaults(), 3, (1, 0)),
+        (
+            "pi, a list by a listed tool",
+            todos(VAULT),
+            vaults(),
+            3,
+            (1, 0),
+        ),
+        (
+            "pi, a listed list",
+            todos("other"),
+            listed(&[VAULT, "todowrite"]),
+            3,
+            (1, 0),
+        ),
+        // Two results, and the call between them, which answers the first of these.
+        ("pi, a word of opencode", of_opencode, vaults(), 3, (1, 1)),
+        ("opencode, words of pi", of_pi, vaults(), 2, (2, 1)),
         ("opencode", opencode_turn(), vaults(), 3, (2, 0)),
         ("opencode, no text", no_unit, vaults(), 3, (2, 0)),
         (
@@ -1861,37 +2183,70 @@ async fn a_listed_tools_failed_command_is_no_fact() {
 }
 
 /// A failed command of a listed tool counts by the mark that Pi gives it, whatever its result holds: a count that asked
-/// for one text of a size that a fact can have would tell of the result.
+/// for one text of a size that a fact can have would tell of the result. No fact is made of one, also where the listed tool
+/// stands in the record of calls alone; the same record under another list makes one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_count_of_failed_commands_is_no_function_of_their_results() {
     let text = |text: String| json!({ "type": "text", "text": text });
     let image = json!({ "type": "image", "data": "bWFkZSB1cA==", "mimeType": "image/png" });
-    for (content, name) in [
-        (json!([]), Some(VAULT)),
-        (json!([text("error: amber".to_owned())]), Some(VAULT)),
-        (json!([text("amber ".repeat(20_000))]), Some(VAULT)),
+    let error = || json!([text("error: amber".to_owned())]);
+    for (content, name, list, left_out) in [
+        (json!([]), Some(VAULT), VAULT, 1),
+        (error(), Some(VAULT), VAULT, 1),
+        (
+            json!([text("amber ".repeat(20_000))]),
+            Some(VAULT),
+            VAULT,
+            1,
+        ),
         (
             json!([text("amber".to_owned()), text("maps".to_owned())]),
             Some(VAULT),
+            VAULT,
+            1,
         ),
-        (json!([image]), Some(VAULT)),
+        (json!([image]), Some(VAULT), VAULT, 1),
         // The record names no tool.
-        (json!([text("error: amber".to_owned())]), None),
+        (error(), None, VAULT, 1),
+        // A tool that is not listed and called the listed one.
+        (error(), Some("runner"), VAULT, 1),
+        (error(), Some("runner"), "other", 0),
     ] {
         let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
-        bound.config = keeping(listed(&[VAULT]));
+        bound.config = keeping(listed(&[list]));
         handler.bind_route(test_route(7), bound);
         let mut request = pi_turn().request(0, 1_000);
         let rows = request["native_messages"].as_array_mut().unwrap();
         rows.truncate(3);
         rows[2]["message"]["content"] = content.clone();
         rows[2]["message"]["toolName"] = json!(name);
+        if name == Some("runner") {
+            rows[1]["message"]["content"][0]["name"] = json!(name);
+            rows[2]["message"]["nestedCalls"] =
+                json!({ "calls": [{ "name": VAULT }], "complete": true });
+        }
         source_capture_tests::pass(&handler, request).await;
         settled(&handler).await;
         let counts = counts_in_host_status(&handler).await;
-        assert_eq!(counts["transient_failed_command"], 1, "{content}");
+        assert_eq!(counts["transient_failed_command"], left_out, "{content}");
+        let facts =
+            memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
+        assert_eq!(facts.len(), 1 - left_out, "{content}: {facts:?}");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let written: i64 = rusqlite::Connection::open(kernel.db_path_for_test())
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM decisions WHERE decision_kind='TOOL_FAILURE'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(written, i64::from(left_out == 0), "{content}");
+        if left_out == 0 {
+            continue;
+        }
         let mut tags = store.load_tags_for_session(SESSION).unwrap().into_iter();
         assert!(tags.all(|row| row.kind != "tool_result" || row.source_bytes.is_empty()));
         assert_eq!(
@@ -1902,7 +2257,9 @@ async fn the_count_of_failed_commands_is_no_function_of_their_results() {
 }
 
 /// What a handoff holds of the window is charged and shown while it waits. The size of a transient result is no part of
-/// that, and one past the bound keeps no other message of the window from being captured.
+/// that, and one past the bound keeps no other message of the window from being captured. A script's output is such a
+/// result by the record of its calls, whose own size is no part of it either: not by a call's error, arguments or name, and
+/// not where it cannot be read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_a_transient_result() {
     let (handler, _store, _dir, project) =
@@ -1918,6 +2275,20 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
             SerializerProfile::Pi => {
                 rows[2]["message"]["content"][0]["text"] = big.clone();
                 rows[2]["message"]["details"] = json!({ "diff": big });
+                // The word for a tool in OpenCode.
+                rows[2]["message"]["tool"] = json!("other");
+                if turn.results.len() == 2 {
+                    let record = &mut rows[2]["message"]["nestedCalls"];
+                    if record.is_string() {
+                        *record = big;
+                    } else {
+                        let call = &mut record["calls"][1];
+                        assert_eq!(call["name"], LEDGER);
+                        call["error"] = big.clone();
+                        call["arguments"] = json!({ "note": big });
+                        record["calls"][0]["name"] = big;
+                    }
+                }
             }
             _ => {
                 let state = &mut rows[1]["parts"][1]["state"];
@@ -1942,7 +2313,14 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
     let line = pi_shell_turn("ls", "seven amber maps", "I go on.");
-    for (turn, tool) in [(pi_turn(), VAULT), (opencode_turn(), VAULT), (line, "bash")] {
+    let script = script_turn(nested_calls());
+    for (turn, tool) in [
+        (pi_turn(), VAULT),
+        (opencode_turn(), VAULT),
+        (script, LEDGER),
+        (script_turn(json!("no record")), LEDGER),
+        (line, "bash"),
+    ] {
         let tools = || listed(&[tool]);
         let small = charged(&turn, 1, tools());
         assert!(small.is_some());
@@ -2033,6 +2411,24 @@ fn logged_shell_turn() -> Turn {
     turn
 }
 
+/// The child's script, whose record of calls alone names a listed tool, with texts that no other row of the child holds.
+fn logged_script_turn() -> Turn {
+    let mut turn = script_turn(nested_calls());
+    (turn.results, turn.beside) = (
+        vec!["maple anchor sings beneath the chalk tower"],
+        vec!["cedar lizard sorts eleven dusty bells"],
+    );
+    turn.rows = vec![turn.rows[1].clone(), turn.rows[2].clone()];
+    turn.rows[0]["id"] = json!("a8");
+    turn.rows[0]["message"]["content"][1]["id"] = json!("c8");
+    turn.rows[1]["id"] = json!("r8");
+    let result = &mut turn.rows[1]["message"];
+    result["toolCallId"] = json!("c8");
+    result["content"][0]["text"] = json!(turn.results[0]);
+    result["nestedCalls"]["calls"][1]["error"] = json!(turn.beside[0]);
+    turn
+}
+
 /// Two routes, each opened over the user's own file as the host opens one, with two passes each. The parent reads what
 /// the process writes to its log: one line a path for each route, which names the path, and nowhere a planted text or a
 /// digest of one. A guard that a route's copy of the configuration shares with the next one leaves the second silent.
@@ -2060,6 +2456,7 @@ async fn the_log_names_each_path_once_for_a_route() {
             let bound = handler.bind(test_route(7), identity).await;
             assert!(matches!(bound, BindOutcome::Accept));
             let mut turn = pi_turn();
+            turn.rows.extend(logged_script_turn().rows);
             turn.rows.extend(logged_shell_turn().rows);
             for _ in 0..2 {
                 source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
@@ -2097,7 +2494,8 @@ async fn the_log_names_each_path_once_for_a_route() {
     }
     assert!(child.wait().unwrap().success(), "{lines:#?}");
     let log = lines.join("\n");
-    let needles = [pi_turn(), logged_shell_turn()].map(|turn| turn.needles());
+    let turns = [pi_turn(), logged_script_turn(), logged_shell_turn()];
+    let needles = turns.map(|turn| turn.needles());
     for (needle, bytes) in needles.into_iter().flatten() {
         let is_there = memchr::memmem::find(log.as_bytes(), &bytes).is_some();
         assert!(!is_there, "{needle}: {log}");
@@ -2699,7 +3097,7 @@ async fn a_transient_shell_line_under_the_numbers_of_a_fold_is_served() {
 }
 
 /// Of the native rows that source capture is handed, the answers are cut and counted and a shell line is not. A to-do result
-/// that a caller sends without its `content` keeps no list in its `details` either.
+/// goes whole, also one that a caller sends without its `content`.
 #[test]
 fn the_cut_for_source_capture_counts_no_shell_line() {
     let bash = listed(&["bash"]);
@@ -2718,7 +3116,7 @@ fn the_cut_for_source_capture_counts_no_shell_line() {
     assert_eq!(left_out, 2);
     assert_eq!(cut[2], rows[2]);
     assert_eq!(cut[4]["message"]["content"], json!([]));
-    assert_eq!(cut[5]["message"]["details"], Value::Null);
+    assert_eq!(cut.len(), 5);
 }
 
 /// What source capture is handed loses the output of Pi's own row of a shell line where the list takes `bash`, and of no
@@ -2773,7 +3171,13 @@ fn an_answer_of_opencode_is_cut_whatever_its_row_holds_beside_its_parts() {
     let vault = listed(&[VAULT]);
     let line = json!({ "role": "bashExecution" });
     let bare = json!({ "role": "assistant", "content": "I go on." });
-    for (message, has_an_id) in [(&line, true), (&line, false), (&bare, true)] {
+    let result = json!({ "role": "toolResult" });
+    for (message, has_an_id) in [
+        (&line, true),
+        (&line, false),
+        (&bare, true),
+        (&result, true),
+    ] {
         let case = format!("{message} {has_an_id}");
         let state = json!({ "status": "completed", "input": {}, "output": "made",
             "time": { "start": AT_MS, "end": AT_MS } });
@@ -3211,6 +3615,14 @@ fn a_notice_of_pi_names_the_saved_copy_and_nothing_like_it_does() {
             json!("[Showing lines 9-12 of 12. Full output: /made/saved (old)/tool_1]");
         turn.rows[5]["message"]["content"][0]["arguments"]["path"] = json!(read);
         assert_eq!(withheld_in(&turn), expected, "{read}");
+    }
+    // A script's long output is saved as a tool's is, and its file is one where the script called a listed tool.
+    turn.rows[5]["message"]["content"][0]["arguments"]["path"] = json!("/made/saved (old)/tool_1");
+    turn.rows[2]["message"]["toolName"] = json!("codemode");
+    for (called, expected) in [(VAULT, &["a2", "a4", "r2"][..]), ("other", &[])] {
+        turn.rows[2]["message"]["nestedCalls"] =
+            json!({ "calls": [{ "name": called }], "complete": true });
+        assert_eq!(withheld_in(&turn), expected, "{called}");
     }
 }
 
