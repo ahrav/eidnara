@@ -432,44 +432,46 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     );
     let one = found(&[ranked("memory", "k")], json!([memory]));
     let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
-    // A list of 32 memories whose first is gone at the second reading: its answers, and the requests of `finds` such.
+    // A list of 32 memories whose first is gone at the second reading: its answers, and the requests of such lists, each
+    // from the id of its Find.
     let keys: Vec<String> = (0..32).map(|at| format!("k{at}")).collect();
     let full: Vec<_> = keys
         .iter()
         .map(|key| json!({"source": "memory", "key": key, "revision": 4}))
         .collect();
-    let round = [
-        vec![found(&full, json!([memory])), json!({"outcome": "missing"})],
-        vec![content.clone(); 31],
-    ]
-    .concat();
-    let sends = |find: &Value, finds: u8| {
-        let round = |at: u8| {
+    let round = |sources: &Value| {
+        let gone = vec![found(&full, sources.clone()), json!({"outcome": "missing"})];
+        [gone, vec![content.clone(); 31]].concat()
+    };
+    let sends = |find: &Value, firsts: &[u8]| {
+        let round = |first: &u8| {
             let mut find = find.clone();
-            find["find"]["request_id"] = json!(format!("c{}", 2 + 33 * at));
+            find["find"]["request_id"] = json!(format!("c{first}"));
             let reads =
-                (0..32).map(|key| read(3 + 33 * at + key, keys[usize::from(key)].as_str(), 4));
+                (0..32).map(|key| read(first + 1 + key, keys[usize::from(key)].as_str(), 4));
             [vec![find], reads.collect()].concat()
         };
-        (0..finds).flat_map(round).collect::<Vec<_>>()
+        firsts.iter().flat_map(round).collect::<Vec<_>>()
     };
     let left: Vec<_> = keys[1..].iter().map(|key| json!({"source": "memory", "key": key, "revision": 4, "told": "content", "text": "harbor", "label": "outdated"})).collect();
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 13] = [
+    let rows: [Row; 15] = [
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, [vec![], vec![]], Err("the gateway takes no candidates"), 2),
-        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched)], vec![both]], Err("the Find was not served; see the gateway's log"), 2),
+        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![both.clone()]], Err("the Find was not served; see the gateway's log"), 2),
         ("records that were not searched", |_| {}, true, [vec![found(&[], with("unavailable"))], vec![sent.clone()]], Ok(found(&[], with("unavailable"))), 2),
-        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent]], Ok(found(&[], cut)), 2),
+        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent.clone()]], Ok(found(&[], cut)), 2),
         ("a gap of a later build", denies, true, [vec![found(&[], partial)], vec![alone.clone()]], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
         ("a Find with no answer", denies, true, [vec![], vec![alone.clone()]], Err("the Find was not served; see the gateway's log"), 1),
         ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok(found(&[followed], with("denied"))), 1),
-        ("a memory gone at each of four Finds", denies, true, [vec![round.clone(); 4].concat(), sends(&alone, 4)], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("a memory gone at each of four Finds", denies, true, [vec![round(&json!([memory])); 4].concat(), sends(&alone, &[2, 35, 68, 101])], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("an access that ends behind the second Find", |held| held.closes_at = Some("record"), true, [[round(&searched), vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![round(&with("unavailable")); 2].concat()].concat(), [sends(&sent, &[2, 35])[..34].to_vec(), sends(&both, &[36, 69])].concat()], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "unavailable"}]))), 3),
+        ("an access that ends behind the fourth Find", |held| held.closes_at = Some("record"), true, [[vec![round(&searched); 3].concat(), vec![found(&[ranked("host_records", BUOY)], searched)]].concat(), sends(&sent, &[2, 35, 68, 101])[..100].to_vec()], Err("the service closed behind the fourth Find"), 3),
         ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");

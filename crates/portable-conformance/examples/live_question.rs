@@ -21,11 +21,11 @@
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
 //! key or revision than the ranking. What is gone at the second reading is left out. Where the list held 32 results,
-//! a result behind its cut lost its place to what is gone, so the Find is sent again with the records that are left,
-//! at most three times: a record that she may no longer read, or a memory that is gone, takes no place from a result
-//! that she may read. A list of fewer results had nothing behind its cut, so what is gone of it sends no Find.
+//! what is gone may have taken the place of a result behind the cut, so the Find is sent again with the records that
+//! are left, at most three times: a record that she may no longer read, or a memory that is gone, takes no place from
+//! a result that she may read. A list of fewer results had nothing behind its cut, so what is gone of it sends no Find.
 //!
-//! Where the last of these Finds still loses a result of a list of 32, a result behind its cut may have lost its place,
+//! Where the fourth Find still loses a result of a list of 32, a result behind its cut may be missing from the line,
 //! and the word for the source of what is lost is `partial`: the host's word for the service, and for `memory` the
 //! example's word in the place of the gateway's `complete`, which speaks of the state that the Find searched. Else
 //! each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
@@ -38,7 +38,8 @@
 //! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
 //! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind the
 //! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
-//! holds what that Find gave, which a memory written in between can change.
+//! holds what the last Find gave, which a memory written in between can change. The Find without the records is one
+//! of the three more: behind the fourth Find of a question none is left, and the run ends with 1.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
@@ -71,7 +72,7 @@ const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 /// How long the gateway has to exit behind the end of its input, past which it is killed.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
-/// How many Finds more are sent where the second reading takes a result away.
+/// The most Finds that follow a question's first, where the second reading takes a result away or the service closes.
 const FINDS_MORE: usize = 3;
 
 /// The phrase that says why the run ends with 1.
@@ -301,10 +302,14 @@ impl<'a> Question<'a> {
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
             // Find carries none, and an answer that names one all the same ends the run above, so the service rests.
+            // Behind the fourth Find no Find is left to take her records out of the list, which is then not printed.
+            let more = more
+                .checked_sub(1)
+                .ok_or("the service closed behind the fourth Find")?;
             return self.answered(client, handle, Err(ended), fetched_at_ms, more);
         }
-        // The list was cut with what is gone in it, so a result behind the cut lost its place to it. The next Find
-        // carries the records that are left, and the gateway no longer finds a memory that is gone.
+        // A list of 32 was cut with what is gone in it, so a result behind the cut may have lost its place to it. The
+        // next Find carries the records that are left, and the gateway no longer finds a memory that is gone.
         let short = cut && !gone.is_empty();
         if (lost || short) && more > 0 {
             let left = |mut records: Vec<Record>| {
