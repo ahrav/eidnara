@@ -3164,7 +3164,9 @@ serve versions 1 and 2 already.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
   a block lost one. That process cannot know where, so behind a compaction it withholds the whole text.
 - What it costs: a shorter line, other words, a line that is broken over two and a repeat that first comes when the result
-  has left the window are kept. A line that the user types stays hers. An edit of a block that lost a line is not seen.
+  has left the window are kept. A line that the user types as a message or into `question` stays hers. What she types into
+  another tool that asks counts as that tool's result, since the daemon knows an asking tool by its name alone. An edit of
+  a block that lost a line is not seen.
 - Tried and not taken: an automaton over all lines (`aho-corasick`), which took more than ten times as long to build as a
   map by the first 24 bytes of each line, and a look at the whole window in each pass. The places that the last pass found
   stay in memory instead: behind a compaction they alone tell where the line stood.
