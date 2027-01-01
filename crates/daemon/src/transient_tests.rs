@@ -5286,25 +5286,35 @@ async fn what_an_unreadable_list_withheld_is_kept_out_of_no_fork() {
     }
 }
 
-/// A result that no list names, a read of the saved copy of a listed one, is withheld in a fork over a window that no longer
-/// shows whose copy it is. A daemon that stores the calls of listed tools alone keeps it there.
+/// A result whose own tool no list names is withheld in a fork too: a read of the saved copy of a listed one, over a window that
+/// no longer shows whose copy it is, and the output of a script that called a listed tool. A daemon that stores the calls of
+/// listed tools alone keeps both there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_fork_keeps_out_a_read_of_the_saved_copy() {
-    let turn = copy_turn("a command that ended");
-    for is_native in [false, true] {
-        let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
-        let to = (listed(&[VAULT]), is_native);
-        pass_of(
-            &handler,
-            &turn,
-            (&project, "first"),
-            to,
-            (&turn.rows, false),
-        )
-        .await;
-        bind_list(&handler, &turn, &project, &[], is_native);
-        pass_over(&handler, &turn, &turn.rows[4..]).await;
-        assert_eq!(withheld_of(&store, SESSION), [true], "native: {is_native}");
+async fn a_fork_keeps_out_a_result_whose_own_tool_no_list_names() {
+    let script = script_turn(json!({ "calls": [{ "name": VAULT }], "complete": true }));
+    for (turn, from, withheld) in [
+        (copy_turn("a command that ended"), 4, &[true][..]),
+        (script, 0, &[true, true]),
+    ] {
+        for is_native in [false, true] {
+            let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
+            let to = (listed(&[VAULT]), is_native);
+            pass_of(
+                &handler,
+                &turn,
+                (&project, "first"),
+                to,
+                (&turn.rows, false),
+            )
+            .await;
+            bind_list(&handler, &turn, &project, &[], is_native);
+            pass_over(&handler, &turn, &turn.rows[from..]).await;
+            assert_eq!(
+                withheld_of(&store, SESSION),
+                withheld,
+                "{from}, native: {is_native}"
+            );
+        }
     }
 }
 
