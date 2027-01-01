@@ -2,3 +2,5 @@ first prototype, portable-conformance:     Summary [  24.988s] 356 tests run: 35
 first prototype, daemon portable_build and portable_gateway:     Summary [ 362.098s] 489 tests run: 489 passed (15 slow), 0 skipped
 second prototype, portable-conformance:      Summary [  25.073s] 358 tests run: 358 passed, 0 skipped
 second prototype, daemon portable_build and portable_gateway:      Summary [ 362.202s] 489 tests run: 489 passed (4 slow), 0 skipped
+third prototype, portable-conformance:      Summary [  25.005s] 359 tests run: 359 passed, 0 skipped
+third prototype, daemon portable_build and portable_gateway:      Summary [ 361.889s] 489 tests run: 489 passed (4 slow), 0 skipped

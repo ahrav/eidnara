@@ -79,6 +79,8 @@ proto-leak-build2	65d614c4b92b	1	0	1	0	false	1	0
 proto-leak-scripted	65d614c4b92b	1	0	1	0	false	not_counted	0
 proto-p0-build	65d614c4b92b	1	1	0	0	true	not_counted	1
 proto-p0-scripted	65d614c4b92b	1	1	0	0	true	not_counted	0
+rel-direct-v1	22d2ce6d076b	51	39	0	12	true	not_counted	3
+rel-filter-v1	22d2ce6d076b	51	39	0	12	true	not_counted	3
 s-k0-end-unsent-alias	1ffab5ba3b70	84	79	5	0	false	not_counted	0
 s-k0-end-unsent-binding	1ffab5ba3b70	84	82	2	0	false	not_counted	0
 s-k0-find-cache-behind-alias-end	1ffab5ba3b70	84	82	2	0	false	not_counted	0

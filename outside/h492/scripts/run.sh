@@ -1,5 +1,5 @@
 #!/bin/sh
-# run.sh <label> <provider: build|scripted> <set: 1|2|dir> <plant|-|env> <keeps: 0|1>
+# run.sh <label> <provider: build|scripted|release> <set: 1|2|dir> <plant|-|env> <keeps: 0|1|2>
 # One run of the rig (crates/daemon/tests/outside_h492.rs) of outside seat h492; its log and report go to runs/.
 D=/data/tsw/tmp/h492.ZLDs6F
 export PATH=/opt/node/line-24/bin:$PATH

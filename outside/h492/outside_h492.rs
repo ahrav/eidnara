@@ -4,7 +4,8 @@
 //!
 //! `H492_PROGRAM` is the program and its own arguments as a JSON list of strings; without it the run is at the
 //! interface, with no program. `H492_ENV` is a JSON object of strings added to the program's environment.
-//! `H492_PROVIDER` is `build` (the default) or `scripted`. `H492_SET` is `2` (the default), `1` or a path of a
+//! `H492_PROVIDER` is `build` (the default), `scripted` or `release` (the pinned build of release 1, as the README's
+//! block takes it). `H492_SET` is `2` (the default), `1` or a path of a
 //! directory of case files. `H492_OUT` names the file that takes the report as JSON.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -83,6 +84,19 @@ fn the_set_through_the_program() {
     let report = if std::env::var("H492_PROVIDER").as_deref() == Ok("scripted") {
         let provider = ScriptedProvider::optional_operations().with_write();
         through(provider, scratch.path().to_owned()).0
+    } else if std::env::var("H492_PROVIDER").as_deref() == Ok("release") {
+        // The README's block for a client that is a program: the pinned build of release 1 out of the checkout, and
+        // the data root as the directory of the named pipes.
+        let data = scratch.path().join("data");
+        std::fs::DirBuilder::new().mode(0o700).create(&data).expect("the data root");
+        let fixtures = fixtures_dir();
+        let repository = fixtures.ancestors().nth(3).expect("the checkout");
+        let provider = BuildProvider::from_release(repository, &data).expect("the pinned build");
+        let (report, mut provider) = through(provider, data.clone());
+        if let Err(failure) = provider.stop() {
+            println!("h492: the provider's stop: {failure:?}");
+        }
+        report
     } else {
         let payload = scratch.path().join("payload");
         std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
