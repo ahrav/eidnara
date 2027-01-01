@@ -2695,6 +2695,45 @@ mod tests {
         assert_eq!(*at_the_signal.seen.lock().unwrap(), Some(None));
     }
 
+    /// The wire handler answers `cancelled` for a batch whose worker the runtime dropped at its spawn, as it does behind a closed admission. The handler is polled once behind the end of its runtime, under that runtime's handle. It rejects a handler that answers `queued` for a job that the guard has failed already.
+    #[test]
+    fn a_batch_behind_the_end_of_its_runtime_is_answered_as_cancelled() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits::default(),
+        )
+        .unwrap();
+        let ready = component.ready_or_unavailable().unwrap();
+        let items = vec![local_item("item", "text", protocol::sha256_hex(b"text"))];
+        let key = protocol::canonical_request_key(&lane(), &items);
+        let ctx = crate::handler::tests::request_context();
+        let charge = ctx
+            .try_reserve_resident(jobs::job_input_bytes(&key, &items))
+            .unwrap();
+        let handle = runtime.handle().clone();
+        drop(runtime);
+
+        let _context = handle.enter();
+        let mut reply =
+            std::pin::pin!(component.handle_batch(&ctx, ready, key.clone(), key, items, charge));
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(outcome) = reply.as_mut().poll(&mut context) else {
+            panic!("the refusal needs no second poll")
+        };
+        let RequestOutcome::Error { code, message, .. } = outcome else {
+            panic!("a batch that no worker will run is answered with an error")
+        };
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            ("cancelled", "the host is shutting down")
+        );
+    }
+
     /// A worker that finds its lane failed fails the job with the lane's code and returns with its guard armed; the guard's late failure leaves that code. It rejects a guard that writes the retryable code over a settled job, for which a dispatcher would retry an input that the lane refused for good.
     #[tokio::test]
     async fn a_worker_that_finds_the_lane_failed_keeps_the_lanes_code() {
