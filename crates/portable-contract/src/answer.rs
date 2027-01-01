@@ -750,7 +750,7 @@ impl Sealed for CaptureAnswer {
     }
 
     fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
-        let refusal = of_request(refusal);
+        let refusal = of_capture(refusal);
         Self {
             request_id,
             body: CaptureBody::Refused { refusal },
@@ -778,10 +778,13 @@ pub enum Refusal {
     /// record that the earlier one wrote has been erased. This one takes no effect.
     WriteIdReused,
     RecordProtected,
+    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`. No part is taken in.
+    UnsupportedUse,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
-    /// answer: on Find, Read, `end` and `capture` every word but `malformed_request`; on Bind the two words of a `write`; on
-    /// `reach` those two, `already_bound` and `unsupported_version`; and on `write` every word but `malformed_request` and
-    /// its own two. A client reads it as not retryable. It is never encoded.
+    /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write` and the one of
+    /// a `capture`; on `reach` those three, `already_bound` and `unsupported_version`; on `write` every word but
+    /// `malformed_request` and its own two; and on `capture` every word but `malformed_request` and its own one. A client
+    /// reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -1273,8 +1276,8 @@ pub enum CaptureBody {
     /// The `capture` takes no effect. A word that a `capture` never answers does not encode.
     Refused {
         #[serde(
-            deserialize_with = "request_refusal",
-            serialize_with = "known_request_refusal"
+            deserialize_with = "capture_refusal",
+            serialize_with = "known_capture_refusal"
         )]
         refusal: Refusal,
     },
@@ -1297,7 +1300,8 @@ pub enum CaptureOutcome {
     /// The `result` names no lease that stands for this workspace, principal and host session, whatever the cause. It takes
     /// no effect.
     Expired,
-    /// The binding does not allow the `capture`, which then takes no effect, or capture is turned off. A `result` that is
+    /// The binding does not allow the `capture`, or the `source` that a part of its `offer` names, and this one takes no
+    /// effect; or capture is turned off. A `result` that is
     /// refused because capture is off stores no output but can end the lease, and a `work` that is can have finished the commit
     /// of an earlier result.
     Denied,
@@ -1309,7 +1313,8 @@ pub enum CaptureOutcome {
     Unavailable,
 }
 
-/// A piece of model work under a lease. The host runs it on a model of its own and hands the model's text back in a
+/// A piece of model work under a lease. The host runs it on a model of its own and hands the model's text, or why there is
+/// none, back in a
 /// `result`. `system` and `prompt` are for that model alone, and hold untrusted text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeasedWork {
@@ -1455,7 +1460,11 @@ fn write_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, 
     word(deserializer).map(of_write)
 }
 
-/// A refusal word as Bind reads it: the two words of a `write` read as one this crate does not know.
+fn capture_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
+    word(deserializer).map(of_capture)
+}
+
+/// A refusal word as Bind reads it: the words of a `write` and of a `capture` read as one this crate does not know.
 fn of_bind(refusal: Refusal) -> Refusal {
     match refusal {
         Refusal::AlreadyBound | Refusal::UnsupportedVersion => refusal,
@@ -1472,8 +1481,17 @@ fn of_write(refusal: Refusal) -> Refusal {
     }
 }
 
-/// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers, and those of a `write`, read
-/// as one this crate does not know. A word added to [`Refusal`] does not build here until it is placed.
+/// A refusal word as `capture` reads it: `malformed_request` and its own one, and every other as one this crate does not
+/// know.
+fn of_capture(refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::MalformedRequest | Refusal::UnsupportedUse => refusal,
+        _ => Refusal::Unrecognized,
+    }
+}
+
+/// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers, and those of a `write` and of a
+/// `capture`, read as one this crate does not know. A word added to [`Refusal`] does not build here until it is placed.
 fn of_reach(refusal: Refusal) -> Refusal {
     match refusal {
         Refusal::MalformedRequest
@@ -1485,6 +1503,7 @@ fn of_reach(refusal: Refusal) -> Refusal {
         | Refusal::UnsupportedVersion
         | Refusal::WriteIdReused
         | Refusal::RecordProtected
+        | Refusal::UnsupportedUse
         | Refusal::Unrecognized => Refusal::Unrecognized,
     }
 }
@@ -1511,8 +1530,16 @@ fn known_write_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Resul
     of_write(*refusal).serialize(serializer)
 }
 
-/// A refusal word as Find, Read, `end` and `capture` read it: every word but `malformed_request` reads as one this
-/// crate does not know.
+/// Encodes a refusal word that a `capture` answers, and fails for every other as [`known_reach_refusal`] does.
+fn known_capture_refusal<S: Serializer>(
+    refusal: &Refusal,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    of_capture(*refusal).serialize(serializer)
+}
+
+/// A refusal word as Find, Read and `end` read it: every word but `malformed_request` reads as one this crate does not
+/// know.
 fn of_request(refusal: Refusal) -> Refusal {
     match refusal {
         Refusal::MalformedRequest => refusal,

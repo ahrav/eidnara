@@ -1110,6 +1110,28 @@ describe("Pi doctor", () => {
         }
     });
 
+    it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const line = `warn:WARN [user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const run = async () => {
+            const prompts = new MockPrompts();
+            const { code, summary } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+            });
+            const named = prompts.messages.filter((message) => message === line);
+            return { code, named, warned: Number(summary?.match(/WARN (\d+)/)?.[1]) };
+        };
+        const alone = await run();
+        expect(alone).toMatchObject({ code: 0, named: [] });
+        expect(alone.warned).toBeGreaterThanOrEqual(0);
+        writeFileSync(user.slice(0, -1), '{ "memory": { "auto_capture": false } }');
+        expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+    });
+
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
