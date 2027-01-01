@@ -1475,6 +1475,14 @@ word of a record's body, which Eidnara does not hold; it fetches the record thro
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since.
 
+A host can send a record live, among a Find's `candidates`, that it has also handed in. A Find that names `host_records`
+and `host_references` ranks the two as two records, so one record can stand twice in the answer, once as current and
+once as stale, and the second copy can take a place that another record would hold. A host that takes both in one Find
+first hands in again each record it is about to send where a field it handed in no longer holds, names `host_records`
+ahead of `host_references`, asks for twice the results it will show, drops each result of `host_references` whose key
+it sent, and keeps the first of the rest. The answer then holds each of its records once, by the copy it fetched, for
+up to 16 results; a Find takes a `limit` of at most 32, so for more results there is no such Find.
+
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
 version of the contract that the release states, `build` is the name that the provider gave its build, for

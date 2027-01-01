@@ -672,7 +672,9 @@ The contract defines one such source, `host_records`, one fixed name for every h
 of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
 `find` alone and `candidates: true`, so a Read of it answers `denied`. A candidate's key and revision are the host's
 own, and a result returns both as they were sent: the host rereads a selected record through its own access and
-compares that record's revision with the result's.
+compares that record's revision with the result's. A Find that names `host_records` and `host_references` ranks a
+candidate and a reference of one key as two records: the provider compares neither their keys nor their revisions, so
+both can be results, each under its source's report, and the second can hold a place that another record would hold.
 
 No capability lists `read` for `host_references`, so a Read of it answers `denied`, also for a reference that lies past
 the scan bound. A host hands a record in for a
