@@ -15049,6 +15049,8 @@ describe("rust-mode guidance fetch", () => {
                     store?: string;
                     status?: (call: RecordedCall) => void;
                     home?: string;
+                    /** The directory that OpenCode names for each session, where it is not the project. */
+                    at?: string;
                     processArgv?: string[];
                     /** What the instances of one process share. */
                     live?: ReturnType<typeof createLiveSessionState>;
@@ -15078,7 +15080,7 @@ describe("rust-mode guidance fetch", () => {
                     if (failure) throw failure;
                 };
                 const { store, processArgv, live } = client;
-                const host = createClientMock(undefined, project);
+                const host = createClientMock(undefined, client.at ?? project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
                     const info = { id: "native-rule", role: "user", sessionID: path.id, time };
@@ -15752,6 +15754,22 @@ describe("rust-mode guidance fetch", () => {
                 await beside.turnEnds("ses-three");
                 expect(beside.sent()).toContain("memory.capture.next ses-three");
                 expect(beside.told()).toEqual([]);
+            });
+
+            // Rejects a notice that is asked for by the session's directory: a note names the root of its session.
+            it("tells a session in a folder of the project of a deletion that waits for another store", async () => {
+                const home = realpathSync(useTempDataHome("hook-noted-"));
+                const at = join(home, "repo", "src");
+                mkdirSync(at, { recursive: true });
+                mkdirSync(join(home, "repo", ".git"));
+                const store = "managed-default";
+                const { note, turnEnds, told } = laterProcess({ store, home, at });
+                const other = join(home, "other/connection.json");
+                await note("ses-elsewhere", other);
+                mkdirSync(join(home, "eidnara/run"), { recursive: true });
+                writeFileSync(join(home, "eidnara/run/connection.json"), "");
+                await turnEnds("ses-in-src");
+                expect(told()).toEqual([elsewhere(other)]);
             });
 
             // Rejects the note passed over, and a deletion or anything stored ahead of the daemon's start.

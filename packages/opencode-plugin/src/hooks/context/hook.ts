@@ -2143,8 +2143,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // That one can have had the session's own confirmed as well.
             await meetSession(sessionId);
             await checkpointMemory(sessionId);
-            const projectRoot = sessionDirectoryBySession.get(sessionId);
-            if (projectRoot !== undefined) noticeOtherStore(sessionId, projectRoot);
+            const projectRoot = projectRootBySession.get(sessionId);
+            if (typeof projectRoot === "string") noticeOtherStore(sessionId, projectRoot);
         },
         drainForOpening,
         contextUsageMap,
