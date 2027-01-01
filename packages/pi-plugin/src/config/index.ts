@@ -19,6 +19,7 @@ import {
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
+import { takeNameWarnings } from "@eidnara/opencode/config/name-not-in-force";
 import {
     constrainProjectMemorySwitches,
     constrainProjectTextCompression,
@@ -89,10 +90,12 @@ export interface LoadPiConfigResult {
     warnings: string[];
     /**
      * What says that the user's list of transient tools cannot be read. `shown` is the loader's sentence, which
-     * `warnings` holds first, behind `[user config] `. `stored` is that sentence for the status, whose text Pi's session
+     * `warnings` holds behind `[user config] `, after {@link nameWarnings} alone. `stored` is that sentence for the status, whose text Pi's session
      * keeps: it names the file with no directory.
      */
     unreadTransientTools?: { shown: string; stored: string } | undefined;
+    /** What {@link takeNameWarnings} says of a name that is not in force as it was meant; `warnings` holds each first, behind its prefix. */
+    nameWarnings: string[];
     /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
     withholdsResults: boolean;
     loadedFromPaths: string[];
@@ -130,6 +133,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
+    unreadBeside?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -170,6 +175,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: rawText,
             tokensSubstituted: scope === "user",
             unread: screen.unread,
+            unreadBeside: screen.unread ? undefined : read.unreadBeside,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -485,6 +491,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         unreadUserFile,
         warnings,
         unreadTransientTools,
+        nameWarnings,
         withholdsResults,
         loadedFromPaths,
         admission,
@@ -497,6 +504,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         unreadUserFile,
         warnings,
         unreadTransientTools,
+        nameWarnings,
         withholdsResults,
         loadedFromPaths,
         admission,
@@ -655,9 +663,15 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[merged config] ${warning}`,
         ),
     );
+    for (const { scope, unreadBeside } of loadedFiles)
+        if (unreadBeside) warnings.unshift(`[${scope} config] ${unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
+    const person = userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined;
+    const projectLoaded = loadedFiles.find(({ scope }) => scope === "project");
+    const userRead = userLoaded && { ...userLoaded, outcome: userLoaded.loadOutcome };
+    const nameWarnings = takeNameWarnings(warnings, person, projectLoaded?.path, userRead);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
@@ -670,7 +684,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
-        person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
+        person,
         unreadUserFile:
             userTier?.unread && parsed.config.principal === undefined
                 ? (userTier.unreadPath ?? userTier.path)
@@ -680,6 +694,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             unread === undefined
                 ? undefined
                 : { shown: unread, stored: unread.replace(unreadFile, basename(unreadFile)) },
+        nameWarnings,
         withholdsResults: !!unread || !!parsed.config.retention?.transient_tools?.length,
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),

@@ -27,7 +27,8 @@
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
 //! A result of a tool that the route lists as transient
-//! ([`crate::transient`]), by the name that the result itself has, and one of
+//! ([`crate::transient`]), by the name that the result itself has or by one
+//! that its tool called, and one of
 //! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
 //! and an unmarked one resolves none while the tool is listed. Nor is a
@@ -62,7 +63,7 @@ use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
 use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
-use crate::transient::TransientAnswers;
+use crate::transient::{TransientAnswers, TransientTools};
 use crate::{HandlerCore, SessionBinding};
 
 /// The first part of the source lineage of every failure record. The lineage
@@ -234,14 +235,12 @@ struct Candidate<'a> {
     /// The id of the tool call the result answers: Pi's native id.
     call: &'a str,
     tool: &'a str,
-    /// The tool that the result itself names, by which it is a transient one.
-    result_of: &'a str,
     /// The command line the call carries, as written.
     command: &'a str,
     output: &'a OutputKind,
     /// When the harness began the message that holds the call, in milliseconds.
     called_at_ms: Option<i64>,
-    /// The call stands in a transient answer, so its command is one of what that withholds, or the result itself is withheld.
+    /// The result is a transient one or is withheld itself, or the call stands in the answer to one, so its command is of what that withholds.
     is_withheld: bool,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
@@ -1429,6 +1428,7 @@ fn command_results<'a>(
     messages: &'a [Arc<crate::wire::IngressMessage>],
     native: &'a [Arc<Value>],
     answers: &TransientAnswers,
+    tools: &TransientTools,
 ) -> Option<VecDeque<Candidate<'a>>> {
     let mut entries = HashSet::with_capacity(messages.len());
     let derived = native.len() == messages.len()
@@ -1474,12 +1474,7 @@ fn command_results<'a>(
                         turn.calls.insert(id, waiting);
                     }
                 }
-                BlockKind::ToolResult {
-                    id,
-                    tool_name,
-                    output,
-                    ..
-                } => {
+                BlockKind::ToolResult { id, output, .. } => {
                     let call = execution_id(block, id);
                     if !held || native_result_id(row) != Some(call) {
                         continue;
@@ -1492,11 +1487,12 @@ fn command_results<'a>(
                             entry: message.mid.as_str(),
                             call,
                             tool: waiting.tool,
-                            result_of: tool_name.as_str(),
                             command: waiting.command,
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
-                            is_withheld: waiting.is_withheld || answers.hold(&message.mid, index),
+                            is_withheld: waiting.is_withheld
+                                || tools.marks(block)
+                                || answers.hold(&message.mid, index),
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1561,11 +1557,11 @@ impl HandlerCore {
         // A Pi window reaches the daemon as the session's rows.
         let native = request.native_messages.as_deref()?;
         let answers = &request.transient_answers;
-        let mut considered = command_results(&request.messages, native, answers)?;
         let tools = &binding.config.transient_tools;
+        let mut considered = command_results(&request.messages, native, answers, tools)?;
         let mut left_out = 0;
         considered.retain(|candidate| {
-            if !tools.matches(candidate.result_of) && !candidate.is_withheld {
+            if !candidate.is_withheld {
                 return true;
             }
             // By the harness's mark alone: a count by the text would tell of it.
@@ -2473,7 +2469,6 @@ mod tests {
             entry: "entry-1",
             call: "call-1",
             tool: "bash",
-            result_of: "bash",
             command,
             output: &output,
             called_at_ms: Some(900),
@@ -3691,7 +3686,8 @@ mod tests {
     /// `rows` pairs.
     fn paired_commands(rows: &[Arc<Value>]) -> Vec<(String, String, String)> {
         let messages = derived(rows);
-        command_results(&messages, rows, &TransientAnswers::default())
+        let (answers, tools) = (TransientAnswers::default(), TransientTools::none());
+        command_results(&messages, rows, &answers, tools)
             .unwrap()
             .into_iter()
             .map(|candidate| {
@@ -3717,7 +3713,8 @@ mod tests {
     /// pairs: `None` for a window that names no executions.
     fn paired(rows: &[Arc<Value>]) -> Option<Vec<(String, String)>> {
         let messages = derived(rows);
-        let results = command_results(&messages, rows, &TransientAnswers::default())?;
+        let (answers, tools) = (TransientAnswers::default(), TransientTools::none());
+        let results = command_results(&messages, rows, &answers, tools)?;
         Some(
             results
                 .into_iter()
@@ -3752,7 +3749,7 @@ mod tests {
             &[("a1".to_owned(), vec![word])].into(),
             crate::transient::LastWindow::default(),
         );
-        let results = command_results(&messages, &rows, &answers).unwrap();
+        let results = command_results(&messages, &rows, &answers, TransientTools::none()).unwrap();
         let withheld = results.iter().map(|candidate| candidate.is_withheld);
         assert_eq!(withheld.collect::<Vec<_>>(), [true, false]);
     }
@@ -4038,7 +4035,11 @@ mod tests {
     fn a_window_whose_rows_are_not_its_messages_rows_names_no_execution() {
         let rows = [call_row("a1", "c1"), answer_row("r1", "c1")];
         let messages = derived(&rows);
-        assert!(command_results(&messages, &rows, &TransientAnswers::default()).is_some());
+        let are_its = |rows: &[Arc<Value>]| {
+            let (answers, tools) = (TransientAnswers::default(), TransientTools::none());
+            command_results(&messages, rows, &answers, tools).is_some()
+        };
+        assert!(are_its(&rows));
         // Two turns whose result rows share one entry id and one call id
         // would be one execution.
         let repeated = [
@@ -4049,10 +4050,10 @@ mod tests {
         ];
         assert_eq!(paired(&repeated), None);
         // Rows of another count, and rows in another order.
-        assert!(command_results(&messages, &rows[..1], &TransientAnswers::default()).is_none());
-        assert!(command_results(&messages, &[], &TransientAnswers::default()).is_none());
+        assert!(!are_its(&rows[..1]));
+        assert!(!are_its(&[]));
         let swapped = [rows[1].clone(), rows[0].clone()];
-        assert!(command_results(&messages, &swapped, &TransientAnswers::default()).is_none());
+        assert!(!are_its(&swapped));
         // An entry id of the transform's bound names an execution, and one
         // byte more names none.
         for (bytes, named) in [
@@ -4351,7 +4352,6 @@ mod tests {
             entry,
             call: call_id,
             tool,
-            result_of: tool,
             command: "make",
             output: &output,
             called_at_ms: Some(900),
@@ -4416,7 +4416,6 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
-                result_of: "bash",
                 command: call,
                 output: &output,
                 called_at_ms: Some(900),
@@ -4454,7 +4453,6 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
-                result_of: "bash",
                 command,
                 output,
                 called_at_ms: Some(900),

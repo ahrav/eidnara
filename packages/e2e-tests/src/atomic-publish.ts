@@ -26,16 +26,17 @@ const REPOSITORY_ROOT = resolve(import.meta.dir, "../../..");
  * Every existing ancestor of `real` is owned by this user or root and is either closed to
  * group and other writes or sticky, so no other local user can rename the checked directory
  * away between its check and the write. It runs before creation and again after, so a
- * component another user created in between is refused rather than trusted.
+ * component another user created in between is refused rather than trusted. Where `isShared` is
+ * false a sticky directory is refused too, since another user can add a file there.
  */
-export function requireTrustedAncestors(real: string): void {
+export function requireTrustedAncestors(real: string, isShared = true): void {
     const uid = process.getuid?.();
     let existing = real;
     while (!existsSync(existing)) existing = dirname(existing);
     for (let ancestor = existing; ; ancestor = dirname(ancestor)) {
         const stat = statSync(ancestor);
         const ownedByTrusted = stat.uid === uid || stat.uid === 0;
-        const othersWrite = (stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0;
+        const othersWrite = (stat.mode & 0o022) !== 0 && !(isShared && (stat.mode & 0o1000) !== 0);
         if (!ownedByTrusted || othersWrite) {
             throw new Error(`${ancestor} is writable by others or not owned by this user or root`);
         }
