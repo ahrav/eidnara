@@ -42,7 +42,7 @@ use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
@@ -145,9 +145,11 @@ pub struct SwitchedReview {
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
     pub(crate) capture_consent: UserConsent<CaptureWord>,
+    /// The daemon's routes, which hold when each project was restored last from an archive.
+    bindings: Arc<Mutex<RouteBindings>>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
-    /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
+    /// Which review the files that decide for a root let it have, as they stand. While memory is off no stored one is reviewed. Behind a project's no to the review neither its memories nor its sessions are.
     pub(crate) memory_by_root: Option<MemoryByRoot>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
@@ -168,10 +170,11 @@ impl SwitchedReview {
             .walk_within(walk);
     }
 
-    /// Reviews switched projects through `producers` while `review_reads` names their review, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
+    /// Reviews switched projects through `producers` while `review_reads` names their review and `memory_by_root` gives it to their root, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
+        bindings: Arc<Mutex<RouteBindings>>,
         review_reads: UserConsent<ReviewReads>,
         memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -180,6 +183,7 @@ impl SwitchedReview {
         Self {
             producers: Some(producers),
             capture_consent,
+            bindings,
             review_reads,
             memory_by_root: Some(memory_by_root),
             claims_published,
@@ -194,37 +198,57 @@ impl SwitchedReview {
     }
 
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
-    fn reviews_memories_of(&self, root: &Path) -> bool {
+    fn reviews_memories_of(&self, root: &RootScope) -> bool {
         self.review_reads.word() == ReviewReads::Memories
-            && (self.memory_by_root.as_ref()).is_some_and(|is_on| is_on(root))
+            && (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Memories)
+    }
+
+    /// Whether the sessions of `root` may be reviewed now, by the files that decide for it, which it can wait for. The review asks the user's own file by itself, and nobody asks here whether memory is on.
+    fn reviews_sessions_of(&self, root: &RootScope) -> bool {
+        (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Sessions)
     }
 }
 
-/// Whether memory is on for a root.
-pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+/// The review that a root has. A root whose configuration is refused has none: a file that nobody can read can hold a no.
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&RootScope) -> ReviewReads + Send + Sync>;
 
 /// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
-/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes. A file
+/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes, and an
+/// empty one is as its mount point. Another project can stand at the path by now, whose files say nothing of the one that
+/// the route pinned. A save can have a file aside for an instant, so a load that misses a held one is done again, as
+/// a route's open does, and so is one that knows too little to tell ([`crate::config::ConfigCache::look`]). A file
 /// system can hold a load for good, so each root has one at a time as the user's file has one look
 /// ([`UserConsent::of_user_tier`]), and one that does not answer is no yes.
 pub(crate) fn memory_by_root(
     load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
 ) -> MemoryByRoot {
     let load = Arc::new(load);
-    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent>::new());
-    Arc::new(move |root: &Path| {
+    let roots = Mutex::new(BTreeMap::<(PathBuf, String), UserConsent<ReviewReads>>::new());
+    Arc::new(move |root: &RootScope| {
         let is_on = {
             let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-            let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
-                let (load, root) = (Arc::clone(&load), root.to_path_buf());
+            let key = (root.project_root.clone(), root.project_digest.clone());
+            let of_root = roots.entry(key.clone()).or_insert_with(|| {
+                let (load, (root, pinned)) = (Arc::clone(&load), key);
                 let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
-                    load(&root).memory_enabled && root.is_dir()
+                    let found = ProjectBinding::new(&root);
+                    let at = found.root();
+                    let mut config = load(at);
+                    if config.opt_out_missing {
+                        std::thread::sleep(crate::config::REMOVAL_WAIT);
+                        config = load(at);
+                    }
+                    let is_empty = std::fs::read_dir(at).is_ok_and(|mut of| of.next().is_none());
+                    let found = found.digest() == pinned && at.is_dir() && !is_empty;
+                    let reads = config.review_reads();
+                    let on = found && (config.memory_enabled || reads == ReviewReads::Sessions);
+                    if on { reads } else { ReviewReads::Nothing }
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
             });
             of_root.clone()
         };
-        is_on.enabled()
+        is_on.word()
     })
 }
 
@@ -345,7 +369,7 @@ pub(crate) fn module_projects(
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
-        // The six `memory_reviewer` keys are the user tier's alone. The tier as it reads now decides them, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
+        // The user tier alone turns the review on and gives its settings, and a project's no is asked for ahead of each review ([`SwitchedReview::memory_by_root`]). The tier as it reads now decides the settings, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
         let config = user_tier.unwrap_or(&binding.config);
         // A root whose own tier file the load refused is reviewed by no one, as it is folded by no one.
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;
@@ -834,6 +858,10 @@ impl Worker {
             if switch.review == crate::config::ReviewScope::Session
                 && switch.apply != ReviewApply::Propose
             {
+                let is_on = || self.switched.reviews_sessions_of(&root);
+                if !tokio::task::block_in_place(is_on) {
+                    continue;
+                }
                 // The root's path is resolved again here; a path that now names another project than the one its route bound is left unread.
                 let project =
                     tokio::task::block_in_place(|| ProjectBinding::new(&root.project_root));
@@ -854,6 +882,10 @@ impl Worker {
                 // A session review waits on up to four requests and a pass reviews one project after another, so the pass outlasts one evaluation's lifetime: each review restates that a switched project is under review and evaluates the owner's record again, which is what admits fact sets meanwhile.
                 self.status.set_switched_review(true);
                 let _ = self.recorded_gate(&kernel).await;
+                let last_restore = LastRestore {
+                    bindings: Arc::clone(&self.switched.bindings),
+                    digest: root.project_digest.clone(),
+                };
                 let detected = super::change_detection::pass(
                     &kernel,
                     &self.store,
@@ -863,7 +895,9 @@ impl Worker {
                     super::change_detection::PassSettings {
                         moment,
                         consent: &self.switched.capture_consent,
+                        last_restore: &last_restore,
                         review_reads: &self.switched.review_reads,
+                        status: &self.status,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
@@ -885,7 +919,7 @@ impl Worker {
             // stored stays as it is, and its reviews wait. An archive that came behind the listing is a no too.
             let is_on = || {
                 archive::refuse(&kernel, &root.project_digest).is_ok()
-                    && self.switched.reviews_memories_of(&root.project_root)
+                    && self.switched.reviews_memories_of(&root)
             };
             if !tokio::task::block_in_place(is_on) {
                 continue;

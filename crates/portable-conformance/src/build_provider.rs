@@ -11,18 +11,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
+    Answer, Author, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage,
+    DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, Part, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request, SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
+    decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::{Grant, ReachEntry, of_contract};
+use crate::case::{Grant, Quotation, ReachEntry, of_contract, takes_form};
 use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
     DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
@@ -76,8 +77,8 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running` and ends with 0.
 /// - `search status`, again and again behind a `start` that did so, until the store is ready.
 /// - `gateway`, or `gateway --scan-bound <rows>` in a case that sets a scan bound, at the first call of each gateway a
-///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
-///   serves the contract's lines on its standard input and output, and its standard error is the null device.
+///   case names, at the first behind that gateway's close, and at a Bind that decodes and is resent or finds its gateway
+///   ended. It serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
@@ -90,7 +91,7 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
 ///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
-///   `stopped`, at a restart with `reason` `stopped` too, and ends with 0.
+///   `stopped`, at a restart and at a loss ahead of one with `reason` `stopped` too, and ends with 0.
 ///
 /// Every call but that of a gateway which serves has the null device as its standard input. A call's environment is
 /// `env` and `XDG_DATA_HOME`, the data root's real path, and holds nothing else, so no `PATH` unless `env` names one.
@@ -122,14 +123,14 @@ pub struct Launch {
 /// Each constructor takes a lock on the data root for the provider's life, so a second provider on it is refused. The
 /// first `open` starts the one daemon of the run, which is ready when `search status` leaves `store_starting` with its
 /// status record and status 0, or the terminal record `unavailable` and status 1. Each case gets a directory of its
-/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again; a case's restart of the
-/// store closes each gateway that stands open, stops the daemon, which fails where it had ended by itself, and starts it
-/// again. A daemon that `start`
-/// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
-/// calls that a launcher gets.
+/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A case's restart of the
+/// store closes no gateway: it stops the daemon, which fails where it had ended by itself, and starts it again, or
+/// starts it alone where the case had stopped it, and fails where none was ever started. A gateway that ends by itself
+/// there fails its next call or its close. A daemon that `start` reports `already_running` at the provider's first start
+/// fails that start and stays running. [`Launch`] lists the calls that a launcher gets.
 ///
-/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
-/// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind that decodes, which starts
+/// a new gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
 /// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
@@ -145,17 +146,24 @@ pub struct Launch {
 /// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
 /// then remove the data root.
 ///
-/// The provider addresses its directory, a launcher and a build file by path. A process of the same user that
-/// replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
+/// The provider addresses its directory, a launcher, a named program and a build file by path. A process of the same user
+/// that replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
 /// runs a build that user chose. A child's standard error past 1 MiB comes back empty.
 pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
     identity: String,
+    /// The SHA-256 of the build's own program, where it is known.
+    program: Option<String>,
+    /// The path of the file whose digest is `program`, which each start checks again: the one that `name_program` was given, or
+    /// the launcher of an unpacked build.
+    named: Option<PathBuf>,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
     /// The places that a client's reading passed over; `None` under the strict reading, the default.
     passed_over: Option<Vec<String>>,
+    /// How many calls the provider answered in the place of a gateway that had ended with its daemon.
+    answered_in_place: usize,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -171,9 +179,12 @@ pub struct BuildProvider {
 #[derive(Default)]
 struct Store {
     scan_bound: Option<u32>,
+    /// Whether a store state stopped the running daemon and none started it again.
+    is_lost: bool,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
+    offered: Vec<Part>,
 }
 
 struct Kept {
@@ -233,15 +244,42 @@ impl BuildProvider {
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
     /// again. Every constructor fails where the data root or a directory above it breaks the product's ownership and
     /// mode rule, and where the data root holds a managed directory or a `portable-conformance` that another run left.
+    ///
+    /// The report's `program` is the launcher's own digest where the launcher begins as an ELF file does, so a compiled
+    /// launcher that is not the build is taken for it until [`BuildProvider::name_program`] names the build's. A script is known
+    /// not to be the build, so behind one the report names no program until then.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
         regular(&launch.launcher, "the launcher")?;
         let (data_root, scratch) = Scratch::new(data_root)?;
         let identity = sha256(&launch.launcher)?;
+        let mut start = Vec::new();
+        let file = std::fs::File::open(&launch.launcher);
+        let read = file.and_then(|file| file.take(4).read_to_end(&mut start));
+        read.map_err(|cause| failed("the launcher", cause))?;
         let mut provider = Self::with(launch, data_root, identity, scratch);
         provider.direct = true;
+        provider.program = (start == b"\x7fELF").then(|| provider.identity.clone());
         Ok(provider)
+    }
+
+    /// Names the build's own `eidnara-host` behind a launcher of the caller's, ahead of the run: the report's `program` is the
+    /// SHA-256 of the file at `program`, hashed here, and a start fails where the file has changed since. The provider does
+    /// not see which program the launcher starts. It fails for a provider made from a build file, which holds its program, and
+    /// while the daemon that the provider started may run. A call that fails leaves the program named before.
+    pub fn name_program(&mut self, program: &Path) -> Result<(), ProviderError> {
+        if !self.direct || self.running {
+            return Err(error(
+                "a program is named for a caller's launcher, ahead of its daemon",
+            ));
+        }
+        let path = std::path::absolute(program);
+        let path = path.map_err(|cause| failed("the program's path", cause))?;
+        regular(&path, "the program")?;
+        self.program = Some(sha256(&path)?);
+        self.named = Some(path);
+        Ok(())
     }
 
     /// A provider over the pinned build of the release whose manifest, `release/contract-release.json`, stands in the
@@ -287,7 +325,8 @@ impl BuildProvider {
     /// payload directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
     /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
     /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
-    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
+    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks, and the
+    /// report's `program` is that of the unpacked launcher, which each start checks again.
     pub fn from_build_file(
         build_file: &Path,
         launcher: &Path,
@@ -369,7 +408,7 @@ impl BuildProvider {
                 .then_some(real)
                 .ok_or_else(|| error(format!("{named} has the wrong file type")))
         };
-        inside(launcher, std::fs::Metadata::is_file)?;
+        let program = sha256(&inside(launcher, std::fs::Metadata::is_file)?)?;
         inside(payload_dir, std::fs::Metadata::is_dir)?;
         let manifest = inside(
             &payload_dir.join("payload-manifest.json"),
@@ -394,7 +433,10 @@ impl BuildProvider {
             start_args,
             env,
         };
-        Ok(Self::with(launch, data_root, identity, scratch))
+        let mut provider = Self::with(launch, data_root, identity, scratch);
+        provider.program = Some(program);
+        provider.named = Some(provider.launch.launcher.clone());
+        Ok(provider)
     }
 
     /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
@@ -432,8 +474,11 @@ impl BuildProvider {
             launch,
             data_root,
             identity,
+            program: None,
+            named: None,
             direct: false,
             passed_over: None,
+            answered_in_place: 0,
             scratch,
             running: false,
             ready: false,
@@ -469,31 +514,39 @@ impl BuildProvider {
     /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
     /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
-        self.stopped().map(drop)
-    }
-
-    /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
-    /// no stop was owed.
-    fn stopped(&mut self) -> Result<Value, ProviderError> {
         match (self.end_case(), self.stop_daemon()) {
             (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
                 Err(error(format!("{closed}; and {stopped}")))
             }
-            (closed, stopped) => closed.and(stopped),
+            (closed, stopped) => closed.and(stopped.map(drop)),
         }
     }
 
-    fn stop_daemon(&mut self) -> Result<Value, ProviderError> {
+    /// The object id that this provider keeps of a setup statement's record under this pair, for a caller that files an event of the product on it; it asks
+    /// no daemon. Refused behind this provider's stop, on a data root no longer its own and for a pair it does not keep. A contract `write` moves nothing here, a
+    /// setup statement that fails can leave a pair out or keep one that is retired, and a case's pairs stand until the next `open` succeeds.
+    pub fn head_object_id(&self, key: &str, revision: u64) -> Result<&str, ProviderError> {
+        self.runs_its_own_daemon()?;
+        Ok(&self.kept(key, revision)?.head.object_id)
+    }
+
+    /// Stops the daemon where a stop is owed, and returns whether the host command's `stop` says that it ended a running
+    /// one.
+    fn stop_daemon(&mut self) -> Result<bool, ProviderError> {
         if !self.running {
-            return Ok(Value::Null);
+            return Ok(false);
         }
         self.ready = false;
-        if !self.scratch.root_stands() {
-            return Err(error("the data root is no longer the one of this run"));
-        }
+        self.own_root()?;
         let stopped = self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
-        Ok(stopped)
+        Ok(stopped["reason"] == "stopped")
+    }
+
+    fn own_root(&self) -> Result<(), ProviderError> {
+        let stands = self.scratch.root_stands();
+        (stands.then_some(()))
+            .ok_or_else(|| error("the data root is no longer the one of this run"))
     }
 }
 
@@ -538,12 +591,17 @@ impl BuildProvider {
     }
 
     /// Starts the daemon and waits for its store. A daemon that was running already is not the provider's: the start
-    /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind.
+    /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind. A data
+    /// root that was removed or replaced ahead of it gets no start.
     fn start(&mut self) -> Result<(), ProviderError> {
-        if self.direct {
-            regular(&self.launch.launcher, "the launcher")?;
-            if sha256(&self.launch.launcher)? != self.identity {
-                return Err(error("the launcher changed after it was hashed"));
+        self.own_root()?;
+        let launcher = ("the launcher", &self.launch.launcher, &self.identity);
+        let named = self.named.as_ref().zip(self.program.as_ref());
+        let named = named.map(|(path, digest)| ("the program", path, digest));
+        for (what, path, digest) in self.direct.then_some(launcher).into_iter().chain(named) {
+            regular(path, what)?;
+            if sha256(path)? != *digest {
+                return Err(error(format!("{what} changed after it was hashed")));
             }
         }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
@@ -747,9 +805,17 @@ impl BuildProvider {
             if let Some(id) = id {
                 refused["request_id"] = id.into();
             }
+            self.answered_in_place += 1;
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
+    }
+
+    /// Whether an answer of the gateway may have found its daemon lost: the provider holds the daemon down, or has
+    /// restarted it since the gateway's Bind.
+    fn may_find_a_loss(&self, gateway: &str) -> bool {
+        let grant = self.store.gateways[gateway].grant.as_ref();
+        !self.ready || grant.is_some_and(|(_, grant)| grant.lost)
     }
 
     /// Runs the operator's command `workspace` with `act` behind it until it answers `done`. It runs again while it answers
@@ -780,6 +846,8 @@ impl BuildProvider {
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
             let now = clock();
             let line = said.lines().next().filter(|_| answer.is_empty());
+            // The line can end with the data root, whose path can hold the words looked for.
+            let line = line.and_then(|line| line.split("; data root: ").next());
             let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
             unknown_runs += usize::from(unknown);
             if pending || unknown {
@@ -846,6 +914,58 @@ fn text(memory: &Memory) -> Value {
         "source_kind": memory.writer, "lineage": memory.lineage})
 }
 
+/// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
+/// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
+/// source that the part it names became, whether or not that one holds the quotation. Where the id names two parts of the
+/// piece, it is the one that holds the quotation. `offered` holds the parts that the
+/// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
+/// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
+/// configuration does not run the cases of `capture`.
+pub fn extraction(
+    work: &LeasedWork,
+    offered: &[Part],
+    answer: &[Quotation],
+) -> Result<String, ProviderError> {
+    #[derive(Deserialize)]
+    struct Prompt {
+        messages: Vec<Source>,
+    }
+    #[derive(Deserialize)]
+    struct Source {
+        id: String,
+        role: Author,
+        text: String,
+    }
+    let prompt: Prompt = serde_json::from_str(&work.prompt)
+        .map_err(|cause| failed("the leased work asks for no extraction", cause))?;
+    let sources = prompt.messages;
+    let mut memories = vec![Vec::new(); sources.len()];
+    for Quotation { id, quote, speaker } in answer {
+        let named: Vec<&Part> = offered.iter().filter(|part| part.id == *id).collect();
+        let is_named = |source: &Source| {
+            let is = |part: &&Part| part.by == source.role && part.text == source.text;
+            named.iter().any(is)
+        };
+        let mut places: Vec<usize> = (0..sources.len())
+            .filter(|at| is_named(&sources[*at]))
+            .collect();
+        if places.len() > 1 {
+            places.retain(|at| sources[*at].text.contains(quote));
+        }
+        match places[..] {
+            [place] => memories[place].push(json!({
+                "category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": speaker,
+            })),
+            [] if named.iter().any(|part| part.by == Author::Tool) => {}
+            _ => return Err(error("a quotation names no one part of the piece")),
+        }
+    }
+    let decisions = (sources.iter().zip(memories))
+        .map(|(source, memories)| json!({"message_id": source.id, "memories": memories}));
+    let decisions: Vec<Value> = decisions.collect();
+    Ok(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
 fn with_grace(deadline_ms: u32) -> Duration {
     Duration::from_millis(u64::from(deadline_ms.min(DEADLINE_MS.1)) + u64::from(CLIENT_GRACE_MS))
 }
@@ -853,6 +973,14 @@ fn with_grace(deadline_ms: u32) -> Duration {
 impl Provider for BuildProvider {
     fn build_identity(&self) -> String {
         self.identity.clone()
+    }
+
+    fn program(&self) -> Option<String> {
+        self.program.clone()
+    }
+
+    fn answered_in_place(&self) -> usize {
+        self.answered_in_place
     }
 
     fn passed_over(&self) -> Vec<String> {
@@ -975,11 +1103,20 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable => self.stop_daemon().map(drop),
+            StoreState::Unavailable => {
+                self.store.is_lost |= self.stop_daemon()?;
+                Ok(())
+            }
             StoreState::Restarted => {
-                if self.stopped()?["reason"] != "stopped" {
-                    return Err(error("the restart's `stop` ended no running daemon"));
+                let is_lost = std::mem::take(&mut self.store.is_lost);
+                if !is_lost && !self.stop_daemon()? {
+                    return Err(error(
+                        "no `stop` ended a running daemon ahead of the restart",
+                    ));
                 }
+                let gateways = self.store.gateways.values_mut();
+                (gateways.flat_map(|gateway| &mut gateway.grant))
+                    .for_each(|(_, grant)| grant.lost = true);
                 self.start()
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
@@ -1000,8 +1137,9 @@ impl Provider for BuildProvider {
         let deadline = Instant::now() + RESEND_WINDOW;
         loop {
             // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
-            // one, and `call` fails a new gateway whose output ends before it answers.
-            let Some(answer) = self.call::<BindAnswer>(gateway, true, &line, READY_WAIT)? else {
+            // one, and `call` fails a new gateway whose output ends before it answers. A line that does not decode starts
+            // none: `call` answers it in the ended gateway's place, whether or not its end was seen already.
+            let Some(answer) = self.call::<BindAnswer>(gateway, valid, &line, READY_WAIT)? else {
                 continue;
             };
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
@@ -1009,13 +1147,19 @@ impl Provider for BuildProvider {
             let answering = self.store.gateways.get_mut(gateway).expect("called");
             let held = answering.grant.is_some();
             if let BindBody::Bound {
-                handle, version, ..
+                handle,
+                version,
+                capabilities,
+                ..
             } = &answer.body
                 && echoed
                 && !held
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                let writes = |it: &&Capability| it.operations.contains(&Operation::Write);
+                let written = capabilities.iter().filter(writes);
+                answering.written = written.map(|it| it.source.clone()).collect();
                 answering.is_version_1_alone = *version == CONTRACT_VERSION
                     && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
@@ -1037,7 +1181,7 @@ impl Provider for BuildProvider {
         request: &Sent<ReachRequest>,
     ) -> Result<ReachAnswer, ProviderError> {
         let answer = self.call::<ReachAnswer>(gateway, false, &request.line(), READY_WAIT)?;
-        let is_ready = self.ready;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let refusal = Refusal::DaemonUnreachable;
         let unreachable = ReachBody::Refused { refusal };
@@ -1049,7 +1193,7 @@ impl Provider for BuildProvider {
         let entries: Vec<ReachEntry> = request.request.sources.iter().map(entry).collect();
         if let Some(answer) = answer {
             let echoed = answer.request_id == request_id;
-            answering.may_end |= !is_ready && echoed && answer.body == unreachable;
+            answering.may_end |= may_find_a_loss && echoed && answer.body == unreachable;
             let outcome = ReachOutcome::Reached;
             if let Some((_, grant)) = &mut answering.grant
                 && echoed
@@ -1072,6 +1216,7 @@ impl Provider for BuildProvider {
         } else {
             ReachBody::Answered { outcome }
         };
+        self.answered_in_place += 1;
         Ok(ReachAnswer { request_id, body })
     }
 
@@ -1083,6 +1228,7 @@ impl Provider for BuildProvider {
         let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
         // The contract gives this `end` no answer, but where the build serves version 1 alone, and this provider makes none.
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let request = &request.request;
         let outcome = EndOutcome::Ended;
@@ -1091,7 +1237,7 @@ impl Provider for BuildProvider {
             && let Some((_, grant)) = &mut answering.grant
         {
             // Behind the answer the gateway closes the routes it ended, where there is one, which can find the daemon lost.
-            answering.may_end = !self.ready && request.source.iter().all(|it| grant.maps(it));
+            answering.may_end = may_find_a_loss && request.source.iter().all(|it| grant.maps(it));
             grant.end(request.source.as_ref());
         }
         Ok(answer)
@@ -1104,7 +1250,21 @@ impl Provider for BuildProvider {
     ) -> Result<WriteAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
-        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))?;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let request = &request.request;
+        let grant = answering.grant(&request.handle);
+        // A `write` that the binding does not allow is `denied` with no call, so it finds no daemon lost; nor does one of
+        // a source for which the build's Bind listed no `write`, or of a form that the source does not take.
+        let lost = may_find_a_loss
+            && grant.is_some_and(|grant| grant.allows(&request.source, Operation::Write))
+            && answering.written.contains(&request.source)
+            && takes_form(&request.source, &request.form)
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
+            && answer.body == WriteBody::Answered(WriteOutcome::Unavailable);
+        answering.may_end |= lost;
+        Ok(answer)
     }
 
     fn capture(
@@ -1112,15 +1272,20 @@ impl Provider for BuildProvider {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
+        self.store.offered.extend(request.parts());
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
-        let lost = !self.ready
+        let lost = self.may_find_a_loss(gateway)
             && answer.request_id.as_deref() == Some(request.request_id.as_str())
             && answer.body == CaptureBody::Answered(CaptureOutcome::Unavailable);
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
         Ok(answer)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        extraction(work, &self.store.offered, answer)
     }
 
     fn find(
@@ -1130,12 +1295,12 @@ impl Provider for BuildProvider {
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
-            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line,
+            // A gateway finds its daemon lost only where `may_find_a_loss` says so, in an answer to this line,
             // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
             // none; one to a query with a term may hold one, or none where its budget was spent before its first page. The
             // report of `memory` or of an alias alone tells of a read, since a source of the host's own records reads no
             // daemon, and a loss leaves no searched source another word.
-            let lost = !self.ready
+            let lost = self.may_find_a_loss(gateway)
                 && !query_terms(&request.request.query).is_empty()
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
@@ -1162,6 +1327,7 @@ impl Provider for BuildProvider {
             SourceReport { source, coverage }
         };
         let sources = request.request.sources.iter().map(report).collect();
+        self.answered_in_place += 1;
         Ok(FindAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: FindBody::Found {
@@ -1178,7 +1344,7 @@ impl Provider for BuildProvider {
     ) -> Result<ReadAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<ReadAnswer>(gateway, false, &request.line(), wait)? {
-            let lost = !self.ready
+            let lost = self.may_find_a_loss(gateway)
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
             self.store
@@ -1193,6 +1359,7 @@ impl Provider for BuildProvider {
         let reached = grant
             .is_some_and(|grant| grant.allows(source, Operation::Read) && grant.of_records(source));
         let outcome = reached.then_some(ReadOutcome::Unavailable);
+        self.answered_in_place += 1;
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: ReadBody::Answered(outcome.unwrap_or(ReadOutcome::Denied)),
@@ -1216,15 +1383,17 @@ struct Gateway {
     /// The bytes of each queued line's first write, one report a line, and the count of reports not yet read.
     reports: Receiver<usize>,
     unreported: usize,
-    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
-    /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down or behind a restart of
+    /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
+    /// denied, a Read, a `capture` or a `write` that the binding allows answered unavailable (a `write` only of a source for which the build's Bind listed `write`, in a form that the source takes), a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The sources for which the answer to that Bind listed `write`.
+    written: Vec<String>,
     /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
     /// `reach`.
     is_version_1_alone: bool,
@@ -1256,6 +1425,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            written: Vec::new(),
             is_version_1_alone: false,
         };
         spawn(move || {
@@ -1617,6 +1787,43 @@ mod tests {
 
     use super::*;
 
+    /// The part that a quotation names decides its source, in either order of the parts and whatever the source holds. Of two
+    /// that share the id it is the one that holds the words, and an error where that is not one. A part of `tool` has no
+    /// source, also where another part holds its words.
+    #[test]
+    fn a_quotation_stands_under_the_part_that_it_names() {
+        let offered = json!([
+            {"id": "typed", "by": "user", "text": "delta"},
+            {"id": "said", "by": "assistant", "text": "delta"},
+            {"id": "counted", "by": "tool", "text": "delta"},
+            {"id": "twice", "by": "user", "text": "alpha"},
+            {"id": "twice", "by": "user", "text": "gamma"},
+        ]);
+        let offered: Vec<Part> = serde_json::from_value(offered).unwrap();
+        let written = |of: &[usize], id: &str, quote: &str| {
+            let parts = of.iter().map(|at| &offered[*at]);
+            let source = |it: &Part| json!({"id": "s", "role": it.by, "text": it.text});
+            let sources: Vec<Value> = parts.map(source).collect();
+            let prompt = json!({"messages": sources}).to_string();
+            let work = json!({"work_id": "w", "system": "", "prompt": prompt, "max_output_tokens": 1, "lease_ms": 1});
+            let answer = json!([{"id": id, "quote": quote, "speaker": "user"}]);
+            let work = serde_json::from_value(work).unwrap();
+            let answer: Vec<Quotation> = serde_json::from_value(answer).unwrap();
+            let output = extraction(&work, &offered, &answer).ok()?;
+            let output: Value = serde_json::from_str(&output).unwrap();
+            let decisions = output["decisions"].as_array().unwrap().iter();
+            let counts = decisions.map(|of| of["memories"].as_array().unwrap().len());
+            Some(counts.collect::<Vec<_>>())
+        };
+        assert_eq!(written(&[0, 1], "said", "delta"), Some(vec![0, 1]));
+        assert_eq!(written(&[1, 0], "said", "delta"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "typed", "of another"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "counted", "delta"), Some(vec![0, 0]));
+        assert_eq!(written(&[3, 4], "twice", "gamma"), Some(vec![0, 1]));
+        assert_eq!(written(&[3, 4], "twice", "a"), None);
+        assert_eq!(written(&[0], "said", "delta"), None);
+    }
+
     /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
     /// and to nothing, and a marker that stands as a regular file is taken as it is.
     #[test]
@@ -1667,6 +1874,9 @@ exit 1
         let pending = r#"{"state":"pending","cause":"claim_artifacts"}"#;
         let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
         let busy = "delete refused with daemon_busy; nothing was written";
+        // A refusal that is no reason to send again, under a root whose name reads as one.
+        let refused =
+            "delete rejected (conflict: reason_withheld); nothing was written; data root: /srv/a";
         let ended = [
             (vec![0, 60], pending.to_owned()),
             (vec![0, 60], unknown.to_owned()),
@@ -1674,6 +1884,10 @@ exit 1
             (vec![0, 30], unknown.to_owned()),
             (vec![0, 30, 31], format!("{unknown}\n{busy}")),
             (vec![0, 30, 31], format!("{pending}\n{busy}")),
+            (vec![0, 1], format!("{refused} outcome unknown (b)")),
+            (vec![0, 1], format!("{refused} refused with daemon_busy; b")),
+            (vec![0, 30], format!("{unknown}; data root: /srv/a")),
+            (vec![0, 1], format!("{busy}; data root: /srv/a")),
         ]
         .map(|(seconds, answers)| {
             let data = base.join("data");
@@ -1696,7 +1910,18 @@ exit 1
         std::fs::remove_dir_all(&base).expect("the directory goes");
         assert_eq!(
             ended,
-            [Err(true), Err(true), Err(true), Ok(()), Ok(()), Ok(())]
+            [
+                Err(true),
+                Err(true),
+                Err(true),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Err(true),
+                Err(true),
+                Ok(()),
+                Ok(())
+            ]
         );
     }
 

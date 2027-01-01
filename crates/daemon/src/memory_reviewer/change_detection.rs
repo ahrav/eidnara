@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered without completing their review; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -32,9 +32,10 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use super::broker::{check_render, check_whole_artifact};
+use super::broker::{check_json, check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
 use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
+use super::lifecycle::MemoryReviewerStatus;
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
@@ -42,7 +43,7 @@ use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handl
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::{ProjectBinding, archive};
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
@@ -58,7 +59,7 @@ pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
-/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered with no answer, and its log line says so.
+/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered without completing their review, and its log line says so.
 pub const MAX_ATTEMPTS: u32 = 3;
 /// The wait after a failed attempt before the next, doubled at each further failure.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -135,7 +136,7 @@ struct Frontier {
 /// The failed attempts at one frontier and when the next may run.
 #[derive(Default)]
 struct Retry {
-    /// Failures that count toward [`MAX_ATTEMPTS`]: a request reached the model, or a verdict or the delivered block could not be read.
+    /// Failures that count toward [`MAX_ATTEMPTS`]: a request left the daemon for a run, or a verdict or the delivered block could not be read.
     counted: u32,
     /// Failures of any kind, which set the wait.
     failures: u32,
@@ -599,6 +600,15 @@ pub fn request_json(
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
 }
 
+/// Whether the render check keeps `request` on the host. Where the scan of the whole JSON text refuses it, a refusal stands for the strings of the JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review. A request that the whole-text scan passes is sent, so this check holds back no session that was sent without it: a name that no `=` follows and its value in the next message leave in one request.
+fn render_refuses(request: &str, read: &SessionRead) -> bool {
+    let said: Vec<&str> = (read.messages.iter())
+        .map(|message| message.text.as_str())
+        .collect();
+    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
+    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
+}
+
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
 pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     let mut sections: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -785,11 +795,11 @@ pub struct PassOutcome {
     pub covered: bool,
     /// A provider's rejection, which closes review for the rest of the process.
     pub rejection: Option<Rejection>,
-    /// Whether the receipt records a frontier whose attempts were spent with no complete answer; the receipt's payload carries it.
+    /// Whether the attempts at the frontier were spent before the review of its messages was complete, also behind complete answers whose changes were not written; the receipt's payload carries it.
     pub exhausted: bool,
 }
 
-/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written with no complete answer from one written on every answer.
+/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written at the end of the attempts from one written on every answer.
 fn receipt_payload(outcome: &PassOutcome) -> String {
     format!(
         "{:?}",
@@ -1731,16 +1741,19 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    pub(crate) last_restore: &'a LastRestore,
     /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
     /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
+    /// Where the pass counts itself, its requests, and a session it gives up.
+    pub status: &'a MemoryReviewerStatus,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
     pub writes: Writes,
 }
 
-/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled. Returns the outcome; zero requests when nothing was left to read.
+/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled, or once the attempts at its messages are spent. Returns the outcome; zero requests when nothing was left to read.
 pub async fn pass(
     store: &KernelStore,
     ledger: &memory_store::MemoryStore,
@@ -1860,7 +1873,11 @@ pub async fn pass(
             return Ok(None);
         }
         match settings.consent.word() {
-            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            // A restore's commit stands ahead of its time at the routes, and until they hold that nobody knows it here.
+            CaptureWord::Yes { read_from, .. } => {
+                let floor = settings.last_restore.floor(read_from);
+                floor.map(Some).ok_or("the project is archived")
+            }
             CaptureWord::No { .. } => Ok(None),
             CaptureWord::Unanswered => Err("the user's configuration did not answer"),
             CaptureWord::Failed => Err("the store does not say since when"),
@@ -1931,7 +1948,7 @@ pub async fn pass(
                 }
             }
             let prompt = request_json(&statements, &chunk, &read, &recorded);
-            if check_render(prompt.as_bytes(), None).is_err() {
+            if render_refuses(&prompt, &read) {
                 outcome.render_refused += 1;
                 continue;
             }
@@ -1989,6 +2006,10 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
+            // An answer of any model came, or nothing that the host said of the failure rules a model out.
+            if (answered.as_ref().err()).is_none_or(|failure| failure.reached) {
+                settings.status.session_review().session_requests += 1;
+            }
             let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
                 Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
@@ -2147,12 +2168,12 @@ pub async fn pass(
     let is_open = || archive::refuse(store, project.digest()).is_ok();
     let failed = settled && !complete && !exhausted && !answered_before;
     if failed && tokio::task::block_in_place(is_open) {
-        // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
+        // A failure counts toward the bound when a request left the daemon for a run or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
-    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered with no answer.
+    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered without completing their review.
     if settled && (complete || gave_up || exhausted || answered_before) {
         let covered = tokio::task::block_in_place(|| {
             store.commit(
@@ -2163,6 +2184,11 @@ pub async fn pass(
         match covered {
             Ok(_) => {
                 outcome.covered = true;
+                if outcome.exhausted {
+                    let mut counts = settings.status.session_review();
+                    counts.sessions_given_up += 1;
+                    counts.session_given_up_at_ms = Some(crate::now_ms());
+                }
                 memory.clear_failures(&frontier);
             }
             Err(error) => {
@@ -2174,6 +2200,7 @@ pub async fn pass(
             }
         }
     }
+    settings.status.session_review().session_passes += 1;
     let digest = format!("{:x}", Sha256::digest(read.session.as_bytes()));
     reportln!(
         "daemon: memory_reviewer change detection session={} messages={} withheld={} unjudged={} left_out={} statements={} omitted={} requests={} render_refused={} findings={} ungrounded={} replaced={} contested={} retired={} ended={} refused={} covered={}{}",
@@ -3339,6 +3366,57 @@ mod tests {
         );
     }
 
+    /// A request that quotes a rule on where a key comes from is sent, also where a statement ahead of the rule ends in a key's name or in a quote left open. One with a text that holds a key or a redaction's mark is not, and neither is one whose key stands in two texts.
+    #[test]
+    fn a_request_is_refused_for_a_value_in_its_texts_and_not_for_its_escaped_quotes() {
+        let rule = r#"User stated: Keep UPLOAD_PASSWORD = "" in the committed settings."#;
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let held = format!("Set UPLOAD_PASSWORD = \"{value}\" first.");
+        let empty = "End the sample with UPLOAD_PASSWORD=";
+        let block = |edge: &str| format!("-----{edge} {} PRIVATE KEY-----", "RSA");
+        let body = "MIIEowIBAAKCAQEAx3Jq1v0kq9bN8Yd2Hk5mT7uVwXyZaBcDeFgHiJkLmNoPqRsT";
+        let tail = format!("{body}\n{body}\n{}", block("END"));
+        for (case, stated, said, passes) in [
+            (
+                "a rule",
+                empty,
+                [
+                    r#"It reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" now."#,
+                    "Thanks.",
+                ],
+                true,
+            ),
+            (
+                "an open quote",
+                "Write UPLOAD_PASSWORD=\"",
+                ["Thanks.", "Bye."],
+                true,
+            ),
+            ("a statement", &held, ["Thanks.", "Bye."], false),
+            ("a message", empty, [&held, "Thanks."], false),
+            (
+                "a mark",
+                "Ask <REDACTED:secret> first.",
+                ["Thanks.", "Bye."],
+                false,
+            ),
+            ("a key block", &tail, ["Thanks.", &block("BEGIN")], false),
+            ("two messages", "Use tabs.", [empty, &value], false),
+            ("a word", "Use tabs.", [empty, "Thanks for that."], false),
+            ("no name", "Use tabs.", ["Look at this:", &value], true),
+        ] {
+            let statements = vec![
+                statement("mem_a", stated, "PROJECT_RULES", 10),
+                statement("mem_b", rule, "PROJECT_RULES", 11),
+            ];
+            let messages = said.map(|text| message(text, text, 20));
+            let session = read(messages.into());
+            let request = request_json(&statements, &[0, 1], &session, &HashMap::new());
+            assert!(check_render(request.as_bytes(), None).is_err(), "{case}");
+            assert_eq!(render_refuses(&request, &session), !passes, "{case}");
+        }
+    }
+
     #[test]
     fn a_request_lists_each_statement_with_its_section_day_and_source_message() {
         let statements = vec![
@@ -3411,7 +3489,7 @@ mod tests {
         assert_eq!(
             memory.note_failure(&frontier("n"), false, now + 5 * first),
             1,
-            "an attempt that never reached the model waits without counting"
+            "a request that did not leave the daemon waits without counting"
         );
         assert!(
             memory.backing_off(&frontier("n"), now + 7 * first - 1),

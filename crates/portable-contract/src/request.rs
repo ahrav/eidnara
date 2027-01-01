@@ -23,9 +23,10 @@ use crate::json::{Reader, text};
 use crate::{
     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES, MAX_REVISION,
-    MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES,
-    WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
+    MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
+    NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
+    WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -44,12 +45,12 @@ pub enum Request {
     Find(FindRequest),
     Read(ReadRequest),
     /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
-    /// a Find or a Read or, under a binding whose Bind listed `write`, as a `write`. A build that serves version 1 alone
-    /// refuses the line.
+    /// a Find or a Read or, under a binding whose Bind listed `write`, as a `write` of `memory`. A build that serves version 1
+    /// alone refuses the line.
     Reach(ReachRequest),
     /// Defined by version 2 and the host's alone, as `reach` is.
     End(EndRequest),
-    /// Defined by version 2. The host sends it or forwards it for a tool caller.
+    /// Defined by version 2. The host sends it, or forwards one of `memory` for a tool caller.
     Write(WriteRequest),
     /// Defined by version 2 and the host's alone, as `reach` is: a host forwards none that a tool caller wrote.
     Capture(CaptureRequest),
@@ -142,9 +143,11 @@ pub struct FindRequest {
     pub limit: u32,
     pub deadline_ms: u32,
     /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
-    /// no candidates. A provider refuses a present member, an empty list among them, with `malformed_request` where
-    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is
-    /// listed so; the decoder holds no capabilities and leaves that check to the provider.
+    /// no candidates under version 1. Under version 2 it offers no record to search, and a source that takes candidates,
+    /// which the Find names and the binding serves, reports `unavailable`; an empty list is the host's word that it has
+    /// no record to rank. A provider refuses a present member, an empty list among them, with `malformed_request` where
+    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is listed
+    /// so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -196,7 +199,8 @@ pub struct ReachRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReachSource {
-    /// The alias: a source name other than `memory` and `host_records`, which no other entry holds.
+    /// The alias: a source name other than `memory` and `host_records`, which no other entry holds. A provider answers
+    /// `denied` for one that begins `host_`.
     pub source: String,
     pub workspace: String,
     #[serde(
@@ -228,16 +232,17 @@ pub struct EndRequest {
     pub source: Option<String>,
 }
 
-/// A request that adds a record to `memory`, corrects one or retires one. No member of it names a workspace, a principal,
-/// a project, a harness, a writer, a source kind or a class: what it may do is the binding's.
+/// A request that adds a record to `memory`, corrects one or retires one, or hands in or retires a reference of
+/// `host_references`. No member of it names a workspace, a principal, a project, a harness, a writer, a source kind or a
+/// class: what it may do is the binding's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "WriteMembers")]
 pub struct WriteRequest {
     pub request_id: String,
     pub handle: String,
-    /// A source name. Every one but `memory` is denied.
+    /// A source name. Every one but `memory` and `host_references` is denied.
     pub source: String,
-    /// `write_id` identifies the write across requests.
+    /// `write_id` identifies the write across requests, and for `host_references` is correlation alone.
     pub write_id: String,
     pub deadline_ms: u32,
     #[serde(flatten)]
@@ -251,6 +256,7 @@ pub enum WriteForm {
     Put(PutForm),
     Correct(CorrectForm),
     Retire(RetireForm),
+    Refer(ReferForm),
 }
 
 /// A new record with this text.
@@ -271,12 +277,26 @@ pub struct CorrectForm {
     pub content: MemoryContent,
 }
 
-/// The retirement of the record of the pair the caller read.
+/// The retirement of the record of the pair the caller read, or of the reference that the host handed in under the pair.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireForm {
     pub key: String,
     pub revision: u64,
+}
+
+/// A reference to a record that the host owns: the host's own pair of it and metadata of it, and nothing of its content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReferForm {
+    pub key: String,
+    pub revision: u64,
+    /// The host's count of its hand-ins of the key for the binding's principal, in the range of a revision. It rises with
+    /// each new one, also where the revision stays, and one sent again keeps it.
+    pub order: u64,
+    /// The text the query is matched against, which no answer returns.
+    #[serde(deserialize_with = "bounded::<MAX_CANDIDATE_FIELDS, _, _>")]
+    pub fields: Vec<String>,
 }
 
 /// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
@@ -419,6 +439,8 @@ struct WriteMembers {
     correct: Option<CorrectForm>,
     #[serde(default, deserialize_with = "present")]
     retire: Option<RetireForm>,
+    #[serde(default, deserialize_with = "present")]
+    refer: Option<ReferForm>,
 }
 
 /// The error of a `write` or a `capture` that holds no form or more than one.
@@ -428,10 +450,11 @@ impl TryFrom<WriteMembers> for WriteRequest {
     type Error = &'static str;
 
     fn try_from(members: WriteMembers) -> Result<Self, Self::Error> {
-        let form = match (members.put, members.correct, members.retire) {
-            (Some(put), None, None) => WriteForm::Put(put),
-            (None, Some(correct), None) => WriteForm::Correct(correct),
-            (None, None, Some(retire)) => WriteForm::Retire(retire),
+        let form = match (members.put, members.correct, members.retire, members.refer) {
+            (Some(put), None, None, None) => WriteForm::Put(put),
+            (None, Some(correct), None, None) => WriteForm::Correct(correct),
+            (None, None, Some(retire), None) => WriteForm::Retire(retire),
+            (None, None, None, Some(refer)) => WriteForm::Refer(refer),
             _ => return Err(NOT_ONE_FORM),
         };
         Ok(Self {
@@ -462,7 +485,8 @@ pub struct Malformed {
 ///
 /// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach`, `end`
 /// and `capture` are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read
-/// or, under a binding whose Bind listed `write`, as a `write`. And a provider still refuses with `malformed_request`:
+/// or, under a binding whose Bind listed `write`, as a `write` of `memory`. And a provider still refuses with
+/// `malformed_request`:
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
@@ -588,7 +612,7 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one,
+    /// more than one, a `write` whose `category` is white space alone,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
@@ -617,7 +641,7 @@ impl Fault {
 }
 
 /// The members of the seven request tables.
-const MEMBERS: [&str; 24] = [
+const MEMBERS: [&str; 25] = [
     "request_id",
     "versions",
     "workspace",
@@ -639,6 +663,7 @@ const MEMBERS: [&str; 24] = [
     "put",
     "correct",
     "retire",
+    "refer",
     "offer",
     "work",
     "result",
@@ -974,6 +999,7 @@ impl WriteForm {
             Self::Put(_) => "put",
             Self::Correct(_) => "correct",
             Self::Retire(_) => "retire",
+            Self::Refer(_) => "refer",
         }
     }
 
@@ -986,6 +1012,13 @@ impl WriteForm {
                 pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
             }
             Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
+            Self::Refer(refer) => {
+                pair_ok(&refer.key, refer.revision)
+                    && refer.order <= MAX_REVISION
+                    && refer.fields.len() <= MAX_CANDIDATE_FIELDS
+                    && refer.fields.iter().map(String::len).sum::<usize>()
+                        <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
+            }
         }
     }
 }
@@ -1034,10 +1067,12 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
+/// space.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
+        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }
@@ -1108,7 +1143,9 @@ pub(crate) fn word_ok(word: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
-/// A source name that the contract does not define, so that a host may choose it as an alias.
+/// A source name that the ranges step takes in an entry of a `reach` or in an `end`: any but `memory` and `host_records`.
+/// Another that begins `host_` passes here: a `reach` that names it is denied behind this step, as
+/// [`has_host_prefix`](crate::has_host_prefix) states, and an `end` of it is answered as one of any other source.
 fn alias_ok(source: &str) -> bool {
     word_ok(source) && source != "memory" && source != HOST_RECORDS_SOURCE
 }

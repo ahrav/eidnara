@@ -375,7 +375,8 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
     store.prepare_memory_capture(deleted_row, "[]").unwrap();
     assert_ne!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let abandoned = store.abandon_captures_of_project("/project", 4, deadline, &|| false);
+    let act = memory_store::memory_capture::OperatorAct::Delete;
+    let abandoned = store.abandon_captures_of_project("/project", act, 4, deadline, &|| false);
     assert!(abandoned.unwrap());
     assert_eq!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
 
@@ -648,6 +649,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             anchor: Some(&anchor),
             now_ms: 2,
             knows_shape: &|_| true,
+            first_marks: None,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);

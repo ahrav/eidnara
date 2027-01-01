@@ -13,11 +13,14 @@ pub mod dispute;
 pub mod egress;
 pub mod eligibility;
 pub(crate) mod erase;
+mod export;
 pub mod health;
 pub mod ingest;
+pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
+mod reference;
 pub mod serving;
 mod show;
 pub(crate) mod state;
@@ -36,7 +39,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::{UnitOutcome, UnitRunner};
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
-pub(crate) use project::ProjectBinding;
+pub(crate) use project::{ProjectBinding, root_digest};
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
 /// Directory under the managed data directory holding `kernel.sqlite` and
@@ -129,8 +132,15 @@ impl Phase {
     }
 }
 
+/// The claims of capture work that wait for the store's open at a time. The daemon declares them to the host.
+pub(crate) const OPEN_WAITS: usize = 16;
+
 pub(crate) struct KernelOpenCoordinator {
     phase: AtomicU8,
+    /// Wakes whoever waits in [`Self::open_ended`].
+    opened: tokio::sync::Notify,
+    /// Admits those that wait there: each holds a task of the host's general pool, which other requests need.
+    open_waits: tokio::sync::Semaphore,
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
@@ -142,6 +152,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// hands: it follows the Kernel history of the store a lookup reads, and
     /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
+    /// The lists of deliverable rows that passes read last. Nothing clears them when the slot changes hands: a list
+    /// answers for the Kernel history it was read from alone.
+    kept_lists: kept_lists::KeptLists,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -162,10 +175,13 @@ impl KernelOpenCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
+            opened: tokio::sync::Notify::new(),
+            open_waits: tokio::sync::Semaphore::new(OPEN_WAITS),
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
+            kept_lists: kept_lists::KeptLists::default(),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             #[cfg(test)]
             page_stage_observer: Mutex::new(None),
@@ -232,6 +248,10 @@ impl KernelOpenCoordinator {
         &self.chain_memo
     }
 
+    pub(crate) fn kept_lists(&self) -> &kept_lists::KeptLists {
+        &self.kept_lists
+    }
+
     /// The last published health block; reads one atomic pointer.
     pub(crate) fn health_block(&self) -> Arc<health::PublishedBlock> {
         self.health.load()
@@ -265,6 +285,19 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn state(&self) -> KernelState {
         self.phase().state()
+    }
+
+    /// Waits until the store is no longer starting, whether it opened or not. No later phase leads back there. With
+    /// [`OPEN_WAITS`] others waiting it waits for nothing.
+    pub(crate) async fn open_ended(&self) {
+        let Ok(_waits) = self.open_waits.try_acquire() else {
+            return;
+        };
+        // Made ahead of the look at the phase, so that a change behind the look wakes it.
+        let opened = self.opened.notified();
+        if self.phase() == Phase::Starting {
+            opened.await;
+        }
     }
 
     pub(crate) fn background_sampler_enabled(&self) -> bool {
@@ -314,6 +347,7 @@ impl KernelOpenCoordinator {
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
         *slot = Some(Arc::new(store));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
+        self.opened.notify_waiters();
     }
 
     /// Phase first, then slot: a reader that still sees `Ready` may finish
@@ -328,6 +362,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         self.publish_phase();
+        self.opened.notify_waiters();
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again
@@ -857,7 +892,8 @@ pub(crate) async fn write_unit(
 
 const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
-/// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
+/// Asks `try_lock` until it answers or `stopped` holds. A mutex keeps its poison policy, and a stop leaves no waiter or
+/// guard behind.
 pub(crate) fn wait_write_gate<T>(
     stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
@@ -879,7 +915,7 @@ pub(crate) fn stopped_write() -> PreparedOutcome {
     }
 }
 
-/// `kernel.read`, `kernel.chain` and `kernel.project.show` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// `kernel.read`, `kernel.chain`, `kernel.project.show` and `kernel.project.export` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
 /// requires a deadline.
@@ -889,7 +925,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
-/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup and a project's count), so each of those statements ends
+/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup, a project's count and its export), so each of those statements ends
 /// with the request. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
 /// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
 /// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining
@@ -1933,7 +1969,8 @@ mod tests {
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]), an id of a source
+/// marks ([`crate::block_order::is_reserved_id`]), an id of a host's
+/// reference ([`reference::is_reserved_id`]), an id of a source
 /// publication's evidence, of a capture job's anchor, of a captured file or
 /// of a memory's classification, or an id a route derives for a row of its own: a
 /// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
@@ -1947,6 +1984,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
+        || reference::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
         || id.starts_with(crate::memory_capture::cite::ANCHOR_OBJECT_ID_PREFIX)
         || id.starts_with(crate::memory_reviewer::project_text::CAPTURE_OBJECT_ID_PREFIX)
@@ -1956,10 +1994,17 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes
-/// and changes: the named-file recorder's or the block-order judging's.
+/// and changes: the named-file recorder's, the block-order judging's, or
+/// that of the hosts' references, which two operations of `kernel.commit`
+/// of their own reach.
 /// `kernel.commit` refuses a caller's row in one and a caller's change of
 /// one of its rows, artifact ingest refuses an artifact that names one, and
 /// the search projection publishes none of its rows.
 pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
-    domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
+    [
+        crate::named_files::DOMAIN_ID,
+        crate::block_order::DOMAIN_ID,
+        reference::DOMAIN_ID,
+    ]
+    .contains(&domain_id)
 }

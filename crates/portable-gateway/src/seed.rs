@@ -18,15 +18,15 @@ use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Route, Unreachable, Wire};
 use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
 
-/// The producer of every seeded commit, as the plugins' kernel client writes.
-const PRODUCER: &str = "plugin";
+/// The producer of every seeded commit and of a `write`'s, as the plugins' kernel client writes.
+pub(crate) const PRODUCER: &str = "plugin";
 
-/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, and
-/// of an erase.
+/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, of a
+/// `write`'s `put` and `retire`, of an erase and of an operator's order.
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
-const LINEAGE: &str = "eidnara_memory";
+pub(crate) const LINEAGE: &str = "eidnara_memory";
 
 /// The audit cause of every seeded commit.
 const CAUSE: &str = "portable_seed";
@@ -271,7 +271,14 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit(&route, &intent, write.source_kind, write.operation).await;
+    let answer = commit_within(
+        &route,
+        &intent,
+        write.source_kind,
+        vec![write.operation],
+        None,
+    )
+    .await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -353,7 +360,12 @@ fn commit_of<'a>(
 }
 
 /// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
-fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64, is_own: bool) -> (Value, Written) {
+pub(crate) fn decision(
+    key: &str,
+    memory: &SeedMemory<'_>,
+    revision: u64,
+    is_own: bool,
+) -> (Value, Written) {
     let object_id = format!("mem_{}", &key[..32]);
     let mut spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
@@ -404,57 +416,63 @@ fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String
     format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()))
 }
 
-/// The members of a commit's intent that its writer chooses.
-pub(crate) struct Intent<'a> {
+/// The members of a commit's intent that its writer chooses: the producer that its receipts stand under, the key by which
+/// the daemon tells the commit sent again, and for the store's log the party it is made for and its cause.
+pub struct Intent<'a> {
     pub producer: &'a str,
     pub operation_key: &'a str,
     pub actor: &'a str,
     pub cause: &'a str,
 }
 
-/// [`commit_within`] with no deadline of its own, so that the daemon's stands.
-pub(crate) async fn commit(
-    route: &Route,
-    intent: &Intent<'_>,
-    source_kind: &str,
-    operation: Value,
-) -> Result<Value, Failure> {
-    commit_within(route, intent, source_kind, operation, None).await
-}
-
-/// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
-/// given.
+/// Sends `operations`, in one commit and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
+/// given; the daemon's own stands otherwise.
 pub(crate) async fn commit_within(
     route: &Route,
     intent: &Intent<'_>,
     source_kind: &str,
-    operation: Value,
+    operations: Vec<Value>,
     deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
-    let operations = Value::Array(vec![operation]);
-    let mut body = route.body("kernel.commit");
-    body["intent"] = json!({
-        "producer": intent.producer,
-        "operation_key": intent.operation_key,
-        "request_digest": request_digest(intent.actor, source_kind, &operations),
-        "actor": intent.actor,
-        "cause": intent.cause,
-    });
-    body["tokens"] = json!([]);
-    body["operations"] = operations;
-    body["source_kind"] = json!(source_kind);
+    let operations = Value::Array(operations);
+    let digest = request_digest(intent.actor, source_kind, &operations);
+    let mut body = body_of(route, intent, &digest, source_kind, operations);
     if let Some(deadline_ms) = deadline_ms {
         body["deadline_ms"] = json!(deadline_ms);
     }
     route.request(&body).await
 }
 
-/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a `u64`,
+/// The body of a `kernel.commit` of `operations` through `route`, with no token.
+pub(crate) fn body_of(
+    route: &Route,
+    intent: &Intent<'_>,
+    request_digest: &str,
+    source_kind: &str,
+    operations: Value,
+) -> Value {
+    let mut body = route.body("kernel.commit");
+    body["intent"] = json!({
+        "producer": intent.producer,
+        "operation_key": intent.operation_key,
+        "request_digest": request_digest,
+        "actor": intent.actor,
+        "cause": intent.cause,
+    });
+    body["tokens"] = json!([]);
+    body["operations"] = operations;
+    body["source_kind"] = json!(source_kind);
+    body
+}
+
+/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a sequence that
+/// a commit of the Kernel can have, 1 to `i64::MAX`,
 /// `replayed` a boolean, the answer's `known_as_of` that same sequence, and its `tokens` and `merged` arrays, as the
-/// daemon answers a commit and its replay.
+/// daemon answers a commit and its replay. It says that the number can be a commit's, not that the commit happened.
 pub(crate) fn committed(answer: &Value) -> Option<u64> {
     let receipt = &answer["receipt"];
-    let sequence = receipt["commit_seq"].as_u64();
+    let sequence = (receipt["commit_seq"].as_u64())
+        .filter(|sequence| (1..=i64::MAX.unsigned_abs()).contains(sequence));
     let whole = receipt["replayed"].is_boolean()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].is_array()
@@ -487,14 +505,7 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
     }
 }
 
-/// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
-/// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
-/// answers a commit and its replay, and each token's `object_id` a non-blank string, as every token the daemon makes
-/// holds one. It holds at least one token: every result the daemon can read names what it
-/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
-/// `object_id`, the statement's memory, whether the receipt is a fresh commit's or a replay's: the daemon lists it
-/// for every write it makes and again in the replay of that write, so a receipt whose tokens name another memory,
-/// or none, is not this statement's write. One that folded the
+/// An `available` state confirms the commit only as [`confirms`] says. One that folded the
 /// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
@@ -503,41 +514,54 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
 /// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
-fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
+pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
-    let sequence = committed(&answer);
-    let confirmed = sequence.is_some()
-        && answer["tokens"].as_array().is_some_and(|tokens| {
-            tokens.iter().all(|token| {
-                token["known_as_of"].as_u64() == sequence
-                    && token["object_id"]
-                        .as_str()
-                        .is_some_and(|id| !id.trim().is_empty())
-            }) && tokens.iter().any(|token| token["object_id"] == object_id)
-        });
     let folded = match &answer["merged"] {
-        Value::Null => None,
-        Value::Array(merged) => Some(!merged.is_empty()),
-        _ => Some(true),
+        Value::Null => false,
+        Value::Array(merged) => !merged.is_empty(),
+        _ => true,
     };
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))));
     }
     match (state["kind"].as_str(), state["reason"].as_str()) {
-        (Some(AVAILABLE), _) if folded == Some(true) => {
-            Err(SeedError::Unknown("merged".to_owned()))
-        }
-        (Some(AVAILABLE), _) if confirmed && folded == Some(false) => Ok(()),
+        (Some(AVAILABLE), _) if folded => Err(SeedError::Unknown("merged".to_owned())),
+        _ if confirms(&answer, Some(object_id)) => Ok(()),
         (Some("unavailable"), Some(reason)) => Err(SeedError::Unknown(format!(
             "unavailable: {}",
             worded(reason)
         ))),
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
+}
+
+/// Whether an answer establishes the commit it answers: its state is `available`, `receipt.commit_seq` is a sequence
+/// that a commit can have, 1 to `i64::MAX` ([`committed`]),
+/// `receipt.replayed` a boolean, `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
+/// answers a commit and its replay, and each token's `object_id` a non-blank string, as every token the daemon makes
+/// holds one. It holds at least one token: every result the daemon can read names what it
+/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
+/// `object_id`, where the caller gives the memory it wrote, whether the receipt is a fresh commit's or a replay's: the
+/// daemon lists it for every write it makes and again in the replay of that write, so a receipt whose tokens name another
+/// memory is not that write's. `merged` is an empty array, which alone shows no fold.
+pub(crate) fn confirms(answer: &Value, object_id: Option<&str>) -> bool {
+    let sequence = committed(answer);
+    let names = |token: &Value| {
+        let id = token["object_id"].as_str();
+        let is_named = id.is_some_and(|id| !id.trim().is_empty());
+        is_named && token["known_as_of"].as_u64() == sequence
+    };
+    let tokens = answer["tokens"].as_array().filter(|_| sequence.is_some());
+    answer["state"]["kind"] == AVAILABLE
+        && answer["merged"].as_array().is_some_and(Vec::is_empty)
+        && tokens.is_some_and(|tokens| {
+            tokens.iter().all(names)
+                && (tokens.iter()).any(|token| object_id.is_none_or(|id| token["object_id"] == id))
+        })
 }
 
 /// `text` where it is a word: 1 to 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,

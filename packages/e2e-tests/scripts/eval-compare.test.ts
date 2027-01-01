@@ -21,7 +21,8 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
-import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
+import { CommandArm } from "../src/ab-eval/command-arm";
+import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
     inventedArguments,
@@ -138,6 +139,9 @@ describe("eval:compare", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
+    /** The directory of an arm of the one harness, by the arm's name behind the harness's. */
+    const armDir = (arm: string) => join(out, "arms", armPlace(0, `outside-${arm}`));
+
     /** Nothing was asked, built, started or made. */
     const expectUntouched = () => {
         expect({ asked, built, scorers, started, out: existsSync(out) }).toEqual({
@@ -154,7 +158,7 @@ describe("eval:compare", () => {
         const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
         expect(await command(bound)).toBe(0);
         // The program of the first arm kept what stood there as it was asked for its version, ahead of all else.
-        const atFirstArm = readFileSync(join(out, "arms/0-fresh-none/home/manifest.json"), "utf8");
+        const atFirstArm = readFileSync(join(armDir("fresh-none"), "home/manifest.json"), "utf8");
         const manifest = JSON.parse(atFirstArm);
         const digests = Object.fromEntries(
             manifest.binaries.map(({ name, digest }: { name: string; digest: object }) => [
@@ -320,7 +324,9 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
-    // A home of `/` is the one mask of all, so no place stands outside the masks and these refusals have no case.
+    // A home of `/` is the one mask of all, so no place under `/dev/shm` stands outside the masks and the refusals of
+    // such a place have no case. The refusals of a place in a kept directory have one there too, and the skip leaves
+    // them out with the others.
     const outsideHome = it.skipIf(homedir() === "/");
 
     outsideHome(
@@ -387,6 +393,16 @@ describe("eval:compare", () => {
         file.command.env.PATH = `${join(root, "bin")}:{path}`;
         writeFileSync(given.files.harness, JSON.stringify(file));
         given.git("commit", "--quiet", "-am", "An own PATH");
+        // The keyed arm meets a late event behind two cut attempts in each turn, which ends no comparison, and its
+        // harness leaves a file of the marks' name in its own directory.
+        const { prompt } = CommandArm.prototype;
+        const met = async function (this: CommandArm, text: string, ms: number) {
+            const lived = await prompt.call(this, text, ms);
+            if (this.spec.memory !== "keyed") return lived;
+            writeFileSync(join(this.ctx.root, "marks.json"), "An invented file.");
+            return { ...lived, lateEvents: 1, cutAttempts: 2 };
+        };
+        spies.push(spyOn(CommandArm.prototype, "prompt").mockImplementation(met));
         const launches = await withoutNamespaces(root, async () => {
             // The planted report's step writes no gate's object, which a run of record is held to.
             expect(await command(ofRecord())).toBe(1);
@@ -401,13 +417,13 @@ describe("eval:compare", () => {
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
         // The version, then the two turns and the task; a keyed arm registers its tool server too.
-        const arm = (place: string, count: number) =>
-            Array.from({ length: count }, () => [join(out, "arms", place)]);
+        const arm = (name: string, count: number) =>
+            Array.from({ length: count }, () => [armDir(name)]);
         expect(keptOf(true)).toEqual([
-            ...arm("0-fresh-none", 4),
-            ...arm("0-fresh-keyed", 5),
-            ...arm("0-aged-none", 4),
-            ...arm("0-aged-keyed", 5),
+            ...arm("fresh-none", 4),
+            ...arm("fresh-keyed", 5),
+            ...arm("aged-none", 4),
+            ...arm("aged-keyed", 5),
         ]);
         for (const kept of launches) {
             expect(kept).toContain(join(root, "bin"));
@@ -422,31 +438,48 @@ describe("eval:compare", () => {
         // The script stands in the run's root, which it masks with the user's home and /tmp.
         expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
         // The stand-in for `sudo` set another home, and the harness was given the one of its file.
-        const env = JSON.parse(readFileSync(join(out, "arms/0-fresh-none/home/env.json"), "utf8"));
-        expect(env.HOME).toBe(join(out, "arms/0-fresh-none/home"));
+        const home = join(armDir("fresh-none"), "home");
+        const env = JSON.parse(readFileSync(join(home, "env.json"), "utf8"));
+        expect(env.HOME).toBe(home);
         expect(env.PATH).toBe(`${join(root, "bin")}:${process.env.PATH}`);
         expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
+        const work: ArmReport[] = JSON.parse(readFileSync(join(out, "work.json"), "utf8"));
         for (const age of ["fresh", "aged"])
             for (const means of ["none", "keyed"]) {
                 const record = join(out, `records/outside-${age}-${means}.jsonl`);
                 const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
+                // A mark for each turn of history and for the task, in the file and in the arm's report.
+                const counts = { cutAttempts: 2, lateEvents: 1 };
+                const names = [{ turn: "0:0" }, { turn: "1:0" }, { task: "task-1" }];
+                const met = means === "keyed" ? names.map((name) => ({ ...name, ...counts })) : [];
+                const marks = join(out, `results/outside-${age}-${means}/marks.json`);
+                expect(JSON.parse(readFileSync(marks, "utf8"))).toEqual(met);
+                expect(work.find((arm) => arm.age === age && arm.means === means)?.marks).toEqual(
+                    met,
+                );
             }
+        // The harness's own file stands as it left it.
+        expect(readFileSync(join(armDir("aged-keyed"), "marks.json"), "utf8")).toBe(
+            "An invented file.",
+        );
     });
 
     const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
         harness: "outside",
         age: "aged",
         means,
+        place: "0-invented",
         unanswered: 0,
         failures: [],
         stored: null,
         searchAdmission: null,
         fusedSearches: [],
         workTurns: [],
+        marks: [],
         ...change,
     });
     const reason = "task-1: the invented stream ended without a stop reason";
@@ -952,6 +985,12 @@ describe("eval:compare", () => {
         const wide = { ...inputs, budget: { ...inputs.budget, max_tool_calls: 2 ** 32 } };
         writeFileSync(given.files.inputs, JSON.stringify(wide));
         await refused("inputs file: $.budget.max_tool_calls is not a count", []);
+        // A timer holds 2^31 - 1 ms, and an arm waits up to twice a deadline and six minutes.
+        for (const name of ["history_deadline_ms", "task_deadline_ms"]) {
+            const long = { ...inputs, time: { ...inputs.time, [name]: 1_073_561_824 } };
+            writeFileSync(given.files.inputs, JSON.stringify(long));
+            await refused(`inputs file: $.time.${name} is over 1073561823 ms`, []);
+        }
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);

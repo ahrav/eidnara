@@ -33,12 +33,20 @@ mod command;
 mod delete;
 #[path = "workspace_lifecycle/evidence.rs"]
 mod evidence;
+#[path = "workspace_lifecycle/export.rs"]
+mod export;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
+#[path = "workspace_lifecycle/import.rs"]
+mod import;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
+#[path = "workspace_lifecycle/references.rs"]
+mod references;
+#[path = "workspace_lifecycle/roots.rs"]
+mod roots;
 #[path = "workspace_lifecycle/route.rs"]
 mod route;
 #[path = "workspace_lifecycle/scene.rs"]

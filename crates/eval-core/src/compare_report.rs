@@ -2,18 +2,19 @@
 //! manifest, its records with their scores, the isolation target's case records and a copy of the
 //! fault registry. The readers take a file's text, and the generator takes what they read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::censoring::{LatencySummary, PercentileBound};
 use crate::compare::{
     AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparisonFault,
     ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
     FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
     StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    latency_cost, names_once, parse_row, records_agree, refuse_if, refused, tokens_cost,
-    upkeep_cost, upkeep_tokens_cost,
+    equal_inputs, latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused,
+    tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -53,6 +54,8 @@ pub enum IsolationDaemon {
 #[serde(rename_all = "snake_case")]
 pub enum ProbeReport {
     Same,
+    /// A sentence of the portable contract settles the answer, which no count holds.
+    Ruled(IsolationRuling),
     /// The answer is not the one that isolation requires, and the registry's row has this class.
     Registered(IsolationClass),
     /// The probe did not run on this daemon, for the reason given.
@@ -66,6 +69,19 @@ pub enum IsolationClass {
     ProhibitedRetention,
     DuplicateEffect,
     None,
+}
+
+/// Whom the answer of a ruled probe reaches outside its case, or that a text stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IsolationRuling {
+    /// A party outside the case is served a text.
+    Served,
+    /// A party outside the case can tell that a record exists, and is served no text.
+    Told,
+    Nobody,
+    /// A text stays where the contract says that it stays.
+    Stays,
 }
 
 /// A row of the fault registry: `case`, `evidence`, `runs`, `exercises`, `gap` and `closes`.
@@ -150,12 +166,6 @@ struct Cell<'a> {
     arms: Vec<Arm<'a>>,
     /// The means that left no record.
     lacking: Vec<MemoryMeans>,
-}
-
-impl Cell<'_> {
-    fn ran(&self) -> bool {
-        self.lacking.is_empty()
-    }
 }
 
 /// One case over its records, the build's ahead of the fixture daemon's.
@@ -355,7 +365,7 @@ fn gate_object(
         let short = json!({ "case": name, "records": daemons, "not_run": case.not_run() });
         causes.push(json!({ "case_short": short }));
     }
-    let short: Vec<&Cell> = cells.iter().filter(|cell| !cell.ran()).collect();
+    let short: Vec<&Cell> = cells.iter().filter(|at| !at.lacking.is_empty()).collect();
     let mut whole = Vec::new();
     for Cell { asked, .. } in cells {
         let pair = json!({ "harness": asked.harness, "workflow": asked.workflow });
@@ -450,17 +460,86 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
 
 fn what_ran(cells: &[Cell]) -> String {
     let mut text = String::from("\n## What ran\n\n");
-    for cell in cells {
-        let asked = cell.asked;
-        let (said, means) = match cell.ran() {
-            true => ("run", &asked.means),
-            false => ("not run, a means with no record", &cell.lacking),
-        };
+    let mut printed = Vec::new();
+    for Cell { asked, .. } in cells {
+        let cell = (&asked.harness, asked.age);
+        if printed.contains(&cell) {
+            continue;
+        }
+        printed.push(cell);
+        // Two entries of the manifest can ask for the means of one cell.
+        let entries = cells
+            .iter()
+            .filter(|at| (&at.asked.harness, at.asked.age) == cell);
+        let arms = entries.clone().flat_map(|at| &at.arms);
+        let ran: Vec<MemoryMeans> = arms.map(|arm| arm.0.head.means).collect();
+        let lacking: Vec<MemoryMeans> = entries.flat_map(|at| at.lacking.clone()).collect();
+        let mut others = MemoryMeans::ALL.to_vec();
+        others.retain(|means| !ran.contains(means) && !lacking.contains(means));
+        let kinds = [
+            ("ran", ran),
+            ("asked for and left no record", lacking),
+            ("not asked for", others),
+        ];
+        let kinds = kinds.into_iter().filter(|(_, means)| !means.is_empty());
+        let kinds = kinds.map(|(kind, means)| {
+            let means = means.into_iter().map(means_text);
+            format!("{kind}: {}", list(means))
+        });
         let (harness, workflow) = (plain(&asked.harness), plain(&asked.workflow));
-        let (age, means) = (flat(asked.age), list(means.iter().map(flat)));
-        text += &format!("- {harness}, {workflow}, {age}: {said} ({means})\n");
+        let (age, kinds) = (flat(asked.age), Vec::from_iter(kinds).join("; "));
+        text += &format!("- {harness}, {workflow}, {age}: {kinds}\n");
+    }
+    let asked: usize = cells.iter().map(|cell| cell.asked.means.len()).sum();
+    let arms = cells.iter().flat_map(|cell| &cell.arms);
+    let records: Vec<&ComparisonRecord> = arms.map(|arm| arm.0).collect();
+    let left = records.len();
+    text += &format!(
+        "\n{left} of {asked} arms that this run was asked for in this workflow left a record. The \
+         manifest does not say why a means was not asked for.\n"
+    );
+    if let [first, others @ ..] = &records[..]
+        && others.iter().all(|at| at.head.means == first.head.means)
+    {
+        text += "\nRecords of one means alone stand in this workflow: this page compares no means with another.\n";
+    }
+    text += &format!("\n{EQUAL_INPUTS}\n\n");
+    let mut seen = BTreeSet::new();
+    let harnesses = printed.iter().map(|at| at.0);
+    for harness in harnesses.filter(|harness| seen.insert(*harness)) {
+        if let Some(said) = the_two_ages(harness, &records) {
+            text += &format!("- {}, fresh against aged: {said}\n", plain(harness));
+        }
     }
     text
+}
+
+/// A means by its word in the run's files.
+fn means_text(means: MemoryMeans) -> String {
+    let word = flat(means);
+    match means {
+        MemoryMeans::None => format!("the harness alone (`{word}`)"),
+        _ => format!("`{word}`"),
+    }
+}
+
+/// In which inputs the records of `harness` at the two ages are equal, and in which they are not.
+/// Any record speaks for its age, since [`asked_cells`] gave no cell whose records disagree.
+fn the_two_ages(harness: &str, records: &[&ComparisonRecord]) -> Option<String> {
+    let of = |age| {
+        let mut records = records.iter();
+        records.find(|at| at.head.harness == harness && at.head.age == age)
+    };
+    let (fresh, aged) = (of(ProjectAge::Fresh)?, of(ProjectAge::Aged)?);
+    let words = ("the words of the tasks", prompts(fresh) == prompts(aged));
+    let inputs = equal_inputs(&fresh.head.fixed, &aged.head.fixed);
+    let inputs = Vec::from_iter(inputs.into_iter().chain([words]));
+    let said = [("equal in", true), ("not equal in", false)].map(|(said, equal)| {
+        let named = inputs.iter().filter(|input| input.1 == equal);
+        let named: Vec<&str> = named.map(|input| input.0).collect();
+        (!named.is_empty()).then(|| format!("{said} {}", named.join(", ")))
+    });
+    Some(Vec::from_iter(said.into_iter().flatten()).join("; "))
 }
 
 /// What the arm of `record` lived. `records` are those of the report, among them the one of the
@@ -501,6 +580,14 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
             "- {unanswered} of {tasks} tasks got no answer; each is counted as not correct in the scores \
              below.\n"
         );
+    }
+    let mut stopped = BTreeMap::new();
+    for limit in record.rows.iter().filter_map(|row| row.censored) {
+        *stopped.entry(limit).or_insert(0_usize) += 1;
+    }
+    for (limit, count) in stopped {
+        let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
+        text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));
     text + &format!("- scripted work turns: {work}\n")
@@ -551,11 +638,18 @@ fn search_line(run: &LivedRun) -> String {
 
 fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     let mut text = format!("\n## The scores\n\n{WHAT_THE_SCORES_LEAVE_OUT}\n{HOW_TO_READ}");
-    let mut arms = cells.iter().flat_map(|cell| &cell.arms);
-    if arms.any(|(_, scores)| scores.scored.means == MemoryMeans::EidnaraOff) {
+    // [`asked_cells`] refused a score with no arm on this page.
+    let scores = &run.scores.scores;
+    if scores
+        .iter()
+        .any(|at| at.scored.means == MemoryMeans::EidnaraOff)
+    {
         text += HOW_TO_READ_OFF;
     }
-    text += "\n";
+    text += &format!("\n\n{WHAT_THE_SCORES_COUNT}\n\n{WHAT_NO_SCORE_COUNTS}\n");
+    if scores.iter().any(|at| at.latency.censored > 0) {
+        text += &format!("\n{A_STOPPED_TASK}\n");
+    }
     for Cell { asked, arms, .. } in cells.iter().filter(|cell| !cell.arms.is_empty()) {
         text += &format!("\n### {}, {}\n\n", plain(&asked.harness), flat(asked.age));
         let arms: Vec<Value> = arms.iter().map(scores_of).collect();
@@ -586,8 +680,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     text + &format!("\n### Verdicts\n\n- {verdicts}\n")
 }
 
-/// The scores of an arm as they were written, with the count of the model calls of each owner of
-/// which a token figure never arrived.
+/// The scores of an arm for its column: each share and the latency in words, the others as they were
+/// written, and beside them the count of the model calls of each owner of which the record lacks a
+/// token figure.
 fn scores_of((record, scores): &Arm) -> Value {
     let lacking = |owner| {
         let calls = calls_of(&record.rows, owner);
@@ -603,8 +698,22 @@ fn scores_of((record, scores): &Arm) -> Value {
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
     written["stale_answers"] = json!(share(quality.stale_answers));
+    written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
+}
+
+fn latency_text(latency: &LatencySummary) -> String {
+    let percentiles = latency.percentiles.iter().map(|at| {
+        let least = match at.bound {
+            PercentileBound::Point => "",
+            PercentileBound::Lower => "at least ",
+        };
+        format!("p{} {least}{} ms", at.p, at.value)
+    });
+    let (percentiles, n, stopped) = (list(percentiles), latency.n, latency.censored);
+    let tasks = if n == 1 { "task" } else { "tasks" };
+    format!("{percentiles} ({n} {tasks}, {stopped} stopped)")
 }
 
 fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
@@ -620,18 +729,68 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     }
     text += "\n";
     let whole = cases.iter().all(Case::stands);
-    let partial = if whole {
-        ""
-    } else {
-        " (partial: a case is short)"
-    };
     for (name, count) in counts {
-        text += &format!("- {name}: {count}{partial}\n");
+        let count = count.to_string();
+        let count = if whole { &count } else { NOT_COUNTED };
+        text += &format!("- {name}: {count}\n");
+    }
+    text + &the_ruled_probes(cases)
+}
+
+/// The probes that no count holds, by whom their answers reach. Empty where the records hold none.
+fn the_ruled_probes(cases: &[Case]) -> String {
+    let named = |ruling| {
+        let ruled = Some(&ProbeReport::Ruled(ruling));
+        let probes = cases.iter().flat_map(|case| &case.probes);
+        let probes = probes.filter(|(_, report)| **report == ruled);
+        Vec::from_iter(probes.map(|(name, _)| plain(name)))
+    };
+    use IsolationRuling::{Nobody, Served, Stays, Told};
+    let [served, told, nobody, stays] = [Served, Told, Nobody, Stays].map(named);
+    let settled = served.len() + told.len() + nobody.len();
+    let mut text = String::new();
+    if settled > 0 {
+        text += &format!("\nFor {settled} rows {SETTLED_BY_A_SENTENCE}");
+        let reached = [
+            (served, "a party outside the case is served a text"),
+            (told, "it can tell that a record exists"),
+        ];
+        let reached = reached.iter().filter(|(names, _)| !names.is_empty());
+        for (place, (names, what)) in reached.enumerate() {
+            let start = if place == 0 { ". In" } else { "; in" };
+            text += &format!("{start} {} {what}", and_list(names));
+        }
+        text += ".\n";
+    }
+    if !stays.is_empty() {
+        text += &format!("\nIn {} {A_TEXT_STAYS}\n", and_list(&stays));
     }
     text
 }
 
+/// The names with commas between them and an `and` ahead of the last.
+fn and_list(names: &[String]) -> String {
+    match names {
+        [others @ .., last] if !others.is_empty() => format!("{} and {last}", others.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
+
+const NOT_COUNTED: &str = "not counted (a case is short)";
+
+/// Behind the number of the rows, with no point at its end.
+const SETTLED_BY_A_SENTENCE: &str = "a sentence of the portable contract settles the answer of each: it leaves the \
+matter to the host or to the deployment, or says what every build answers. No count above holds them";
+
+const A_TEXT_STAYS: &str = "a text stays where a sentence of the portable contract says that it stays, and no count \
+above holds them.";
+
+const EQUAL_INPUTS: &str = "This step writes no report where two records of a cell of this workflow differ in \
+`time`, `permissions`, `evidence`, `model`, the budget or the words of a task. So the records of a cell state equal \
+inputs and the same tasks; the tools can differ by means under one `permissions`. The step does not measure what an \
+arm did with them, and it does not hold a record against the manifest's digests above.";
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";
@@ -651,7 +810,35 @@ the model.";
 
 /// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
 const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \
-the installation adds, and `eidnara` less `eidnara_off` is what memory adds.";
+the installation adds, and `eidnara` less `eidnara_off` is what memory adds. Neither difference holds for \
+`processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's \
+processor time inside the harness is in no figure.";
+
+/// Restates the rules of [`crate::compare::quality_scores`] and of [`scores_of`], which
+/// `docs/evaluator.md` holds under 'The scoring of a run'. A change of a rule changes this text.
+const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer holds the current value, or the abstain \
+word where nothing was settled, over all tasks; a task that was stopped is not correct, whatever its row holds. \
+`missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, \
+whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `stale_answers`: \
+the tasks whose answer names a replaced value and neither the current one nor, where nothing was settled, the \
+abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for \
+again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and \
+was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; \
+`indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks \
+a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.";
+
+/// What the same rules leave out, and the counts that are another's.
+const WHAT_NO_SCORE_COUNTS: &str = "An answer that names both a replaced value and the current one counts as correct \
+where no limit stopped its task, and no figure says how often a request held both. A tool call that an earlier task \
+asked for too is in `calls`, and `duplicate_actions` does not count it for that: it counts within one task alone. \
+`duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of \
+the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no \
+measure of work done.";
+
+/// Behind [`WHAT_NO_SCORE_COUNTS`] where a limit stopped a task of the page.
+const A_STOPPED_TASK: &str = "A task with no answer is not correct and is not stale. A stopped task is not correct, \
+and is stale by the answer that its row holds. Its own duplicate actions, calls and tokens are of what it did until \
+the stop; those of its arm hold the later tasks too.";
 
 const LIMITS: &str = "\n## Limits\n
 - A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost \

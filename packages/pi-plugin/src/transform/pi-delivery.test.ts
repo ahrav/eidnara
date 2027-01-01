@@ -52,6 +52,7 @@ let harness: TestAgentSession | undefined;
 let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
+const EDITS = { compaction: { edits: true } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
 const COMPACTION_OFF_MODES: [string, Json][] = [
     ["an empty summarizer chain", {}],
@@ -359,6 +360,11 @@ describe("Pi context handler in compaction-off mode", () => {
         const home = await firstPass();
         expect(home.serializer_profile).toBe("pi");
         expect("working_directory" in home).toBe(false);
+        // So does one that has the tool without summaries.
+        writeUserConfig(EDITS);
+        const edits = await firstPass();
+        expect(edits.tool_present).toBe(true);
+        expect("working_directory" in edits).toBe(false);
     });
 
     it("carries the same pass fields for sessions the daemon binds differently", async () => {
@@ -800,6 +806,31 @@ describe("Pi context handler in compaction-off mode", () => {
             expect(
                 notices.filter((said) => said === SESSION_STATE_UNSUPPORTED_NOTICE),
             ).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a refusal that ends at the discovery as a pass without an answer does, of which Pi says nothing.
+    it("tells a session whose discovery the daemon refuses that it is not open on this route, and sends no pass", async () => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon(additive);
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        call.mockImplementation((async (input: Json) => {
+            if (input.method !== "transform.boundary") return answers(input);
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        }) as never);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            for (const prompt of ["first", "second"]) await harness.session.prompt(prompt);
+            const said = notices.filter((notice) => notice.includes("session_unresolved"));
+            expect(said).toEqual([`${SESSION_UNRESOLVED_NOTICE} start anew.`]);
+            expect(transforms).toEqual([]);
         } finally {
             call.mockRestore();
         }
@@ -2234,11 +2265,12 @@ describe("Pi tag strips at the edges of a message", () => {
 
 describe("Pi's tool list and the pass", () => {
     it.each([
-        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true]],
-        ["neither", ["read", "eidnara_search"], [false, false]],
-        ["the task list alone", ["read", "todowrite"], [false, true]],
-    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept) => {
-        writeUserConfig(CHAIN);
+        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true], CHAIN],
+        ["neither", ["read", "eidnara_search"], [false, false], CHAIN],
+        ["the task list alone", ["read", "todowrite"], [false, true], CHAIN],
+        ["both, for drops alone", ["eidnara_reduce", "todowrite"], [true, true], EDITS],
+    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept, config) => {
+        writeUserConfig(config);
         const { call, transforms } = daemon(keepWindow);
         try {
             harness = await createTestAgentSession({
@@ -2258,10 +2290,11 @@ describe("Pi's tool list and the pass", () => {
     });
 
     it.each([
-        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN],
-        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED],
-    ])("streams and saves a folding session's answer %s", async (_, tools, shown) => {
-        writeUserConfig(CHAIN);
+        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN, CHAIN],
+        ["without its marks where it has drops alone", ["read", "eidnara_reduce"], SHOWN, EDITS],
+        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED, CHAIN],
+    ])("streams and saves a session's answer %s", async (_, tools, shown, config) => {
+        writeUserConfig(config);
         const { call } = daemon((body) =>
             additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 }),
         );

@@ -3,7 +3,7 @@
 
 use super::*;
 
-const NOTES: &str = "docs/release-notes.md";
+pub(super) const NOTES: &str = "docs/release-notes.md";
 const BODY: &str = "Tag the release before publishing the crate.";
 
 fn call(mid: &str, ordinal: u64, name: &str, input: Value) -> IngressMessage {
@@ -122,11 +122,12 @@ async fn project_with(files: &[(&str, &str)]) -> (Handler, tempfile::TempDir, Pa
     (handler, dir, project)
 }
 
-fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
+pub(super) fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
     record.write(
         &handler.kernel,
         &handler.capture_commit_gate,
         &handler.named_files,
+        || true,
     )
 }
 
@@ -907,7 +908,7 @@ async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
 }
 
 /// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
-fn observed_use(
+pub(super) fn observed_use(
     handler: &Handler,
     project: &Path,
     session: &str,
@@ -1724,6 +1725,47 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         assert_eq!(served["status"], "ok", "{served}");
         settle(&handler).await;
         assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
+    }
+}
+
+/// In a restored project a file that was named at the restore's time has no record, and one that was named behind it has
+/// one. Rejects a recorder that asks the user's file alone since when it may read.
+#[tokio::test]
+async fn a_file_that_was_named_ahead_of_a_restore_is_not_recorded() {
+    for (named_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let mut turn = pi_turn(true);
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend([
+            ("type".to_owned(), json!("message")),
+            ("parentId".to_owned(), Value::Null),
+        ]);
+        turn[0]["message"]["timestamp"] = json!(restored_at + named_behind);
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, records, "named {named_behind} ms behind it");
+    }
+}
+
+/// A record that waits at the capture commit gate while a restore sets its time there is of a file that was named ahead of
+/// that time, and nothing is written. Nothing is under an archive that stands either. Rejects a recorder that takes the
+/// floor ahead of the gate.
+#[tokio::test]
+async fn a_file_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for restored in [true, false] {
+        let (mut handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let served = serve_pi(&handler, WRITER, "writer", &pi_turn(true)).await;
+        assert_eq!(served.unwrap()["status"], "ok");
+        settle(&handler).await;
+        act.join().unwrap();
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, 0, "restored {restored}");
     }
 }
 

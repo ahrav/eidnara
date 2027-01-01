@@ -544,12 +544,14 @@ impl NamedFileRecord {
     /// is held, one deadline of [`COMMIT_WAIT`] bounds the wait for the
     /// Kernel's writer over all the paths: a path whose commit the Kernel
     /// refuses or that deadline ends stays unrecorded, and the paths after
-    /// it are tried under the same deadline. Returns how many it wrote.
+    /// it are tried under the same deadline. Nothing is written where `is_read`,
+    /// asked under the gate, says no. Returns how many it wrote.
     pub(crate) fn write(
         self,
         kernel: &KernelOpenCoordinator,
         gate: &crate::memory_capture::CommitGate,
         files: &NamedFiles,
+        is_read: impl FnOnce() -> bool,
     ) -> usize {
         let Ok(store) = kernel.kernel_store() else {
             reportln!("daemon: named file records dropped: the Kernel is unavailable");
@@ -561,7 +563,7 @@ impl NamedFileRecord {
             let _gate = gate
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if files.memo().deletes != self.deletes {
+            if files.memo().deletes != self.deletes || !is_read() {
                 return 0;
             }
             let deadline = Instant::now() + COMMIT_WAIT;
@@ -769,7 +771,8 @@ impl NamedFiles {
     /// Forgets the paths `session` recorded and advances the deletion count.
     /// The caller holds the gate the record writes take. `session.delete` calls
     /// this ahead of either store's change, which fences earlier passes also
-    /// where the delete is refused, and again once the store has committed.
+    /// where the memory store's delete is then refused, and again once the store
+    /// has committed. A delete refused at the gate comes to neither.
     /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
         self.memo
@@ -924,16 +927,16 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
+        let last_restore = self.last_restore(binding);
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                CaptureWord::Yes { read_from, .. }
-                    if read_from.takes(said_at_ms)
-                        && (made_at_ms.is_none() || read_from.takes(made_at_ms)) =>
-                {
-                    record.write(&kernel, &gate, &files)
-                }
+                CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
+                    last_restore.floor(read_from).is_some_and(|floor| {
+                        floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
+                    })
+                }),
                 _ => 0,
             });
     }

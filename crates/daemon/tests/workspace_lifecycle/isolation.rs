@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 
 use super::archive::{archive, restore};
 use super::command::printed;
+use super::export::export_of;
 use super::files::{send, start};
+use super::import::import_of;
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
@@ -98,6 +100,8 @@ const NEW: Place = Place::new(0, "workspace-new", By::Id);
 /// The subject's id under the second data root.
 const NAMESAKE: Place = Place::new(1, SUBJECT, By::Id);
 const NEW_NAMESAKE: Place = Place::new(1, NEW.workspace, By::Id);
+/// The workspace under the second data root that the import stores in, which held nothing.
+const RECEIVER: Place = Place::new(1, "workspace-in", By::Id);
 
 /// A binding's place and its principal.
 type Who = (Place, &'static str);
@@ -191,6 +195,27 @@ fn delete(root: &Path, named: &[&str]) {
         (0, done()),
         "{named:?}: {stderr}"
     );
+}
+
+/// Archives `workspace` of the first root, writes its memory to a file of its name and ends the archive. Returns the
+/// records and the revisions of the file. The scene corrected two of the subject's records once each.
+fn export(scene: &Scene, workspace: &str) -> [Value; 2] {
+    let root = scene.daemons[OURS.root].root();
+    archive(root, workspace);
+    let to = scene.project.join(workspace);
+    let (status, stdout, stderr) = export_of(root, &["--workspace", workspace], &to);
+    assert_eq!(status, 0, "{stderr}");
+    restore(root, workspace);
+    let told = printed(&stdout);
+    ["records", "revisions"].map(|count| told[count].clone())
+}
+
+/// Imports the file of the first root's workspace `file` into [`RECEIVER`], with each of its persons named.
+fn import(scene: &Scene, file: &str) -> (i32, String, String) {
+    let root = scene.daemons[RECEIVER.root].root();
+    let named = ["--workspace", RECEIVER.workspace];
+    let persons = ["alice=alice", "bob=bob"];
+    import_of(root, &named, &scene.project.join(file), &persons)
 }
 
 impl Scene {
@@ -516,7 +541,7 @@ const RESTORE: Act = Act {
 
 /// A further act is one more entry. They run in this order on one scene, so one that takes the subject's records for
 /// good stands last.
-const ACTS: [Act; 7] = [
+const ACTS: [Act; 9] = [
     Act {
         name: "a first write to a workspace that held nothing",
         run: |scene| {
@@ -549,6 +574,39 @@ const ACTS: [Act; 7] = [
     ARCHIVE,
     RESTORE,
     Act {
+        name: "an archive, an export and a restore of the subject",
+        run: |scene| {
+            assert_eq!(export(scene, SUBJECT), [15, 17]);
+            None
+        },
+        subject: Behind::TheFirstLook,
+    },
+    Act {
+        name: "an import of two workspaces' files under the second root",
+        run: |scene| {
+            // The namesake holds the subject's first key, so nothing of the subject's file is stored.
+            let (status, stdout, stderr) = import(scene, SUBJECT);
+            assert_eq!((status, stdout.as_str()), (1, ""));
+            let stopped = "import stopped at line 2: ";
+            assert!(
+                stderr.contains(stopped) && stderr.contains("; 0 lines are stored"),
+                "{stderr}"
+            );
+            // Alice keeps memories in this file, and a reader of the namesake is an alice: it rejects a build that serves
+            // an imported memory by its person's name alone, whatever the workspace.
+            assert_eq!(export(scene, SECOND.workspace), [5, 5]);
+            let (status, stdout, stderr) = import(scene, SECOND.workspace);
+            let told = printed(&stdout);
+            assert_eq!((status, &told["records"]), (0, &json!(5)), "{stderr}");
+            let mut reader = scene.bound((RECEIVER, ALICE));
+            let look = reader.look(&scene.keys());
+            let served = reader.served(&scene.keys(), &look);
+            assert_eq!(served, scene.expected((SECOND, ALICE)));
+            Some(reader)
+        },
+        subject: Behind::TheFirstLook,
+    },
+    Act {
         name: "a delete of the subject's memory",
         run: |scene| {
             delete(scene.daemons[OURS.root].root(), &["--workspace", SUBJECT]);
@@ -559,7 +617,7 @@ const ACTS: [Act; 7] = [
 ];
 
 /// The ten readers of other memories are answered the same bytes, but for the request's own id, behind each act as ahead
-/// of the first. It rejects a build whose delete, first write or hand-over reaches a record, a rank or a `missing` of
+/// of the first. It rejects a build whose delete, first write, hand-over or import reaches a record, a rank or a `missing` of
 /// another workspace, which a count of results can miss. The readers under the second root ask for the subject's own id
 /// and keys, so they differ where a command on the subject acts on another data root than it was given, or where state
 /// that both roots share is kept by that id or key alone.

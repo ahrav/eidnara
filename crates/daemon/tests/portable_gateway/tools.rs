@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
-use super::{ALPHA_ROOT, Daemon, label, served, served_under_version_2};
+use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
 };
@@ -789,7 +789,7 @@ fn holds_a_handle(text: &str) -> bool {
 /// memory's text, the workspace, the principal or the project's directory, over a session with a Find, a Read, a
 /// refused call, a call of another tool and an unread line, once under a launch of a workspace alone and once under one
 /// that maps a project. The key of the memory stands in a result, as the answer has it, and in no line of the log.
-/// The launch's line names the build's version and capabilities. I3: each line of the log holds its members of the
+/// The launch's line names the build's version and what the mode serves. I3: each line of the log holds its members of the
 /// starting head and no other, so a mode that logs a call's sentence, its tool or its text beside them fails. The
 /// control is a plain gateway, whose Bind answer holds a handle in the form looked for.
 #[tokio::test]
@@ -869,12 +869,12 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     assert_eq!(read, 2, "each Read answered its content");
     let answered = ["bound", "complete", "content", "malformed_request"];
     assert_eq!(outcomes(&log), [answered, answered].concat());
-    // I3: a line of the log holds the members that it held ahead of the sentences, a refused call's its fault among
-    // them, and a session holds no further line.
+    // I3: a line of the log holds the members that it held ahead of the sentences, the launch's the
+    // data root as well and a refused call's its fault, and a session holds no further line.
     let of_a_call = ["duration_us", "event", "outcome", "request_id", "wait_us"];
     #[rustfmt::skip]
     let of_a_session = [
-        vec!["capabilities", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
+        vec!["capabilities", "data_root", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
         vec!["event", "offered", "served"],
         of_a_call.to_vec(),
         of_a_call.to_vec(),
@@ -893,6 +893,15 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         [of_a_session.clone(), of_a_session].concat(),
         "the members of the log's lines"
     );
+    // The launch's line names the data root, whose path is the test's own and can hold a short name of the list, so that
+    // member alone is read here and stays out of the scan.
+    let mut lines = notes(&log);
+    let root = std::fs::canonicalize(daemon.fixture.root()).expect("the root's real path");
+    for launched in lines.iter_mut().step_by(6) {
+        let named = launched.as_object_mut().unwrap().remove("data_root");
+        assert_eq!(named, Some(json!(root)));
+    }
+    let log: String = lines.iter().map(|line| format!("{line}\n")).collect();
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
     let secrets = secrets.chain([
@@ -922,11 +931,11 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     for launched in launches {
         assert_eq!(launched["request_id"], "launch");
         assert_eq!(launched["version"], 1);
-        assert_eq!(launched["capabilities"], served(), "{log}");
+        assert_eq!(launched["capabilities"], served_to_tools(1), "{log}");
     }
 }
 
-/// A launch that binds version 2 logs the retention classes of the capabilities, which the line copies whole.
+/// A launch that binds version 2 logs the retention class of `memory`, the one source that the mode serves.
 #[tokio::test]
 async fn a_launch_of_version_2_logs_the_retention_classes() {
     let daemon = Daemon::start().await;
@@ -936,15 +945,19 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
     let (_, log) = session(server, &[]);
     let launched = &notes(&log)[0];
     assert_eq!(launched["version"], 2, "{log}");
-    assert_eq!(launched["capabilities"], served_under_version_2(), "{log}");
+    assert_eq!(launched["capabilities"], served_to_tools(2), "{log}");
 }
 
-/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`
-/// and `end`. No tool and no method sends either: each as a tool's name is an unknown tool, as a method an unknown
+/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`,
+/// `end`, `capture` and `infer`. No tool and no method sends one of the three requests: each as a tool's name is an unknown
+/// tool, as a method an unknown
 /// method, and the contract's own line of each is no request of the protocol, where a mode that hands the line on to the
 /// gateway answers the contract's word. Behind them the alias still answers `denied` and no record, and the Find of the
-/// bound workspace the same results and reports. A mode that takes `reach` or `end` for a tool or a method, with the
-/// handle it holds itself, serves the alias or ends the binding.
+/// bound workspace the same results and reports. The launch's binding keeps `memory` alone, so the gateway denies a
+/// `reach` of the alias whoever sends it, and the alias's report cannot tell a `reach` that was handed on from none: the
+/// log does, which holds an `answered` line for the launch and for each Find and for no line between them. A mode that
+/// takes `reach` or `end` for a tool or a method, with the handle it holds itself, logs the gateway's answer to it, and
+/// one that takes `end` ends the binding too.
 #[tokio::test]
 async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let daemon = Daemon::start().await;
@@ -953,7 +966,7 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut bind = bind("launch", "ws-bound")["bind"].take();
     bind["versions"] = json!([2]);
     bind["sources"] = json!(["memory", "team"]);
-    bind["operations"] = json!(["find", "read", "reach", "end"]);
+    bind["operations"] = json!(["find", "read", "reach", "end", "capture", "infer"]);
     let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
     let search = |server: &mut Process, id: u64, source: &str| {
         let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
@@ -970,7 +983,9 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut ids = 2..;
     let mut next = || ids.next().expect("an id");
     let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
-    for (operation, arguments) in [("reach", reach), ("end", json!({}))] {
+    let part = json!({"id": "a-part", "by": "user", "text": "a lantern of mine"});
+    let offer = json!({"deadline_ms": 1000, "offer": {"parts": [part]}});
+    for (operation, arguments) in [("reach", reach), ("end", json!({})), ("capture", offer)] {
         for name in [operation.to_owned(), format!("memory_{operation}")] {
             server.send(call(next(), &name, &arguments.to_string()).as_bytes());
             let error = json!({"code": -32602, "message": "Unknown tool"});
@@ -996,7 +1011,10 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
         (&behind["results"], &behind["sources"]),
         (&ahead["results"], &ahead["sources"])
     );
-    assert_eq!(server.finish().0, 0);
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
+    let words = ["bound", "complete", "denied", "complete"];
+    assert_eq!(outcomes(&log), words, "{log}");
 }
 
 /// A statement that `alice` keeps for herself in a project is found and read only through a launch that maps the
@@ -1219,7 +1237,9 @@ fn sentence(word: &str) -> String {
             let opening = "Read again with the key and revision it names,";
             let bound = "at most three times for one Read";
             assert!(row.starts_with(opening), "{row}");
-            let (_, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            let (_, of_write) = row
+                .split_once(" For a `write` of `memory`: ")
+                .expect("a `write`'s act");
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
@@ -1243,10 +1263,18 @@ fn sentence(word: &str) -> String {
             );
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
-            without
+            // Nor, where the row holds it, what a Find without `candidates` asks of the host: no call can carry the
+            // member. Whatever else the row holds ahead of the host's act stays in the sentence.
+            let of_candidates = " Under version 2, where the Find named a source that takes candidates and carried no \
+                `candidates` member, resending it without the member cannot search that source: send the candidates, \
+                or send `\"candidates\":[]` if the host has no record to rank.";
+            let kept = without.strip_suffix(of_candidates).unwrap_or(&without);
+            kept.to_owned()
         }
         "missing" => {
-            let (kept, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            let (kept, of_write) = row
+                .split_once(" For a `write` of `memory`: ")
+                .expect("a `write`'s act");
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             kept.to_owned()
         }
@@ -1359,6 +1387,16 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert_eq!(plain.finish().0, 1);
 }
 
+/// The result of an answer that is no refusal: its `line`, a block for each of `behind`, and the line's JSON.
+fn answered(line: &str, behind: &[String]) -> Value {
+    let answer: Value = serde_json::from_str(line).expect("an answer");
+    let blocks: Vec<Value> = std::iter::once(line)
+        .chain(behind.iter().map(String::as_str))
+        .map(|text| json!({"type": "text", "text": text}))
+        .collect();
+    json!({"content": blocks, "structuredContent": answer})
+}
+
 /// Sends `asked` to the plain gateway and the call that asks the same to the tool server, whose call `id` it is by the
 /// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
 /// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
@@ -1375,14 +1413,8 @@ fn compared(
     }
     plain.send(asked.to_string().as_bytes());
     let line = plain.answer_line();
-    let answer: Value = serde_json::from_str(&line).expect("an answer");
-    let is_error = answer["refusal"] == "malformed_request";
-    let blocks: Vec<Value> = std::iter::once(&line)
-        .chain(behind)
-        .map(|text| json!({"type": "text", "text": text}))
-        .collect();
-    let mut expected = json!({"content": blocks, "structuredContent": answer});
-    if is_error {
+    let mut expected = answered(&line, behind);
+    if expected["structuredContent"]["refusal"] == "malformed_request" {
         expected["isError"] = json!(true);
     }
     assert_eq!(result(server, &called(id, &asked)), expected, "{asked}");
@@ -1752,52 +1784,74 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
-/// as the log has it, with the sentence of `denied`: it asks no `memory`, or its launch withheld it. With a well-formed
-/// candidate, which the gateway behind the mode would rank and return, it is refused. Under a launch that allows
-/// `memory` too, a Find of both with no result has the sentence of an empty Find, which speaks of memory alone.
+/// The mode serves `memory` alone, under versions 1 and 2, whatever sources its launch lists: no call carries the
+/// candidates of `host_records`. The launch's line lists `memory` alone, a Find of `memory` is the plain gateway's, a
+/// Find of both sources is that one with `host_records` `denied` beside it, and a Find of `host_records` alone answers
+/// `denied` with that word's sentence. With a well-formed candidate, which a plain gateway that serves the source would
+/// rank and return, a call is refused. A mode that lets the source through reports it `complete` under version 1 and
+/// `unavailable` under version 2, whose row in the contract asks a caller to send the Find again.
 #[tokio::test]
 async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    seeded(&daemon, &put("ws-hosted", "one", "a lantern stands")).await;
     let (hosted, both) = (json!(["host_records"]), json!(["memory", "host_records"]));
-    #[rustfmt::skip]
+    let memory = json!(["memory"]);
+    let served = [WITH_RESULTS.to_owned(), label_block("inferred")];
+    let withheld = [sentence("denied")];
     let launches = [
-        (&hosted, vec![(&both, ["denied", "complete"].as_slice(), sentence("denied")), (&hosted, &["complete"], sentence("denied"))]),
-        (&both, vec![(&both, &["complete", "complete"], NOTHING_MATCHED.to_owned())]),
+        (&hosted, &withheld[..], "denied"),
+        (&both, &served, "complete"),
+        (&memory, &served, "complete"),
     ];
-    for (allowed, asks) in launches {
+    for (version, (allowed, behind, word)) in [1, 2]
+        .into_iter()
+        .flat_map(|version| launches.map(|launch| (version, launch)))
+    {
         let mut bind = bind("b-1", "ws-hosted");
+        bind["bind"]["versions"] = json!([version]);
         bind["bind"]["sources"] = allowed.clone();
         let mut plain = started(&daemon, &[]).await;
         let handle = handle_of(&plain.exchange(&bind), "b-1");
         let launch = ["--tools", &bind["bind"].to_string()];
         let mut server = Process::start(daemon.fixture.root(), &launch);
-        let mut words = vec!["bound"];
-        for (id, (sources, reports, next)) in (1..).zip(asks) {
-            let mut asked = find("r", &handle, "lantern");
-            asked["find"]["sources"] = sources.clone();
-            let line = compared(&mut plain, &mut server, id, asked, &[next]);
-            let answer: Value = serde_json::from_str(&line).expect("an answer");
-            let said = answer["sources"].as_array().expect("the reports");
-            let said: Vec<_> = said.iter().map(|it| it["outcome"].as_str()).collect();
-            let expected: Vec<_> = reports.iter().copied().map(Some).collect();
-            assert_eq!((said, &answer["results"]), (expected, &json!([])), "{line}");
-            words.push("complete");
+        let of_memory = find("r", &handle, "lantern");
+        let line = compared(&mut plain, &mut server, 1, of_memory, behind);
+        let of_memory: Value = serde_json::from_str(&line).expect("an answer");
+        let denied = json!({"source": "host_records", "outcome": "denied"});
+        let beside = json!([of_memory["sources"][0], denied]);
+        for (id, sources, results, reports, behind) in [
+            (2, &both, &of_memory["results"], beside, behind),
+            (3, &hosted, &json!([]), json!([denied]), &withheld),
+        ] {
+            let arguments = json!({"query": "lantern", "sources": sources, "limit": 8});
+            let result = result(
+                &mut server,
+                &call(id, "memory_find", &arguments.to_string()),
+            );
+            let answer =
+                json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
+            let first = result["content"][0]["text"].as_str().expect("a text");
+            assert_eq!(result, answered(first, behind), "{version}: {bind}");
+            assert_eq!(result["structuredContent"], answer, "{version}: {bind}");
         }
         let record =
             json!({"source": "host_records", "key": "k", "revision": 1, "fields": ["lantern"]});
         let sent =
             json!({"query": "lantern", "sources": hosted, "limit": 8, "candidates": [record]});
         let refused = result(&mut server, &call(9, "memory_find", &sent.to_string()));
-        let line = format!(
-            r#"{{"request_id":"call-{}","refusal":"malformed_request"}}"#,
-            words.len()
-        );
+        let line = r#"{"request_id":"call-4","refusal":"malformed_request"}"#;
         let unknown = "The call holds an argument that `memory_find` does not take; it takes `query`, `sources` and \
                        `limit` alone.";
-        assert_eq!(refused, refusal(&line, unknown));
-        words.push("malformed_request");
-        assert_eq!(outcomes(&server.finish().2), words);
+        assert_eq!(refused, refusal(line, unknown));
+        let log = server.finish().2;
+        let words = ["bound", word, word, "denied", "malformed_request"];
+        assert_eq!(outcomes(&log), words, "{version}: {bind}");
+        assert_eq!(
+            notes(&log)[0]["capabilities"],
+            served_to_tools(version),
+            "{log}"
+        );
         assert_eq!(plain.finish().0, 0);
     }
 }

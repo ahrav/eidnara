@@ -1,11 +1,13 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session or an erased record left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review holds it, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
+use kernel::source_identity::identity_digest;
 use memory_store::{MemoryReviewerStatusFacts, MemoryStore};
 use serde::Serialize;
 use serde_json::Value;
@@ -23,11 +25,20 @@ pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 /// Cap on staging maintenance calls per slice. Only the staging-run deleter inside a call is batched; artifact GC walks every object each call, so a repeat is earned only by a full deleter batch.
 pub const MAINTENANCE_PASSES_PER_SLICE: usize = 4;
-/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, and the retirement of an erased record's claims. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
-pub(crate) const ENDED_BY: [(&str, &str); 2] = [
+/// The kind of a commit of [`end_uncited_captures`], which leads its operation key.
+const CITATION_END: &str = "source-citation-end";
+/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, the retirement of an erased record's claims, and the end of captured messages behind their last citation. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
+pub(crate) const ENDED_BY: [(&str, &str); 3] = [
     (source_capture::PRODUCER, source_capture::SESSION_RETIRE),
     (erase::PRODUCER, erase::CLAIMS),
+    (source_capture::PRODUCER, CITATION_END),
 ];
+
+/// The most captures that one pass ends behind their last citation, in one commit: as many as the expiry sweep takes.
+const CITATION_END_PAGE: NonZeroUsize =
+    NonZeroUsize::new(kernel::MAX_EXPIRED_CAPTURES_PER_CALL).unwrap();
+/// How long the read of [`end_uncited_captures`] waits for a pooled reader.
+const CITATION_READ_WAIT: Duration = Duration::from_secs(5);
 
 /// Whether the deployment owner's activation record admits MemoryReviewer disclosure, from a closed set: `open`, or the closed reason's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +95,21 @@ pub struct MemoryReviewerHealthBlock {
     pub swept_selections: u64,
     #[serde(flatten)]
     pub facts: Option<MemoryReviewerStatusFacts>,
+    #[serde(flatten)]
+    pub session_review: SessionReviewCounts,
+}
+
+/// What the session review did since the daemon started. `PassOutcome::requests` counts the requests issued, those that no model received among them, and its debug text is a receipt's payload, so these stand here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SessionReviewCounts {
+    /// When the latest of `sessions_given_up` was recorded, in milliseconds since the epoch.
+    pub session_given_up_at_ms: Option<i64>,
+    /// Passes that read a session and went on with it.
+    pub session_passes: u64,
+    /// Requests that a model answered or can have seen.
+    pub session_requests: u64,
+    /// Receipts written with their attempts spent.
+    pub sessions_given_up: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -107,6 +133,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 
@@ -119,6 +146,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 }
@@ -145,6 +173,7 @@ pub struct MemoryReviewerStatus {
     recorded_usage_excluded: AtomicBool,
     /// When the worker's latest pass over projects under the review switch stops being current; `None` while no such project is under review.
     switched: ArcSwap<Option<Instant>>,
+    session_review: Mutex<SessionReviewCounts>,
 }
 
 impl Default for MemoryReviewerStatus {
@@ -157,12 +186,13 @@ impl Default for MemoryReviewerStatus {
             activation: ArcSwap::from_pointee(None),
             recorded_usage_excluded: AtomicBool::new(false),
             switched: ArcSwap::from_pointee(None),
+            session_review: Mutex::default(),
         }
     }
 }
 
 impl MemoryReviewerStatus {
-    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
+    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state and the session review's counts either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
     pub fn reported(&self) -> MemoryReviewerHealthBlock {
         let now = Instant::now();
         let published = self.snapshot.load();
@@ -174,7 +204,13 @@ impl MemoryReviewerStatus {
             published.block.clone()
         };
         block.activation_state = ActivationStateText(self.activation_state_at(now));
+        block.session_review = *self.session_review();
         block
+    }
+
+    /// The session review's counts, for its pass to add to and for [`Self::reported`] to copy.
+    pub(crate) fn session_review(&self) -> MutexGuard<'_, SessionReviewCounts> {
+        (self.session_review.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The activation state [`Self::reported`] carries: `open` while a project under the review switch is under review, and the owner's record otherwise, with an expired evaluation reported as `stale`.
@@ -350,7 +386,47 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. Last, behind the collection, the collector is asked again for what a deleted session or an erased record left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
+/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`CITATION_END_PAGE`] at most, and returns whether it made a commit. The commit lists the page anew under the writer, so that a message which a row came to cite, or a review to hold, since the read stays. Where either listing is empty, nothing is committed.
+fn end_uncited_captures(
+    kernel: &kernel::KernelStore,
+    now_ms: i64,
+) -> Result<bool, kernel::KernelError> {
+    let page = |envelope: &kernel::Envelope<'_>| {
+        envelope.captures_past_their_last_citation(now_ms, CITATION_END_PAGE)
+    };
+    let (tip, owed) =
+        kernel.preview(Instant::now() + CITATION_READ_WAIT, |preview| page(preview))?;
+    if owed.is_empty() {
+        return Ok(false);
+    }
+    // The commit judges the page anew, so nothing rests on a receipt. The time beside the tip keeps an earlier one, whoever left it, from answering for this pass.
+    let operation_key = format!("{CITATION_END}:{tip}@{now_ms}");
+    let intent = kernel::CommitIntent {
+        producer: source_capture::PRODUCER.to_owned(),
+        request_digest: identity_digest(operation_key.as_bytes()),
+        operation_key,
+        actor: "daemon".to_owned(),
+        cause: "last citation ended".to_owned(),
+    };
+    let mut none_left = false;
+    let receipt = kernel.commit(intent, |envelope| {
+        let owed = page(envelope)?;
+        none_left = owed.is_empty();
+        if none_left {
+            return Err(kernel::KernelError::NotFound);
+        }
+        for id in &owed {
+            envelope.retire_evidence(id)?;
+        }
+        Ok(String::new())
+    });
+    if none_left {
+        return Ok(false);
+    }
+    Ok(!receipt?.replayed)
+}
+
+/// Returns whether capture expiry, the end of uncited captures, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps and the end of uncited captures run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after them. Last, behind the collection, the collector is asked again for what the commits of [`ENDED_BY`] left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -371,6 +447,11 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
+    // A failure here is the slice's answer behind the steps below, which need nothing of it.
+    let ended = end_uncited_captures(kernel, now_ms);
+    if cancelled() {
+        return Ok(None);
+    }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
     let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
@@ -378,7 +459,8 @@ fn kernel_slice(
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
-    advanced |= maintained || reclaimed > 0;
+    let ended = ended?;
+    advanced |= ended || maintained || reclaimed > 0;
     Ok(Some(advanced))
 }
 
@@ -517,6 +599,7 @@ pub fn sweep_and_sample(
                 swept_jobs,
                 swept_selections,
                 facts: Some(facts),
+                session_review: SessionReviewCounts::default(),
             },
             advanced,
             healthy: true,
@@ -1068,7 +1151,7 @@ mod tests {
         let checks = std::cell::Cell::new(0);
         let after_the_capture_sweeps = || {
             checks.set(checks.get() + 1);
-            checks.get() > 2
+            checks.get() > 3
         };
         let harness = std::cell::Cell::new(kernel::CaptureExpiry::default());
         assert_eq!(
@@ -1080,7 +1163,7 @@ mod tests {
             ),
             Ok(None)
         );
-        assert_eq!(checks.get(), 3, "the capture sweeps ran");
+        assert_eq!(checks.get(), 4, "the capture sweeps ran");
         assert!(!use_outcome_retired(&kernel_store));
     }
 
@@ -1634,16 +1717,16 @@ mod tests {
         let ahead = outbox_commits(&kernel_db);
         assert!(ahead.starts_with(&planted));
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
-        // The eleventh check of a pass with a Kernel stands between the maintenance and the prune.
+        // The twelfth check of a pass with a Kernel stands between the maintenance and the prune.
         let checks = std::cell::Cell::new(0);
         let shutdown = || {
             checks.set(checks.get() + 1);
-            checks.get() > 10
+            checks.get() > 11
         };
         assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
         assert_eq!(
             (checks.get(), outbox_commits(&kernel_db)),
-            (11, ahead.clone())
+            (12, ahead.clone())
         );
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
         let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();
@@ -1892,14 +1975,22 @@ mod tests {
         );
     }
 
-    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published.
+    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published. The session review's counts stand in each of them, since no sample holds them.
     #[test]
     fn a_stale_ready_block_reads_as_unavailable() {
         let status = MemoryReviewerStatus::default();
+        let counts = SessionReviewCounts {
+            session_given_up_at_ms: Some(9),
+            session_passes: 3,
+            session_requests: 2,
+            sessions_given_up: 1,
+        };
+        *status.session_review() = counts;
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Starting
         );
+        assert_eq!(status.reported().session_review, counts, "no sample yet");
         status.publish(
             MemoryReviewerHealthBlock {
                 memory_reviewer_state: MemoryReviewerState::Ready,
@@ -1908,9 +1999,11 @@ mod tests {
                 swept_jobs: 0,
                 swept_selections: 0,
                 facts: Some(MemoryReviewerStatusFacts::default()),
+                session_review: SessionReviewCounts::default(),
             },
             Instant::now(),
         );
+        assert_eq!(status.reported().session_review, counts, "a new sample");
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Ready
@@ -1922,6 +2015,7 @@ mod tests {
             MemoryReviewerState::Unavailable
         );
         assert_eq!(stale.sampled_at_ms, Some(7));
+        assert_eq!(stale.session_review, counts, "a stale sample");
         assert!(stale.facts.is_none());
         // The JSON shape flattens the facts beside the state so the wire sanitizer reads one flat block.
         let json = MemoryReviewerHealthBlock {
@@ -1934,6 +2028,7 @@ mod tests {
                 jobs_ready: 3,
                 ..MemoryReviewerStatusFacts::default()
             }),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         assert_eq!(json["memory_reviewer_state"], "ready");
@@ -1944,10 +2039,11 @@ mod tests {
     /// The serialized block carries exactly the counters the wire contract lists, so a field added on one side cannot drift silently past the host sanitizer.
     #[test]
     fn the_block_carries_exactly_the_documented_counters() {
-        const DOCUMENTED: [&str; 40] = [
+        const DOCUMENTED: [&str; 44] = [
             "memory_reviewer_state",
             "activation_state",
             "sampled_at_ms",
+            "session_given_up_at_ms",
             "swept_jobs",
             "swept_selections",
             "jobs_reserved",
@@ -1985,6 +2081,9 @@ mod tests {
             "latest_nonadmission_evidence_unavailable",
             "latest_nonadmission_fact_set_rejected",
             "latest_nonadmission_subject_refused",
+            "session_passes",
+            "session_requests",
+            "sessions_given_up",
         ];
         let json = MemoryReviewerHealthBlock {
             memory_reviewer_state: MemoryReviewerState::Ready,
@@ -1993,6 +2092,7 @@ mod tests {
             swept_jobs: 0,
             swept_selections: 0,
             facts: Some(MemoryReviewerStatusFacts::default()),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         let mut keys: Vec<&str> = json

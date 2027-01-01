@@ -3994,6 +3994,7 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
     let root = tempfile::tempdir().expect("root");
     let (_home, janitor) = daemon_under_home(root.path());
     let above = janitor.root.parent().expect("a parent");
+    let above = std::fs::canonicalize(above).expect("its real path");
     let above = above.to_str().expect("the fixture's path is UTF-8");
     let serves = (true, "running", "healthy");
     let fresh = (false, "stopped", "not_running");
@@ -4032,6 +4033,8 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
                 .expect("eidnara-host runs");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
             assert_result(&answer, "status", ok, state, reason);
+            let root = told.is_none().then(|| value.to_str().expect("UTF-8"));
+            assert_eq!(answer.get("data_root"), root.map(Value::from).as_ref());
             out
         };
         // A value that is served or taken gets no line, in one run; a refused one gets its line, by `until_told`.
@@ -4134,9 +4137,11 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
     let start = ["start", "--payload-dir", payload];
     assert_result(&launch(&home, &start), "start", true, "running", "started");
     let incumbent = daemon_id(&janitor.root);
+    let resolved = std::fs::canonicalize(&janitor.root).expect("the root's real path");
     for spelled in [&home, &disk] {
         let status = launch(spelled, &["status"]);
         assert_result(&status, "status", true, "running", "healthy");
+        assert_eq!(status["data_root"], resolved.to_str().expect("UTF-8"));
         let again = launch(spelled, &start);
         assert_result(&again, "start", true, "running", "already_running");
     }
@@ -4238,6 +4243,7 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         .expect("eidnara-host runs");
     let answer: Value = serde_json::from_slice(&rootless.stdout).expect("one result line");
     assert_result(&answer, "status", false, "unavailable", "no_data_dir");
+    assert_eq!(answer.get("data_root"), None);
     assert_eq!(
         String::from_utf8_lossy(&rootless.stderr),
         "eidnara-host: no data directory: set XDG_DATA_HOME or HOME to an absolute path\n"
@@ -4420,8 +4426,8 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         );
     };
     within_a_second(&data, &["stop"], &read);
-    let looked = run(&fenced, &["status"]);
-    for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &looked)] {
+    let [looked, probed] = ["status", "probe"].map(|command| run(&fenced, &[command]));
+    for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &probed)] {
         within_a_second(&fenced, &[command], read);
     }
     let empty = root.path().join("empty");
@@ -4654,6 +4660,7 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
         .expect("eidnara-host runs");
     let answer: Value = serde_json::from_slice(&refused.stdout).expect("one result line");
     assert_result(&answer, "status", false, "unavailable", "data_dir_too_long");
+    assert_eq!(answer.get("data_root"), None);
     assert_eq!(refused.status.code(), Some(1));
     let default_root = home.join(".local/share");
     assert_eq!(
@@ -4747,6 +4754,8 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
          eidnara-host serve: host runtime exited with an error\n"
     );
 
+    let resolved = std::fs::canonicalize(&data).expect("the root's real path");
+    let resolved = resolved.to_str().expect("UTF-8");
     let others_write = OthersWrite::start(root.path());
     let mut lines = std::collections::BTreeSet::new();
     for (command, answered) in [
@@ -4758,6 +4767,8 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     ] {
         let refused = run(&data, &[command]);
         assert_insecure_root(&refused, answered, root.path());
+        let named = (command == "status").then(|| Value::from(resolved));
+        assert_eq!(refused.json().get("data_root"), named.as_ref(), "{command}");
         lines.insert(refused.stderr);
     }
     assert_eq!(lines.len(), 1, "one line in every command: {lines:?}");
@@ -4777,6 +4788,12 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         root.path().display()
     );
     assert_eq!(log.lines().next(), Some(&*notice), "{log}");
+    // The root was refused at the start all the same, and the Bind behind that is served by it.
+    let bound = log
+        .lines()
+        .find(|line| line.contains(r#""outcome":"bound""#));
+    let bound: Value = serde_json::from_str(bound.expect("the second Bind's line")).expect("JSON");
+    assert_eq!(bound["data_root"], resolved, "{log}");
     assert_eq!(daemon_id(&data), incumbent, "the daemon was replaced");
     let stopped = run(&data, &["stop"]);
     assert_result(&stopped.json(), "stop", true, "stopped", "stopped");

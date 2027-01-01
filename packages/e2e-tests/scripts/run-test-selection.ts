@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PORT_CLAIMS_ENV } from "../src/opencode-runner/port-claims";
 import { E2E_ROOT, filesForMode, type Mode, validateModeManifest } from "./validate-mode-manifest";
 
-/** The parts of the suite, each of which CI runs on a runner of its own. */
-export const PARTS = ["payload", "fixture"] as const;
+/** The two parts of the suite and the two shards of the fixture part. */
+export const PARTS = ["payload", "fixture", "fixture-1", "fixture-2"] as const;
 export type Part = (typeof PARTS)[number];
 
 interface CliArgs {
@@ -13,6 +15,8 @@ interface CliArgs {
     part: Part | null;
     timeoutMs: number;
     maxConcurrency: number | null;
+    /** How many test files run at once, each in a process of its own. */
+    jobs: number;
 }
 
 /** Exit status for a malformed command line, distinct from a failing test run's status. */
@@ -25,6 +29,7 @@ export function parseArgs(args: string[]): CliArgs {
     let part: Part | null = null;
     let timeoutMs = 120_000;
     let maxConcurrency: number | null = null;
+    let jobs = 1;
     for (let index = 0; index < args.length; index += 1) {
         const arg = args[index];
         if (arg === "--mode") {
@@ -53,9 +58,15 @@ export function parseArgs(args: string[]): CliArgs {
                 throw new UsageError("--max-concurrency requires a positive integer");
             }
             maxConcurrency = value;
+        } else if (arg === "--jobs") {
+            const value = Number(args[++index]);
+            if (!Number.isInteger(value) || value <= 0) {
+                throw new UsageError("--jobs requires a positive integer");
+            }
+            jobs = value;
         } else if (arg === "--help" || arg === "-h") {
             console.log(
-                `Usage: run-test-selection.ts --mode rust [--part ${PARTS.join("|")}] [--timeout <ms>] [--max-concurrency <n>]`,
+                `Usage: run-test-selection.ts --mode rust [--part ${PARTS.join("|")}] [--timeout <ms>] [--max-concurrency <n>] [--jobs <n>]`,
             );
             process.exit(0);
         } else {
@@ -63,7 +74,7 @@ export function parseArgs(args: string[]): CliArgs {
         }
     }
     if (mode === null) throw new UsageError("--mode rust is required");
-    return { mode, part, timeoutMs, maxConcurrency };
+    return { mode, part, timeoutMs, maxConcurrency, jobs };
 }
 
 /** Whether a file dials the built payload package, which it finds through `PAYLOAD_DIR_ENV`. */
@@ -77,33 +88,95 @@ function dialsPayload(file: string): boolean {
  * cannot run unclassified.
  */
 export function selectedTestFiles(mode: Mode, part: Part | null = null): string[] {
-    const files = filesForMode(validateModeManifest(), mode).filter(
+    let files = filesForMode(validateModeManifest(), mode).filter(
         (file) => part === null || dialsPayload(file) === (part === "payload"),
     );
+    if (part === "fixture-1" || part === "fixture-2") {
+        // Alternate in start order so the long history walk starts first on its runner.
+        const parity = part === "fixture-1" ? 0 : 1;
+        files = startOrder(files).filter((_, index) => index % 2 === parity);
+    }
     if (files.length === 0) throw new Error(`${mode} ${part ?? "whole"} selection is empty`);
     return files;
 }
 
+const STARTS_FIRST = "tests/whole-history.test.ts";
+
+export function startOrder(files: readonly string[]): string[] {
+    return [
+        ...files.filter((file) => file === STARTS_FIRST),
+        ...files.filter((file) => file !== STARTS_FIRST),
+    ];
+}
+
+/**
+ * Runs `command` once for each file, `jobs` of them at once, and returns the files whose run failed or did not start, in
+ * the order of `files`. A run's output is printed whole behind its end, so the lines of two files never mix. The start of
+ * each is printed at once: a run that never ends is the one with a start and no output.
+ */
+export async function runEach(
+    files: readonly string[],
+    jobs: number,
+    command: (file: string) => string[],
+    env: Record<string, string | undefined> = process.env,
+): Promise<string[]> {
+    const shared = mkdtempSync(join(tmpdir(), "eidnara-test-selection-"));
+    const failed = new Set<string>();
+    const waiting = files.entries();
+    const work = async () => {
+        for (const [index, file] of waiting) {
+            console.log(`start ${file}`);
+            const path = join(shared, `${index}.log`);
+            // One descriptor for both streams keeps their order.
+            const output = openSync(path, "a");
+            let end: string;
+            try {
+                const child = Bun.spawn(command(file), {
+                    cwd: E2E_ROOT,
+                    env: { ...env, [PORT_CLAIMS_ENV]: shared },
+                    stdin: "ignore",
+                    stdout: output,
+                    stderr: output,
+                });
+                const status = await child.exited;
+                end = `status ${status}`;
+                if (status !== 0) failed.add(file);
+            } catch (error) {
+                failed.add(file);
+                end = `not started: ${error instanceof Error ? error.message : String(error)}`;
+            } finally {
+                closeSync(output);
+            }
+            console.log(`${readFileSync(path, "utf8")}end ${file}, ${end}`);
+        }
+    };
+    try {
+        await Promise.all(Array.from({ length: jobs }, work));
+    } finally {
+        rmSync(shared, { recursive: true, force: true });
+    }
+    return files.filter((file) => failed.has(file));
+}
+
 async function main(): Promise<number> {
     const args = parseArgs(Bun.argv.slice(2));
-    const files = selectedTestFiles(args.mode, args.part);
-    console.log(`Running ${files.length} selected test files`);
-    const command = [
-        process.execPath,
-        "test",
-        "--timeout",
-        String(args.timeoutMs),
-        ...(args.maxConcurrency === null ? [] : [`--max-concurrency=${args.maxConcurrency}`]),
-        ...files,
-    ];
-    const child = Bun.spawn(command, {
-        cwd: resolve(E2E_ROOT),
-        env: { ...process.env, EIDNARA_E2E_MODE: args.mode },
-        stdin: "inherit",
-        stdout: "inherit",
-        stderr: "inherit",
-    });
-    return await child.exited;
+    const files = startOrder(selectedTestFiles(args.mode, args.part));
+    console.log(`Running ${files.length} selected test files, ${args.jobs} at once`);
+    const failed = await runEach(
+        files,
+        args.jobs,
+        (file) => [
+            process.execPath,
+            "test",
+            "--timeout",
+            String(args.timeoutMs),
+            ...(args.maxConcurrency === null ? [] : [`--max-concurrency=${args.maxConcurrency}`]),
+            file,
+        ],
+        { ...process.env, EIDNARA_E2E_MODE: args.mode },
+    );
+    if (failed.length > 0) console.error(`failed test files: ${failed.join(", ")}`);
+    return failed.length > 0 ? 1 : 0;
 }
 
 if (import.meta.main) {

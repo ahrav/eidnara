@@ -92,7 +92,7 @@ describe("README search claim", () => {
 
     test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
         expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
-            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
+            "a second clone, a second worktree (`git worktree add`), a submodule. Within one data root no command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
         );
     });
 
@@ -153,10 +153,14 @@ describe("README kept-text claim", () => {
         );
     });
 
-    test("says what a correction replaces and keeps, directly behind the sentences on a stale rule stated again and on where it is named", () => {
-        expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            "stating it again can store it as a new rule. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
-        );
+    test("says what a correction replaces and keeps, behind the sentences on a stale rule stated again and on where it is named", () => {
+        const scope = bullet(read("README.md"), "Scope and lifetime");
+        const replaced =
+            "The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing, unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is kept for search and its session is not told. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that says so. ";
+        expect(scope).toContain(replaced);
+        const [ahead, behind] = scope.split(replaced);
+        expect(ahead).toContain(" list 5500 -- --all`. A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. ");
+        expect(behind).toContain("The text of a replaced rule stays in the store. Where memory reads a statement of yours late");
     });
 
     test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {
