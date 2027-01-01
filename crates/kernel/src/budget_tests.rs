@@ -255,17 +255,47 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// A maintenance pass shortens the writer's busy wait for its own truncating checkpoint alone, so that a request's
-/// checkpoint behind it waits the store's time for a reader.
+/// A maintenance pass waits for a reader at its truncating checkpoint no longer than its own 25 ms, and puts the
+/// writer's wait back as it found it, behind a checkpoint that was held back and behind one that ran. The reader
+/// here goes a second behind the start of the pass's try: the try is held back and leaves the log, where a try on the
+/// writer's own wait of four seconds would have waited the reader out and emptied it.
+#[cfg(feature = "test-support")]
 #[test]
-fn a_maintenance_pass_restores_the_writer_timeout_behind_its_truncation() {
+fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
-    let timeout = busy_timeout(&store.writer.lock().unwrap());
+    let timeout = Duration::from_secs(4);
+    store.writer.lock().unwrap().busy_timeout(timeout).unwrap();
+    let reader = Connection::open(&store.db_path).unwrap();
+    let rows = "BEGIN; SELECT COUNT(*) FROM commit_log";
+    reader.execute_batch(rows).unwrap();
+    let (mut reader, gone) = (Some(reader), Arc::new(AtomicBool::new(false)));
+    let went = Arc::clone(&gone);
+    store.on_storage_step_for_test(crate::ArtifactStorageStep::LogTruncate, move || {
+        if let Some(reader) = reader.take() {
+            let went = Arc::clone(&went);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(1));
+                drop(reader);
+                went.store(true, Ordering::Release);
+            });
+        }
+        None
+    });
+    let log = || {
+        fs::metadata(suffix_path(&store.db_path, "-wal"))
+            .unwrap()
+            .len()
+    };
+    let writers = || busy_timeout(&store.writer.lock().unwrap());
     store.run_staging_maintenance(0).unwrap();
-    let log = fs::metadata(suffix_path(&store.db_path, "-wal")).unwrap();
-    assert_eq!(log.len(), 0, "the pass ran its checkpoint");
-    assert_eq!(busy_timeout(&store.writer.lock().unwrap()), timeout);
+    assert!(log() > 0, "the pass waited the reader out");
+    assert_eq!(writers(), 4_000);
+    while !gone.load(Ordering::Acquire) {
+        std::thread::sleep(WRITER_ACQUIRE_POLL);
+    }
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!((log(), writers()), (0, 4_000));
 }
 
 #[test]

@@ -193,10 +193,11 @@ impl KernelStore {
         Ok(deleted)
     }
 
-    /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC. Behind them, also where the
-    /// artifact GC failed but met no wrong bytes in the store, it tries once the truncation of the log that the store
-    /// owes ([`Self::owe_log_truncation`]), holding the writer for a reader no longer than 25 ms; a try that fails or is
-    /// held back fails no call, and the next call tries again.
+    /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC. Behind them it tries once the
+    /// truncation of the log that the store owes ([`Self::owe_log_truncation`]), holding the writer for a reader no
+    /// longer than 25 ms, by the rule that stands at the head of the function behind this one: only where every step
+    /// of the call answered and the artifact GC counted no failed candidate. A try that fails or is held back fails no
+    /// call, and the next call tries again.
     ///
     /// Staging changes commit before artifact GC acquires the writer. A later artifact-GC failure
     /// does not roll back already committed staging maintenance.
@@ -216,6 +217,19 @@ impl KernelStore {
         self.run_staging_maintenance_inner(now, None, GcFaults::default())
     }
 
+    /// The rule of the owed truncation. An overwrite is not done while its earlier bytes can still stand in the log:
+    /// the truncation stays owed until a truncating checkpoint was held back by no one and the file under the log's
+    /// name in the held root was synced and found empty ([`Self::checkpoint_truncate`]). And no read, no sync and no
+    /// digest that fails passes in silence: the try runs only behind a call in which every step answered and the
+    /// walk counted no failed candidate, since a checkpoint copies the log into the store's file without reading it,
+    /// whatever a step that failed had met there. The failure is the call's answer or its count, the truncation
+    /// stays owed, and the next call tries. So a step that fails at every call keeps the try away for as long as it
+    /// fails.
+    ///
+    /// The rule sees what this call's own steps answered. It does not see a page that no step read, a read of
+    /// another call or thread, an entry of the log's name that alone was replaced inside the held root, or the two
+    /// answers that the walk takes for none by its own design: a refused removal of owed reservations in a pass with
+    /// no candidate, and a replay checkpoint that stands above the tip.
     fn run_staging_maintenance_inner(
         &self,
         now: i64,
@@ -234,15 +248,11 @@ impl KernelStore {
         // Artifact reclamation acquires the writer itself, so the staging transaction
         // commits and releases the writer before the sweep begins.
         drop(writer);
-        let wrong_bytes = crate::pooled::corrupt_class_errors();
-        let artifact_gc = self.run_artifact_gc(now, hook, faults);
-        // Also behind a walk that failed, which a fault of the artifact store can make of every pass, but not behind one
-        // whose read met wrong bytes: the checkpoint would move them from the log into the store's file.
-        if crate::pooled::corrupt_class_errors() == wrong_bytes {
+        let artifact_gc = self.run_artifact_gc(now, hook, faults)?;
+        self.reconcile_artifact_usage();
+        if artifact_gc.failed_candidates == 0 {
             self.pay_owed_truncation();
         }
-        let artifact_gc = artifact_gc?;
-        self.reconcile_artifact_usage();
         Ok(StagingMaintenanceResult {
             abandoned_runs,
             deleted_runs,

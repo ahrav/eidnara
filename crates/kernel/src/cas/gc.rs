@@ -338,6 +338,11 @@ impl KernelStore {
         now: i64,
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
+        // A stored digest that is no artifact digest names no object. It counts as a candidate that failed, so that it
+        // does not pass in silence: the maintenance then tries no owed truncation (`run_staging_maintenance`).
+        if !is_artifact_digest(&candidate.digest) {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
         let mut writer = match candidate.asked_until {
             Some(deadline) => self.lock_writer_within(&AcquireLimit::until(deadline))?,
             None => self.lock_writer()?,
@@ -494,7 +499,6 @@ impl KernelStore {
             .map_err(crate::map_sqlite_to_io)?;
         Ok(digests
             .into_iter()
-            .filter(|digest| is_artifact_digest(digest))
             .map(|digest| Candidate {
                 digest,
                 modified_at: None,
