@@ -996,8 +996,8 @@ fn the_counts_are_of_the_runs_own_records() {
 
 /// The stored report was written ahead of the word `ruled`, and a run with ruled probes has it with their sentences
 /// behind the counts. Rejects a reader that takes one of the two forms alone, a ruled probe that a count or the gate's
-/// object holds or that counts as not run, a list or a number that is not the records' own, and a sentence that stands
-/// with no probe of its word or names one of another.
+/// object holds or that counts as not run, a list or a number that is not the records' own, a sentence that stands
+/// with no probe of its word or names one of another, and a name that enters the report with its line end or its bar.
 #[test]
 fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
     let report = |ruled: &[(&str, &str)]| {
@@ -1062,6 +1062,17 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
         report(&both),
         format!("\nFor 1 rows {settled} {served}\n\nIn 1.1, 3.1 and 4.1 {stays}\n")
     );
+    // A record's name for a probe stands on the sentence's line and ends no cell, as each text of a run's files does.
+    let text = text_of(|run| {
+        let ruled = ProbeReport::Ruled(IsolationRuling::Served);
+        let probes = &mut run.isolation[2].probes;
+        probes.insert("2.9 |\n## later".to_string(), ruled);
+    });
+    let served = "In 2.9 \\| ## later a party outside the case is served a text.";
+    assert_eq!(
+        under(&text, "### Isolation cases").last(),
+        Some(&&*format!("For 1 rows {settled} {served}"))
+    );
 }
 
 /// Rejects an object from the fixture daemon alone, and one that leaves out why there is none.
@@ -1097,6 +1108,13 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         run.isolation[0].probes.remove("1.1");
     });
     assert_eq!(left_out, [case_1(&["build", "fixture"], &["1.1"])]);
+    // A `ruled` report of the fixture daemon stands in for that probe no more than its registered one does.
+    let ruled = causes_of(|run| {
+        run.isolation[0].probes.remove("1.1");
+        let told = ProbeReport::Ruled(IsolationRuling::Told);
+        run.isolation[1].probes.insert("1.1".to_string(), told);
+    });
+    assert_eq!(ruled, left_out);
     let empty = causes_of(|run| run.isolation[4].probes.clear());
     assert_eq!(empty.len(), 1);
     let no_records = causes_of(|run| run.isolation.clear());
