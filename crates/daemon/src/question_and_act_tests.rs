@@ -1338,13 +1338,15 @@ async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_qu
 
 /// A descent's prior conversation is made by another project's first pass, with a history segment, between the descent's
 /// question and its copy: a prior that had no row, and one that this process held proven for the descent's own project
-/// until its delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It rejects
-/// a copy that carries the count for a person's route alone, and one that carries none where the prior was proven at the
-/// question.
+/// until its delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It is so
+/// too where the first row of another session overtakes the first copy and the prior is made behind the question that
+/// follows, ahead of the second copy. It rejects a copy that carries the count for a person's route alone, one that
+/// carries none where the prior was proven at the question, and a count that is read behind the questions of a retry.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_made() {
     const MAKING: u16 = 7;
-    for is_own_at_the_question in [false, true] {
+    for (is_own_at_the_question, behind_a_retry) in [(false, false), (true, false), (false, true)] {
+        let case = format!("own: {is_own_at_the_question}, behind a retry: {behind_a_retry}");
         let (handler, store, _dir, root) = two_projects_of_one_id();
         bind_ses(&handler, MAKING, &root);
         if is_own_at_the_question {
@@ -1353,7 +1355,7 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
         let (beside, stored) = (Arc::clone(&handler), Arc::clone(&store));
         let behind = Arc::new(Mutex::new(None));
         let saw = Arc::clone(&behind);
-        leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        let made = move || {
             let made = std::thread::spawn(move || {
                 let runtime = a_runtime();
                 if is_own_at_the_question {
@@ -1367,15 +1369,22 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
             let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
             stored.append_history_segments("ses", &segments).unwrap();
             *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
-        });
+        };
+        if behind_a_retry {
+            let core = Arc::clone(&handler.core);
+            let (overtaken, at) = (Arc::clone(&store), root.clone());
+            leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+                row_of_another_session(&overtaken, &at, 0);
+                leave_at(&core, ASKED, made);
+            });
+        } else {
+            leave_at(&handler, AHEAD_OF_THE_COPY, made);
+        }
         let answer = answer_on(&handler, OTHERS_FORK, descent_from_ses()).await;
-        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{is_own_at_the_question}");
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
         passes_settled(&handler).await;
         let behind = behind.lock().unwrap().take().expect("the hook ran");
-        assert!(
-            rows_of_each_table(&store) == behind,
-            "{is_own_at_the_question}"
-        );
+        assert!(rows_of_each_table(&store) == behind, "{case}");
         let (_, segments, roots) = rows_of(&store, "ses");
         assert_eq!((segments, roots), (1, root_values(&root, &[])));
     }
