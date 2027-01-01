@@ -60911,8 +60911,9 @@ mod tests {
     /// The three ends of a run that is retired while its model works, each under the words and the class that say it. A
     /// stop of
     /// the request that waited ends a wrapup's run, which has a fence of its caller, and a run that has none. A run whose
-    /// session has had no route for the bound ends as that. It rejects an end that reads the fence ahead of the stop, and
-    /// a stop under the words of the bound.
+    /// session has had no route for the bound ends as that, also where a stop comes while the runner is still asked to
+    /// cancel it. It rejects an end that reads the fence ahead of the stop, a stop under the words of the bound, and an
+    /// end that a later stop renames.
     #[tokio::test(flavor = "current_thread")]
     async fn a_retired_run_tells_a_stop_and_the_bound_of_its_routes_apart() {
         use memory_store::summarizer_timeline::{AbandonClass, FiringOutcome};
@@ -60944,10 +60945,17 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, dir) = held_firing(&producer).await;
         open_route(&handler, &dir, 8, ("daemon-test", "another"));
+        producer.block_cancel.store(true, Ordering::SeqCst);
         tokio::time::pause();
         handler.unbind_route(test_route(7));
         pass(history_summarizer::ROUTELESS_RUN_BOUND).await;
         tokio::time::resume();
+        let is_asked = || !producer.cancels.lock().unwrap().is_empty();
+        FullWindow::until("the cancel of the bound", is_asked).await;
+        let live = &handler.live_history_summarizer_sessions;
+        live.lock().unwrap()["ses"].stopped.cancel();
+        producer.block_cancel.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
         join_transform_firing(&handler).await;
         let routeless =
             "publish: caller publication fence rejected: the session has had no route for 120s";

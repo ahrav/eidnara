@@ -2559,10 +2559,11 @@ where
     P: HistorySummarizerProducerDriver + ?Sized,
 {
     let (store, session_id) = (request.store, request.session_id);
+    // Read ahead of the cancel: a stop that comes while the runner is asked renames no end that came first.
+    let refusal = retirement_refusal(request);
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
     live_run.lock().await.take_if(|_| cancelled.is_ok());
-    let refusal = retirement_refusal(request);
     if request.publication_fence.is_none() && !cancellation_confirmed_stopped(&cancelled) {
         close_and_log(producer, session_id).await;
         return refusal.into();
