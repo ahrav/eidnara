@@ -1358,6 +1358,11 @@ impl SearchLifecycleOwner {
             return blocked(closed);
         }
         if completed && selection.holds_operation(&intent) {
+            // A family of a history that a restore took back is told by the store's own log, ahead of the family's
+            // checks, which read such a family as damaged where no earlier open of the store is left to compare.
+            if selection.selected_of_a_history_taken_back(&self.kernel, &budget) {
+                return SliceOutcome::Rebuild(Cause::KernelRestored);
+            }
             // The family was reopened and revalidated when this owner first held it; a later slice judges it on its coverage and kernel without reopening it.
             return match selection.check_selected(&self.kernel, self.admission.gate(), &budget) {
                 Ok(()) => {
@@ -1404,7 +1409,13 @@ impl SearchLifecycleOwner {
                 failure.reconcile(selection, &budget).err(),
             )),
             Err(RecoveryFailure::Blocked(error)) if completed => {
-                refused(selection, &error, &identity)
+                // A family that a new owner could not reopen is asked too: behind a restore that was made while no
+                // daemon ran, its prefix contradicts the store's census, which alone would read as damage.
+                if selection.selected_of_a_history_taken_back(&self.kernel, &budget) {
+                    SliceOutcome::Rebuild(Cause::KernelRestored)
+                } else {
+                    refused(selection, &error, &identity)
+                }
             }
             Err(RecoveryFailure::Blocked(error)) => SliceOutcome::Blocked(error.to_string()),
         }

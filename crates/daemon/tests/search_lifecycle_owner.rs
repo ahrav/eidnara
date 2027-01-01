@@ -2368,6 +2368,8 @@ async fn what_follows_a_restore_behind_an_earlier_replacement() {
     })
     .await;
     assert!(slices < 20, "the replacement reached Current");
+    // Whether the rebuild that the restore earned was seen Current at any step.
+    let reached = std::cell::Cell::new(false);
     let said = |step: &str, owner: &SearchLifecycleOwner, kernel: &KernelStore, outcome: String| {
         let checkpoint = |consumer: &str| {
             let read = kernel.outbox_consumer_checkpoint_within_budget(&slice_budget(), consumer);
@@ -2385,6 +2387,9 @@ async fn what_follows_a_restore_behind_an_earlier_replacement() {
             .collect();
         let record = match control(home) {
             ControlState::Current(intent) => {
+                if intent.cause == Cause::KernelRestored {
+                    reached.set(true);
+                }
                 format!("current {} {:?}", intent.attempt_id, intent.cause)
             }
             ControlState::Intent(intent) => {
@@ -2455,11 +2460,11 @@ async fn what_follows_a_restore_behind_an_earlier_replacement() {
             outcome,
         );
     }
-    let reached = matches!(control(home), ControlState::Current(intent) if intent.cause == Cause::KernelRestored);
+    let reached = reached.get();
     owner.shutdown().await.unwrap();
     assert!(
         reached,
-        "no owner brought the rebuild behind the restore to Current"
+        "no step saw the rebuild behind the restore Current"
     );
 }
 

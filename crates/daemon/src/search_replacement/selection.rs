@@ -383,6 +383,36 @@ impl SearchSelection {
         Some(certificate.seed.identity())
     }
 
+    /// Whether the selected family was built from a history of `kernel`'s store that a restore took back: its
+    /// certificate names the store's incarnation, and its snapshot or its checkpoint is a commit number that the
+    /// store's history does not hold. The store tells this behind a restart too, where no commit-read incarnation of
+    /// an earlier open is left to compare. A certificate or a store that cannot be read answers `false`.
+    pub fn selected_of_a_history_taken_back(
+        &self,
+        kernel: &KernelStore,
+        budget: &EvalBudget,
+    ) -> bool {
+        let read = || {
+            let store = GenerationStore::open(Some(&self.data_home)).ok()?;
+            let CurrentProfile::Current(digest) = store.read_search_current().ok()? else {
+                return None;
+            };
+            let bytes = certificate_bytes(&self.family_home(&digest).ok()?).ok()?;
+            let certificate: Bootstrap = serde_json::from_slice(&bytes).ok()?;
+            let consumer = &certificate.intent.consumer.consumer_id;
+            let tip = kernel
+                .capture_consumer_tip_within_budget(budget, consumer)
+                .ok()?;
+            let seed = &certificate.seed;
+            Some(
+                tip.database_incarnation_id == seed.kernel_incarnation_id
+                    && !(tip.holds(seed.snapshot_commit_seq)
+                        && tip.holds(seed.checkpoint_commit_seq)),
+            )
+        };
+        read().unwrap_or(false)
+    }
+
     pub fn selected_quarantined(&self) -> bool {
         self.selected
             .load()
@@ -506,18 +536,42 @@ impl SearchSelection {
             return Err(BuildError::Invalid("old selection differs from intent"));
         }
         let prior = self.predecessor(&intent)?;
-        if let Some(retiring) = prior.as_ref().and_then(|prior| prior.retiring.as_ref())
-            && (candidate
-                .owner
-                .kernel
-                .outbox_consumer_checkpoint_within_budget(budget, &retiring.consumer.consumer_id)?
-                .is_some()
-                || self
-                    .family_home(&retiring.seed.stage_manifest().digest())?
-                    .join(CERTIFICATE)
-                    .try_exists()?)
-        {
-            return Err(kernel::KernelError::ConsumerPending.into());
+        if let Some(retiring) = prior.as_ref().and_then(|prior| prior.retiring.as_ref()) {
+            let kernel = &candidate.owner.kernel;
+            let consumer = &retiring.consumer.consumer_id;
+            let checkpoint = kernel.outbox_consumer_checkpoint_within_budget(budget, consumer)?;
+            let stands = self
+                .family_home(&retiring.seed.stage_manifest().digest())?
+                .join(CERTIFICATE)
+                .try_exists()?;
+            match checkpoint {
+                // The family that this consumer read for is gone, and its row is one that the restore brought back: the
+                // history that retired it was taken back with that retirement. The restore is the proof, as it is for
+                // the old consumer's retirement, and the row is retired through what it read.
+                Some(read_through)
+                    if !stands
+                        && intent.cause == crate::projection_lifecycle::Cause::KernelRestored =>
+                {
+                    let recorded_at = wall_ms()?;
+                    kernel.commit_within_budget(
+                        budget,
+                        kernel::CommitIntent {
+                            producer: "search-retirement".to_owned(),
+                            operation_key: format!("restored:{}:{consumer}", intent.attempt_id),
+                            request_digest: candidate.staged.digest.clone(),
+                            actor: "daemon".to_owned(),
+                            cause: "consumer of a retired family, brought back by a restore"
+                                .to_owned(),
+                        },
+                        |envelope| {
+                            envelope.retire_outbox_consumer(consumer, read_through, recorded_at)?;
+                            Ok(String::new())
+                        },
+                    )?;
+                }
+                None if !stands => {}
+                _ => return Err(kernel::KernelError::ConsumerPending.into()),
+            }
         }
         let certificate = Bootstrap {
             schema: 2,

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::claims::materialize;
 use super::delete::delete;
-use super::projection::{self, FAMILIES};
+use super::projection::{self, FAMILIES, SEEDS};
 use super::route::write;
 use super::scene::*;
 use super::support::data_files::scan;
@@ -124,11 +124,10 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
 
     store.restore(&taken).unwrap();
     line(&daemon, "delete: store restored", None, &text);
-    assert!(daemon.tip() < snapshot);
     let below = write(&daemon, "delete", vec![delete()]).await;
     line(
         &daemon,
-        "delete: asked below the snapshot's number",
+        "delete: asked behind the restore",
         Some(&below),
         &text,
     );
@@ -139,7 +138,7 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
     let reached = write(&daemon, "delete", vec![delete()]).await;
     let stands = line(
         &daemon,
-        "delete: asked at the snapshot's number",
+        "delete: asked with the tip at or above the snapshot's number",
         Some(&reached),
         &text,
     );
@@ -148,6 +147,39 @@ async fn a_delete_stays_pending_beside_a_family_of_a_history_that_a_restore_took
         "{stands:?}"
     );
     assert_eq!(reached["erase"], pending("search_projection"), "{stands:?}");
+
+    // The rebuild that the restore earns, by the lifecycle's own loop with the claim consumer run ahead of each slice as
+    // the daemon's loop runs it, and the same request repeated behind each slice: `done` comes, and not while a file of
+    // a projection holds the text.
+    let mut answers = Vec::new();
+    for slice in 1..=8 {
+        materialize(&store);
+        daemon.hold_slice(|_| Some(())).await;
+        let repeated = write(&daemon, "delete", vec![delete()]).await;
+        let step = format!("delete: repeated behind slice {slice} of the lifecycle's loop");
+        let stands = line(&daemon, &step, Some(&repeated), &text);
+        let projected = (stands.iter())
+            .filter(|place| place.starts_with(FAMILIES) || place.starts_with(SEEDS))
+            .count();
+        answers.push((repeated["erase"].clone(), projected));
+        if repeated["erase"] == done() {
+            break;
+        }
+    }
+    let (last, projected) = answers.last().unwrap();
+    assert_eq!((last, *projected), (&done(), 0), "{answers:?}");
+    let held_back =
+        (answers.iter()).all(|(answer, projected)| *answer != done() || *projected == 0);
+    assert!(held_back, "{answers:?}");
+    // What `done` leaves: the artifact that the history which the restore took back published from the text, which
+    // no row of the restored store names. The store's maintenance takes such a file an hour behind its last change.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let later = i64::try_from(now.unwrap().as_millis()).unwrap() + 2 * 60 * 60 * 1000;
+    let maintained = store
+        .run_staging_maintenance(later)
+        .map(|result| result.artifact_gc);
+    eprintln!("h491 | delete: the store's maintenance two hours on | {maintained:?}");
+    line(&daemon, "delete: behind that maintenance", None, &text);
     daemon.shutdown().await;
 }
 
@@ -177,11 +209,10 @@ async fn an_erase_stays_pending_beside_a_family_of_a_history_that_a_restore_took
 
     store.restore(&taken).unwrap();
     line(&daemon, "erase: store restored", None, &text);
-    assert!(daemon.tip() < snapshot);
     let below = write(&daemon, "erase", vec![erase("note")]).await;
     line(
         &daemon,
-        "erase: asked below the snapshot's number",
+        "erase: asked behind the restore",
         Some(&below),
         &text,
     );
@@ -193,7 +224,8 @@ async fn an_erase_stays_pending_beside_a_family_of_a_history_that_a_restore_took
     for repeat in 1..=4 {
         materialize(&store);
         let reached = write(&daemon, "erase", vec![erase("note")]).await;
-        let step = format!("erase: asked at the snapshot's number, repeat {repeat}");
+        let step =
+            format!("erase: asked with the tip at or above the snapshot's number, repeat {repeat}");
         let stands = line(&daemon, &step, Some(&reached), &text);
         asked.push((reached["erase"].clone(), stands));
     }
@@ -204,6 +236,30 @@ async fn an_erase_stays_pending_beside_a_family_of_a_history_that_a_restore_took
         );
         assert_eq!(answer, pending("search_projection"), "{stands:?}");
     }
+
+    // The rebuild that the restore earns, as in the test above, and the same erase repeated behind each slice: `done`
+    // comes, and not while a file of a projection holds the text.
+    let mut answers = Vec::new();
+    for slice in 1..=8 {
+        materialize(&store);
+        daemon.hold_slice(|_| Some(())).await;
+        materialize(&store);
+        let repeated = write(&daemon, "erase", vec![erase("note")]).await;
+        let step = format!("erase: repeated behind slice {slice} of the lifecycle's loop");
+        let stands = line(&daemon, &step, Some(&repeated), &text);
+        let projected = (stands.iter())
+            .filter(|place| place.starts_with(FAMILIES) || place.starts_with(SEEDS))
+            .count();
+        answers.push((repeated["erase"].clone(), projected));
+        if repeated["erase"] == done() {
+            break;
+        }
+    }
+    let (last, projected) = answers.last().unwrap();
+    assert_eq!((last, *projected), (&done(), 0), "{answers:?}");
+    let held_back =
+        (answers.iter()).all(|(answer, projected)| *answer != done() || *projected == 0);
+    assert!(held_back, "{answers:?}");
     daemon.shutdown().await;
 }
 

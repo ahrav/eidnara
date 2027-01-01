@@ -17,11 +17,13 @@ pub(crate) fn built_from(
     commit_seq: i64,
 ) -> std::io::Result<bool> {
     // A certificate speaks for the directory it names alone. A snapshot past the store's tip is of a history that a
-    // restore took back.
+    // restore took back, and so is one whose number the store's own history does not hold: the restore took the number
+    // back with its commit, and no later commit uses it.
     let certified = |home: &Path, seed: Option<SeedVerification>| {
         seed.is_some_and(|seed| {
             seed.kernel_incarnation_id == kernel.database_incarnation_id
                 && (commit_seq..=kernel.target.through_commit).contains(&seed.snapshot_commit_seq)
+                && kernel.holds(seed.snapshot_commit_seq)
                 && home.ends_with(seed.stage_manifest().digest())
         })
     };

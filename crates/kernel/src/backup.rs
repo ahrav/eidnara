@@ -25,7 +25,7 @@ use super::durable_fs::{
     open_secure_directory, publish_noreplace_locked, temp_name as durable_temp_name,
     write_and_sync,
 };
-use super::envelope::check_fence;
+use super::envelope::{CommitIntent, check_fence, commit_with_writer};
 use crate::current_time_ms;
 
 use super::open::{
@@ -41,6 +41,9 @@ const BACKUP_CONTENTION_BACKOFF: std::time::Duration = std::time::Duration::from
 const DEFAULT_CAPTURE_PIN_LIFETIME_MS: i64 = 24 * 60 * 60 * 1_000;
 const BACKUP_PREFIX: &str = "kernel-backup-";
 const RESTORE_INFIX: &str = ".restore-";
+/// The producer of the commit that a restore appends to the store that it installs. Its operation key is
+/// `<the backup's tip>:<the displaced store's tip>`, both as decimal commit numbers. A caller cannot commit under it.
+pub const RESTORE_PRODUCER: &str = "eidnara-kernel/restore";
 const RESTORE_MARKER_PROTOCOL: &str = "eidnara-kernel-restore-marker-v1";
 /// Bound the marker read so invalid content cannot control allocation size.
 const RESTORE_MARKER_MAX_BYTES: u64 = 64 * 1024;
@@ -417,7 +420,9 @@ impl KernelStore {
         tx.commit().map_err(|_| KernelError::Io)
     }
 
-    /// Verifies and installs a backup, returning its captured commit sequence.
+    /// Verifies and installs a backup, returning its captured commit sequence. The installed store then holds one commit
+    /// more than the backup, the restore's own ([`RESTORE_PRODUCER`]), whose number stands above every number that the
+    /// displaced store had given out; [`crate::ConsumerTipSnapshot::holds`] tells which numbers the history holds.
     ///
     /// A backup that does not carry every purge this store has committed is refused as `InvalidRestore` before the live family is displaced: a purge is irreversible, and installing a history without its tombstone would let the purged bytes be ingested again. A backup whose live evidence references an artifact this store does not hold, or holds only as bytes that fail verification, is refused the same way, since it would publish references every read would then fail against.
     /// The checks run under the writer guard that purges and purge unlinks also hold, so neither can change the answer between the check and the displacement.
@@ -604,6 +609,7 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
             assert_purges_carried(&writer, &staged_contents.purged_digests)?;
             self.assert_artifacts_verified(&staged_contents.required_artifacts)?;
+            let given_out = sequences(&writer)?;
             let temporary = (0..=readers.len())
                 .map(|_| Connection::open_in_memory().map_err(|_| KernelError::Io))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -618,9 +624,9 @@ impl KernelStore {
             if let Some(callback) = hook.as_mut() {
                 callback(RestorePhase::Fenced);
             }
-            Ok((live_seq, temporary, recovery))
+            Ok((live_seq, given_out, temporary, recovery))
         })();
-        let (live_seq, mut temporary, recovery) = match fenced {
+        let (live_seq, given_out, mut temporary, recovery) = match fenced {
             Ok(fenced) => fenced,
             Err(error) => {
                 let _ = writer.execute_batch("ROLLBACK");
@@ -700,9 +706,13 @@ impl KernelStore {
                 // reads from pairing the displaced history's incarnation with the installed database.
                 self.restore_generation
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // The restore is the first commit of the history that follows, ahead of the marker's removal: a restore
+                // that could not name itself is rolled back by the marker at the next open.
+                let named = name_restore(&mut writer, self, source_seq, live_seq, &given_out);
                 // Behind the hand-over, because connections closed at an error let SQLite remove the
                 // installed `-wal`, and behind the generation, because the error must refuse old tokens.
-                let removed = remove_restore_marker(&self.db_path, &recovery.root);
+                let removed =
+                    named.and_then(|()| remove_restore_marker(&self.db_path, &recovery.root));
                 #[cfg(feature = "test-support")]
                 let removed = match fault {
                     Some(RestoreFault::MarkerRemoval) => removed.and(Err(KernelError::Io)),
@@ -1410,6 +1420,70 @@ struct RestoreMarker {
     database_path: Vec<u8>,
     recovery_directory: Vec<u8>,
     marker_digest: String,
+}
+
+/// The numbers that the `AUTOINCREMENT` tables of the store behind `conn` have given out, by table.
+fn sequences(conn: &Connection) -> Result<Vec<(String, i64)>, KernelError> {
+    let mut statement = conn
+        .prepare("SELECT name,seq FROM sqlite_sequence")
+        .map_err(|_| KernelError::Io)?;
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|_| KernelError::Io)?;
+    rows.collect::<Result<_, _>>().map_err(|_| KernelError::Io)
+}
+
+/// Names the restore in the store that it installed, on that store's writer. A restore takes the rows back and no
+/// number: each `AUTOINCREMENT` table of the installed store goes on above what the displaced store had `given_out`,
+/// so a commit number stands for one commit in every history of the store. The restore is then the first commit of
+/// the history that follows, under [`RESTORE_PRODUCER`], and its key names the backup's tip `source_seq` and the
+/// displaced tip `live_seq`: the numbers between the backup's tip and this commit are those that the restore took back.
+/// The commit holds no event, and a consumer whose checkpoint was the backup's tip stands at the commit behind it.
+fn name_restore(
+    writer: &mut Connection,
+    store: &KernelStore,
+    source_seq: i64,
+    live_seq: i64,
+    given_out: &[(String, i64)],
+) -> Result<(), KernelError> {
+    let raise = writer
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| KernelError::Io)?;
+    for (table, seq) in given_out {
+        raise
+            .execute(
+                "UPDATE sqlite_sequence SET seq=?2 WHERE name=?1 AND seq<?2",
+                params![table, seq],
+            )
+            .map_err(|_| KernelError::Io)?;
+        raise
+            .execute(
+                "INSERT INTO sqlite_sequence(name,seq) SELECT ?1,?2
+                 WHERE NOT EXISTS(SELECT 1 FROM sqlite_sequence WHERE name=?1)",
+                params![table, seq],
+            )
+            .map_err(|_| KernelError::Io)?;
+    }
+    raise.commit().map_err(|_| KernelError::Io)?;
+    let operation_key = format!("{source_seq}:{live_seq}");
+    let intent = CommitIntent {
+        producer: RESTORE_PRODUCER.to_owned(),
+        request_digest: format!("{:x}", Sha256::digest(operation_key.as_bytes())),
+        operation_key,
+        actor: "restore".to_owned(),
+        cause: "restore".to_owned(),
+    };
+    // The commit holds no event, so a consumer that stood at the backup's tip has passed it too.
+    let passed = |envelope: &mut crate::Envelope<'_>| {
+        let at_the_tip =
+            "UPDATE outbox_consumers SET checkpoint_commit_seq=?2 WHERE checkpoint_commit_seq=?1";
+        let commit_seq = envelope.commit_seq();
+        (envelope.tx)
+            .execute(at_the_tip, params![source_seq, commit_seq])
+            .map_err(|_| KernelError::Io)?;
+        Ok(String::new())
+    };
+    commit_with_writer(writer, store, intent, passed, || Ok(())).map(|_| ())
 }
 
 fn path_bytes(path: &Path) -> Vec<u8> {

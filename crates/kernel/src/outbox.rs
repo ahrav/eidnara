@@ -20,6 +20,67 @@ pub struct ConsumerTipSnapshot {
     pub database_incarnation_id: String,
     /// `None` when the consumer is unregistered.
     pub consumer_checkpoint: Option<i64>,
+    /// The restores that the history holds, the newest first. A restore cannot fall between this read and the tip's:
+    /// it swaps the connections while it holds every reader.
+    pub restores: Vec<RestorePoint>,
+}
+
+/// One restore of the store, as the commit that it appended names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestorePoint {
+    /// The tip of the backup that the restore installed.
+    pub restored_through: i64,
+    /// The restore's own commit, which stands above every number that the displaced store had given out.
+    pub commit_seq: i64,
+}
+
+/// The most restores that a snapshot reads, the newest first. A store that was restored more often tells the newest.
+const RESTORES_READ: usize = 64;
+
+impl ConsumerTipSnapshot {
+    /// Whether the history that this snapshot read holds a commit of the number `commit_seq`: one at or below the tip
+    /// that stands in no stretch of numbers that a restore took back. A derived file whose snapshot or checkpoint is no
+    /// such number was built from another history of the store.
+    pub fn holds(&self, commit_seq: i64) -> bool {
+        let taken_back = |restore: &RestorePoint| {
+            restore.restored_through < commit_seq && commit_seq < restore.commit_seq
+        };
+        (0..=self.target.through_commit).contains(&commit_seq)
+            && !self.restores.iter().any(taken_back)
+    }
+}
+
+/// The restores that the history behind `reader` holds, the newest first, at most [`RESTORES_READ`]. A commit under
+/// the restore's producer whose key does not read as two numbers was written by no restore and names none.
+pub(crate) fn restore_points(
+    reader: &rusqlite::Connection,
+) -> Result<Vec<RestorePoint>, KernelError> {
+    let mut statement = reader
+        .prepare_cached(
+            "SELECT commit_seq,operation_key FROM commit_log WHERE producer=?1
+             ORDER BY commit_seq DESC LIMIT ?2",
+        )
+        .map_err(map_sqlite)?;
+    let rows = statement
+        .query_map(
+            rusqlite::params![crate::backup::RESTORE_PRODUCER, RESTORES_READ as i64],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .map_err(map_sqlite)?;
+    let mut restores = Vec::new();
+    for row in rows {
+        let (commit_seq, key) = row.map_err(map_sqlite)?;
+        let restored_through = key
+            .split_once(':')
+            .and_then(|(through, _)| through.parse().ok());
+        if let Some(restored_through) = restored_through {
+            restores.push(RestorePoint {
+                restored_through,
+                commit_seq,
+            });
+        }
+    }
+    Ok(restores)
 }
 
 /// Result of pruning rows through the minimum consumer checkpoint.
@@ -639,6 +700,7 @@ impl KernelStore {
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .map_err(map_sqlite)?;
+            let restores = restore_points(&reader)?;
             let snapshot = ConsumerTipSnapshot {
                 target: CommitReadTarget {
                     through_commit,
@@ -646,6 +708,7 @@ impl KernelStore {
                 },
                 database_incarnation_id: checked_database_incarnation_id(database_incarnation_id)?,
                 consumer_checkpoint,
+                restores,
             };
             self.record_acknowledged(through_commit)?;
             limit.check()?;

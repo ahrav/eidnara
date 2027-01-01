@@ -64,6 +64,7 @@ pub use anchor_write::{
     ANCHOR_INSERT_KIND, AnchorSpec, AnchorValidationError, AnchorValue, AnchorWriteOutcome,
     validate_anchor, validate_anchor_row,
 };
+pub use backup::RESTORE_PRODUCER;
 #[cfg(all(target_os = "linux", feature = "test-support"))]
 pub use backup::filesystem_is_unsafe_for_test;
 #[cfg(all(target_os = "macos", feature = "test-support"))]
@@ -144,7 +145,9 @@ pub use open::{ClassificationChange, OpenPhase};
 pub use open::{
     KernelError, KernelStore, kernel_baseline_digest, reads_within, store_refused_by_its_record,
 };
-pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
+pub use outbox::{
+    ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult, RestorePoint,
+};
 pub use redaction::is_clean_identity;
 pub use retention::{
     STAGING_DELETE_BATCH_RUNS, STAGING_RETENTION_MS, StagingMaintenanceResult, StagingTerminalState,
