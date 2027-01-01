@@ -6,7 +6,16 @@ import {
 } from "../opencode-runner/spawn";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
-import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
+import {
+    AWS_ENV,
+    CREDENTIALS,
+    chosen,
+    MODEL,
+    MODEL_REF,
+    type Peers,
+    peerDiagnostics,
+    type SessionSettings,
+} from "./scenario";
 
 interface OpencodeClient {
     session: {
@@ -61,7 +70,7 @@ export async function opencodeTalk(
 }
 
 /**
- * Starts OpenCode in the window and with the thresholds at which the turns of `laterSession` fold a session, as `piTalk`
+ * Starts OpenCode in the window and with the thresholds at which the turns of `foldSession` fold a session, as `piTalk`
  * starts Pi.
  */
 export function spawnFoldingOpencode(
@@ -69,10 +78,10 @@ export function spawnFoldingOpencode(
     env: IsolatedEnv,
     host: HermeticHostStack,
     {
-        eidnaraConfig,
+        settings,
         extraEnv,
         openCodeConfigExtra,
-    }: Pick<SpawnOptions, "eidnaraConfig" | "extraEnv" | "openCodeConfigExtra"> = {},
+    }: { settings?: SessionSettings } & Pick<SpawnOptions, "extraEnv" | "openCodeConfigExtra"> = {},
 ): Promise<SpawnedOpencode> {
     const { live, sentinel } = peers;
     return spawnOpencode({
@@ -91,7 +100,7 @@ export function spawnFoldingOpencode(
             protected_tags: 1,
             history_summarizer: { model: MODEL_REF },
             memory: { auto_capture: true, auto_search: { enabled: false } },
-            ...eidnaraConfig,
+            ...chosen(settings),
         },
         extraEnv: { ...AWS_ENV, ...extraEnv },
         openCodeConfigExtra,

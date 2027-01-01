@@ -303,11 +303,6 @@ const BALLAST = "ballast words ".repeat(400);
 /** A fold of these sessions is there within two or three requests behind the one that starts it. */
 const MAX_REQUESTS_BEHIND = 8;
 
-interface FoldOptions {
-    /** `false` where the caller holds the reading for memory back until the fold is done. */
-    readonly waitsForMemory?: boolean;
-}
-
 export interface LaterSession {
     readonly first: CapturedBedrockRequest;
     /** Each request of the session for an answer. */
@@ -321,16 +316,13 @@ export interface LaterSession {
  * requests have used the fold. It throws where no fold was reached: then nothing was read of the requests behind
  * one, and that is no pass.
  */
-export async function laterSession(
-    talk: Talk,
-    { waitsForMemory = true }: FoldOptions = {},
-): Promise<LaterSession> {
+export async function laterSession(talk: Talk): Promise<LaterSession> {
     const sessionId = await talk.open();
     // An earlier session on the same peer was asked the same.
     const earlier = new Set(talk.peer.requests);
     talk.peer.conversationInputTokens = 3_000;
     const first = await ask(talk, "What is left to do here?");
-    const behindFold = await fold(talk, sessionId, { waitsForMemory });
+    const behindFold = await foldAndRead(talk, sessionId);
     const requests = requestsFor(talk.peer).filter((request) => !earlier.has(request));
     return { first, requests, behindFold };
 }
@@ -354,10 +346,12 @@ export async function correctedSession(
     talk.peer.conversationInputTokens = 3_000;
     const sessionId = await stateIn(talk, [CORRECTED]);
     await inMemory(talk, sessionId, CORRECTED);
-    let [, folded] = await fold(talk, sessionId);
+    let [, folded] = await foldAndRead(talk, sessionId);
     const stands = () => folded && standingRules(folded).includes(shownAs(CORRECTED));
-    for (let looks = 1; looks < MAX_LOOKS && !stands(); looks += 1)
+    for (let looks = 1; looks < MAX_LOOKS && !stands(); looks += 1) {
         [, folded] = await foldMore(talk, sessionId, await segments(talk, sessionId));
+        await readForMemory(talk, sessionId, 0);
+    }
     const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
     const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
     await inMemory(talk, later, CORRECTION);
@@ -401,13 +395,20 @@ async function segments(talk: Talk, sessionId: string): Promise<number> {
 }
 
 /** Goes on in the open session until its history is folded, and returns two requests that use the fold. */
-async function fold(
+export async function foldSession(
     talk: Talk,
     sessionId: string,
-    options: FoldOptions = {},
 ): Promise<CapturedBedrockRequest[]> {
+    talk.peer.conversationInputTokens = 3_000;
     for (let turn = 1; turn <= 10; turn += 1) await ask(talk, `filler turn ${turn}: ${BALLAST}`);
-    return foldMore(talk, sessionId, 0, options);
+    return foldMore(talk, sessionId, 0);
+}
+
+/** The next session can end the harness of this one, and with it a reading that is under way. So this waits for each. */
+async function foldAndRead(talk: Talk, sessionId: string): Promise<CapturedBedrockRequest[]> {
+    const behindFold = await foldSession(talk, sessionId);
+    await readForMemory(talk, sessionId, 0);
+    return behindFold;
 }
 
 /**
@@ -418,7 +419,6 @@ async function foldMore(
     talk: Talk,
     sessionId: string,
     stood: number,
-    { waitsForMemory = true }: FoldOptions = {},
 ): Promise<CapturedBedrockRequest[]> {
     talk.peer.conversationInputTokens = 27_000;
     await ask(talk, `the turn that fills the window: ${BALLAST}`);
@@ -439,7 +439,5 @@ async function foldMore(
         throw new Error(
             `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
         );
-    // The next session can end the harness of this one, and with it a reading that is under way.
-    if (waitsForMemory) await readForMemory(talk, sessionId, 0);
     return behindFold;
 }
