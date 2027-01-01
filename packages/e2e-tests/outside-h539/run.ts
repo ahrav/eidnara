@@ -11,7 +11,7 @@
  *
  * No part of a tree that lands: the file asserts nothing about the product and stands on the seat's own branch.
  */
-import type { Exchange, Json, Row } from "./h365-consumer";
+import { type Exchange, type Json, type Row, textOf } from "./h365-consumer";
 import { body, type Cell, cell, row } from "./h365-rig";
 
 const USAGE = { current_total_input_tokens: 60_200, context_limit_tokens: 70_000 };
@@ -19,7 +19,7 @@ const FIRST = 201;
 const ARMS = ["advances", "declared", "held"] as const;
 
 /** What the consumer does at one request. */
-type Step = "applies" | "loses" | "never" | "anew" | "again";
+type Step = "applies" | "loses" | "loses-then-edits" | "never" | "anew" | "again";
 
 const A: Step = "applies";
 const ROADS: Record<string, Step[]> = {
@@ -29,6 +29,8 @@ const ROADS: Record<string, Step[]> = {
     "starts-anew-once": [A, A, A, "anew", A, A, A],
     "one-body-sent-twice": [A, A, A, "loses", "again", A, A, A],
     "two-answers-lost-in-a-row": [A, A, A, "loses", "loses", A, A],
+    /** Behind the lost answer a row under the segment that it rendered gets another text under its id. */
+    "edited-behind-a-lost-answer": [A, A, A, "loses-then-edits", A, A, A],
 };
 
 interface PassRow {
@@ -46,6 +48,8 @@ interface PassRow {
     missing: number;
     twice: number;
     sha: string;
+    /** Whether the request to the model holds the edited row as it is now. */
+    editedInRequest: boolean;
 }
 
 function grow(c: Cell, to: number): void {
@@ -108,7 +112,16 @@ async function runRoad(c: Cell, steps: Step[]): Promise<PassRow[]> {
             missing: exchange.applied?.missing.length ?? -1,
             twice: exchange.applied?.kept.twice ?? -1,
             sha: exchange.applied?.sha256.slice(0, 12) ?? "-",
+            editedInRequest: toModel.some((r) => textOf(r.message).includes("EDITED text")),
         });
+        if (step === "loses-then-edits") {
+            // The sixth row ahead of the message that the lost answer's segment ends on: the same id, another text.
+            const end = Number(String((answer.boundary as { mid?: string } | null)?.mid ?? "m0").slice(1));
+            const n = end - 6;
+            if (n < 1) throw new Error(`pass ${index + 1}: the lost answer names no segment to edit under`);
+            c.consumer.host[n - 1] = row(n, `EDITED text, typed behind the lost answer. ${body(n)}`);
+            c.note(`behind pass ${index + 1} the row m${n} has another text under its id`);
+        }
     }
     return rows;
 }
@@ -138,15 +151,15 @@ async function main(): Promise<void> {
             byArm[arm] = rows;
             console.log(`h539wire road=${name} arm=${arm}`);
             console.log(
-                "h539wire   pass | step    | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice",
+                "h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request",
             );
             for (const r of rows) {
                 console.log(
-                    `h539wire   ${String(r.pass).padStart(4)} | ${r.step.padEnd(7)} | ${r.declared.padEnd(9)} | ${r.action.padEnd(6)} | ${String(r.committed).padEnd(9)} | ${r.answered.padEnd(9)} | ${r.renderedBefore}->${r.renderedAfter}     | ${(unconfirmed(r) ? "YES" : "-").padEnd(19)} | ${r.recipe} | ${r.toModel} | ${r.missing} | ${r.twice}`,
+                    `h539wire   ${String(r.pass).padStart(4)} | ${r.step.padEnd(16)} | ${r.declared.padEnd(9)} | ${r.action.padEnd(6)} | ${String(r.committed).padEnd(9)} | ${r.answered.padEnd(9)} | ${r.renderedBefore}->${r.renderedAfter}     | ${(unconfirmed(r) ? "YES" : "-").padEnd(19)} | ${r.recipe} | ${r.toModel} | ${r.missing} | ${r.twice} | ${r.editedInRequest ? "yes" : "no"}`,
                 );
             }
             lines.push(
-                `h539wire SUMMARY road=${name} arm=${arm} passes=${rows.length} applied=${rows.filter((r) => r.sha !== "-").length} advances=${rows.filter((r) => r.renderedAfter > r.renderedBefore).length} advances_past_unconfirmed=${rows.filter(unconfirmed).length} rendered_at_end=${rows.at(-1)?.renderedAfter ?? 0} missing_in_applied_outputs=${rows.reduce((sum, r) => sum + Math.max(0, r.missing), 0)}`,
+                `h539wire SUMMARY road=${name} arm=${arm} passes=${rows.length} applied=${rows.filter((r) => r.sha !== "-").length} advances=${rows.filter((r) => r.renderedAfter > r.renderedBefore).length} advances_past_unconfirmed=${rows.filter(unconfirmed).length} rendered_at_end=${rows.at(-1)?.renderedAfter ?? 0} missing_in_applied_outputs=${rows.reduce((sum, r) => sum + Math.max(0, r.missing), 0)} edited_row_in_an_applied_request=${rows.some((r) => r.sha !== "-" && r.editedInRequest)}`,
             );
         }
         const same = (arm: string): boolean =>

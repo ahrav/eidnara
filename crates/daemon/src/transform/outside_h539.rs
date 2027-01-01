@@ -432,12 +432,17 @@ async fn h539_the_rendered_boundary_by_road_and_arm() {
     }
 }
 
-/// The second table: message m6 gets another text under its id, once behind an answer that was
-/// lost and once before any answer held the summary of it.
+/// The second table: message m6, and then m5, gets another text under its id, once behind an
+/// answer that was lost and once before any answer held the summary of it. m6 is the message
+/// that the lost answer's segment ends on, m5 the one ahead of it.
 #[tokio::test(flavor = "current_thread")]
 async fn h539_an_edit_behind_a_lost_answer() {
     const LOSES_THEN_EDITS: Step = Step {
         edits: Some(6),
+        ..LOSES
+    };
+    const LOSES_THEN_EDITS_M5: Step = Step {
+        edits: Some(5),
         ..LOSES
     };
     const APPLIES_THEN_EDITS: Step = Step {
@@ -453,6 +458,18 @@ async fn h539_an_edit_behind_a_lost_answer() {
                     APPLIES,
                     APPLIES,
                     LOSES_THEN_EDITS,
+                    APPLIES,
+                    APPLIES,
+                    APPLIES,
+                ],
+            ),
+            (
+                "edited-behind-a-lost-answer-m5",
+                vec![
+                    APPLIES,
+                    APPLIES,
+                    APPLIES,
+                    LOSES_THEN_EDITS_M5,
                     APPLIES,
                     APPLIES,
                     APPLIES,
