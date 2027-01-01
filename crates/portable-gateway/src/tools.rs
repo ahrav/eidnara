@@ -61,7 +61,9 @@ impl ToolLaunch {
 /// the launch lists it, with the operations that the launch allows.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
-/// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
+/// line, but that none is shed: a harness keeps no client rule, sends the calls of one turn together and waits for
+/// each, so a call is worked on its whole budget from its take-up, whatever it waited. A call's request line, with
+/// the mode's own members, is held to the contract's line
 /// bound as well. The log is that function's, with these differences:
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
@@ -130,8 +132,15 @@ pub async fn serve_tools<D: Daemon>(
                             let answered = if let Some(fault) = call.unserved() {
                                 refused(id_of(&line), fault)?
                             } else {
-                                answer(gateway, line.as_bytes(), arrival.at, waited, received)
-                                    .await?
+                                // The wait stays in the log's `wait_us` and sheds nothing.
+                                answer(
+                                    gateway,
+                                    line.as_bytes(),
+                                    received.at,
+                                    Duration::ZERO,
+                                    received,
+                                )
+                                .await?
                             };
                             Ok(result(worked.insert(answered), call.tool)?)
                         }
