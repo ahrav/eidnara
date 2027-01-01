@@ -5548,6 +5548,8 @@ async fn ended_work_is_labeled_outdated_by_its_heads_own_record() {
         without("lifetime"),
         without("source"),
         request.to_string(),
+        with("lifetime", json!("current_work_later")),
+        with("lifetime", json!({"current_work": true})),
         with("source", json!("agent")),
         with("ended_by", json!({"memory": "mem_1"})),
         with("ended_by", json!({"session": "s2"})),
@@ -5591,8 +5593,9 @@ async fn ended_work_is_labeled_outdated_by_its_heads_own_record() {
         ]);
         let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
         assert_eq!(read["outcome"], "content", "{read}");
-        let of_read = read["provenance"].get("label").and_then(Value::as_str);
-        assert_eq!(of_read, label, "{rationale}");
+        let provenance = read["provenance"].as_object().expect("a provenance");
+        let label = label.map(|label| json!(label));
+        assert_eq!(provenance.get("label"), label.as_ref(), "{rationale}");
         assert_eq!(fixture.calls().len(), 2, "{rationale}");
     }
 }

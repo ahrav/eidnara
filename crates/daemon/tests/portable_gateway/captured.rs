@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use daemon::kernel_route_fixtures::read_request as kernel_read;
 use host_runtime::ClientRoute;
-use portable_gateway::{Daemon as Seam, Gateway, SeedMemory, SeedStatement, Written};
+use portable_gateway::{Daemon as Seam, Gateway, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
 use super::find::find_request;
 use super::label::{bound_on, read, read_request};
 use super::scripted::wall_ms;
 use super::support::direct_host::request_json;
+use super::write_effects::Pair;
 use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start};
 
@@ -133,10 +134,7 @@ fn extracted(prompt: &Value) -> Value {
         .map(|message| {
             let text = message["text"].as_str().expect("a message's text");
             let memory = match text {
-                STATED => Some(json!({
-                    "category": "CONSTRAINTS", "content": STATED, "quote": STATED,
-                    "lifetime": "lasting", "speaker": "user",
-                })),
+                STATED => Some(statement(STATED, "lasting")),
                 REPORTED => Some(json!({
                     "category": "CONFIG_VALUES", "content": REPORTED, "quote": REPORTED,
                 })),
@@ -278,8 +276,7 @@ async fn state(
         "category": "CONSTRAINTS", "content": text, "quote": text, "speaker": "user",
         "replaces": offered["id"],
     });
-    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": [memory]});
-    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let output = decided(&prompt, json!([memory])).to_string();
     let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
     let submitted = call("memory.capture.submit", submission).await;
     assert_eq!(submitted["state"], "processed", "{submitted}");
@@ -379,18 +376,51 @@ fn decided(prompt: &Value, memories: Value) -> Value {
 
 /// Has the daemon capture the plan and then the remark that ends it. Returns the plan's key and the revision of its
 /// ended version.
-pub(super) async fn ended_plan(daemon: &Daemon) -> Written {
+pub(super) async fn ended_plan(daemon: &Daemon) -> Pair {
     let plan = stated_plan(daemon, &format!("{PLAN}\n\n{BUDGET}")).await;
     assert_eq!(plan["labeled"], false, "{plan}");
-    let key = plan["object"]["object_id"].as_str().expect("an id");
+    let (key, stated_at) = pair_of(&plan);
     report_done(daemon).await;
-    let ended = row_of(daemon, PLAN).await;
-    assert_ne!(ended["object"]["object_id"], key, "{ended}");
-    let revision = ended["object"]["source_revision"].as_u64();
-    Written {
-        object_id: key.to_owned(),
-        revision: revision.expect("a revision"),
-    }
+    let (ended_id, revision) = pair_of(&row_of(daemon, PLAN).await);
+    assert_ne!(ended_id, key);
+    assert_eq!((stated_at, revision), (1, 2));
+    (key, revision)
+}
+
+/// The object id and the revision of `row`. The id is the key of a memory that was never superseded.
+fn pair_of(row: &Value) -> Pair {
+    let object = &row["object"];
+    let id = object["object_id"].as_str().expect("an id").to_owned();
+    (id, object["source_revision"].as_u64().expect("a revision"))
+}
+
+/// A Find's results for a query that the plan, the remark and [`BUDGET`] match, in rank order: of each its pair and its
+/// member `label`, `None` where it has none.
+async fn labeled(gateway: &Gateway, handle: &str) -> Vec<(Pair, Option<Value>)> {
+    let found = decoded(&find(gateway, &find_request(handle, "move retry budget", 8)).await);
+    let results = found["results"].as_array().expect("results").iter();
+    let pair = |it: &Value| {
+        (
+            it["key"].as_str().expect("a key").to_owned(),
+            it["revision"].as_u64().expect("a revision"),
+        )
+    };
+    results
+        .map(|it| (pair(it), it.get("label").cloned()))
+        .collect()
+}
+
+/// Reads the plan's `key` at revision 1, at which it was stated, and follows the `changed` pair, which is `current`.
+async fn followed(gateway: &Gateway, handle: &str, current: &Pair) -> Value {
+    let moved = answer(gateway, handle, &current.0).await;
+    let changed =
+        json!({"request_id": "r-1", "outcome": "changed", "key": current.0, "revision": current.1});
+    assert_eq!(moved, changed);
+    let (key, revision) = (
+        moved["key"].as_str().unwrap(),
+        moved["revision"].as_u64().unwrap(),
+    );
+    decoded(&read(gateway, &read_request(handle, key, revision)).await)
 }
 
 /// The row that explicit search serves of the user's `statement`.
@@ -414,6 +444,12 @@ async fn row_of(daemon: &Daemon, statement: &str) -> Value {
 async fn an_ended_plan_is_found_and_read_outdated() {
     let daemon = Daemon::start().await;
     let plan = ended_plan(&daemon).await;
+    let [remark, budget] = [row_of(&daemon, DONE).await, row_of(&daemon, BUDGET).await];
+    let expected = [
+        (plan.clone(), Some(json!("outdated"))),
+        (pair_of(&remark), Some(json!("inferred"))),
+        (pair_of(&budget), None),
+    ];
     for version in [1, 2] {
         let mut gateway = daemon.gateway().with_clock(start);
         let bound = gateway
@@ -421,21 +457,10 @@ async fn an_ended_plan_is_found_and_read_outdated() {
             .await;
         assert_eq!(json!(bound)["version"], version);
         let handle = handle_of(&bound);
-        let found = decoded(&find(&gateway, &find_request(&handle, "move retry budget", 8)).await);
-        let results = found["results"].as_array().expect("results");
-        let labels: Vec<&Value> = results.iter().map(|result| &result["label"]).collect();
-        assert_eq!(
-            json!(labels),
-            json!(["outdated", "inferred", null]),
-            "{found}"
-        );
-        assert_eq!(results[0]["key"], plan.object_id, "{found}");
-        assert_eq!(results[0]["revision"], plan.revision, "{found}");
-
-        let request = read_request(&handle, &plan.object_id, plan.revision);
-        let answer = decoded(&read(&gateway, &request).await);
-        assert_eq!(answer["content"]["rationale"], PLAN, "{answer}");
-        assert_eq!(answer["provenance"]["label"], "outdated", "{answer}");
+        assert_eq!(labeled(&gateway, &handle).await, expected);
+        let read = followed(&gateway, &handle, &plan).await;
+        assert_eq!(read["content"]["rationale"], PLAN, "{read}");
+        assert_eq!(read["provenance"]["label"], "outdated", "{read}");
         gateway.close().await;
     }
 }
@@ -449,23 +474,19 @@ async fn a_finished_plan_without_an_approval_gives_its_key_to_the_remark() {
     let daemon = Daemon::start().await;
     let plan = stated_plan(&daemon, &format!("{BUDGET}\n\nLater:\n- {PLAN}")).await;
     assert_eq!(plan["labeled"], true, "{plan}");
-    let record = plan["decision"]["payload"]["rationale"]
-        .as_str()
-        .expect("a record");
-    assert!(record.contains(r#""lifetime":"current_work""#), "{record}");
-    let key = plan["object"]["object_id"].as_str().expect("an id");
+    let record = plan["decision"]["payload"]["rationale"].as_str();
+    let record: Value = serde_json::from_str(record.expect("a rationale")).expect("a record");
+    assert_eq!(record["lifetime"], "current_work", "{record}");
+    let (key, _) = pair_of(&plan);
     report_done(&daemon).await;
+    let remark = (key, pair_of(&row_of(&daemon, DONE).await).1);
+    let budget = pair_of(&row_of(&daemon, BUDGET).await);
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
-    let moved = answer(&gateway, &handle, key).await;
-    assert_eq!(moved["outcome"], "changed", "{moved}");
-    let revision = moved["revision"].as_u64().expect("a revision");
-    let remark = decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
-    assert_eq!(remark["content"]["rationale"], DONE, "{remark}");
-    assert_eq!(remark["provenance"]["label"], "inferred", "{remark}");
-    let found = decoded(&find(&gateway, &find_request(&handle, "move retry budget", 8)).await);
-    let results = found["results"].as_array().expect("results");
-    let labels: Vec<&Value> = results.iter().map(|result| &result["label"]).collect();
-    assert_eq!(json!(labels), json!(["inferred", null]), "{found}");
+    let read = followed(&gateway, &handle, &remark).await;
+    assert_eq!(read["content"]["rationale"], DONE, "{read}");
+    assert_eq!(read["provenance"]["label"], "inferred", "{read}");
+    let expected = [(remark, Some(json!("inferred"))), (budget, None)];
+    assert_eq!(labeled(&gateway, &handle).await, expected);
     gateway.close().await;
 }
 

@@ -1560,11 +1560,11 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
 #[tokio::test]
 async fn a_read_of_an_ended_plan_carries_the_row_of_outdated() {
     let daemon = Daemon::start().await;
-    let plan = captured::ended_plan(&daemon).await;
+    let (key, revision) = captured::ended_plan(&daemon).await;
     let mut plain = started(&daemon, &[]).await;
     let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
     let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
-    let asked = read("r", &handle, &plan.object_id, plan.revision);
+    let asked = read("r", &handle, &key, revision);
     let behind = [
         sentence_of_an_outdated_record().to_owned(),
         label_block("outdated"),
