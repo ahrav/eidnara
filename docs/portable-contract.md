@@ -697,10 +697,13 @@ workspace's memory, so a new Bind on that store calls for no hand-in of it. A ho
 a `reference` source before its own fetch of the record has passed for that reader. It retires the reference when the
 record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again. It sends
 each such `retire` ahead of an `end` of the source or of the binding and ahead of the gateway's end, since neither
-retires a reference and behind either the binding takes no `retire`. Where it has to end the source, the binding or the
-gateway before every `retire` is settled, by an answer `written`, `changed` or `missing`, or has ended it, it sends the
-`retire`s that are left on a new gateway bound to the same store, workspace identity and principal, as the caller's
-action for `denied` and `unavailable` gives; until then its own fetch keeps each such result from the reader. The rule
+retires a reference and behind either the binding takes no `retire`. A `retire` is settled by an answer `written` or
+`missing`, and by a `changed` where the host wants the reference that stands; behind any other `changed` the host still
+owes a `retire`, a new one, as the caller's action for `changed` gives; and a `retire` whose outcome is unknown is no
+longer owed once a newer `refer` of its key has been answered, as the action for `unavailable` gives. Where it has to
+end the source, the binding or the gateway before every `retire` is settled, or has ended it, it sends the `retire`s
+still owed on a new gateway bound to the same store, workspace identity and principal, as the caller's action for
+`changed`, `denied` and `unavailable` gives; until then its own fetch keeps each such result from the reader. The rule
 on what the host holds under an ended source does not reach the host's own list of the keys it handed in. Where
 a `refer` of its key has an unknown outcome, the [caller's action for `unavailable`](#the-callers-action-for-each-word)
 says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
