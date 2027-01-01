@@ -532,6 +532,56 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds
     }
 });
 
+// Rejects a later turn that hides the hand-in of a silent one from the prompts behind it.
+it("the_hand_in_of_a_silent_turn_is_overtaken_by_no_prompt_of_another_project_behind_a_later_turn_that_was_answered", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.reject(noAnswer());
+    await eventually(() => checkpoints.length === 2);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    checkpoints.isServing = false;
+    await type(pi, "two", false);
+    await pi.emit("agent_end");
+    checkpoints.isServing = true;
+    await type(pi, "three");
+    await Bun.sleep(5);
+    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
+        [outer, ["one"]],
+        [outer, ["one"]],
+    ]);
+});
+
+// Rejects a hold that keeps back a prompt of the same project, which could lose its project by its turn's end.
+it("a_prompt_behind_a_silent_turn_is_offered_ahead_of_its_answer_and_holds_a_switch_for_one_call", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    pi.branch.splice(0);
+    await type(pi, "one");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await passes(pi, [noAnswer()]);
+    pi.branch.push(entry("reply", "assistant", "An answer."));
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    await type(pi, "two");
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]).toMatchObject({ root: pi.ctx.cwd, ids: ["reply", "two"] });
+    await type(pi, "three");
+    const switched = pi.emit("session_before_switch", { reason: "new" });
+    checkpoints[2]?.end.resolve({ state: "accepted" });
+    await switched;
+    expect(checkpoints).toHaveLength(3);
+});
+
 // Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.
 it("a_prompt_is_offered_ahead_of_its_answer_again_once_the_checkpoint_of_a_silent_turn_has_ended", async () => {
     const pi = await openPi();
