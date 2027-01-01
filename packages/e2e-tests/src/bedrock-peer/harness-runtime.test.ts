@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
-import { ensurePiInstall, piClosureEntrypoint } from "./harness-runtime";
+import { ensurePiInstall, piClosureEntrypoint, requireStartedOpencode } from "./harness-runtime";
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -343,4 +343,14 @@ test("the Pi arm entrypoint is the file the closure pins as a pi process's bin",
     );
     expect(pinned.has(anchor)).toBe(true);
     expect(pinned.has("node_modules/@earendil-works/pi-coding-agent/dist/cli.js")).toBe(false);
+});
+
+test("a wrapper beside the pinned OpenCode is not the pinned OpenCode", () => {
+    const root = scratch("started-opencode-");
+    const [binary, wrapper] = [join(root, "opencode.exe"), join(root, "opencode")];
+    for (const file of [binary, wrapper]) writeFileSync(file, "");
+    requireStartedOpencode(binary, { ok: true, root, binary });
+    expect(() => requireStartedOpencode(wrapper, { ok: true, root, binary })).toThrow(
+        `${wrapper} is not the pinned OpenCode`,
+    );
 });

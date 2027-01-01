@@ -19,6 +19,8 @@ import {
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
@@ -30,7 +32,11 @@ import {
     readSearchMemorySnapshot,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
@@ -91,7 +97,7 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
-    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    /** Says that the plugin's own load reads memory as off. It gives way where `projectCaptureOff` is said, and stands else. */
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;
@@ -102,6 +108,8 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** The daemon's capture queue as read behind the last answer of `daemon`, and none behind a read that failed. */
+    queue?: () => CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /**
@@ -116,6 +124,7 @@ export interface StatusDialogDeps {
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
+    foldsNothing?: (() => boolean) | undefined;
     /** The person whose name the session's route was opened with. */
     person?: ((root: string) => NamedPerson | undefined) | undefined;
 }
@@ -168,7 +177,7 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     inactiveToolsLine: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
-    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    /** What the model calls of Eidnara took, as the text status says it, heading first; empty where it says nothing. */
     modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
@@ -678,12 +687,22 @@ export function buildPiStatusDetail(
     const memoryText =
         [
             deps.standingNotice,
-            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+            memoryStatusText(
+                daemonStatus,
+                deps.memoryNotice,
+                deps.projectCaptureOff,
+                undefined,
+                deps.foldsNothing?.(),
+                deps.offersCapture === false ? undefined : deps.queue?.(),
+            ),
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
-    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const person = deps.person?.(root);
+    const changed = newNameLine(person, "tui");
+    const isUnnamed = !person && !changed;
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);
 
@@ -697,7 +716,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
-        personLine: personLine(deps.person?.(root)),
+        personLine: personLine(person) + changed,
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
@@ -734,7 +753,7 @@ export function buildPiStatusDetail(
         // The dialog opens only while compaction is on.
         inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
-        memoryOff: deps.memoryOff,
+        memoryOff: memoryOffBeside(daemonStatus, deps.memoryOff, deps.projectCaptureOff),
         modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,

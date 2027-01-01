@@ -29,20 +29,17 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    symlinkSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
-import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
+import {
+    detectHarnessRuntimeSources,
+    ensurePiInstall,
+    requireStartedOpencode,
+} from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { startBedrockProduct } from "../src/bedrock-peer/product";
@@ -53,6 +50,7 @@ import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-run
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
+import { requireNothingAbove, requireShortRoot } from "../src/rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
@@ -65,7 +63,7 @@ import {
     storedStatements,
     type Talk,
 } from "../src/standing-rules";
-import { INSTRUCTION_FILES, isolate } from "./pair-memory";
+import { isolate } from "./pair-memory";
 
 const OLD_VALUE = "zq17";
 const NEW_VALUE = "kw83";
@@ -354,7 +352,7 @@ interface Extraction {
 /** The messages of an extraction's prompt and the memories that it offers. */
 function asked(prompt: string): {
     messages: { role: string; text: string }[];
-    existing_memories: { id: string; content: string }[];
+    existing_memories: unknown;
 } {
     return JSON.parse(prompt.slice(prompt.indexOf("{")));
 }
@@ -370,28 +368,22 @@ export const asksOfDecision = (prompt: string): boolean =>
  * gets a line where the decision is read behind its correction.
  */
 export function extraction(prompt: string, record: string[]): string {
-    const answer: Extraction = JSON.parse(
-        captureAnswer(prompt, scriptedCaptures([DECISION, CORRECTION])),
-    );
-    const stored = [...asked(prompt).existing_memories];
-    for (const memory of answer.decisions.flatMap(({ memories }) => memories)) {
-        const isDecision = memory.quote === DECISION.quote;
-        const changed = isDecision ? CORRECTION : DECISION;
-        memory.replaces = stored.find(({ content }) => content.includes(changed.quote))?.id;
-        if (isDecision && memory.replaces !== undefined) record.push(READ_LATE);
-    }
-    return JSON.stringify(answer);
+    if (!Array.isArray(asked(prompt).existing_memories))
+        throw new Error("the extraction offers no list of stored memories");
+    const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
+        ...capture,
+        replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
+    }));
+    const answer = captureAnswer(prompt, captures);
+    for (const { memories } of (JSON.parse(answer) as Extraction).decisions)
+        for (const { quote, replaces } of memories)
+            if (quote === DECISION.quote && replaces !== undefined) record.push(READ_LATE);
+    return answer;
 }
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
 const WAIT_MS = 180_000;
-/**
- * The fixture binds `direct-host-control.sock` in the data root: 25 bytes with its slash, of the 107 that a socket's path
- * has at most.
- */
-const DATA_ROOT_BYTES = 82;
-
 /** Makes the place in `workdir` and returns the name by which a harness enters it. */
 export function makePlace(place: Place, workdir: string): string {
     if (place === "bare") return workdir;
@@ -748,46 +740,37 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
     }
 }
 
-/** Throws where the cells could not stand below `own`, before anything is started. */
-function refuseUnfit(own: string): void {
-    // The data root of each cell has a name of this one's length.
-    const bytes = Buffer.byteLength(createIsolatedEnv().dataDir);
-    if (bytes > DATA_ROOT_BYTES)
-        throw new Error(
-            `a data root below TMPDIR has ${bytes} bytes, and the fixture takes ${DATA_ROOT_BYTES}: name a shorter TMPDIR`,
-        );
+/**
+ * Makes `own` the temporary directory of this process and takes the caller's repository out of its environment. Throws where
+ * no session could stand below `own`, before anything is started.
+ */
+export function enterOwn(own: string): void {
+    process.env.TMPDIR = own;
+    // A repository that the caller's Git goes by is not the sessions'.
+    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+    // The data root of each session has a name of this one's length.
+    requireShortRoot(createIsolatedEnv().dataDir);
     requireTrustedAncestors(own);
     // Four cells want no repository above them, and the harnesses would go by a person's own files there.
-    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
-    const above = [own];
-    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
-    for (const dir of above)
-        for (const name of [...names, ...INSTRUCTION_FILES])
-            if (existsSync(join(dir, name)))
-                throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
+    requireNothingAbove(own);
 }
 
 async function main(): Promise<number> {
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "tw-"))));
-    process.env.TMPDIR = own;
-    // A repository that the caller's Git goes by is not the cells'.
-    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
     const stop = new AbortController();
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
     try {
-        refuseUnfit(own);
+        enterOwn(own);
         for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
             const found = detect();
             if (!found.ok) throw new Error(found.skipReason);
         }
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(sources.reason);
-        const started = realpathSync(Bun.which("opencode") ?? "");
-        if (started !== join(sources.sources.opencodeRoot, "opencode.exe"))
-            throw new Error(`${started} is not the pinned OpenCode beside it`);
+        requireStartedOpencode();
         for (const built of [HOST_BIN, TASK_BIN])
             if (!isExecutableFile(built)) throw new Error(`${built} is not built`);
         // Ahead of `isolate`, which keeps npm from the registry.

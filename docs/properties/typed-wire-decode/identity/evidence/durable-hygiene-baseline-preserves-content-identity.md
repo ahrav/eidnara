@@ -11,11 +11,12 @@ table, and latency-audit B4. No new implementation or exercise is implied.
 
 ## Evidence trail
 
-1. `crates/memory-store/src/lib.rs:1369-1394` serializes each hygiene part's
+1. `crates/memory-store/src/lib.rs#TailHygienePartMeasurement` serializes each hygiene part's
    key, content hash, kind, tokens, U tokens, tag metadata, and protection.
-   `TailHygieneBaseline` stores those parts and a content signature.
-2. `crates/memory-store/src/lib.rs:1649-1651` stores that baseline in
-   `ModuleMeta`; it is not the in-process `TailHygieneMemo`.
+   `TailHygieneBaseline` stored those parts and a content signature. Since `1d2cd55a0` the row holds the totals and the
+   signature, and the parts stand in the daemon's memory.
+2. `crates/memory-store/src/lib.rs#ModuleMeta` stores that baseline, in its field
+   `tail_hygiene_baseline`; it is not the in-process `TailHygieneMemo`.
 3. `crates/daemon/src/tail_hygiene.rs#part_measurement` hashes kind name, NUL, and
    content. Excluded parts use `excluded` and zero tokens, but still hash.
 4. Lines 884-885 and 931-934 pass complete `block.bytes` to excluded-part
@@ -95,5 +96,6 @@ and refresh path without enabling the memo differential or a test hook.
   totals and the signature, which hashes the word.
 - Missing evidence: None.
 - Conclusion: resolved with answer: identity is preserved for every part but a
-  transient one, since #2073 also a block of a transient answer. The baseline sees no edit of that but one that takes its
+  transient one, since #2073 also a block of a transient answer, and since #2362 a shell line that the user
+  ran in Pi while the list takes `bash`. The baseline sees no edit of that but one that takes its
   text away.

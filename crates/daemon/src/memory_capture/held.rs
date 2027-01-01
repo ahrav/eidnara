@@ -58,6 +58,7 @@ impl Offered {
                 lead: &self.beside.lead,
                 tail: &self.beside.tail,
             },
+            self.beside.said_at_ms,
             now_ms(),
         )
     }
@@ -70,6 +71,8 @@ impl Offered {
 /// Whose queue a route's fragments go into, and by which word of the user's.
 pub(super) struct Queue {
     pub(super) project: String,
+    /// [`capture_queues`] of the route: `project`, and behind its directory's removal the queue of the directory's own name.
+    pub(super) queues: Vec<String>,
     pub(super) harness: String,
     pub(super) session: String,
     pub(super) consent: UserConsent<CaptureWord>,
@@ -122,7 +125,7 @@ impl Shown {
         let mut is_transient = HashMap::with_capacity(entries);
         for message in &request.messages {
             let id = key(&crate::sha256_hex(message.mid.as_bytes()));
-            let is_an_answer = answers.include(&message.mid);
+            let is_an_answer = answers.is_an_answer(&message.mid);
             // A message whose step has not ended can still come to hold an answer.
             if is_an_answer || !answers.is_not_ended(&message.mid) {
                 is_transient.insert(id, is_an_answer);
@@ -251,7 +254,8 @@ impl Hold {
 
 impl Queue {
     fn bytes(&self) -> usize {
-        self.project.len() + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
+        let keys = self.project.len() + self.queues.iter().map(String::len).sum::<usize>();
+        keys + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
     }
 }
 
@@ -265,7 +269,7 @@ impl HandlerCore {
         {
             // A route that binds meanwhile waits here, and then begins with what is shown now.
             let bindings = self.bindings.lock().expect("bindings mutex");
-            for hold in bindings.holds_of(&session, Some(&binding.config.transient_tools)) {
+            for hold in bindings.holds_of(&session, &binding.config.transient_tools) {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
                 let shown = held.show(&shown);
@@ -291,7 +295,7 @@ impl HandlerCore {
                 .map(|project| {
                     memo.admit(&project);
                     MemoPin {
-                        epoch: memo.epoch(&session),
+                        epoch: memo.epoch(&session_in(&project, &session)),
                         memo: Arc::clone(&self.capture_memo),
                         session: session.clone(),
                         project,
@@ -309,11 +313,10 @@ impl HandlerCore {
                 .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let is_deleted = deleted.contains(&session);
             for (word, hold, shown) in ready {
                 let read_from = match word {
-                    CaptureWord::Yes { read_from, .. } if !is_deleted => Some(read_from),
-                    CaptureWord::Yes { .. } | CaptureWord::No { .. } => None,
+                    CaptureWord::Yes { read_from, .. } => Some(read_from),
+                    CaptureWord::No { .. } => None,
                     CaptureWord::Unanswered | CaptureWord::Failed => continue,
                 };
                 // Under the gate, as at an offer: what was said ahead of the last restore of the fragments' own project is
@@ -324,6 +327,13 @@ impl HandlerCore {
                     digest: digest.to_owned(),
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
+                // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
+                let queues = &shown[0].queue.queues;
+                let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
+                let Ok(keeps_out) = keeps_out.transpose() else {
+                    reportln!("daemon: memory capture could not read a deletion's mark; what a route holds waits for the next pass");
+                    continue;
+                };
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
@@ -331,7 +341,9 @@ impl HandlerCore {
                         continue;
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
-                    let is_done = match read_from.is_some_and(|from| from.takes(said_at_ms)) {
+                    let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
+                    let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
+                    let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),

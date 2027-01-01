@@ -295,7 +295,7 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
 function foldReply(
-    boundary: { mid: string; sequence: number },
+    boundary: { mid: string; sequence: number } | null,
     text = "m0",
     ...behind: Json[]
 ): Reply {
@@ -1056,7 +1056,8 @@ describe("a tool's details that are no plain JSON", () => {
             return {};
         },
     };
-    // Rejects a pass that is refused for a value which no provider is sent, for as long as Pi runs, and one that calls it.
+    // Rejects a pass that is refused for a value which no provider is sent, for as long as Pi runs, one that calls it, and
+    // one that takes Pi's record of a script's calls away with it: by that record the daemon tells a transient result.
     it.each([
         ["a date", { value: new Date(0) }],
         ["a map", new Map([["a", 1]])],
@@ -1066,8 +1067,10 @@ describe("a tool's details that are no plain JSON", () => {
         ["code", hooked],
     ])("keep no message from the daemon, and stay in Pi's: %s", async (_, details) => {
         calls = 0;
-        const { details: none, ...told } = { ...toolResult("c1"), details };
-        const messages: Json[] = [user("one"), toolCall("c1"), { ...told, details }, user("two")];
+        const nestedCalls = { calls: [{ id: "c1/1", name: "mcp__made__ledger" }], complete: true };
+        const told = { ...toolResult("c1"), nestedCalls };
+        const printed: Json = { ...structuredClone(told), details };
+        const messages: Json[] = [user("one"), toolCall("c1"), printed, user("two")];
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],
             transform: [rawReply],
@@ -1090,7 +1093,26 @@ describe("a tool's details that are no plain JSON", () => {
         for (const [index, message] of messages.entries())
             expect(result.messages?.[index]).toBe(message);
         expect(calls).toBe(0);
-        expect(none).toBe(details);
+        expect(printed.details).toBe(details);
+    });
+
+    // Rejects a row that leaves the record out where Pi's message and its entry are one, as they are in any session.
+    it("leave the record of calls beside them where they are plain", async () => {
+        const call = { id: "c1/1", name: "mcp__made__ledger", status: "ok" };
+        const printed = { ...toolResult("c1"), nestedCalls: { calls: [call], complete: true } };
+        const messages: Json[] = [user("one"), toolCall("c1"), { ...printed, details: {} }];
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const pass = passOver(branchOver(messages), [...messages]);
+        await transformOver(transport.client, pass.branch).run(pass);
+        const [, , row] = transport.calls.at(-1)?.body.native_messages as PiRow[];
+        expect(row?.type).toBe("message");
+        expect(row?.message.nestedCalls).toEqual({
+            calls: [{ id: "c1/1", name: "mcp__made__ledger", status: "ok" }],
+            complete: true,
+        });
     });
 
     // Rejects a pass that is refused for a note of another extension, whose row has a type though nobody has read it.
@@ -1602,6 +1624,39 @@ describe("a Pi request that would pass the limit of the model", () => {
             expect(usage.current_total_input_tokens).toBeGreaterThan(10_800);
             expect(usage.current_total_input_tokens).toBeLessThan(10_900);
         }
+    });
+
+    // Rejects an adapter by whose rows the two requests do not begin with the same summary of Pi. By its bytes, which are
+    // more than 28,571 tokens with the headroom, the second one stays without the block as well. Pi folds the session itself.
+    it("has the block again behind a compaction by the count of the request that went out without it", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("word ".repeat(16_000)));
+        manager.appendCompaction("pi summary", kept, 100);
+        manager.appendMessage(user("go on"));
+        const rules = "r".repeat(1_750);
+        const reply: Reply = (body) => ({
+            ...(foldReply(null, rules)(body) as Json),
+            history_summarizer: { no_fire: "native_authority" },
+        });
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [reply, reply],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => {
+            const pass = passOver(manager, agentMessages(manager), branch);
+            return transform.run({ ...pass, eidnaraFolds: false, contextLimit: 27_904, model });
+        };
+        const first = await run();
+        expect(first.outcome).toMatchObject({ kind: "declined", overLimit: {} });
+        expect(first.messages).toBeUndefined();
+        const usage = { ...assistant("").usage, input: 16_227 };
+        manager.appendMessage({ ...assistant("ok"), usage });
+        manager.appendMessage(user("go on"));
+        const { outcome, messages: sent } = await run();
+        expect(outcome).toMatchObject({ kind: "applied", grew: true });
+        expect(sent).toEqual([{ ...m0.message, content: rules }, ...agentMessages(manager)]);
     });
 
     it("is not counted against one that went out past its pass, with an array that no pass had", async () => {

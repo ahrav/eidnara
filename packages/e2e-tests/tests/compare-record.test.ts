@@ -7,6 +7,7 @@
  * with a daemon does.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import {
     chmodSync,
     copyFileSync,
@@ -20,7 +21,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { main } from "../scripts/eval-compare";
 import type { Arm } from "../src/ab-eval/arms";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
@@ -40,7 +41,8 @@ import type { Start } from "../src/ab-eval/isolation-run";
 import { opencodeBinary } from "../src/ab-eval/sandbox";
 import { scriptedModel } from "../src/ab-eval/scripted-model";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
-import { buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
+import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
+import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const WINDOW_MS = 600_000;
@@ -61,18 +63,21 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
 
     /** A run of the command over the test's checkout. */
     interface Asked {
+        harnesses?: string[];
         more?: string[];
         /** Leaves the isolation target's records of one daemon. */
         plant?: (records: string, daemon: string) => void;
-        /** Changes the run's directory ahead of the scoring step. */
+        /** Changes the run's directory ahead of the last scoring step. */
         change?: (out: string) => void;
     }
 
     /** Runs the command into `name`. The steps that score and report are `eval_runner`'s own. */
-    async function run(name: string, { more = [], plant = planted, change }: Asked = {}) {
+    async function run(name: string, asked: Asked = {}) {
+        const { harnesses = [given.files.harness], more = [], plant = planted, change } = asked;
         const out = join(root, "runs", name);
         const printed: string[] = [];
         const heard: string[] = [];
+        const said: string[] = [];
         const start = ({ argv, env = {} }: Start): number => {
             if (argv[0] === "cargo") {
                 plant(
@@ -81,23 +86,29 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 );
                 return 0;
             }
-            if (argv[1] === "compare-score") change?.(out);
+            if (argv.at(-1) === join(out, "scores.json")) change?.(out);
             const { exitCode, stdout, stderr } = Bun.spawnSync(argv);
-            printed.push(stdout.toString() + stderr.toString());
+            const text = stdout.toString() + stderr.toString();
+            printed.push(text);
+            said.push(text);
             return exitCode;
         };
         const spies = (["log", "error"] as const).map((of) =>
-            spyOn(console, of).mockImplementation((text) => void heard.push(String(text))),
+            spyOn(console, of).mockImplementation((text) => {
+                heard.push(String(text));
+                said.push(String(text));
+            }),
         );
         const platform = () => ({ ok: true, target: "linux-x64-gnu" }) as const;
         const { repo } = given;
         try {
-            const status = await main([...given.argv, "--out", out, ...more], {
+            const argv = ["--harnesses", harnesses.join(), ...given.argv.slice(2)];
+            const status = await main([...argv, "--out", out, ...more], {
                 ...{ repo, start, platform },
                 isSandboxed: () => true,
                 upstream: model,
             });
-            return { status, out, printed, heard };
+            return { status, out, printed, heard, said };
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
@@ -129,7 +140,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             expect({ status, heard, printed: printed.length }, printed.join()).toEqual({
                 status: 0,
                 heard: [],
-                printed: 2,
+                printed: 3,
             });
             const names = ["fresh", "aged"].flatMap((age) =>
                 ["none", "keyed"].map((means) => `outside-${age}-${means}.jsonl`),
@@ -204,7 +215,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                         heard: ["the run has no gate object"],
                     });
                     expect(readdirSync(join(none.out, "report"))).toEqual(["report.md"]);
-                    const { no_gate } = JSON.parse(none.printed[1] ?? "");
+                    const { no_gate } = JSON.parse(none.printed.at(-1) ?? "");
                     expect(JSON.stringify(no_gate)).toContain(named);
                 }
             });
@@ -224,9 +235,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             };
             const { status, out, printed } = await run("differing", { change: differing });
             expect(status).toBe(2);
-            expect(printed.length).toBe(1);
-            expect(printed[0]).toStartWith("eval_runner: ");
-            expect(printed[0]).toContain("evidence");
+            expect(printed.length).toBe(2);
+            expect(printed[1]).toStartWith("eval_runner: ");
+            expect(printed[1]).toContain("evidence");
             expect(readdirSync(out)).not.toContain("report");
             expect(readdirSync(out)).not.toContain("scores.json");
         },
@@ -239,25 +250,146 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             for (const arm of readdirSync(join(whole.out, "arms")))
                 expect(readdirSync(join(whole.out, "arms", arm))).not.toContain("results");
             expect(readdirSync(join(whole.out, "results")).length).toBe(4);
-            const file = readFileSync(given.files.harness);
-            const { env } = inventedFile(given.program).command;
-            const linking = { env: { ...env, INVENTED_MODE: "link" } };
-            writeFileSync(
-                given.files.harness,
-                JSON.stringify(inventedFile(given.program, linking)),
-            );
-            const { status, out, heard, printed } = await run("linked").finally(() =>
-                writeFileSync(given.files.harness, file),
-            );
-            expect({ status, printed }).toEqual({ status: 1, printed: [] });
+            const harnesses = [inMode(join(root, "linking.json"), "link")];
+            const { status, out, heard, printed } = await run("linked", { harnesses });
+            expect({ status, printed: printed.length }).toEqual({ status: 1, printed: 3 });
             expect(heard.length).toBe(1);
             expect(heard[0]).toContain("outside-fresh-keyed");
             expect(heard[0]).toContain("calls.jsonl");
             // The program that the link named was not taken for the calls.
             expect(readdirSync(join(out, "records"))).not.toContain("outside-fresh-keyed.jsonl");
+            expect(reportOf(out)).toContain(leftRecords(1, 4));
         },
         WINDOW_MS,
     );
+
+    const reportOf = (out: string) => readFileSync(join(out, "report/report.md"), "utf8");
+    const leftRecords = (left: number, asked: number) =>
+        `${left} of ${asked} arms that this run was asked for in this workflow left a record.`;
+    /** What ends an arm whose program exits at each prompt. */
+    const DIED = "Error: history turn 0:0 ended in ended with 1:";
+    /** Writes the file of the invented harness to `path`, its program in `mode` and `change` over the file. */
+    const inMode = (path: string, mode: string, change: object = {}) => {
+        const { env } = inventedFile(given.program).command;
+        const file = inventedFile(given.program, { env: { ...env, INVENTED_MODE: mode } });
+        writeFileSync(path, JSON.stringify({ ...file, ...change }));
+        return path;
+    };
+
+    it(
+        "leaves the scores and a report that names each arm where the second harness ends at a turn of history",
+        async () => {
+            const second = inMode(join(given.repo, "second.json"), "die", {
+                name: "second",
+                memory: ["none"],
+            });
+            given.git("add", ".");
+            given.git("commit", "--quiet", "-m", "A second harness");
+            await withoutNamespaces(root, async () => {
+                const harnesses = [given.files.harness, second];
+                const { status, out, said } = await run("broken", { harnesses, more: ofRecord() });
+                const line = said.at(-1);
+                expect(line).toStartWith(`eval:compare: the arm second-fresh-none: ${DIED}`);
+                expect([status, said.at(-2)]).toEqual([1, "the run has no gate object"]);
+                // No `isolation/`: the first harness is whole, so its cases would give this run a gate's object.
+                expect(readdirSync(out).sort().join(" ")).toBe(
+                    ".claimed arms broken-arm.txt fault-cases.tsv records report results sandbox.sh scores.json work.json",
+                );
+                // Each arm that was started has a directory there.
+                expect(readdirSync(join(out, "results")).sort().join(" ")).toBe(
+                    "outside-aged-keyed outside-aged-none outside-fresh-keyed outside-fresh-none second-fresh-none",
+                );
+                expect(readFileSync(join(out, "broken-arm.txt"), "utf8")).toBe(`${line}\n`);
+                expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+                expect(reportOf(out)).toContain(leftRecords(4, 6));
+                const none = "the harness alone (`none`)";
+                for (const age of ["fresh", "aged"])
+                    for (const arms of [
+                        `- outside, invented-workflow, ${age}: ran: ${none}, \`keyed\`; `,
+                        `- second, invented-workflow, ${age}: asked for and left no record: ${none}; `,
+                    ])
+                        expect(reportOf(out)).toContain(arms);
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "leaves a report of no record where the first arm breaks",
+        async () => {
+            const harnesses = [inMode(join(root, "dying.json"), "die")];
+            const { status, out, said } = await run("none", { harnesses });
+            expect(status).toBe(1);
+            expect(said.at(-1)).toStartWith(`eval:compare: the arm outside-fresh-none: ${DIED}`);
+            expect(readdirSync(join(out, "results"))).toEqual(["outside-fresh-none"]);
+            expect(readdirSync(join(out, "records"))).toEqual(["manifest.json"]);
+            expect(readdirSync(out)).not.toContain("work.json");
+            expect(reportOf(out)).toContain(leftRecords(0, 4));
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "scores the arms that ended where the next one's record is cut short",
+        async () => {
+            const write = fs.writeFileSync;
+            const cut = spyOn(fs, "writeFileSync").mockImplementation((path, data, options) => {
+                const isCut = /outside-fresh-keyed\.(staged|jsonl)$/.test(String(path));
+                write(path, isCut ? String(data).slice(0, 40) : data, options);
+                if (isCut) throw new Error("an invented full disk");
+            });
+            const { status, out, said } = await run("cut").finally(() => cut.mockRestore());
+            expect([status, said.at(-1)]).toEqual([1, "eval:compare: an invented full disk"]);
+            expect(reportOf(out)).toContain(leftRecords(1, 4));
+            expect(readdirSync(join(out, "records")).sort()).toEqual([
+                "manifest.json",
+                "outside-fresh-none.jsonl",
+            ]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "ends ahead of the first arm where the scorer refuses the labels or the thresholds, and takes the same --out again",
+        async () => {
+            const { labels } = given.files;
+            const thresholds = join(root, "thresholds.json");
+            const testdata = join(import.meta.dir, "../../../crates/eval-core/testdata/compare");
+            copyFileSync(join(testdata, "thresholds.json"), thresholds);
+            const ofLabels = readFileSync(labels, "utf8");
+            for (const [name, file, text] of [
+                ["workflow", labels, ofLabels.replace(WORKFLOW.id, "another-workflow")],
+                ["empty", labels, ""],
+                ["form", thresholds, ofLabels],
+            ] as const) {
+                const more = ["--thresholds", thresholds];
+                const kept = readFileSync(file);
+                writeFileSync(file, text);
+                const refused = await run(name, { more }).finally(() => writeFileSync(file, kept));
+                const { status, heard, printed, out } = refused;
+                expect([name, status, heard, readdirSync(out)]).toEqual([name, 2, [], []]);
+                expect(printed.join()).toMatch(/^eval_runner: .*\n$/);
+                expect(printed[0]).toContain(file);
+                const again = await run(name, { more });
+                expect([name, again.status, again.heard]).toEqual([name, 0, []]);
+            }
+        },
+        WINDOW_MS,
+    );
+
+    it("writes what the two steps write by hand over the same directory", async () => {
+        const byHand = join(root, "by-hand");
+        const scores = join(byHand, "scores.json");
+        const runner = resolve(await buildDaemonExample(EVAL_RUNNER));
+        const step = (...words: string[]) =>
+            expect(Bun.spawnSync([runner, ...words]).exitCode).toBe(0);
+        const { out } = whole;
+        const scored = ["--labels", given.files.labels, "--out", scores];
+        step("compare-score", "--run", join(out, "records"), ...scored);
+        step("compare-report", "--run", out, "--scores", scores, "--out", join(byHand, "report"));
+        for (const file of ["scores.json", "report/report.md"])
+            expect(readFileSync(join(out, file))).toEqual(readFileSync(join(byHand, file)));
+    });
 });
 
 describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the command", () => {
@@ -323,7 +455,7 @@ process.exitCode = await main(process.argv.slice(2), {
                 );
                 const out = join(root, "a-directory-with-a-name-that-is-too-long");
                 expect(asked(path, { means: "eidnara", out })).toBe(
-                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 47. Nothing was started.`,
+                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 56. Nothing was started.`,
                 );
                 expect(existsSync(marks)).toBe(false);
                 expect(existsSync(join(cache, "eidnara"))).toBe(false);
@@ -452,7 +584,12 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         spec: armOf(pi, "eidnara", "pi"),
                         ctx: { productionSearchManifest },
                     };
-                    const told = { searchAdmission: null, fusedSearches: [], workTurns: [] };
+                    const told = {
+                        searchAdmission: null,
+                        fusedSearches: [],
+                        workTurns: [],
+                        marks: [],
+                    };
                     return livedRun(arm as Arm, { storedCount: 0, told }).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");

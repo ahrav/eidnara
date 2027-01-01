@@ -781,7 +781,12 @@ mod tests {
             "at most {} bytes appears whole",
             crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES
         );
+        let withheld = crate::tool_outcome::OUTPUT_WITHHELD.replacen("; ", "", 1);
+        let told = format!(
+            "A result that ends in `{withheld}`, and a mark `[... withheld; bytes=N]` inside a part, stand for text that Eidnara left out: write that it was withheld, infer nothing of what it said, and name running the tool again only for a result of a tool that reads."
+        );
         for field in [
+            told.as_str(),
             "`; completed`",
             "`; error`",
             "`; bytes=N`",

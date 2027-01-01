@@ -1,5 +1,6 @@
 //! The case format and the provider interface's request line, without a provider: which files load, which are
-//! refused and why, where the crate's own cases stand, and what the crate links.
+//! refused and why, where the crate's own cases stand, and what the crate links; and, on the scripted provider, how a
+//! run names the files it loaded.
 
 use std::path::{Path, PathBuf};
 
@@ -54,12 +55,52 @@ fn a_file_with_an_unknown_statement_field_or_word_or_an_unmeetable_expectation_i
     }
 }
 
-/// A fresh directory under the target's scratch space for one test.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A directory of one test's own, which goes with this value.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A new, empty directory under the target's scratch space.
+fn scratch(name: &str) -> Scratch {
+    scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), name)
+}
+
+/// A new, empty directory in `base`. A name that is taken is passed over, and what stands there is left alone: another run on
+/// the same target can have this process's id.
+fn scratch_in(base: &Path, name: &str) -> Scratch {
+    let free = |place: u32| {
+        let dir = base.join(format!("{name}-{}-{place}", std::process::id()));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => Some(Scratch(dir)),
+            Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => None,
+            Err(error) => panic!("a scratch directory: {error}"),
+        }
+    };
+    (0..).find_map(free).expect("a free name")
+}
+
+/// Rejects a helper that clears or takes the name it finds taken, and one that removes another's directory.
+#[test]
+fn a_scratch_directory_leaves_what_stands_at_its_name() {
+    let first = scratch("cases-scratch");
+    let kept = first.join("kept");
+    std::fs::write(&kept, "kept").unwrap();
+    let second = scratch("cases-scratch");
+    assert_eq!(std::fs::read_dir(&*second).unwrap().count(), 0);
+    drop(second);
+    assert!(kept.exists());
 }
 
 #[test]
@@ -132,7 +173,7 @@ fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory
     );
     add(1024);
     let error = count(&dir).expect_err("1,025 entries");
-    assert_eq!(error.file, dir);
+    assert_eq!(error.file, *dir);
     assert!(error.reason.contains("1024"), "{error}");
 }
 
@@ -170,12 +211,15 @@ fn metered<T>(work: impl FnOnce() -> T) -> (T, u64, u64) {
     (result, read_then - read, written_then - written)
 }
 
-/// Rejects a loader that reads a file whole and then refuses it for its length, and a loader that writes. The file
+/// Rejects a loader that reads a file whole and then refuses it for its length, a loader that writes, and a run that reads
+/// a file anew in its own thread for the digest of its case set. The file
 /// past the bound is sixteen times the bound, as a hole. The test's own write shows that a write is counted, and
 /// the load of the file at the bound that a read is.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
+    use portable_conformance::{ScriptedProvider, run_dir};
+
     const BOUND: u64 = 1_048_576;
     let dir = scratch("cases-metered");
     let file = dir.join("a.json");
@@ -190,6 +234,13 @@ fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
         "{read} bytes read of a file at the bound"
     );
     assert_eq!(written, 0, "bytes written by a load");
+    let run = || run_dir(&mut ScriptedProvider::new(), &dir, "metered").expect("it loads");
+    let (report, read, _) = metered(run);
+    assert_eq!(report.case_set.map(|set| set.count), Some(1));
+    assert!(
+        (BOUND..2 * BOUND).contains(&read),
+        "{read} bytes read by a run"
+    );
     let longer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
     longer.set_len(16 * BOUND).unwrap();
     let (loaded, read, written) = metered(|| count(&dir));
@@ -330,10 +381,8 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
-    let name = format!("conformance-directory-{}", std::process::id());
-    let base = std::env::temp_dir().join(name);
-    // A killed run of the same process id leaves its directory.
-    let _ = std::fs::remove_dir_all(&base);
+    // The target's own scratch space can lie in a checkout.
+    let base = scratch_in(&std::env::temp_dir(), "conformance-directory");
     std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
     let real = base.canonicalize().expect("the base resolves");
     let around = real.ancestors().find(|at| at.join(".git").exists());
@@ -355,17 +404,13 @@ fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_l
             "{inside}: {refused}"
         );
     }
-    std::fs::remove_dir_all(&base).unwrap();
 }
 
+/// The suite has no development dependency, so what the lock file lists for it is what it links.
 #[test]
-fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
+fn the_suite_links_the_contract_crate_serde_getrandom_and_sha2_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
-    let (linked, tests) = include_str!("../Cargo.toml")
-        .split_once("[dev-dependencies]")
-        .unwrap();
-    assert!(!linked.contains("sha2") && tests.contains("sha2"));
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
         [
@@ -376,6 +421,97 @@ fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
             "sha2 0.10.9"
         ]
     );
+}
+
+/// A run of a directory names its case files by their count and the digest that the README's line of shell prints there,
+/// where the shell's caller has a locale that sorts letters without their case; the loader itself runs under the test's own.
+/// One changed byte, which leaves the decoded cases alike, one renamed file and one file more each give another digest, and a
+/// run of cases that come from no directory names none.
+/// Rejects a digest over the names alone, over the contents alone or over the decoded cases, and one in another order than
+/// that of the names' bytes.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_run_of_a_directory_names_its_case_files_as_the_line_of_shell_does() {
+    use std::collections::HashSet;
+
+    use portable_conformance::{CaseSet, ScriptedProvider, run, run_dir};
+
+    let dir = scratch("cases-set");
+    let copy = |from: &str, to: &str| {
+        std::fs::copy(fixtures_dir().join(from), dir.join(to)).expect("a case file");
+    };
+    for file in ["denied.json", "find-limit.json", "writers.json"] {
+        copy(file, file);
+    }
+    let named = || {
+        let line = "(export LC_ALL=C; sha256sum *.json) | sha256sum";
+        let printed = std::process::Command::new("sh")
+            .args(["-c", line])
+            .current_dir(&*dir)
+            .env("LC_ALL", "en_US.UTF-8")
+            .output()
+            .expect("the line runs");
+        let printed = String::from_utf8(printed.stdout).expect("a digest");
+        let digest = printed.split_whitespace().next().expect("a word");
+        let report = run_dir(&mut ScriptedProvider::new(), &dir, "case-set").expect("they load");
+        let written = json!(report);
+        let set = report.case_set.expect("the directory's files");
+        let expected = json!({"count": set.count, "digest": digest});
+        assert_eq!(written.get("case_set"), Some(&expected));
+        set
+    };
+    let first = named();
+    let writers = dir.join("writers.json");
+    let mut text = std::fs::read(&writers).expect("a case file");
+    assert_eq!(text.pop(), Some(b'\n'));
+    text.push(b' ');
+    std::fs::write(&writers, text).expect("a changed byte");
+    let changed = named();
+    std::fs::rename(&writers, dir.join("Writers.json")).expect("another name");
+    let renamed = named();
+    copy("read-missing.json", "read-missing.json");
+    let sets = [first, changed, renamed, named()];
+    assert_eq!(sets.each_ref().map(|set| set.count), [3, 3, 3, 4]);
+    let digests: HashSet<String> = sets.into_iter().map(|set: CaseSet| set.digest).collect();
+    assert_eq!(digests.len(), 4, "{digests:?}");
+    let cases = load_cases(&dir).expect("they load");
+    let report = run(&mut ScriptedProvider::new(), &cases, "case-set");
+    assert_eq!(json!(report).get("case_set"), Some(&Value::Null));
+}
+
+/// Two sets of two files, whose lines read alike where a line feed inside a name stands as one, have two digests, each that
+/// of the lines which the page of `CaseSet::digest` states. Rejects a digest over the names as they stand, and one that
+/// writes the line feed in another way than the page.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_line_feed_in_a_file_s_name_gives_no_other_set_the_same_digest() {
+    use portable_conformance::{ScriptedProvider, run_dir};
+    use sha2::Digest as _;
+
+    let base = scratch("cases-names");
+    let [first, second, third] = ["denied.json", "find-limit.json", "writers.json"]
+        .map(|file| std::fs::read(fixtures_dir().join(file)).expect("a case file"));
+    let sum = |text: &[u8]| format!("{:x}", sha2::Sha256::digest(text));
+    let behind_b = format!("b.json\n{}  c.json", sum(&third));
+    let behind_a = format!("a.json\n{}  b.json", sum(&second));
+    let sets = [
+        [("a.json", &first), (&behind_b, &second)],
+        [(&behind_a, &first), ("c.json", &third)],
+    ];
+    let digests = sets.map(|files| {
+        let dir = base.join(if files[0].0 == "a.json" { "1" } else { "2" });
+        std::fs::create_dir(&dir).expect("a directory");
+        let mut lines = String::new();
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).expect("a case file");
+            lines += &format!("{}  {}\n", sum(text), name.replace('\n', "\0"));
+        }
+        let report = run_dir(&mut ScriptedProvider::new(), &dir, "names").expect("they load");
+        let set = report.case_set.expect("the directory's files");
+        assert_eq!((set.count, &set.digest), (2, &sum(lines.as_bytes())));
+        set.digest
+    });
+    assert_ne!(digests[0], digests[1]);
 }
 
 #[test]
@@ -1678,7 +1814,7 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
     // A class of Reads of another source than `memory` may span the loss.
     let derived = across("h", "{}").replace(r#""source": "memory""#, r#""source": "derived""#);
     const ACROSS: &str =
-        "behind the loss of the store answers unavailable, and one ahead of it does not";
+        "to which the store is lost answers unavailable, and one to which it stands does not";
     rows(&[
         (base("", &across("g", "{}")), Some(ACROSS)),
         (
@@ -1695,11 +1831,11 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
         ),
         (
             base("", &unreachable),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (
             base("", &format!("{unreachable}{LOST}")),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (base("", &format!("{}{derived}", derived_binding())), None),
         (base("", &format!("{LOST}{unreachable}")), None),
@@ -2711,37 +2847,154 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
     rows(&rows_of);
 }
 
-/// A restart of the store refuses the case where a gateway is bound at it and where it follows the loss of the store.
-/// Rejects a loader that takes either, one that looks at the last gateway alone, and one that also refuses a gateway a
-/// call started and no Bind bound, which may stand across the step and be closed behind it. Behind the step a case binds,
-/// writes and loses the store as ahead of it.
+/// A restart of the store loads behind a loss, with a gateway bound, and with both. A gateway bound ahead of it is held
+/// to what a lost store answers until its close, and one bound behind it to what a standing store does. Rejects a loader
+/// that refuses the step; one that takes it and leaves an old gateway's result, content, `changed` or `missing` open; one
+/// that holds the loss for a new gateway too, or ends it for every one; one that marks the last gateway alone, or forgets
+/// a mark at a second restart; and one that takes a Bind on an old gateway which may have ended at its last call.
 #[test]
-fn l20_a_store_restarts_where_no_gateway_is_bound_and_not_behind_its_loss() {
+fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it() {
     const RESTARTED: &str = r#", {"store": "restarted"}"#;
-    const BOUND: &str = "a case closes each bound gateway ahead of it";
-    const LOST_FIRST: &str = "no restart follows the loss of the store";
+    const NO_CONTENT: &str = "unavailable store answers neither content nor changed";
+    const HELD: &str = "was bound ahead of a restart";
+    // The memory holds the query's word, so that a Find that expects it has an answer that meets it.
+    let case = |steps: &str| {
+        let text = base("", steps);
+        text.replacen(r#""summary": "s""#, r#""summary": "kilo""#, 1)
+    };
     let close = |gateway: &str| format!(r#", {{"close": {{"gateway": "{gateway}"}}}}"#);
     let (g, h) = (close("g"), close("h"));
-    let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#);
+    let expect_bound = r#""expect": {"bound": {}}"#;
+    let bound = bind("h", "[1]", expect_bound);
     let unbound = bind(
         "h",
         "[7]",
         r#""expect": {"refused": "unsupported_version"}"#,
     );
     let retired = r#", {"retire": {"memory": "kept"}}"#;
-    rows(&[
-        (base("", RESTARTED), Some(BOUND)),
-        (base("", &format!("{bound}{g}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{bound}{h}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{unbound}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{LOST}{g}{RESTARTED}")), Some(LOST_FIRST)),
-        (base("", &format!("{g}{RESTARTED}")), None),
-        (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),
+    let corrected = r#", {"correct": {"memory": "kept", "summary": "s", "rationale": "later"}}"#;
+    // The query holds a term, so the Find reads the store.
+    let find = |gateway: &str, expect: &str| {
+        let expect = format!(r#""expect": {expect}"#);
+        find_on(gateway, r#"["memory"]"#, 5, &expect).replace(r#""s""#, r#""kilo""#)
+    };
+    let read = |gateway: &str, key: &str, expect: &str| {
+        read_on(gateway, "memory", key, &format!(r#""expect": {expect}"#))
+    };
+    let (first, latest, unwritten) = (
+        r#"{"first": "kept"}"#,
+        r#"{"latest": "kept"}"#,
+        r#""unwritten""#,
+    );
+    let content = r#"{"outcome": "content", "memory": "kept"}"#;
+    let changed = r#"{"outcome": "changed", "memory": "kept"}"#;
+    let report = |word: &str| format!(r#"{{"sources": [{{"source": "memory", {word}}}]}}"#);
+    let unavailable = report(r#""outcome": "unavailable""#);
+    let current = report(r#""outcome": "complete", "freshness": "current""#);
+    let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
+    let lost_calls = [
+        find("g", &unavailable),
+        read("g", latest, r#"{"outcome": "unavailable"}"#),
+    ];
+    let mut rows_of = Vec::new();
+    for ahead in ["", LOST] {
+        let mut row = |steps: String, reason| {
+            rows_of.push((case(&format!("{ahead}{RESTARTED}{steps}")), reason));
+        };
+        row(String::new(), None);
+        for (steps, old) in [
+            (find("%", r#"{"includes": ["kept"]}"#), LOSS),
+            (find("%", r#"{"count": 1}"#), LOSS),
+            (find("%", &current), "reports a source it reads unavailable"),
+            (read("%", latest, content), NO_CONTENT),
+            (
+                format!("{corrected}{}", read("%", first, changed)),
+                NO_CONTENT,
+            ),
+            (
+                read("%", unwritten, r#"{"outcome": "missing"}"#),
+                "unavailable store is not missing",
+            ),
+        ] {
+            row(steps.replace('%', "g"), Some(old));
+            row(format!("{bound}{}", steps.replace('%', "h")), None);
+            for gateway in ["g", "h"] {
+                let steps = steps.replace('%', gateway);
+                row(format!("{bound}{RESTARTED}{steps}"), Some(old));
+            }
+        }
+        row(format!("{refused}{refused}"), None);
+        for call in &lost_calls {
+            row(call.clone(), None);
+            row(format!("{call}{refused}"), Some("may have ended"));
+        }
+        let again = bind("g", "[1]", expect_bound);
+        row(again.clone(), Some("holds a binding already"));
+        row(format!("{g}{again}{}", read("g", latest, content)), None);
+        row(format!("{bound}{OTHER}{retired}{LOST}"), None);
+        row(format!("{LOST}{bound}"), Some("daemon_unreachable"));
+        let unreachable = bound.replace(r#"{"bound": {}}"#, r#"{"refused": "daemon_unreachable"}"#);
+        row(unreachable, Some("no Bind at a store that stands"));
+        // Two Reads that state no outcome meet across a correction only where the store is lost to both.
+        let open = |gateway: &str| {
+            let one = read_on(gateway, "memory", latest, r#""name": "one", "expect": {}"#);
+            let equal = read(gateway, latest, r#"{"equal_to": "one"}"#);
+            format!("{one}{corrected}{equal}")
+        };
+        row(open("g"), None);
+        row(
+            format!("{bound}{}", open("h")),
+            Some("made before a write of it"),
+        );
+        for call in [
+            r#""end": {"gateway": "g", "expect": "denied"}"#,
+            r#""reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}"#,
+            r#""write": {"gateway": "g", "source": "memory", "write_id": "a-kite", "deadline_ms": 100,
+                "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}"#,
+            r#""capture": {"gateway": "g", "deadline_ms": 100, "form": {"offer": {"parts": [{"id": "k", "by": "user",
+                "text": "a kite"}]}}, "expect": "denied"}"#,
+        ] {
+            row(format!(", {{{call}}}"), Some(HELD));
+            let call = call.replace("\"g\"", "\"h\"");
+            row(format!("{bound}, {{{call}}}"), None);
+        }
+        let again = r#", {"write": {"gateway": "g", "again": "a-kite", "expect": "denied"}}"#;
+        row(again.to_owned(), Some(HELD));
+    }
+    let named = |expect: &str| {
+        let rest = format!(r#""name": "held", "expect": {expect}"#);
+        read_on("g", "memory", latest, &rest)
+    };
+    let (open, named) = (named("{}"), named(content));
+    let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
+    rows_of.extend([
         (
-            base("", &format!("{g}{RESTARTED}{bound}{OTHER}{retired}{LOST}")),
+            case(&format!("{named}{bound}{RESTARTED}{}", equal("g"))),
+            Some(NO_CONTENT),
+        ),
+        (
+            case(&format!("{open}{RESTARTED}{}", equal("g"))),
+            Some("one to which it stands does not"),
+        ),
+        (
+            case(&format!("{named}{LOST}{RESTARTED}{bound}{}", equal("h"))),
+            None,
+        ),
+        (case(&format!("{g}{unbound}{RESTARTED}{h}")), None),
+        (
+            case(&format!(
+                "{g}{unbound}{RESTARTED}{bound}{}",
+                read("h", latest, content)
+            )),
             None,
         ),
     ]);
+    for call in &lost_calls {
+        let met = format!("{LOST}{call}{RESTARTED}");
+        rows_of.push((case(&format!("{met}{refused}")), Some("may have ended")));
+        rows_of.push((case(&met), None));
+    }
+    rows(&rows_of);
 }
 
 /// An erase retires the memory it names and a delete each live memory of its workspace, so a later step that needs one of

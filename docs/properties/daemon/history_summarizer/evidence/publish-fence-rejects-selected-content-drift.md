@@ -182,9 +182,12 @@ Dependencies:
   whatever the result says by then, also where a completed result has become a
   failed one: `kind_tag` is `tool_result` for both. The chunk fingerprint counts
   no byte of such a block. The summary holds none of the result's text: the
-  summarizer is shown the call, the status and the size. Where a pass
-  under a changed list takes the message in between the fire and the commit, the
-  entries differ, a word against a digest, and the commit is rejected. A pass
+  summarizer is shown the call, the status, the size and the fixed words
+  `output withheld` (#2491), which an edit cannot make stale. Where a pass
+  between the fire and the commit changes the entry between a digest and the word, as under a list that newly takes a
+  result that was kept, or under an empty one, the entries differ and the commit is rejected. A result that already has the
+  word keeps it when its tool is named, and since #2396 while the list names any tool; a shell line that the user ran in
+  Pi goes by the list alone. A pass
   that meets the message with a late blank stores the entries of the new list
   too, without the blank
   (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
@@ -192,7 +195,7 @@ Dependencies:
   each live message with such a result for edited once, lets go of what it froze
   of that block and of a fold over it that no request has held, and stores the
   digest from then on.
-- Missing evidence: None.
+- Missing evidence: no test fires a run between two lists, so what the fence does there is read from the code.
 - Conclusion: resolved with answer: the fence is silent on such an edit by
   design, since the daemon keeps nothing to compare it with. The summary can hold
   a stale status or size, or name the result with the call that it answered
@@ -200,3 +203,7 @@ Dependencies:
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
+  Since #2362 it holds of a shell line that the user ran in Pi while the list takes `bash`
+  (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
+  stale command or end of the line, which the summarizer is shown beside the output's size
+  (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).

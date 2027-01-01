@@ -1,5 +1,7 @@
 # Cited capture anchors: existing checks
 
+<!-- line anchors: pinned -->
+
 Every check below has status `unaudited`. A listed check is evidence that a
 claim is exercised, not a verdict that it is adequate; adequacy belongs to
 `/testing:invariant-test-review` for tests and
@@ -18,14 +20,14 @@ part.
 | Ancestry first, complete-scan negative | `crates/kernel/src/applicability/resolve.rs:230` (`resolve_commit`), `:270` (`window_scan_complete`) | `Holds` on ancestor-or-equal; `DoesNotHold` only on complete evidence | unaudited |
 | Anchor cache key | `crates/kernel/src/applicability/engine.rs:205` (`AnchorCacheKey`) | verdict reuse requires equal identity, row, HEAD, state, and algorithm | unaudited |
 | Live parents | `crates/kernel/src/slice/write.rs#require_parents` | decision parents are live at insert | unaudited |
-| Sensitivity fold | `crates/kernel/src/slice/write.rs#fold_cited_evidence_class` | a citing row is no less restrictive than its evidence | unaudited |
+| Sensitivity fold | `crates/kernel/src/slice/write.rs#cited_class` | a citing row is no less restrictive than its evidence | unaudited |
 | Cited-evidence predicate | `crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`, `crates/kernel/src/slice/write.rs#retire_evidence`; `crates/kernel/src/local_file.rs#expire_harness_captures`; `crates/daemon/src/harness_sources.rs#retire_uncited_evidence`; `crates/daemon/src/memory_reviewer/lifecycle.rs#end_uncited_captures` | cited evidence is never retired or swept, also by a session's deletion, an erase or the maintenance pass behind a last citation | unaudited |
 | Capture receipt key and digest | `crates/daemon/src/memory_capture.rs:6058` (`publish_captured_memories`) | replay by job key and frozen-plan digest | unaudited |
 | Quote and source validation | `crates/daemon/src/memory_capture.rs:679` (`parse_capture_batch`), `:1490` (`validate_capture_memories`) | quotes are substrings of their own batch source | unaudited |
 | Job identity | `crates/memory-store/src/memory_capture.rs:138` (`job_id`) | job id derives from the source tuple and redacted text | unaudited |
 | Hashed fragment id | `crates/daemon/src/memory_capture.rs:1631` (`native_capture_fragments`) | out-of-grammar or oversized ids become `{sha256}:{offset}` | unaudited |
 | Capture commit gate | `crates/daemon/src/memory_capture.rs:2455`; `crates/daemon/src/lib.rs:7205`; `crates/daemon/src/memory_capture/failures.rs:1829` | publish, checkpoint, source publish, failed-command judgment, and delete serialize | unaudited |
-| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session, or while the delete holds the gate, writes nothing after it | unaudited |
+| Delete fence of the failed-command recorder | `crates/daemon/src/memory_capture/failures.rs:328` (`DeleteFence`), raised at `crates/daemon/src/lib.rs:7210`; the epoch check under the gate at `crates/daemon/src/memory_capture/failures.rs:1839` | a failed-command task handed off before a delete of its session that raises the fence, or while that delete holds the gate, writes nothing after it | unaudited |
 | Message unit identity | `crates/daemon/src/harness_sources.rs:214` (`SessionIdentity::message_unit`) | one unit per text block | unaudited |
 | Evidence id from receipt key | `crates/daemon/src/harness_sources.rs:1066` (`evidence_request`) | `srcev:` plus the unit key | unaudited |
 | Isolated bounded open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | isolation, replacement refs ignored, allocation limit; `open_with_slots` sizes the pack index slot map and, for a given size, refuses the repositories the default sizing refuses | unaudited |
@@ -59,9 +61,11 @@ part.
 | `crates/kernel/tests/kernel_slice.rs:197` `slice_payloads_redact_before_storage_and_missing_parents_are_typed` | `p2-decision-parents-must-be-live-at-insert` | unaudited |
 | `crates/kernel/tests/kernel_envelope.rs:669` `a_constraint_violation_is_a_conflict_rather_than_an_io_failure` | same | unaudited |
 | `crates/kernel/tests/kernel_anchor_write.rs:404` `a_decision_inserted_before_its_anchor_is_not_found_and_the_commit_rolls_back` | same (anchor clause); `p2-new-anchor-and-registry-share-one-envelope` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1630` `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1703` `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
-| `crates/kernel/tests/kernel_review_acceptance.rs:1006` `an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` | same (the class that the scope's project gave the same bytes) | unaudited |
+| `crates/kernel/tests/kernel_slice.rs#a_correction_cannot_relabel_a_predecessor_below_its_class` | same (the class of the row that a correction replaces, on rows that cite no evidence) | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
 | `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |

@@ -300,7 +300,8 @@ arm requires `req.lineage_switched` and a `NO_SURVIVOR` resolution
 null-anchor no-survivor shape without `lineage_switched` resets instead
 (`reset_no_survivor`, called from `:1959`, defined at `:2038`) when compaction
 is enabled; a compaction-off pass serves additively and keeps the history
-(`a_compaction_off_pass_that_matches_no_anchor_keeps_the_history`).
+(`a_compaction_off_pass_that_matches_no_anchor_keeps_the_history`), unless, since
+#2431, `compaction.edits` gives the session Eidnara's fold authority.
 Status: active
 Exercised: yes - #833 moves every pre-disposition `pending_rewrite` test onto
 a lineage switch (`switched()`), so each reaches the arm only with
@@ -1125,7 +1126,7 @@ loading all H segment rows.
 Fault/timing angle: Large history, overlay population, cache miss, retry, or
 reset exposes a hidden full scan.
 Required faults and enabling state: Fixed W with independently increasing N,
-H, overlay count, and active user-memory count.
+H, and overlay count.
 Confidence: medium -
 [evidence](evidence/wp-p07-every-pass-store-read-has-a-work-bound.md). The
 inventory test was located at `f2442b2f`. The #874 run varies H only; #833's
@@ -1272,7 +1273,8 @@ malformed pages, or budget exhaustion cannot.
 Check: `always` - Pages are newest first and strictly below the prior cursor;
 every accepted continuation decreases the cursor; null is sent only after an
 empty terminal page and no usable anchor match; other failures decline
-locally; a second unknown outcome in one pass declines. Falsifier: catch a
+locally, but for `session_unresolved`, which ends the pass as one that the
+daemon refused; a second unknown outcome in one pass declines. Falsifier: catch a
 discovery timeout and assign `boundary=null`.
 Fault/timing angle: The matching anchor lies beyond page one or just beyond
 the page or time budget.
@@ -1839,7 +1841,9 @@ is not the declared mid answers `invalid_params`; a `sequence` outside the
 safe-integer range is refused on both sides; paged `boundary` is a final-page
 scalar validated on the assembled request; a discovery body with any field
 outside its shape, including `v`, answers `invalid_params`, and the plugin
-treats every discovery error as a decline. Falsifier: any code path that reads
+takes no discovery error for an exhausted walk: behind `session_unresolved` it
+ends the pass as one that the daemon refused, and behind every other error it
+declines the discovery. Falsifier: any code path that reads
 a version or a former carrier, a second request shape, or a refusal code that
 names a version.
 Fault/timing angle: none. Stale-process pairing is refused by connection

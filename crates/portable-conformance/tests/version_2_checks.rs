@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use portable_conformance::{
-    Case, CaseResult, DERIVED_SOURCE, Needed, Provider as _, ScriptedProvider, Sent, Step,
+    Case, CaseResult, DERIVED_SOURCE, Lacked, Needed, Provider as _, ScriptedProvider, Sent, Step,
     ThroughClient, run,
 };
 use portable_contract::{
@@ -465,7 +465,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (
             ("mapped", with_candidate),
-            Some("asks aliases alone, is refused"),
+            Some("asks these alone, is refused"),
         ),
         (
             ("undecided, shown", vec![reach("north b", "reached")]),
@@ -544,7 +544,7 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     };
     refused(
         joined("mapped", "north", lost, "north"),
-        "behind the loss of the store",
+        "to which the store is lost",
     );
     refused(
         joined("mapped", "north", correct.clone(), "north"),
@@ -610,6 +610,8 @@ fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
     };
     let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
     assert!(provider.infer(&work, &[]).is_err());
+    let lapsed = provider.lapse("w").expect_err("it leases no work");
+    assert!(lapsed.0.contains("ends no lease"), "{lapsed}");
 }
 
 /// The words that the Bind states under `unsupported`, beside whether the case loads; one that loads passes on the
@@ -942,11 +944,12 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             }
         }
     }
-    // A Bind is refused with no word of a `write`, and a `write` names a memory and a gateway that the case has.
-    let bound = |word| case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
-    assert!(
-        bound("write_id_reused").check().is_err() && bound("record_protected").check().is_err()
-    );
+    // A Bind is refused with no word of a `write` or a `capture`, and a `write` names a memory and a gateway that the case has.
+    for word in ["write_id_reused", "record_protected", "unsupported_use"] {
+        let bound = case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
+        let refused = bound.check().expect_err("a Bind has no such word");
+        assert!(refused.contains("no word of a `write`"), "{refused}");
+    }
     let nobody = json!({"retire": {"key": {"latest": "nobody"}}});
     let mut other = step("memory", &put, 1000, "denied");
     other["write"]["handle_of"] = json!("h");
@@ -1302,7 +1305,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
     let mut nobody = write("missing");
     nobody["write"]["name"] = "nobody".into();
     let equals_it = again_on("g", json!({"missing": {"equal_to": "nobody"}}));
-    let unnamed = Some("names no earlier `write` that was written");
+    let unnamed = Some("names no earlier `write` of `memory` that was written");
     let mut under_its_name = named_w(other());
     under_its_name["write"]["write_id"] = "another-write".into();
     let unmet = Some("no answer to the `write` \"w\" sent again");
@@ -1562,6 +1565,155 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
+/// A `lapse` stands where the store does and no gateway is bound, and names the one piece of the case whose lease stands.
+/// Rejects a loader that takes one beside a bound gateway or behind the loss of the store, one of a piece that no `work` named
+/// or whose lease has ended, and one beside another lease, of a named piece or not, which a real build ends with it.
+#[test]
+fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
+    let on = |gateway: &str, form: Value, word: &str| json!({"capture": {"gateway": gateway, "deadline_ms": 1000, "form": form, "expect": word}});
+    let bound = |gateway: &str, workspace: &str| {
+        let mut bind = bind(gateway, &[2], "capture infer", json!({"bound": {}}));
+        bind["bind"]["workspace"] = json!(workspace);
+        bind["bind"]["sources"] = json!(["memory"]);
+        bind
+    };
+    let offered = |gateway: &str| {
+        let mut offer = offer(json!("accepted"));
+        offer["capture"]["gateway"] = json!(gateway);
+        offer
+    };
+    let work = |gateway: &str, piece: &str| on(gateway, json!({"work": {"piece": piece}}), "work");
+    let close = |gateway: &str| json!({"close": {"gateway": gateway}});
+    let lapse = |piece: &str| json!({"lapse": {"piece": piece}});
+    let lost = json!({"store": "unavailable"});
+    let first = [bound("g", "a"), offered("g"), work("g", "kite")];
+    let of_b = [bound("h", "b"), offered("h"), work("h", "lamp"), close("h")];
+    let result = on("g", json!({"result": {"piece": "kite"}}), "taken");
+    let mut unnamed = of_b.clone();
+    unnamed[2] = on("h", json!({"work": {}}), "work");
+    let beside = [&unnamed[..], &[close("g"), lapse("kite")]].concat();
+    let mut restarted = beside.clone();
+    restarted[5] = json!({"store": "restarted"});
+    restarted.extend([
+        bound("g", "a"),
+        work("g", "again"),
+        close("g"),
+        lapse("again"),
+    ]);
+    let rows = [
+        (beside, "is not it"),
+        (restarted, ""),
+        (vec![close("g"), lapse("kite")], ""),
+        (
+            [&of_b[..], &[result.clone(), close("g"), lapse("lamp")]].concat(),
+            "",
+        ),
+        (vec![lapse("kite")], "closes each bound gateway"),
+        (vec![close("g"), lost, lapse("kite")], "loss of the store"),
+        (vec![close("g"), lapse("lamp")], "is not it"),
+        (vec![result, close("g"), lapse("kite")], "is not it"),
+        (vec![close("g"), lapse("kite"), lapse("kite")], "is not it"),
+        (
+            [&of_b[..], &[close("g"), lapse("kite")]].concat(),
+            "is not it",
+        ),
+    ];
+    for (number, (steps, said)) in rows.into_iter().enumerate() {
+        let case = case([&first[..], &steps].concat());
+        match case.check() {
+            Ok(()) => {
+                let passed = passes(ScriptedProvider::optional_operations(), case);
+                assert!(said.is_empty() && passed, "row {number}");
+            }
+            Err(reason) => assert!(
+                !said.is_empty() && reason.contains(said),
+                "row {number}: {reason}"
+            ),
+        }
+    }
+}
+
+/// What an `offer` may expect follows from its binding and the sources of its parts alone, behind the loss of the store
+/// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` or `host_references` is refused.
+/// Each case that loads passes on the scripted provider, and a build that lists no such source is not served the one that
+/// expects the refusal.
+#[test]
+fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
+    let refused = json!({"refused": "unsupported_use"});
+    let lost = json!({"store": "unavailable"});
+    let [accepted, denied, unavailable] = ["accepted", "denied", "unavailable"].map(Value::from);
+    let every = "memory host_records north host_references";
+    for (listed, words, sources, is_lost, answer) in [
+        (every, "capture infer", "", false, &accepted),
+        (every, "capture infer", "memory", false, &accepted),
+        (every, "capture infer", "memory", true, &unavailable),
+        (every, "capture infer", "host_records", false, &refused),
+        (every, "capture infer", "host_records", true, &refused),
+        (every, "capture infer", "host_references", false, &refused),
+        (every, "capture infer", "host_references", true, &refused),
+        (
+            every,
+            "capture infer",
+            "host_references north",
+            false,
+            &denied,
+        ),
+        ("memory", "capture infer", "host_references", false, &denied),
+        (
+            every,
+            "capture infer",
+            "memory host_records",
+            false,
+            &refused,
+        ),
+        (every, "capture infer", "north", false, &denied),
+        (every, "capture infer", "north", true, &denied),
+        (every, "capture infer", "host_records north", false, &denied),
+        (every, "capture infer", "north host_records", false, &denied),
+        (every, "capture infer", "south", false, &denied),
+        ("memory", "capture infer", "host_records", false, &denied),
+        (every, "infer", "host_records", false, &denied),
+    ] {
+        for word in [&accepted, &denied, &refused, &unavailable] {
+            let mut bind = bind("g", &[2], words, json!({"bound": {}}));
+            bind["bind"]["sources"] = listed.split(' ').collect();
+            let mut offer = offer(word.clone());
+            let named = sources.split(' ').enumerate().map(|(n, source)| {
+                let mut part = json!({"id": n.to_string(), "by": "user", "text": "t"});
+                if !source.is_empty() {
+                    part["source"] = json!(source);
+                }
+                part
+            });
+            offer["capture"]["form"]["offer"]["parts"] = named.collect();
+            let lost = is_lost.then(|| lost.clone());
+            let case = case([vec![bind], Vec::from_iter(lost), vec![offer]].concat());
+            let at = format!("{listed}, {words}, {sources}, {is_lost}, {word}");
+            // Ahead of the loss `unavailable` loads wherever the word turns on the store.
+            let is_open = *word == unavailable && *answer == accepted;
+            assert_eq!(case.check().is_ok(), word == answer || is_open, "{at}");
+            if word != answer {
+                continue;
+            }
+            let provider = ScriptedProvider::optional_operations().with_write();
+            assert!(passes(provider, case.clone()), "{at}");
+            if *word == refused {
+                let mut without = ScriptedProvider::memory_only().with_capture();
+                let report = run(&mut without, &[case], "without");
+                let source = sources.split(' ').find(|source| *source != "memory");
+                let source = source.expect("one is refused").to_owned();
+                let operation = Operation::Find;
+                let capability = Lacked::Capability(Needed { source, operation });
+                assert_eq!(
+                    report.cases[0].result,
+                    CaseResult::NotServed { capability },
+                    "{at}"
+                );
+            }
+        }
+    }
+}
+
 /// A `capture` step takes no member that it does not know, but for one inside a part, which goes on the line as written.
 #[test]
 fn a_capture_step_is_closed_but_for_its_parts() {
@@ -1707,6 +1859,12 @@ fn a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with() {
     let close = json!({"close": {"gateway": "g"}});
     let restarted = [close.clone(), json!({"store": "restarted"})];
     let restarted = [&restarted[..], &[bound("g", "s", "p")]].concat();
+    let lapsed = [
+        close.clone(),
+        json!({"lapse": {"piece": "kite"}}),
+        bound("g", "s", "p"),
+    ];
+    let refusing = json!({"result": {"piece": "kite", "outcome": "refused"}});
     let lost = json!({"store": "unavailable"});
     let rows = [
         (vec![], "g", &work, "idle unavailable"),
@@ -1726,6 +1884,22 @@ fn a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with() {
             "expired unavailable",
         ),
         (and(&restarted), "g", &result, "expired unavailable"),
+        (and(&lapsed), "g", &result, "expired unavailable"),
+        (leased.to_vec(), "g", &refusing, "taken unavailable"),
+        (and(&lapsed), "g", &refusing, "expired unavailable"),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {"outcome": "failed"}}),
+            "expired unavailable",
+        ),
+        // A `result` hands back an outcome or an output.
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {"piece": "kite", "outcome": "failed", "answer": quote}}),
+            "",
+        ),
         (
             and(&[close, bound("h", "s", "p")]),
             "h",

@@ -3,13 +3,33 @@
 
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
+use crate::model_usage::{Call, ProjectKind};
+use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::RipeSource;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+// A `work` answer says nothing of the lease's length, and the portable gateway tells its hosts this one.
+const _: () = assert!(LEASE_DURATION.as_millis() == portable_gateway::LEASE_MS as u128);
+/// How long a claim waits for a Kernel store that is still opening. An OpenCode that closes waits for a claim under way, and
+/// its terminal ends it five seconds into a quit. Behind this the message waits for a later claim.
+const STORE_OPENING_WAIT: Duration = Duration::from_secs(3);
+/// What a preparation says that met the Kernel store while it was opening. No other failure of it is waited for.
+pub(super) const STORE_OPENING: &str = "kernel_store_opening";
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
+// The gateway hands these on as they stand, within the contract's bounds of an `offer`, a `work` and a `result`.
+const _: () = {
+    use super::reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+    assert!(portable_contract::MAX_OFFER_PARTS <= MAX_CAPTURE_MESSAGES);
+    assert!(portable_contract::MAX_OFFER_TEXT_BYTES <= MAX_CAPTURE_INPUT_BYTES);
+    assert!(portable_contract::MAX_WORK_OUTPUT_BYTES <= MAX_CAPTURE_OUTPUT_BYTES);
+    assert!(MAX_NATIVE_PROMPT_BYTES <= portable_contract::MAX_WORK_PROMPT_BYTES);
+    assert!(CAPTURE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_READING_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+    assert!(STATEMENT_CHANGE_SYSTEM_PROMPT.len() <= portable_contract::MAX_WORK_SYSTEM_BYTES);
+};
 
 mod compact_references;
 use compact_references::ReferenceIds;
@@ -38,7 +58,8 @@ pub(crate) struct NativeCaptureState {
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
-    /// The links that the last parse of a source dropped, each behind the source's row and session, until it commits.
+    /// The links that the last parse of a source dropped, each behind the source's row and its session, given by
+    /// [`session_in`], until it commits.
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
@@ -110,7 +131,7 @@ impl NativeCaptureState {
     /// go.
     pub(super) fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
         self.unlinked.retain(|held| held.0 != job.rowid);
-        let of_job = |link| (job.rowid, job.session_id.clone(), link);
+        let of_job = |link| (job.rowid, session_in(&job.project, &job.session_id), link);
         self.unlinked.extend(links.into_iter().map(of_job));
         let over = self.unlinked.len().saturating_sub(MAX_HELD_IDS);
         self.unlinked.drain(..over);
@@ -219,13 +240,18 @@ impl NativeCaptureState {
         }
     }
 
-    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer and their
-    /// dropped links, and the memories it was to be told of.
-    pub(crate) fn forget_session(&mut self, session_id: &str) {
-        self.readings.forget_session(session_id);
-        self.unanswered.forget_session(session_id);
-        self.unlinked.retain(|held| held.1 != session_id);
-        self.held.retain(|held| held.session != session_id);
+    /// Releases what is held for a deleted session in each of `projects`, which its deletion was for: its sources' readings,
+    /// their ends without an answer and their dropped links, and the memories it was to be told of, of each person of the
+    /// project.
+    pub(crate) fn forget_session(&mut self, session_id: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session_id);
+            self.readings.forget_session(&session);
+            self.unanswered.forget_session(&session);
+            self.unlinked.retain(|held| held.1 != session);
+            self.held
+                .retain(|held| session_in(&held.key.0, &held.session) != session);
+        }
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -284,6 +310,12 @@ impl NativeCaptureState {
     pub(crate) fn expire_all_for_test(&mut self) {
         for lease in self.leases.values_mut() {
             lease.expires = Instant::now();
+        }
+    }
+
+    pub(crate) fn age_leases_for_test(&mut self, by: Duration) {
+        for lease in self.leases.values_mut() {
+            lease.expires -= by;
         }
     }
 
@@ -406,11 +438,12 @@ struct NativePlan {
     jobs: Vec<CaptureJob>,
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
-    /// The stored rows a source's request left out of its prompt after two
-    /// recorded failures since its pause. Acceptance reads them as the
-    /// candidates of the word-for-word duplicate link a frozen memory names,
-    /// which publication judges like a link the extractor named.
-    withheld: Vec<ExistingCaptureMemory>,
+    /// The selected rows a source's request left out of its prompt at the
+    /// stage of two, and `None` at the earlier stages. Acceptance reads them
+    /// behind the rows of the prompt as the candidates of the word-for-word
+    /// duplicate link a frozen memory names, which publication judges like a
+    /// link the extractor named.
+    withheld: Option<Vec<ExistingCaptureMemory>>,
     /// The model that the work names; none on an observational route, whose host runs the work on one of its own.
     model: Option<String>,
     /// What the plan's request asks. A reading and a change reading hold
@@ -436,6 +469,19 @@ impl NativePlan {
         let carries_a_reading = self.read.iter().any(|statements| !statements.is_empty());
         !(self.model.is_none() && carries_a_reading && is_revoked)
             && self.kind.permits(named, self.model.as_deref())
+    }
+
+    /// [`class_copy`] among the rows selected for the request: those its
+    /// prompt carries, then those it left out.
+    fn selected_copy(
+        &self,
+        states_whole: bool,
+        prose: &super::Prose<'_>,
+        memory: &CapturedMemory,
+    ) -> Option<String> {
+        std::iter::once(&self.existing)
+            .chain(&self.withheld)
+            .find_map(|rows| class_copy(rows, states_whole, prose, memory))
     }
 }
 
@@ -473,6 +519,18 @@ struct LeaseGuard {
     retained: bool,
     /// For a claim, what an answer to the lease that it displaced waits for.
     decided: Option<CancellationToken>,
+}
+
+impl LeaseGuard {
+    /// Puts `plan`, which an answer had taken, back under the lease, which then stands to its end as if none had come.
+    fn give_back(&mut self, plan: NativePlan) {
+        let mut state = self.state.lock().expect("native capture leases mutex");
+        let lease = state.leases.get_mut(&self.key);
+        if let Some(lease) = lease.filter(|lease| lease.token == self.token) {
+            lease.plan = Some(plan);
+        }
+        self.retained = true;
+    }
 }
 
 impl Drop for LeaseGuard {
@@ -533,6 +591,8 @@ impl Drop for DeliveryWatch {
 enum NextStep {
     Work(Box<NativePlan>, String),
     Done(Value),
+    /// The preparation met the Kernel store while it was opening. The caller waits for the end of that.
+    StoreOpening,
 }
 
 impl HandlerCore {
@@ -637,13 +697,34 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        let answer = self.claim_native_capture(channel, request).await;
+        let met_opening = Arc::new(AtomicBool::new(false));
+        let mut answer = self
+            .claim_native_capture(channel, request, &met_opening)
+            .await;
+        // At a daemon's first start a message can come ahead of the store, and no harness asks again before the next
+        // message. The first claim has given its lease back, so another one of the queue finds none in its way.
+        if met_opening.load(Ordering::Acquire) {
+            let _ = tokio::time::timeout(STORE_OPENING_WAIT, self.kernel.open_ended()).await;
+            if self.kernel.state() == kernel_routes::KernelState::Ready {
+                answer = self
+                    .claim_native_capture(channel, request, &met_opening)
+                    .await;
+            } else {
+                reportln!("daemon: native memory capture preparation failed: kernel_unavailable");
+            }
+        }
         self.telling_of_given_up(answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
     /// replaced; stale replies cannot publish against the replacement lease.
-    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    /// Sets `met_opening` where the preparation met the Kernel store while it was opening, and answers `pending` then.
+    async fn claim_native_capture(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        met_opening: &Arc<AtomicBool>,
+    ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -747,6 +828,7 @@ impl HandlerCore {
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
+        let met_opening = Arc::clone(met_opening);
         // The guard travels with the blocking work: a request future dropped
         // mid-claim keeps the reservation until that work has finished, and
         // the batch's model dispatch is recorded only once the work is
@@ -767,11 +849,15 @@ impl HandlerCore {
             }
             let word = consent.word();
             let Some(named) = word.models() else {
-                return word.refusal();
+                return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
+                NextStep::StoreOpening => {
+                    met_opening.store(true, Ordering::Release);
+                    return respond(work.left_waiting());
+                }
                 // A caller that went away, or whose drain failed, is told nothing, so its repeats
                 // stay held.
                 NextStep::Done(answer)
@@ -910,7 +996,7 @@ impl HandlerCore {
                     }
                 }
                 return if !word.is_yes() {
-                    word.refusal()
+                    word.refusal(&work.binding)
                 } else if !is_open {
                     respond(json!({"state":"disabled"}))
                 } else if is_stale {
@@ -949,7 +1035,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.submit",
-            &["lease", "model", "output", "error", "unattended"],
+            &["lease", "model", "output", "error", "unattended", "usage"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
@@ -989,6 +1075,10 @@ impl HandlerCore {
                 "native capture requires bounded output or a recognized error",
             );
         }
+        // A contract host's binding that has no capture ends no lease of another one's.
+        if binding.is_observational() && !capture_enabled(&binding) {
+            return respond(json!({"state":"disabled"}));
+        }
         let key = (capture_project(&binding), binding.harness.clone());
         let plan = loop {
             let decided = {
@@ -1010,7 +1100,8 @@ impl HandlerCore {
                         );
                     }
                     let Some(plan) = lease.plan.take() else {
-                        return respond(json!({"state":"pending"}));
+                        // An earlier answer under the lease is still being settled, and this one is dropped.
+                        return respond(json!({"state":"pending","settling":true}));
                     };
                     break plan;
                 }
@@ -1036,6 +1127,7 @@ impl HandlerCore {
             retained: false,
             decided: None,
         };
+        let counted = self.count_harness_call(&binding, error, request.get("usage"));
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
@@ -1058,13 +1150,24 @@ impl HandlerCore {
         // outlives a dropped request future for as long as this work runs.
         let consent = self.capture_consent.clone();
         match kernel_routes::blocking(move || {
-            let _guard = guard;
+            let mut guard = guard;
             // The model has answered, and nothing of the answer is kept behind a no.
             let word = consent.word();
             if !word.is_yes() {
-                return word.refusal();
+                let is_host = work.binding.is_observational();
+                if is_host && matches!(word, CaptureWord::Unanswered) {
+                    // Nothing is settled, so the host can send the same answer again.
+                    guard.give_back(plan);
+                }
+                return word.refusal(&work.binding);
             }
-            work.settle(plan, output.as_deref(), error.as_deref(), &settlements)
+            work.settle(
+                plan,
+                output.as_deref(),
+                error.as_deref(),
+                &settlements,
+                counted,
+            )
         })
         .await
         {
@@ -1072,6 +1175,42 @@ impl HandlerCore {
             // Nothing was recorded, so the jobs stay eligible for a later drain.
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Counts the call that a harness ran itself, once for the submit that took its lease's plan: with the tally that
+    /// the harness reports, or as a call without one. A cancelled call was given up. A plugin says
+    /// `provider_unavailable` also where it sent no request, so that counts by its tally alone. A contract host counts
+    /// its work on its own meter. Returns the call where the parser can still refuse its answer.
+    fn count_harness_call(
+        &self,
+        binding: &SessionBinding,
+        error: Option<&str>,
+        usage: Option<&Value>,
+    ) -> Option<Call> {
+        let tally = usage.and_then(TokenUsage::from_wire);
+        let is_call = match error {
+            Some("cancelled") => false,
+            Some("provider_unavailable") => tally.is_some(),
+            _ => true,
+        };
+        if !is_call || binding.is_observational() {
+            return None;
+        }
+        let project = binding.kernel_project.digest();
+        let pending = (self.model_usage).prepare_project(project, ProjectKind::Extraction)?;
+        let call = pending.observe(tally)?;
+        if error == Some("output_limit") {
+            call.refuse();
+            return None;
+        }
+        Some(call)
+    }
+}
+
+/// Counts the answer of `counted` as one that Eidnara could not use at all.
+fn refuse(counted: Option<Call>) {
+    if let Some(call) = counted {
+        call.refuse();
     }
 }
 
@@ -1225,7 +1364,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
                 && row.is_later_statement_for(&plan.messages[index])
                 && super::statement_text(&row.content) == super::statement_text(&memory.content)
         };
-        if plan.existing.iter().chain(&plan.withheld).any(repeats) {
+        let withheld = plan.withheld.iter().flatten();
+        if plan.existing.iter().chain(withheld).any(repeats) {
             memory.lifetime = Some(Lifetime::Request);
         }
     }
@@ -1236,7 +1376,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
-/// approved, is neither contested nor work in progress, and is one that the route's capture may change. The memory
+/// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
+/// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
@@ -1257,7 +1398,9 @@ fn held_repeats(
         let quote = forms
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
-        let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
+        let alone = super::statement_text(text) == super::statement_text(stored);
+        let stands =
+            row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
         (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),
@@ -1265,6 +1408,7 @@ fn held_repeats(
             quote: quote.to_owned(),
             duplicate_of: Some(row.id.clone()),
             speaker: Some(super::Speaker::User),
+            lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
         })
     };
@@ -1564,6 +1708,28 @@ pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
     job.failures_since_pause() + 1 == memory_store::memory_capture::MAX_CAPTURE_FAILURES
 }
 
+/// The stored rows a request keeps at the stage of two.
+const MAX_KEPT_ROWS: usize = 8;
+/// The bytes of the contents of those rows together.
+const MAX_KEPT_BYTES: usize = 4096;
+
+/// Parts `selected` into the rows a correction can name, kept in their order
+/// inside [`MAX_KEPT_ROWS`] and [`MAX_KEPT_BYTES`], and all others. A row
+/// that does not fit is left out alone; a smaller one behind it is kept.
+fn keep_replaceable(
+    selected: Vec<ExistingCaptureMemory>,
+) -> (Vec<ExistingCaptureMemory>, Vec<ExistingCaptureMemory>) {
+    let (mut kept, mut room) = (0, MAX_KEPT_BYTES);
+    selected.into_iter().partition(|row| {
+        let keeps = row.can_replace && kept < MAX_KEPT_ROWS && row.content.len() <= room;
+        if keeps {
+            kept += 1;
+            room -= row.content.len();
+        }
+        keeps
+    })
+}
+
 /// Widens each cut quotation of a user message to the whole sentence that
 /// holds it, so the stored statement keeps a lead-in, a negation, or a
 /// condition the extractor left out (see [`super::widened_statements`]).
@@ -1664,6 +1830,7 @@ impl CaptureWork {
 
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
+            Err(STORE_OPENING) => NextStep::StoreOpening,
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
@@ -1689,13 +1856,26 @@ impl CaptureWork {
             }),
             Err(code) => {
                 reportln!("daemon: native memory capture preparation failed: {code}");
-                NextStep::Done(json!({"state": if code == "store_failed" {
-                    "store_failed"
+                NextStep::Done(if code == "store_failed" {
+                    json!({"state": "store_failed"})
                 } else {
-                    "pending"
-                }}))
+                    self.left_waiting()
+                })
             }
         }
+    }
+
+    /// `pending` with what the queue holds, for a claim that read the queue and prepared nothing of it.
+    fn left_waiting(&self) -> Value {
+        let Ok(status) = self.store.memory_capture_status(&self.project()) else {
+            return json!({"state":"store_failed"});
+        };
+        let mut answer = json!({"state":"pending", "pending":status.pending,
+            "failed":status.failed, "completed":status.completed});
+        if self.binding.config.model_chain.is_empty() {
+            self.date_what_waits(&mut answer);
+        }
+        answer
     }
 
     fn settle(
@@ -1704,6 +1884,7 @@ impl CaptureWork {
         output: Option<&str>,
         error: Option<&str>,
         settlements: &JobSettlements,
+        counted: Option<Call>,
     ) -> PreparedOutcome {
         let now = now_ms();
         match plan.kind {
@@ -1714,14 +1895,14 @@ impl CaptureWork {
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
-                return respond(match self.record_reading(&plan, output, error) {
+                return respond(match self.record_reading(&plan, output, error, counted) {
                     Ok(true) => json!({"state":"processed"}),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
                 });
             }
             PlanKind::Changes => {
-                return respond(match self.record_changes(&plan, output, error) {
+                return respond(match self.record_changes(&plan, output, error, counted) {
                     Ok(true) => json!({"state":"processed"}),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
@@ -1760,7 +1941,8 @@ impl CaptureWork {
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
-        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
+        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements, counted)
+        {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
                 respond(json!({"state":"processed"}))
@@ -1871,13 +2053,17 @@ impl CaptureWork {
         plan: &NativePlan,
         output: Option<&str>,
         error: Option<&str>,
+        counted: Option<Call>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
         };
         let statements = match (output, error) {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
-                .inspect_err(|reason| reportln!("daemon: statement reading rejected: {reason}"))
+                .inspect_err(|reason| {
+                    reportln!("daemon: statement reading rejected: {reason}");
+                    refuse(counted);
+                })
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
                 reportln!("daemon: statement reading failed: {code}");
@@ -1909,13 +2095,17 @@ impl CaptureWork {
         plan: &NativePlan,
         output: Option<&str>,
         error: Option<&str>,
+        counted: Option<Call>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
         };
         let changes = match (output, error) {
             (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
-                .inspect_err(|reason| reportln!("daemon: change reading rejected: {reason}"))
+                .inspect_err(|reason| {
+                    reportln!("daemon: change reading rejected: {reason}");
+                    refuse(counted);
+                })
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
                 reportln!("daemon: change reading failed: {code}");
@@ -2056,10 +2246,18 @@ impl CaptureWork {
         // the extraction window by that budget at most. A plan the budget
         // does not reach stays ripe for the next call.
         let budget = Instant::now() + self.plan_commit_budget;
+        // While the store opens they are left for the claim behind that, which has the whole budget then.
+        let is_opening = self.kernel.state() == kernel_routes::KernelState::Starting;
+        let leaves_plans = is_opening && jobs.iter().any(|job| job.prepared.is_some());
+        let nothing_new = if leaves_plans {
+            Err(STORE_OPENING)
+        } else {
+            Ok(None)
+        };
         for job in jobs {
             if job.prepared.is_none() {
                 unprepared.push(job);
-            } else if Instant::now() < budget {
+            } else if !is_opening && Instant::now() < budget {
                 // A replayed plan reads its session's record without waiting.
                 let settlement = super::cite::settlement_key(&job)
                     .map_or(SettlementOutcome::Settled, |key| {
@@ -2070,7 +2268,7 @@ impl CaptureWork {
             }
         }
         if unprepared.is_empty() {
-            return Ok(None);
+            return nothing_new;
         }
         // Only the configured summarizer chain reads captured text. An empty
         // chain leaves unprepared sources queued, but for those of an
@@ -2078,7 +2276,7 @@ impl CaptureWork {
         // the summarizer off. `claim` reports `pending` when the store reports
         // pending work.
         if self.models.is_empty() && !self.runs_its_own {
-            return Ok(None);
+            return nothing_new;
         }
         // A source that goes behind the others waits while there are any, so such
         // sources come to be the oldest and can fill the window. Then a window of
@@ -2104,11 +2302,12 @@ impl CaptureWork {
             unprepared.retain(|job| turn(job) == first);
             first.1
         };
-        // A provider that stops an answer judges the whole request, so each
-        // failure sends a smaller one. After one failure the head source
+        // A provider that stops an answer judges the whole request, so a
+        // failure bounds the next one. After one failure the head source
         // leaves its batch: the sources that failed beside it keep
         // their place in the queue and are each extracted alone by a later
-        // call. After two, the stored rows leave its prompt as well. The
+        // call. After two, its prompt keeps only the stored rows a correction
+        // can name, inside a bound ([`keep_replaceable`]). The
         // third failure pauses the source, and the pause ends at a batch
         // unless the source has ends without an answer counted, or a request
         // that was out when the clock was set back failed meanwhile; the
@@ -2131,7 +2330,7 @@ impl CaptureWork {
                     // extractor's proposals alone.
                     || !state
                         .readings
-                        .reserve(job.rowid, queue, &job.session_id)
+                        .reserve(job.rowid, queue, &session_in(&job.project, &job.session_id))
                 {
                     continue;
                 }
@@ -2149,7 +2348,7 @@ impl CaptureWork {
                         jobs: vec![job.clone()],
                         messages: Vec::new(),
                         existing: Vec::new(),
-                        withheld: Vec::new(),
+                        withheld: None,
                         model,
                         kind: PlanKind::Reading,
                         last_attempt: Vec::new(),
@@ -2196,7 +2395,7 @@ impl CaptureWork {
                             jobs: vec![job.clone()],
                             messages: Vec::new(),
                             existing: delivered,
-                            withheld: Vec::new(),
+                            withheld: None,
                             model,
                             kind: PlanKind::Changes,
                             last_attempt: Vec::new(),
@@ -2209,20 +2408,26 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
-        let withheld = if stage >= 2 {
-            let mut withheld = std::mem::take(&mut existing);
+        let mut withheld = None;
+        if stage >= 2 {
+            let (kept, mut left_out) = keep_replaceable(existing);
+            existing = kept;
             // A row that a named person's capture may not change answers for none of the person's words.
-            withheld.retain(|row| row.can_replace || self.reader.principal().is_none());
-            withheld
-        } else {
-            Vec::new()
-        };
+            left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
+            withheld = Some(left_out);
+        }
         let prompt = loop {
             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
             if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
                 break prompt;
             }
-            if existing.pop().is_none() {
+            if let Some(row) = existing.pop() {
+                if let Some(withheld) = &mut withheld {
+                    // A dropped row keeps its place ahead of the other rows
+                    // a copy is looked for among.
+                    withheld.insert(0, row);
+                }
+            } else {
                 if let [job] = unprepared.as_mut_slice() {
                     // Alone and still too large, this source can never be
                     // prepared. Recording the dispatch and a model failure
@@ -2298,6 +2503,12 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let prompt = match reference_ids {
+            ReferenceIds::Canonical if self.binding.is_observational() => {
+                compact_references::render_with_no_position(&messages, &existing)?
+            }
+            _ => prompt,
+        };
         Ok(Some((
             NativePlan {
                 reference_ids,
@@ -2321,9 +2532,10 @@ impl CaptureWork {
         output: &str,
         now: i64,
         settlements: &JobSettlements,
+        counted: Option<Call>,
     ) -> Result<Vec<i64>, &'static str> {
         // The queue is read as it stands at the answer: a message can have entered or left it since the claim.
-        for rows in [&mut plan.existing, &mut plan.withheld] {
+        for rows in std::iter::once(&mut plan.existing).chain(&mut plan.withheld) {
             self.place_statements(rows, &plan.messages, &plan.jobs)?;
         }
         // If `states` rejects a quotation that has standing, its approved
@@ -2348,15 +2560,19 @@ impl CaptureWork {
         ) {
             Ok(decisions) => decisions,
             Err(reason) => {
+                refuse(counted);
                 reportln!("daemon: native memory capture output rejected: {reason}");
                 self.failed(&plan.jobs, "extraction_failed", now)?;
                 return Ok(Vec::new());
             }
         };
-        let answered = (plan.jobs.iter().zip(&decisions))
+        let answered: Vec<i64> = (plan.jobs.iter().zip(&decisions))
             .filter(|(_, decision)| decision.is_ok())
             .map(|(job, _)| job.rowid)
             .collect();
+        if answered.is_empty() {
+            refuse(counted);
+        }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)?;
@@ -2454,9 +2670,11 @@ impl CaptureWork {
             // The statements a reading named wait until every link and
             // class of the extractor's proposals is final
             // ([`join_read_statements`]), so those proposals are widened,
-            // collapsed and settled as they are with the reading off. A
-            // change a reading named carries a link and is settled among
-            // the proposals.
+            // collapsed and settled as they are with the reading off, but for
+            // the copies, the contests of a memory's own words and the rules
+            // it gives way to at the stage of two (`judged`, below). A change a
+            // reading named carries a link and is settled among the
+            // proposals.
             let evidence = decision.evidence;
             let mut repeated_parts = decision.repeated_parts;
             // Words of a fence, a tag block or a wrapped file alone have no
@@ -2550,7 +2768,39 @@ impl CaptureWork {
             let is_old =
                 |id: &str| (contradicted.iter()).any(|(by, row)| *by >= index && row == id);
             let mut written_beside = Vec::new();
-            let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
+            // Each memory as it is judged. At the stage of two it is as the
+            // join gives it, with its standing, lead and class, once the links
+            // that go are gone: one to another text as its copy, and the
+            // extractor's contest of a row in the memory's own words. At the
+            // earlier stages it is judged as it is.
+            let mut judged = memories.clone();
+            if let Some(withheld) = &plan.withheld {
+                for memory in &mut judged {
+                    let is_other = |id: &String| {
+                        approved_target(id).map(|row| {
+                            let lead = memory.lead.as_deref();
+                            super::is_another_approved_text(row, &memory.content, lead)
+                        })
+                    };
+                    memory.duplicate_of.take_if(|id| is_other(id) == Some(true));
+                    if !memory.stands_alone {
+                        memory.contests.retain(|id| is_other(id) != Some(false));
+                    }
+                }
+                judged = join_read_statements(
+                    &job.text,
+                    states_whole,
+                    prose,
+                    judged,
+                    read.clone(),
+                    [copies.as_slice(), withheld],
+                    &[],
+                );
+            }
+            let mut settle_repeat = |memory: &mut CapturedMemory,
+                                     joined: &CapturedMemory,
+                                     reading,
+                                     outlives| {
                 // A run can itself carry the replacement of the old value.
                 if memory.replaces.is_some() {
                     return true;
@@ -2572,21 +2822,22 @@ impl CaptureWork {
                         .any(|(part, target)| part.expanded == key && target.id == row.id)
                 };
                 let has_named = named.clone().next().is_some();
-                let stated = has_named && super::user_stated(states_whole, prose, memory);
+                let stated = has_named && super::user_stated(states_whole, prose, joined);
                 let different = named.filter(|row| {
                     (stated || is_part(row))
                         && super::is_another_approved_text(
                             row,
-                            &memory.content,
-                            memory.lead.as_deref(),
+                            &joined.content,
+                            joined.lead.as_deref(),
                         )
                 });
                 if different.clone().next().is_some() {
-                    if let Some(copy) = class_copy(&plan.existing, states_whole, prose, memory) {
+                    if let Some(copy) = plan.selected_copy(states_whole, prose, joined) {
                         memory.duplicate_of = Some(copy);
+                        memory.lifetime = joined.lifetime;
                         return true;
                     }
-                    let stands = reading || super::outlives_its_task(memory);
+                    let stands = outlives || super::outlives_its_task(joined);
                     if let Some(held) = different.clone().find(|row| {
                         let gives_way = (!stands && !is_part(row)) || corrected.contains(&row.id);
                         stated && (is_old(&row.id) || (!row.contested && gives_way))
@@ -2608,15 +2859,41 @@ impl CaptureWork {
                         .as_deref()
                         .is_some_and(|id| approved_target(id).is_none())
                         || (memory.duplicate_of.is_none() && stated))
-                    && let Some(copy) = class_copy(&plan.existing, states_whole, prose, memory)
+                    && let Some(copy) = plan.selected_copy(states_whole, prose, joined)
                 {
                     // The named copy can be an unapproved note, or the collapse can lose the link.
                     memory.duplicate_of = Some(copy);
                 }
                 true
             };
-            for memory in &mut memories {
-                settle_repeat(memory, false);
+            for (memory, joined) in memories.iter_mut().zip(&judged) {
+                let mut outlives = false;
+                if plan.withheld.is_some() {
+                    // Words that a reading of the memory's category calls
+                    // lasting give way to no rule of another text for the
+                    // memory's own class. An old value still goes.
+                    outlives = read.iter().any(|said| {
+                        said.quote == memory.quote
+                            && said.category == memory.category
+                            && super::outlives_its_task(said)
+                    });
+                    // A statement contests no row that holds its own words.
+                    // The contest goes before the links are settled, so it
+                    // takes the row from no other memory and gives work in
+                    // progress no class. A change keeps its contest in the
+                    // join and has the lead that it gives it; any other memory
+                    // gets one only once this contest is gone.
+                    let lead = if memory.stands_alone {
+                        &joined.lead
+                    } else {
+                        &memory.lead
+                    };
+                    memory.contests.retain(|id| {
+                        let row = approved_target(id);
+                        super::approved_copy(row, &memory.content, lead.as_deref()).is_none()
+                    });
+                }
+                settle_repeat(memory, joined, false, outlives);
             }
             // A reading of the same words under another category must not write
             // the old value the extractor just suppressed.
@@ -2624,7 +2901,7 @@ impl CaptureWork {
                 read.retain_mut(|statement| {
                     let label = super::quotation_attribution(statement.speaker);
                     statement.content = format!("{label}: {}", statement.quote);
-                    settle_repeat(statement, true)
+                    settle_repeat(statement, &statement.clone(), true, true)
                 });
             }
             let whole = |memory: &CapturedMemory| {
@@ -2844,36 +3121,55 @@ impl CaptureWork {
                 })
                 .collect();
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
-            // A source extracted without the stored rows names no target.
-            // Its memory whose frozen text a withheld row served
-            // automatically holds word for word names that row, and
-            // publication judges the link like one the extractor named.
-            // A memory that gained failure lines the row lacks names none.
+            // A source at the stage of two names no target its prompt left
+            // out. Its memory that names no `duplicate_of` or `replaces`, and
+            // whose frozen text a selected row served automatically holds
+            // word for word, names that row, and publication judges the link
+            // like one the extractor named. The links are then settled again,
+            // so one that only repeats a row a sibling replaces is dropped.
+            // A memory that gained failure lines the row lacks names none, and
+            // neither does one kept for search ([`super::keep_for_search`]):
+            // a plan that links it is refused.
             // A statement eligible for approval names a row of its own
-            // delivery class ([`copy_of_class`]).
+            // delivery class ([`copy_of_class`]). The class and the lead are
+            // those that the join gives the memory, so the join runs once to
+            // tell them and once more behind the mark.
             let states_whole = super::states_whole_message(&job);
-            let link_withheld_copies = |memories: &mut [CapturedMemory]| {
-                for memory in memories {
-                    if memory.duplicate_of.is_none() {
-                        memory.duplicate_of =
-                            class_copy(&plan.withheld, states_whole, &proses[index], memory);
-                    }
-                }
-            };
-            // The extractor's memories take their failure lines and their
-            // withheld copies first, as with the reading off, and the
-            // statements a reading named join what that leaves.
-            let finish = |mut memories: Vec<CapturedMemory>| {
-                link_withheld_copies(&mut memories);
+            let withheld = plan.withheld.as_deref().unwrap_or_default();
+            let join = |memories: Vec<CapturedMemory>| {
                 join_read_statements(
                     &job.text,
                     states_whole,
                     &proses[index],
                     memories,
                     read.clone(),
-                    [copies.as_slice(), plan.withheld.as_slice()],
+                    [copies.as_slice(), withheld],
                     &settled_rows,
                 )
+            };
+            // The extractor's memories take their failure lines first, as with
+            // the reading off, and at the stage of two their selected copies,
+            // and the statements a reading named join what that leaves.
+            let finish = |mut memories: Vec<CapturedMemory>| {
+                if plan.withheld.is_some() {
+                    // One source alone stands at this stage, so no other one's
+                    // links are left to settle against.
+                    debug_assert_eq!(plan.jobs.len(), 1);
+                    let judged = join(memories.clone());
+                    for (memory, joined) in memories.iter_mut().zip(judged) {
+                        let is_named = memory.duplicate_of.is_some() || memory.replaces.is_some();
+                        if is_named || memory.typed_before.is_some() {
+                            continue;
+                        }
+                        let copy = plan.selected_copy(states_whole, &proses[index], &joined);
+                        if copy.is_some() {
+                            *memory = joined;
+                            memory.duplicate_of = copy;
+                        }
+                    }
+                    settle_links(&mut memories);
+                }
+                join(memories)
             };
             // A statement is kept for search on the word of a later rule, which
             // the commit then finds as it was offered, or takes nothing.
@@ -2887,7 +3183,7 @@ impl CaptureWork {
                     .any(|memory| memory.duplicate_of.is_some() && memory.speaker == user);
                 plan.existing
                     .iter()
-                    .chain(&plan.withheld)
+                    .chain(plan.withheld.iter().flatten())
                     .filter(|previous| {
                         written_beside.contains(&previous.id)
                             || (restates && previous.contested)
@@ -3017,8 +3313,9 @@ impl CaptureWork {
                         // contests name. The read waits for a Kernel reader with no
                         // deadline, so it is made only where a source is left to
                         // freeze and the plan names a row its commit can have moved.
-                        let offered = (plan.existing.iter()).chain(&plan.withheld);
-                        let ids: Vec<String> = offered.map(|known| known.id.clone()).collect();
+                        let ids: Vec<String> = (plan.existing.iter())
+                            .map(|known| known.id.clone())
+                            .collect();
                         let names = |memory: &CapturedMemory| {
                             memory.duplicate_of.is_some() || !memory.contests.is_empty()
                         };
@@ -3057,9 +3354,22 @@ impl CaptureWork {
 }
 
 /// Joins the statements a reading named to the memories the extractor's
-/// proposals of the same message settled into. It runs once every link and
-/// class of those memories is final and they hold their failure lines and
-/// withheld copies, so each is read here as publication writes it.
+/// proposals of the same message settled into. The run that freezes the source
+/// comes once every link and class of those memories is final and they hold
+/// their failure lines and selected copies, so each is read here as publication
+/// writes it, but for the lead and the class that a statement gives one here.
+///
+/// Other runs tell what the join would give. The ordering of a batch asks it
+/// for the rows a source repeats. At the stage of two one run stands ahead of
+/// the settlement: its memories hold no failure lines, their links are as
+/// collapsed but for those that are gone ahead of it, and `settled_rows` is empty. A
+/// link to an approved row of another text as a memory's copy is gone, and one to a
+/// row that is not served automatically stays. A contest of a memory's own words is
+/// gone only where the memory does not stand alone: a change a reading named comes here
+/// with that contest, on which the first rule below rests. A second
+/// stands ahead of the selected copies: a memory without a link may still get
+/// one. Of those two only the memories given are read, so the join keeps them in
+/// their order, ahead of any it adds.
 ///
 /// `read` holds the statements in message order, `memories` the settled
 /// memories of the source, and `text` the message. For each statement, the
@@ -3296,7 +3606,8 @@ pub(super) fn matches_delivery_class(work: Option<bool>, current_work: bool) -> 
 /// [`copy_of_class`] for a collapsed memory of a source, by the class the
 /// memory carries. The `request` class a contest gives work in progress
 /// ([`super::class_contesting_work`]) is decided after the batch is settled
-/// and leaves the link as made.
+/// and leaves a link made before it; the final look for copies at the stage of
+/// two follows it and reads that class.
 fn class_copy(
     rows: &[ExistingCaptureMemory],
     states_whole: bool,
@@ -3332,3 +3643,56 @@ pub(super) fn run_copy(
 mod failure_evidence;
 pub(super) use failure_evidence::{completes_failure_line, is_output_failure_line, printable};
 pub(super) mod pasted_text;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The daemon adds a repeat only of a statement of the user. A row that is
+    /// served on `auto_inject`, that the route may change and whose text is the
+    /// whole message, but that has no label of the user's, gives none.
+    #[test]
+    fn a_row_without_the_users_label_has_no_held_repeat() {
+        let words = "Next, move the retry budget into the client config.";
+        let repeats = |content: String| {
+            let messages = vec![CaptureMessage {
+                id: "m1".into(),
+                role: CaptureRole::User,
+                text: words.into(),
+                own_id: true,
+            }];
+            let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
+                "id": "mem_plan",
+                "category": "PROJECT_RULES",
+                "content": content,
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+                "user_statement": true,
+                "current_work": true,
+            }))
+            .unwrap();
+            let plan = NativePlan {
+                reference_ids: ReferenceIds::Canonical,
+                jobs: Vec::new(),
+                messages,
+                existing: vec![row],
+                withheld: None,
+                model: None,
+                kind: PlanKind::Extraction,
+                last_attempt: Vec::new(),
+                read: Vec::new(),
+            };
+            held_repeats(&plan, 0, [&[], &[]])
+        };
+        assert!(repeats(words.to_owned()).is_empty());
+        let held = repeats(format!("{}: {words}", super::super::USER_STATED));
+        let [held] = held.as_slice() else {
+            panic!("the user's own statement has one, and not {}", held.len());
+        };
+        assert_eq!(
+            (held.duplicate_of.as_deref(), held.lifetime),
+            (Some("mem_plan"), Some(Lifetime::CurrentWork))
+        );
+    }
+}

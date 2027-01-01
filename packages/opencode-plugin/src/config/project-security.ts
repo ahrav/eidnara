@@ -331,6 +331,10 @@ function bareBaseline<T extends number | undefined>(
 const ignoredWithoutEffect = (field: string): string =>
     `Ignoring ${field} from project config (no effect: nothing reads it, whichever file sets it).`;
 
+/** Where no name is in force, `takeNameWarnings` puts a sentence that names the file in this line's place. */
+export const PROJECT_PRINCIPAL_IGNORED =
+    "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).";
+
 /** Takes `fields` out of `block`, the one at `path`, and tells of those that were there: why, or that nothing reads them. */
 function ignoredFields(
     block: Record<string, unknown>,
@@ -467,6 +471,12 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     }
 
     const compaction = projectRaw.compaction;
+    if (isPlainObject(compaction) && "edits" in compaction) {
+        delete compaction.edits;
+        warnings.push(
+            "Ignoring compaction.edits from project config (security: only user-level config may let Eidnara change the user's window).",
+        );
+    }
     if (isPlainObject(compaction) && "enabled" in compaction) {
         delete compaction.enabled;
         warnings.push(
@@ -498,9 +508,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
 
     if ("principal" in projectRaw) {
         delete projectRaw.principal;
-        warnings.push(
-            "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).",
-        );
+        warnings.push(PROJECT_PRINCIPAL_IGNORED);
     }
 
     if ("sqlite" in projectRaw) {
@@ -571,14 +579,16 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
-    // The block holds the user-level review switch and its settings; the daemon reads them
-    // from the user tier only.
+    // The block holds the user-level review switch and its settings. The daemon reads the file by itself, and takes a
+    // project's `false` of the switch and nothing else of the block.
     if ("memory_reviewer" in projectRaw) {
         const reviewer = projectRaw.memory_reviewer;
         delete projectRaw.memory_reviewer;
         if (isPlainObject(reviewer) && Object.keys(reviewer).length > 0) {
             warnings.push(
-                "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).",
+                reviewer.enabled === false
+                    ? "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file)."
+                    : "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).",
             );
         }
     }
