@@ -1329,10 +1329,10 @@ fn registry(text: &'static str) -> Vec<Finding> {
 }
 
 /// The probes that look for what an act leaves behind: an erase, a delete or a retirement, or the end of a binding, of
-/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what was sent ahead of it and is
-/// never kept, or, as 1.21, for what the act has to leave to others, and has the places that it reads. A case's record names those of its own probes, and the evaluator's report says with
-/// them what stands behind its count of prohibited retention. [`Files`] is the search of the data root, which also
-/// reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
+/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what was sent ahead of it
+/// and is never kept, and has the places that it reads. A case's record names those of its own probes, and the
+/// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
+/// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
 const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),

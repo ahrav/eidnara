@@ -981,10 +981,10 @@ fn section_of(records: &[(usize, &str, Value, Value)]) -> String {
     section.split_once("\n## Limits").unwrap().0.to_string()
 }
 
-/// The page of a planted run is the one worked by hand. Of case 1 the fixture daemon alone ran 1.8, neither daemon ran 1.9,
-/// which looks, and the build ran 1.10; of case 5 a sentence settles both probes, by two words. Rejects a number taken from the looks that the
-/// records name and not from the reports that count, a look or a place of a record that the report was not read from, a
-/// place without its zero, and names in the order of their letters.
+/// The page of a planted run is the one worked by hand. Of case 1 the fixture daemon alone ran 1.8, neither daemon ran
+/// 1.9, which looks, and the build ran 1.10; of case 5 a sentence settles both probes, by two words. Rejects a number
+/// taken from the looks that the records name and not from the reports that count, a look or a place of a record that
+/// the report was not read from, one ruled word taken for both, and names in the order of their letters.
 #[test]
 fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
     let not_run = || json!({"not_run": "an invented reason"});
