@@ -1584,6 +1584,8 @@ export function createTransformSessionClient(
                 readonly isTold: boolean;
                 /** What the answer before this attempt was folded up to. */
                 readonly from: TransformBoundary | null;
+                /** The boundary that the pass began at, which it goes back to where none of its attempts is published. */
+                readonly published: TransformBoundary | null | undefined;
                 /** The bytes that it had ahead of the harness's own messages, where the session had no fold until then. */
                 readonly putAhead: number | undefined;
             };
@@ -2972,9 +2974,10 @@ export function createTransformSessionClient(
             const hadFolds = state.hasFolded === true || boundary !== null;
             state.hasFolded = hadFolds || Boolean(nextBoundary);
             if (isLatest && nextBoundary !== undefined) state.unanswered = false;
-            // Also where the answer does not go into the request after all. A first pass that did not go out begins anew.
+            // What this request declared stands until an answer is published: one that does not go into the request after
+            // all puts no fold to use. A first pass that did not go out begins anew.
             if (isLatest && known !== undefined && state.boundary === undefined)
-                state.boundary = nextBoundary;
+                state.boundary = boundary;
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
@@ -3089,6 +3092,7 @@ export function createTransformSessionClient(
                     deliveries.until = until;
                     const again = (hasWaited: boolean): Promise<DeliveryPlan> => {
                         applyLap();
+                        const published = ahead ? ahead.published : state.boundary;
                         // `null` is an answer too. Without it the next attempt would walk the anchors again.
                         if (nextBoundary !== undefined) state.boundary = nextBoundary;
                         lease.refund();
@@ -3103,6 +3107,7 @@ export function createTransformSessionClient(
                                 hasWaited,
                                 isTold: ahead?.isTold === true || hasTold === "begins",
                                 from: nextBoundary ?? null,
+                                published,
                                 putAhead:
                                     hadFolds || source.isCompacted?.()
                                         ? undefined
@@ -3321,6 +3326,8 @@ export function createTransformSessionClient(
                     });
                 }
             }
+            // The attempts of this pass declared each other's answers, and none of them went out.
+            if (rerun?.ahead && !lease.signal.aborted) state.boundary = rerun.ahead.published;
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.

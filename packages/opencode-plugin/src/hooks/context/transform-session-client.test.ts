@@ -1167,7 +1167,7 @@ describe("transform session client over plain data", () => {
         expect(admission.chargedBytes).toBe(0);
     });
 
-    it("goes by an answer that it could not put into the request, without another walk", async () => {
+    it("declares what the request before it declared behind an answer that it could not put into the request, without another walk", async () => {
         const host = plainHost(6);
         const transport = fakeTransport({
             "transform.boundary": [nothingFolded],
@@ -1185,7 +1185,37 @@ describe("transform session client over plain data", () => {
         expect(refused.kind).toBe("declined");
 
         await pass(client, admission, host);
-        expect(transport.calls.at(-1)?.body.boundary).toEqual(ENDS[0]);
+        // The answer that named a fold was not published, so no request declares that fold.
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [null, null, null],
+            walks: 1,
+        });
+    });
+
+    it("declares the fold that a walk found until an answer that names a later one is published", async () => {
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [ENDS[1]] })],
+            transform: [foldReply(ENDS[1]), foldReply(ENDS[0]), lost, foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        // The answer names the later fold, and the request cannot take it.
+        const refused = await client.run("ses", admitted.lease, {
+            ...source(host),
+            publicationRejection: () => "a frozen array",
+        });
+        expect(refused.kind).toBe("declined");
+        // The request behind it brings no answer, and the one behind that declares the walk's fold still.
+        await pass(client, admission, host);
+        await pass(client, admission, host);
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [ENDS[1], ENDS[1], ENDS[1], ENDS[1]],
+            walks: 1,
+        });
     });
 
     it("serves what it served last while the daemon is away", async () => {
@@ -1901,6 +1931,11 @@ describe("a request that would pass the model's limit", () => {
             turn,
             settled,
             discoveries,
+            /** The boundary that each request declared. */
+            declared: () =>
+                transport.calls
+                    .filter(({ method }) => method === "transform")
+                    .map(({ body }) => body.boundary),
             /** What the client asked: a pass by the count that it gave, or a look. */
             asked: () =>
                 transport.calls
@@ -2460,7 +2495,11 @@ describe("a request that would pass the model's limit", () => {
         });
 
         it("waits for one summary behind the other while each brings a fold, and says so once", async () => {
-            const anchored: Reply = () => ({ anchors: [{ mid: "m8", sequence: 1 }] });
+            const [m8, n3] = [
+                { mid: "m8", sequence: 1 },
+                { mid: "n3", sequence: 1 },
+            ];
+            const anchored: Reply = () => ({ anchors: [m8] });
             for (const [replies, looks, told] of [
                 // 11,900 tokens, 10,500 behind the first fold and 9,100 behind the second.
                 [[whole(BUSY), foldedWith(FIRED, "n3"), foldedWith(IDLE, "n5")], 2, ["begins"]],
@@ -2487,7 +2526,26 @@ describe("a request that would pass the model's limit", () => {
                 const asked = bed.asked();
                 expect(asked.filter((what) => what === "look")).toHaveLength(looks);
                 expect(asked).toHaveLength(looks + replies.length);
+                // An attempt declares the answer that it takes the place of: the first fold comes with the second answer.
+                expect(bed.declared()).toEqual(replies.map((_, at) => (at < 2 ? m8 : n3)));
             }
+        });
+
+        it("goes back to what it published last where no attempt of a pass is published", async () => {
+            const [m8, n3] = [
+                { mid: "m8", sequence: 1 },
+                { mid: "n3", sequence: 1 },
+            ];
+            const host = edgeHost(0);
+            host.values = branch(17);
+            const replies = [folded, whole(BUSY), foldedWith(FIRED, "n3"), lost, whole(IDLE)];
+            const bed = edge(host, replies, [over, over]);
+            bed.discoveries.splice(0, 1, () => ({ anchors: [] }));
+            expect((await bed.send()).kind).toBe("applied");
+            // The second attempt brings a fold, and the third, which declares it, brings no answer.
+            expect((await bed.send(longest)).kind).toBe("declined");
+            await bed.send();
+            expect(bed.declared()).toEqual([null, m8, m8, n3, m8]);
         });
 
         it("waits for it at the first request behind a start as well, where the session has a summary", async () => {

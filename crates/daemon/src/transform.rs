@@ -674,6 +674,8 @@ pub struct ProducerContext<'a> {
     /// What an earlier run of this pass has as [`TransformWithProjection::edited_mids`]. That run stored the new content, so
     /// this one compares it with itself and sees no edit.
     pub(crate) edited_before: Option<&'a BTreeSet<String>>,
+    /// What an earlier run of this pass has as [`TransformWithProjection::unconfirmed`], and nothing in a first run.
+    pub(crate) held_before: Option<bool>,
     #[cfg(test)]
     pub injected_reductions: Vec<ReductionDecision>,
 }
@@ -996,6 +998,9 @@ pub struct BoundaryAnchor {
 pub(crate) struct WindowCoverage {
     pub resolved: crate::window_coverage::Resolved,
     cut_prefix: Vec<Arc<IngressMessage>>,
+    /// The pass ends a hold: its window is resolved at the boundary that its request declares, as if that one were
+    /// the rendered one, and it renders no segment behind it.
+    withdraws: bool,
 }
 
 impl WindowCoverage {
@@ -1003,6 +1008,7 @@ impl WindowCoverage {
         Self {
             resolved: self.resolved.clone(),
             cut_prefix: Vec::new(),
+            withdraws: self.withdraws,
         }
     }
 }
@@ -2146,6 +2152,8 @@ pub struct TransformWithProjection {
     pub(crate) froze_composition: Option<Option<(ServedSet, crate::canonical_memory::BlockReport)>>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
+    /// The request did not declare the boundary that was rendered when its pass began, so each run of the pass is held.
+    pub(crate) unconfirmed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2382,6 +2390,70 @@ fn revision_signal_for_context(
         ctx.project_memory_revision(),
         timings,
     )
+}
+
+/// `signal` for a pass that is held: it renders no history segment behind the one in `held`, or none at all where
+/// that is `None`, so it plans and writes its watermarks as if nothing were published there. No segment reads as a
+/// session without one does.
+fn held_signal(
+    mut signal: M1RevisionSignal,
+    held: Option<Option<i64>>,
+    ctx: &ProducerContext<'_>,
+) -> M1RevisionSignal {
+    let newest = held.map(|through| through.unwrap_or(0));
+    if let Some(newest) = newest.filter(|&newest| newest < signal.max_history_segment_seq) {
+        signal.max_history_segment_seq = newest;
+        let memory = ctx.project_memory_revision();
+        signal.revision = signal.in_session_revision(memory.filter(|_| ctx.memory_enabled));
+    }
+    signal
+}
+
+/// The passes in a row whose request did not declare the rendered boundary, by the session's record under its
+/// revert epoch. The pass behind this many ends the hold.
+const HOLDS_AHEAD_OF_THE_END: u8 = 2;
+
+fn held_passes(meta: &ModuleMeta) -> u8 {
+    let declared = meta.declared_boundary.as_ref();
+    let declared = declared.filter(|declared| declared.revert_epoch == meta.revert_epoch);
+    declared.map_or(0, |declared| declared.held)
+}
+
+/// Whether the pass before ended a hold, and no request has declared the boundary that it named since.
+pub(crate) fn withdrew_folds(meta: &ModuleMeta) -> bool {
+    held_passes(meta) > HOLDS_AHEAD_OF_THE_END
+}
+
+/// Whether a pass of `req` is one that a hold can take: of a primary session, with no switch of its lineage and no
+/// fold that a descent still owes.
+fn can_be_held(req: &TransformRequest, meta: &ModuleMeta) -> bool {
+    !req.is_subagent
+        && !req.lineage_switched
+        && (!meta.descent_completed || meta.lineage_descent_materialized)
+}
+
+/// Whether the request declares an older segment than the rendered one, or none while one is rendered.
+fn declares_behind(coverage: &WindowCoverage) -> bool {
+    matches!(
+        coverage.resolved.resolution,
+        crate::window_coverage::Resolution::StaleSlice { .. }
+    )
+}
+
+/// Whether this first run ends a hold: its request does not declare the rendered boundary, and neither did those of
+/// the passes ahead of it, [`HOLDS_AHEAD_OF_THE_END`] in a row. Its consumer has not applied the answer that named
+/// that boundary, so the daemon withdraws it: the pass runs from the boundary that the request declares.
+fn ends_a_hold(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    ctx: &ProducerContext<'_>,
+) -> Result<bool, TransformError> {
+    let coverage = req.coverage.as_deref().expect("the request was resolved");
+    if !declares_behind(coverage) || ctx.held_before.is_some() {
+        return Ok(false);
+    }
+    let meta = store.load_meta(&req.session_id)?;
+    Ok(can_be_held(req, &meta) && held_passes(&meta) >= HOLDS_AHEAD_OF_THE_END)
 }
 
 /// m0 of a fold. Where it reaches [`M0_WITH_OWN_STATEMENTS_BYTES`] with the statements of its own session, `folded`
@@ -2715,7 +2787,10 @@ fn apply_once_with_estimator(
         // Every attempt resolves the submitted window from a fresh snapshot, whose row version
         // the pass's own load must match.
         let resolve_started_at = Instant::now();
-        let (coverage_row_version, attempt_req) = resolve_attempt(store, req)?;
+        let (mut coverage_row_version, mut attempt_req) = resolve_attempt(store, req, false)?;
+        if authority.eidnara_folds && ends_a_hold(store, &attempt_req, ctx)? {
+            (coverage_row_version, attempt_req) = resolve_attempt(store, req, true)?;
+        }
         let coverage_resolve = elapsed_ms(resolve_started_at);
         let resolution = attempt_req
             .coverage
@@ -3233,8 +3308,9 @@ fn has_visible_block(message: &IngressMessage, profile: Option<SerializerProfile
 /// The store holds the identity that the fold was made of until a pass adopts another: a publication
 /// compares the two in its transaction. So the pass that sees an edit first is the one that finds
 /// it here, whether it folds or not, and it adopts the new identity only behind the removal. An edit
-/// under a fold in use is not seen, since the message stands ahead of the window then. A fold is in use
-/// from the answer that rendered it, also where that answer was lost on its way and no request held it.
+/// under a fold in use is not seen by a request that begins at it, since the message stands ahead of the window
+/// then. A fold is in use from the first request that declares it or a later one; a request that begins ahead of it
+/// shows the message again ([`newest_fold_below_a_shown_edit`]).
 fn newest_fold_below_an_edit(
     store: &MemoryStore,
     session_id: &str,
@@ -3254,6 +3330,48 @@ fn newest_fold_below_an_edit(
                 .any(|ordinal| (fold.start_message..=fold.end_message).contains(ordinal))
         })
         .map(|fold| fold.sequence - 1))
+}
+
+/// The sequence to keep the folds of a session through, where the request of a hold shows a message again with
+/// another content than the store holds for it. Such a request begins at an older segment than the rendered one, or
+/// at the first message, so it shows what the folds behind its own boundary cover. An edit there takes the fold that
+/// covers the message and the ones behind it, also one that a request had declared: D78 promises the new text. The
+/// messages are judged as those of a window are ([`enforce_block_identity`]), under the numbers that they have from
+/// the declared boundary on. A window that does not project shows nothing: the pass cuts its head off unread.
+fn newest_fold_below_a_shown_edit(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    ctx: &ProducerContext<'_>,
+    loaded: &memory_store::LoadedState,
+    (provisional_tail_mid, lineage_anchor_mid): (Option<&str>, Option<&str>),
+) -> Result<Option<i64>, TransformError> {
+    let (_, whole) = resolve_attempt(store, req, true)?;
+    let ingress = normalize_synthetic_todo_ingress(&whole);
+    let Ok(projection) = ingress.projection.project(ctx.transient_tools) else {
+        return Ok(None);
+    };
+    let mids: Vec<&str> = (projection.identity_by_mid.keys())
+        .map(String::as_str)
+        .collect();
+    let stored = WindowIdentities::new(store.load_block_identities(&req.session_id, &mids)?);
+    let enforcement = enforce_block_identity(
+        &loaded.meta,
+        &stored,
+        &ingress,
+        &projection,
+        &loaded.core,
+        provisional_tail_mid,
+        lineage_anchor_mid,
+    );
+    let edited = enforcement.edited();
+    let ordinals: Vec<i64> = (ingress.projection.live_messages())
+        .filter(|message| edited.contains(message.mid.as_str()))
+        .filter_map(|message| i64::try_from(message.ordinal).ok())
+        .collect();
+    let declared = whole.coverage.as_deref();
+    let declared = declared.and_then(|coverage| coverage.resolved.anchor.as_ref());
+    let declared = declared.map_or(i64::MIN, |declared| declared.sequence);
+    newest_fold_below_an_edit(store, &req.session_id, declared, &ordinals)
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -3317,20 +3435,22 @@ pub(crate) fn resolve_window(
             )));
         }
     }
-    let (_, resolved) = resolve_coverage(store, req, &[])?;
+    let (_, resolved) = resolve_coverage(store, req, &[], false)?;
     apply_resolution(req, resolved);
     Ok(())
 }
 
 /// Resolves a resolved request's submitted window again from a fresh snapshot; the request is
-/// re-cut and re-stamped only when the resolution moved.
+/// re-cut and re-stamped only when the resolution moved. With `withdraws` the window is resolved
+/// at the boundary that the request declares, for the pass that ends a hold.
 fn resolve_attempt<'a>(
     store: &MemoryStore,
     req: &'a TransformRequest,
+    withdraws: bool,
 ) -> Result<(Option<u64>, Cow<'a, TransformRequest>), TransformError> {
     let coverage = req.coverage.as_deref().expect("the request was resolved");
-    let (row_version, fresh) = resolve_coverage(store, req, &coverage.cut_prefix)?;
-    if fresh == coverage.resolved {
+    let (row_version, fresh) = resolve_coverage(store, req, &coverage.cut_prefix, withdraws)?;
+    if fresh == coverage.resolved && !withdraws {
         return Ok((row_version, Cow::Borrowed(req)));
     }
     let mut submitted = req.clone();
@@ -3341,6 +3461,9 @@ fn resolve_attempt<'a>(
         .cloned()
         .collect();
     apply_resolution(&mut submitted, fresh);
+    if let Some(coverage) = submitted.coverage.as_mut().filter(|_| withdraws) {
+        Arc::make_mut(coverage).withdraws = true;
+    }
     Ok((row_version, Cow::Owned(submitted)))
 }
 
@@ -3348,6 +3471,7 @@ fn resolve_coverage(
     store: &MemoryStore,
     req: &TransformRequest,
     cut_prefix: &[Arc<IngressMessage>],
+    withdraws: bool,
 ) -> Result<(Option<u64>, crate::window_coverage::Resolved), TransformError> {
     use crate::window_coverage::{self as coverage, DeclaredAnchor, Resolution, WindowMessage};
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
@@ -3374,11 +3498,14 @@ fn resolve_coverage(
             }
         })
         .collect();
-    let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
+    let mut snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
     // Every pass resolves its window ahead of its first write to the session's stored state, and
     // each attempt does so again, so a set of an unknown shape is refused here on every road.
     if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {
         return Err(TransformError::SessionStateUnsupported);
+    }
+    if withdraws {
+        snapshot.rendered.clone_from(&snapshot.declared);
     }
     let resolved =
         coverage::resolve(&snapshot, declared, &window).map_err(TransformError::InvalidWindow)?;
@@ -3402,6 +3529,7 @@ fn apply_resolution(req: &mut TransformRequest, resolved: crate::window_coverage
     req.coverage = Some(Arc::new(WindowCoverage {
         resolved,
         cut_prefix,
+        withdraws: false,
     }));
 }
 
@@ -3891,6 +4019,7 @@ fn lineage_protocol_passthrough(
         boundary_read_error: None,
         froze_composition: None,
         edited_mids: BTreeSet::new(),
+        unconfirmed: false,
         response: TransformResponse::passthrough(
             req.messages
                 .iter()
@@ -4326,6 +4455,7 @@ fn apply_additive_only(
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
+                None,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -4517,6 +4647,7 @@ fn apply_additive_only(
         boundary_read_error: None,
         froze_composition,
         edited_mids: BTreeSet::new(),
+        unconfirmed: false,
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -4659,7 +4790,7 @@ fn apply_once(
         lineage_state.force_hard = outcome.materialization_required;
         if outcome.loaded.row_version != coverage_row_version {
             // A committed descent can move the continuation base.
-            let (row_version, rebased) = resolve_attempt(store, ingress_req.request)?;
+            let (row_version, rebased) = resolve_attempt(store, ingress_req.request, false)?;
             coverage_row_version = row_version;
             if let Cow::Owned(rebased) = rebased {
                 rebased_req = Some(rebased);
@@ -4744,6 +4875,18 @@ fn apply_once(
     let common = ctx;
     let ctx = &common.as_stored(&loaded.core);
     let coverage = req.coverage.as_deref().expect("the request was resolved");
+    // A history segment is in use once a request has declared it. A request that declares an older one than the
+    // rendered, or none, has not confirmed the answer that rendered it, so its pass is held: it serves the rendered
+    // segment again and renders no newer one. The pass that ends a hold renders none behind the declared one. A later
+    // run of one pass is held as its first run was, and not by what that run rendered itself.
+    let is_first_run = ctx.held_before.is_none();
+    let can_be_held = can_be_held(req, &loaded.meta);
+    let declares_behind = coverage.withdraws || declares_behind(coverage);
+    let is_held = can_be_held && ctx.held_before.unwrap_or(declares_behind);
+    // The newest segment that the pass may render, which its window is resolved at, and inside none where it may
+    // render no segment. The store reads rows up to a sequence, so no segment is the bound below every one.
+    let held = is_held.then(|| (coverage.resolved.anchor.as_ref()).map(|anchor| anchor.sequence));
+    let through = held.map(|through| through.unwrap_or(i64::MIN));
     let overlay_frontier = transform_snapshot.overlay_frontier;
     let transition_detection_started_at = Instant::now();
     let transition_shapes = renderer_transition_shapes(
@@ -4871,7 +5014,10 @@ fn apply_once(
         anchor.end_message_id == loaded.core.boundary_id
             && u64::try_from(anchor.end_message).ok() == loaded.meta.coverage_ordinal
     });
+    // An edit can take the fold in use and each one ahead of it while the message that it ended on stands in the
+    // window: the window is then a first one, and that message covers nothing.
     let boundary_present = is_counted_from_core
+        && !(first_pass && loaded.core.reconcile_pending)
         && !loaded.core.boundary_id.is_empty()
         && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
@@ -5102,12 +5248,26 @@ fn apply_once(
         .iter()
         .map(|&(ordinal, _)| ordinal)
         .collect();
+    // A pass that is held asks from the segment that it may render: a later one is in no answer that it gives.
+    let asked_from = loaded.meta.served_history_segment_seq();
     let edit_keep = newest_fold_below_an_edit(
         store,
         &req.session_id,
-        loaded.meta.served_history_segment_seq(),
+        through.map_or(asked_from, |through| through.min(asked_from)),
         &edited_ordinals,
     )?;
+    // The request of a hold shows the messages behind its own boundary again, ahead of the cut.
+    let shown_keep = match is_held && is_first_run && !coverage.withdraws && may_remove_folds {
+        true => newest_fold_below_a_shown_edit(
+            store,
+            req,
+            ctx,
+            &loaded,
+            (provisional_tail_mid, lineage_anchor_mid),
+        )?,
+        false => None,
+    };
+    let edit_keep = edit_keep.into_iter().chain(shown_keep).min();
     if may_remove_folds && let Some(keep_through_seq) = edit_keep {
         require_ordered_history_for_removal(store, &req.session_id)?;
         let cut = store.truncate_history_segments_for_revert(
@@ -5116,7 +5276,7 @@ fn apply_once(
             loaded.row_version,
         )?;
         reportln!(
-            "daemon: a message of {} was edited under a summary that no request has held; removed the history_segments above sequence {keep_through_seq}; epoch {}",
+            "daemon: a message of {} was edited under a summary that no request has held, or that its request begins ahead of; removed the history_segments above sequence {keep_through_seq}; epoch {}",
             req.session_id,
             cut.revert_epoch
         );
@@ -5178,7 +5338,7 @@ fn apply_once(
     );
     timings.pending_drops = elapsed_ms(pending_drops_started_at);
 
-    let mut m1_signal = revision_signal_for_context(
+    let published = revision_signal_for_context(
         store,
         ctx.note_project_path,
         &req.session_id,
@@ -5187,6 +5347,9 @@ fn apply_once(
         Some(&mut m1_revision_read_timings),
         ctx,
     )?;
+    // The commit is fenced by what is stored, also where the pass renders less.
+    let mut published_seq = published.max_history_segment_seq;
+    let mut m1_signal = held_signal(published, held, ctx);
     let effective_usage = effective_usage(
         req.usage.as_ref(),
         loaded.meta.last_usage.as_ref(),
@@ -5351,6 +5514,7 @@ fn apply_once(
             &req.session_id,
             &mut loaded.meta.history_segments_ordered,
             &mut loaded.meta.legacy_history_segment_seqs,
+            through,
         )?
         .map(|(_, end)| end);
         coverage_advance_covers_new_system(req, loaded.meta.coverage_ordinal, new_coverage)
@@ -5629,7 +5793,7 @@ fn apply_once(
         } else {
             PassPlan::Soft
         };
-    } else if lineage_state.force_hard {
+    } else if lineage_state.force_hard || coverage.withdraws {
         plan = PassPlan::Hard;
     }
     let evicted_end_fold_due = !req.is_subagent
@@ -5960,7 +6124,7 @@ fn apply_once(
         document_reads: ctx.document_reads,
         temporal_awareness: ctx.temporal_awareness,
         legacy_history_segment_seqs: None,
-        through_history_segment_seq: None,
+        through_history_segment_seq: through,
     };
     if req.is_subagent {
         let is_stored = core.frozen_units.iter().any(|unit| unit.key == "m0");
@@ -6025,6 +6189,7 @@ fn apply_once(
                     &req.session_id,
                     &mut meta.history_segments_ordered,
                     &mut meta.legacy_history_segment_seqs,
+                    through,
                 )?;
                 let covered_system_messages = record_covered_systems(
                     &mut covered_systems,
@@ -6142,10 +6307,11 @@ fn apply_once(
                                 meta.deferred_coverage_cut = None;
                             }
                             meta.trim_history_identity_runs(keep_through_seq);
+                            meta.declared_boundary = outcome.declared_boundary;
                             if outcome.lineage_reset {
                                 meta.forget_lineage_continuation();
                             }
-                            m1_signal = revision_signal_for_context(
+                            let published = revision_signal_for_context(
                                 store,
                                 ctx.note_project_path,
                                 &req.session_id,
@@ -6154,12 +6320,15 @@ fn apply_once(
                                 Some(&mut m1_revision_read_timings),
                                 ctx,
                             )?;
+                            published_seq = published.max_history_segment_seq;
+                            m1_signal = held_signal(published, held, ctx);
                             current_m1_digest = m1_digest(&m1_signal);
                             let recut_coverage_bounds = stored_coverage_bounds(
                                 store,
                                 &req.session_id,
                                 &mut meta.history_segments_ordered,
                                 &mut meta.legacy_history_segment_seqs,
+                                through,
                             )?;
                             let recut_covered_system_messages = record_covered_systems(
                                 &mut covered_systems,
@@ -6188,7 +6357,7 @@ fn apply_once(
                                     legacy_history_segment_seqs: meta
                                         .legacy_history_segment_seqs
                                         .as_deref(),
-                                    through_history_segment_seq: None,
+                                    through_history_segment_seq: through,
                                 },
                                 estimate_tokens,
                                 common,
@@ -6324,7 +6493,10 @@ fn apply_once(
                 meta.coverage_start_ordinal = comp.first_covered_ordinal;
                 meta.coverage_history_segment_seq = Some(comp.folded_history_segment_seq);
                 meta.folded_history_segment_seq = comp.folded_history_segment_seq;
-                meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
+                // A read that ends at a bound names the legacy rows up to it, and the index holds each one.
+                if through.is_none() {
+                    meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
+                }
                 froze_composition = Some(freeze_project_memory(&mut meta, ctx));
                 meta.expiry_cutoff_ms = ctx.now_ms; // FROZEN here, atomic with the m0 bytes
                 let applied_m1_signal = revision_signal_for_context(
@@ -6336,6 +6508,7 @@ fn apply_once(
                     Some(&mut m1_revision_read_timings),
                     ctx,
                 )?;
+                let applied_m1_signal = held_signal(applied_m1_signal, held, ctx);
                 meta.m1_revision = applied_m1_signal.revision;
                 meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                 meta.m1_user_profile_version = loaded.meta.user_profile_version;
@@ -6353,6 +6526,7 @@ fn apply_once(
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
+                    through,
                 )?;
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
@@ -6381,6 +6555,7 @@ fn apply_once(
                         &req.session_id,
                         &mut meta.history_segments_ordered,
                         &mut meta.legacy_history_segment_seqs,
+                        through,
                     )?;
                     let mut systems = covered_systems.clone();
                     let covered_system_messages = record_covered_systems(
@@ -6413,7 +6588,7 @@ fn apply_once(
                             legacy_history_segment_seqs: meta
                                 .legacy_history_segment_seqs
                                 .as_deref(),
-                            through_history_segment_seq: None,
+                            through_history_segment_seq: through,
                         },
                         estimate_tokens,
                         common,
@@ -6515,7 +6690,9 @@ fn apply_once(
                     meta.coverage_start_ordinal = comp.first_covered_ordinal;
                     meta.coverage_history_segment_seq = Some(comp.folded_history_segment_seq);
                     meta.folded_history_segment_seq = comp.folded_history_segment_seq;
-                    meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
+                    if through.is_none() {
+                        meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
+                    }
                     froze_composition = Some(freeze_project_memory(&mut meta, ctx));
                     meta.expiry_cutoff_ms = ctx.now_ms;
                     let applied_m1_signal = revision_signal_for_context(
@@ -6527,6 +6704,7 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
+                    let applied_m1_signal = held_signal(applied_m1_signal, held, ctx);
                     meta.m1_revision = applied_m1_signal.revision;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     meta.m1_user_profile_version = loaded.meta.user_profile_version;
@@ -6609,6 +6787,7 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
+                    let applied_m1_signal = held_signal(applied_m1_signal, held, ctx);
                     // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
                     // moves the next pass's digest.
                     meta.m1_revision = if m1_body == M1_PLACEHOLDER {
@@ -7099,6 +7278,36 @@ fn apply_once(
         first_fold_due,
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
+    // The newest segment that a request has declared, which `transform.boundary` lists through, and the count of the
+    // passes that were held. A first run writes them with its commit, so a later run, a retry and a refusal count
+    // nothing, and neither does a hold behind which nothing is stored: it holds nothing back, and answers as a pass
+    // did before. A request that is not held has declared the segment that its window is resolved at, and the record
+    // begins with the pass that moves the rendered boundary. A hold names none anew, but for a session that an
+    // earlier build stored: there the rendered segment stood as declared.
+    if is_first_run && can_be_held {
+        let resolved_at =
+            (coverage.resolved.anchor.as_ref()).map(|anchor| (anchor.sequence, anchor.end_message));
+        let epoch = meta.revert_epoch;
+        let prior = (meta.declared_boundary).filter(|prior| prior.revert_epoch == epoch);
+        let held = prior.map_or(0, |prior| prior.held).saturating_add(1);
+        let is_behind = published_seq > m1_signal.max_history_segment_seq;
+        let moved = core.boundary_id != loaded.core.boundary_id;
+        let next = match (is_held && (coverage.withdraws || is_behind), prior) {
+            (true, Some(prior)) if !coverage.withdraws => Some((prior.segment, held)),
+            (true, _) => Some((resolved_at, held)),
+            (false, _) if is_held => None,
+            (false, prior) => {
+                (moved || prior.is_some() || resolved_at.is_some()).then_some((resolved_at, 0))
+            }
+        };
+        if let Some((segment, held)) = next {
+            meta.declared_boundary = Some(memory_store::DeclaredBoundary {
+                revert_epoch: epoch,
+                segment,
+                held,
+            });
+        }
+    }
     // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
     let core_changed = core != loaded.core;
     if freezes_inventory && core_changed {
@@ -7139,7 +7348,7 @@ fn apply_once(
                 meta: &meta,
                 consumed_drop_ids: &consumed_drop_ids,
                 first_applied_command_ids: &first_applied_command_ids,
-                history_segment_max_seq: is_bust_pass.then_some(m1_signal.max_history_segment_seq),
+                history_segment_max_seq: is_bust_pass.then_some(published_seq),
                 project_root: Some(ctx.project_directory),
                 first_divergence: first_divergence_json.as_deref(),
                 pass: Some(PassRecord {
@@ -7218,6 +7427,7 @@ fn apply_once(
             .into_iter()
             .map(str::to_string)
             .collect(),
+        unconfirmed: is_held,
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -8744,12 +8954,13 @@ fn carried_ahead_of_the_window(
 /// order fails as a coverage gap instead of trimming the tail at the wrong ordinal. The
 /// order scan reads the session once: `ordered` is `ModuleMeta::history_segments_ordered`,
 /// set on a pass and committed with the pass's meta, so later passes and restarts reuse
-/// the check.
+/// the check. A pass that renders no segment behind `through` is covered up to that one's end.
 pub(crate) fn stored_coverage_bounds(
     store: &MemoryStore,
     session_id: &str,
     ordered: &mut bool,
     legacy_seqs: &mut Option<Vec<i64>>,
+    through: Option<i64>,
 ) -> Result<Option<(u64, u64)>, TransformError> {
     if !*ordered {
         match store.history_segment_order_scan(session_id)? {
@@ -8761,10 +8972,11 @@ pub(crate) fn stored_coverage_bounds(
     let Some((oldest, newest)) = store.history_segment_ends(session_id)? else {
         return Ok(None);
     };
-    Ok(Some((
-        oldest.start_message as u64,
-        newest.end_message as u64,
-    )))
+    let last = match through.filter(|&through| through < newest.sequence) {
+        Some(through) => store.history_segment_at_sequence(session_id, through)?,
+        None => Some(newest),
+    };
+    Ok(last.map(|last| (oldest.start_message as u64, last.end_message as u64)))
 }
 
 fn meta_coverage_history_segment_seq(meta: &ModuleMeta) -> i64 {
@@ -9489,6 +9701,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         boundary_read_error: None,
         froze_composition: None,
         edited_mids: BTreeSet::new(),
+        unconfirmed: false,
         response,
     }
 }
@@ -15622,10 +15835,10 @@ pub(crate) mod tests {
 
     /// What the plugin sends for a request written with plugin-assigned ordinals, when the test
     /// leaves `boundary` null: the window from the newest anchor present (the rendered boundary
-    /// first), declared, and with a filler message at every ordinal the test skipped, so the
-    /// daemon derives the ordinals the test wrote. A test that declares its own boundary, a
-    /// descent, or a request without increasing positive ordinals (a transform body carries
-    /// none) is sent as written.
+    /// first, which the answer before named and the plugin applied), declared, and with a filler
+    /// message at every ordinal the test skipped, so the daemon derives the ordinals the test
+    /// wrote. A test that declares its own boundary, a descent, or a request without increasing
+    /// positive ordinals (a transform body carries none) is sent as written.
     pub(crate) fn plugin_window(store: &MemoryStore, req: &TransformRequest) -> TransformRequest {
         let mut window = req.clone();
         let live = |message: &IngressMessage| {
@@ -15649,22 +15862,20 @@ pub(crate) mod tests {
             let (mid, _) = split_block_id(end_id)?;
             req.messages.iter().position(|message| message.mid == mid)
         };
-        let anchor = snapshot.rendered.as_ref().and_then(|rendered| {
-            store
-                .coverage_anchor_page(&req.session_id, i64::MIN..=i64::MAX, 4_096)
-                .unwrap()
-                .into_iter()
-                .find_map(|(sequence, end_id)| {
-                    let at = position(&end_id)?;
-                    let (mid, _) = split_block_id(&end_id)?;
-                    let end = store
-                        .load_history_segments(&req.session_id)
-                        .unwrap()
-                        .into_iter()
-                        .find(|segment| segment.sequence == sequence)?
-                        .end_message as u64;
-                    (req.messages[at].ordinal == end || rendered.sequence == sequence)
-                        .then(|| (at, end, mid.to_string(), sequence))
+        // Up to the boundary that an answer can name: the rendered one, or the survivor of a deferred cut.
+        let rendered = snapshot.rendered.as_ref();
+        let named = (snapshot.deferred_boundary.as_ref()).map_or(rendered, Option::as_ref);
+        let anchor = rendered.zip(named).and_then(|(rendered, named)| {
+            let segments = store.load_history_segments(&req.session_id).unwrap();
+            let anchors = segments.iter().rev();
+            anchors
+                .filter(|segment| segment.sequence <= named.sequence)
+                .find_map(|segment| {
+                    let at = position(&segment.end_message_id)?;
+                    let (mid, _) = split_block_id(&segment.end_message_id)?;
+                    let end = segment.end_message as u64;
+                    (req.messages[at].ordinal == end || rendered.sequence == segment.sequence)
+                        .then(|| (at, end, mid.to_string(), segment.sequence))
                 })
         });
         let (start, mut next) = match anchor {
@@ -16756,6 +16967,7 @@ pub(crate) mod tests {
             wrapup_active: false,
             derived: None,
             edited_before: None,
+            held_before: None,
             injected_reductions: Vec::new(),
         }
     }
@@ -21022,6 +21234,8 @@ pub(crate) mod tests {
         s.replace_history_segments("roundtrip", &[comp(1, 1, 1, "m0", "SUMMARY")])
             .unwrap();
         run(&s, &req("roundtrip", "cfg0", inbound.clone()), &spine());
+        // The request behind the fold declares its boundary, which the session records once.
+        run(&s, &req("roundtrip", "cfg0", inbound.clone()), &spine());
         let r = run(&s, &req("roundtrip", "cfg0", inbound.clone()), &spine());
         assert_eq!(r.action, "SOFT+");
         assert!(!r.committed);
@@ -25109,6 +25323,9 @@ pub(crate) mod tests {
             "covered ordinal 1 trimmed from tail"
         );
 
+        // The request behind the fold declares the boundary that it named, which the session records once.
+        let declared = run(&s, &req("ses", "cfg0", live1.clone()), &spine());
+        assert_eq!(declared.action, "SOFT+");
         let defer = run(&s, &req("ses", "cfg0", live1), &spine());
         assert_eq!(
             defer.action, "SOFT+",
@@ -27377,6 +27594,9 @@ pub(crate) mod tests {
             "healthy SOFT bytes must match the pre-detector golden",
         );
 
+        // The request behind the SOFT declares the boundary that it named, which the session records once.
+        let declared = run(&s, &req("ses", "cfg0", items.clone()), &spine());
+        assert_eq!(declared.action, "SOFT+");
         let defer = run(&s, &req("ses", "cfg0", items.clone()), &spine());
         assert_eq!(defer.action, "SOFT+");
         assert!(!defer.committed);
@@ -29889,10 +30109,12 @@ pub(crate) mod tests {
         first_block_text(msg.content().first().unwrap()).unwrap()
     }
 
-    /// m0 coverage through ordinal 1 makes boundary `a` available and tail items at ordinal 2 or later reducible.
+    /// m0 coverage through ordinal 1 makes boundary `a` available and tail items at ordinal 2 or later reducible. The
+    /// request behind the fold has declared that boundary, which the session records once.
     fn bootstrap_covering_a(s: &MemoryStore) {
         s.replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
             .unwrap();
+        run(s, &req("ses", "cfg0", vec![item("a", 1, "raw")]), &spine());
         run(s, &req("ses", "cfg0", vec![item("a", 1, "raw")]), &spine());
     }
 
@@ -32812,6 +33034,8 @@ pub(crate) mod tests {
             ],
         );
         run(&store, &request, &spine());
+        // The request behind the fold declares its boundary, which the session records once.
+        run(&store, &request, &spine());
         store
             .append_pending_agent_drops("consume-only", &["gone#0".to_string()], 1)
             .unwrap();
@@ -33410,6 +33634,7 @@ pub(crate) mod tests {
                             0,
                             true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
+                            None,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -33450,6 +33675,7 @@ pub(crate) mod tests {
                         0,
                         true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
+                        None,
                     )
                     .unwrap();
                     assert_eq!(

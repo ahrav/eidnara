@@ -1400,9 +1400,14 @@ mod bounded_read_tests {
             .expect("valid ranges")
             .map(|c| (c.first_covered_ordinal, c.coverage_end_ordinal));
         let mut legacy_seqs = None;
-        let two_ends =
-            crate::transform::stored_coverage_bounds(store, SESSION, &mut false, &mut legacy_seqs)
-                .expect("ends");
+        let two_ends = crate::transform::stored_coverage_bounds(
+            store,
+            SESSION,
+            &mut false,
+            &mut legacy_seqs,
+            None,
+        )
+        .expect("ends");
         assert_eq!(two_ends, oracle, "{} rows", rows.len());
         let legacy_oracle: Vec<i64> = rows
             .iter()
@@ -1579,6 +1584,7 @@ mod bounded_read_tests {
             0,
             true,
             crate::m1_compose::DEFAULT_M1_ROW_CAP,
+            None,
         )
         .expect("compose m1")
     }
@@ -2218,6 +2224,7 @@ mod correction_compose_tests {
             0,
             true,
             DEFAULT_M1_ROW_CAP,
+            None,
         )
         .expect("compose m1")
         .body

@@ -95,11 +95,25 @@ impl Cell {
             .collect()
     }
 
-    /// The folds that a walk may offer, the newest first: those up to the one that the answer names.
-    fn listed(&self) -> Vec<i64> {
+    /// The folds whose summaries the answer holds, the newest first: those up to the one that it names.
+    fn summaries(&self) -> Vec<i64> {
         let newest = self.names.map_or(0, |(_, sequence)| sequence);
         let folds = self.kept.iter().rev().copied();
         folds.filter(|sequence| *sequence <= newest).collect()
+    }
+
+    /// The folds that a walk may offer, the newest first: of those that the answer holds, the ones up to the newest
+    /// that a request has declared. A request that declares the fold in use has declared it; any other leaves what
+    /// was declared when it came in, which is the fold in use of `state`.
+    fn listed(&self, state: Held) -> Vec<i64> {
+        let declared = match state {
+            Held::Nothing | Held::Stored => None,
+            Held::LaterInUse => F3,
+            _ => F2,
+        };
+        let declared = declared.map_or(i64::MIN, |(_, sequence)| sequence);
+        let folds = self.summaries().into_iter();
+        folds.filter(|sequence| *sequence <= declared).collect()
     }
 
     fn told(&self, faults: Faults) -> Option<String> {
@@ -168,6 +182,9 @@ async fn holding_as(
     }
     let used = call(&handler, body(&seen, Value::Null)).await;
     assert_eq!(used["boundary"], declared(F2), "F2 is in use: {used}");
+    // The consumer applied that answer: its next request declares F2, and from then on a walk lists it.
+    let held = call(&handler, body(&seen[3..], declared(F2))).await;
+    assert_eq!(held["boundary"], declared(F2), "F2 is declared: {held}");
     if state == Held::InUse {
         return (handler, store, dir);
     }
@@ -196,6 +213,8 @@ async fn holding_as(
         let sent = window(&["m4", "m5", "m6", "m7"], &declared(F2), false);
         let used = call(&handler, sent).await;
         assert_eq!(used["boundary"], declared(F3), "F3 is in use: {used}");
+        let held = call(&handler, window(&["m6", "m7"], &declared(F3), false)).await;
+        assert_eq!(held["boundary"], declared(F3), "F3 is declared: {held}");
     }
     (handler, store, dir)
 }
@@ -708,7 +727,7 @@ impl Faults {
         let told: Vec<i64> = (1..=3)
             .filter(|sequence| text.contains(&format!("summary {sequence}")))
             .collect();
-        let mut wanted = cell.listed();
+        let mut wanted = cell.summaries();
         wanted.reverse();
         self.same(&format!("{when}, told summaries"), &told, &wanted);
         let is_read = |mid: &str| {
@@ -738,8 +757,8 @@ impl Faults {
     }
 }
 
-/// Looks at the page that a walk gets: no fold that the window has disproved.
-async fn look_at_walk(faults: &mut Faults, handler: &Handler, cell: &Cell) {
+/// Looks at the page that a walk gets: no fold that the window has disproved, and none that no request has declared.
+async fn look_at_walk(faults: &mut Faults, handler: &Handler, (state, cell): (Held, &Cell)) {
     let request = json!({ "method": "transform.boundary", "session_id": session() });
     let PreparedOutcome::Response(bytes) = handler.dispatch_value(test_route(7), request).await
     else {
@@ -747,7 +766,7 @@ async fn look_at_walk(faults: &mut Faults, handler: &Handler, cell: &Cell) {
     };
     let page: Value = serde_json::from_slice(&bytes).unwrap();
     let anchors: Vec<Value> = cell
-        .listed()
+        .listed(state)
         .into_iter()
         .map(|sequence| anchor(read_by(sequence)[1], sequence))
         .collect();
@@ -786,7 +805,7 @@ async fn faults_of(state: Held, cell: &Cell) -> Faults {
     if answer["status"] != "ok" {
         return faults;
     }
-    look_at_walk(&mut faults, &handler, cell).await;
+    look_at_walk(&mut faults, &handler, (state, cell)).await;
 
     array.push("z1");
     let boundary = answer["boundary"].clone();

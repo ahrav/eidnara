@@ -1846,6 +1846,9 @@ pub struct TruncateOutcome {
     /// The archive fold marker this transaction left, `None` once its archive is gone; a caller
     /// that commits its own meta over the result carries it forward.
     pub archive_fold_seq: Option<i64>,
+    /// What the requests have declared as this transaction left it, lowered to a segment that stays; a caller that
+    /// commits its own meta over the result carries it forward.
+    pub declared_boundary: Option<DeclaredBoundary>,
 }
 
 pub struct HistorySummarizerPublishRequest<'a> {
@@ -2616,6 +2619,10 @@ pub struct ModuleMeta {
     /// an observation to revalidate, not authority to remove a segment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred_coverage_cut: Option<DeferredCoverageCut>,
+    /// What the requests of the session have declared of its boundary. A session that an earlier build stored has
+    /// none, and reads as one whose rendered boundary a request has declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_boundary: Option<DeclaredBoundary>,
     /// The first ordinal covered by the history_segment span reflected in `coverage_ordinal`.
     /// Leading system messages below this start are not summarized by history_segments and
     /// must remain pass-through on full-array profiles.
@@ -3310,6 +3317,19 @@ pub struct DeferredCoverageCut {
     pub revert_epoch: u64,
     /// `None` requires a null boundary. A surviving row must still match this exact edge.
     pub survivor: Option<HistorySegmentEdge>,
+}
+
+/// The newest history segment that a request has declared as its boundary, and the passes in a row behind requests
+/// that did not declare the rendered one. A summary is in use once a request has declared it, so `transform.boundary`
+/// lists no later segment. It holds under the revert epoch that it names: a removal of segments writes it anew, since
+/// a sequence is used again behind one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclaredBoundary {
+    pub revert_epoch: u64,
+    /// The segment's sequence and the number of its end message. `None` where no request has declared a segment.
+    pub segment: Option<(i64, i64)>,
+    /// A request that declares the rendered boundary sets it back to 0.
+    pub held: u8,
 }
 
 /// A message of a numbered window, as [`MemoryStore::coverage_snapshot`] takes it.
@@ -7904,6 +7924,7 @@ struct CoverageScalars {
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
     deferred_coverage_cut: Option<DeferredCoverageCut>,
+    declared_boundary: Option<DeclaredBoundary>,
     reconcile_pending: bool,
     frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
@@ -14222,7 +14243,8 @@ impl MemoryStore {
     }
 
     /// At most `limit` `(sequence, end_message_id)` pairs of rows at or below the rendered
-    /// boundary and within `sequences`, newest first, in one read transaction; empty when the
+    /// boundary, at or below the newest one that a request has declared where the session records
+    /// that, and within `sequences`, newest first, in one read transaction; empty when the
     /// daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
     /// count toward `limit`, so a run of rows without a message id cannot end a walk early.
     pub fn coverage_anchor_page(
@@ -14235,12 +14257,18 @@ impl MemoryStore {
             let RenderedCoverage {
                 rendered,
                 deferred_boundary,
+                declared,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
                 return Ok(Vec::new());
             };
-            let through = rendered.sequence.min(*sequences.end());
+            // A segment that an answer has named and no request has declared is not yet one to begin at.
+            let through = match declared {
+                Some(declared) => declared.unwrap_or(i64::MIN).min(rendered.sequence),
+                None => rendered.sequence,
+            };
+            let through = through.min(*sequences.end());
             conn.prepare_cached(
                 "SELECT sequence, end_message_id FROM history_segments
                   WHERE session_id = ?1 AND sequence BETWEEN ?4 AND ?2
@@ -14965,6 +14993,7 @@ impl MemoryStore {
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
+            target_meta.declared_boundary = None;
             target_meta.legacy_history_segment_seqs = None;
             target_meta.carried_message = None;
             target_meta.coverage_ordinal = Some(placeholder_ordinal);
@@ -15660,6 +15689,7 @@ impl MemoryStore {
                     history_summarizer: reset_meta.history_summarizer,
                     lineage_reset: true,
                     archive_fold_seq: reset_meta.archive_fold_seq,
+                    declared_boundary: reset_meta.declared_boundary,
                 },
             ))))
         })?;
@@ -15726,6 +15756,7 @@ impl MemoryStore {
                     history_summarizer: meta.history_summarizer,
                     lineage_reset: false,
                     archive_fold_seq: meta.archive_fold_seq,
+                    declared_boundary: meta.declared_boundary,
                 })));
             }
 
@@ -15799,6 +15830,21 @@ impl MemoryStore {
             meta.revert_epoch = next_epoch;
             meta.last_recut = last_recut.clone();
             meta.deferred_coverage_cut = None;
+            // What was declared and went is declared no more, and the passes that were held stood behind it.
+            if let Some(declared) = meta.declared_boundary.as_mut() {
+                if (declared.segment).is_some_and(|(sequence, _)| sequence > keep_through_seq) {
+                    declared.segment = tx
+                        .query_row(
+                            "SELECT sequence, end_message FROM history_segments
+                             WHERE session_id = ?1 AND sequence <= ?2
+                             ORDER BY sequence DESC LIMIT 1",
+                            params![session_id, keep_through_seq],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                }
+                (declared.revert_epoch, declared.held) = (next_epoch, 0);
+            }
             meta.trim_history_identity_runs(keep_through_seq);
             if let Some(seqs) = meta.legacy_history_segment_seqs.as_mut() {
                 seqs.retain(|sequence| *sequence <= keep_through_seq);
@@ -15875,6 +15921,7 @@ impl MemoryStore {
                 history_summarizer: meta.history_summarizer,
                 lineage_reset,
                 archive_fold_seq: meta.archive_fold_seq,
+                declared_boundary: meta.declared_boundary,
             })))
         })?;
 
@@ -20157,6 +20204,9 @@ struct RenderedCoverage {
     rendered: Option<HistorySegmentEdge>,
     frozen_set: std::sync::Arc<FrozenSetOutline>,
     deferred_boundary: Option<Option<HistorySegmentEdge>>,
+    /// The sequence of the newest segment that a request has declared, or none inside; nothing where the session
+    /// records none under its revert epoch.
+    declared: Option<Option<i64>>,
 }
 
 fn coverage_scalars_tx(
@@ -20197,7 +20247,8 @@ fn coverage_scalars_tx(
                     json_extract(meta, '$.revert_epoch'),
                     json_extract(meta, '$.anchor_block_id'),
                     json_extract(meta, '$.history_identity_runs'),
-                    json_extract(meta, '$.deferred_coverage_cut'), ",
+                    json_extract(meta, '$.deferred_coverage_cut'),
+                    json_extract(meta, '$.declared_boundary'), ",
             frozen_set_outline_sql!(),
             " FROM cache_state WHERE session_id = ?1"
         ))?
@@ -20216,7 +20267,7 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
-                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 9)?),
+                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 10)?),
                     revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
                     anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
                         let (mid, _) = block.rsplit_once('#')?;
@@ -20226,6 +20277,9 @@ fn coverage_scalars_tx(
                         .get::<_, Option<String>>(7)?
                         .and_then(|json| serde_json::from_str(&json).ok())
                         .unwrap_or_default(),
+                    declared_boundary: row
+                        .get::<_, Option<String>>(9)?
+                        .and_then(|json| serde_json::from_str(&json).ok()),
                     deferred_coverage_cut: row
                         .get::<_, Option<String>>(8)?
                         .map(|json| {
@@ -20266,9 +20320,13 @@ fn rendered_coverage_tx(
         anchor_mid,
         history_identity_runs,
         deferred_coverage_cut,
+        declared_boundary,
         reconcile_pending,
         frozen_set,
     } = scalars;
+    let declared = declared_boundary
+        .filter(|declared| declared.revert_epoch == revert_epoch)
+        .map(|declared| declared.segment.map(|(sequence, _)| sequence));
     let rendered = match (boundary_id, coverage) {
         (Some(boundary_id), Some(coverage)) if !boundary_id.is_empty() => {
             match history_segment_edge_tx(conn, session_id, EdgeAt::EndMessage(coverage))?
@@ -20310,6 +20368,7 @@ fn rendered_coverage_tx(
         rendered,
         frozen_set,
         deferred_boundary,
+        declared,
     })
 }
 
@@ -21963,6 +22022,7 @@ mod tests {
             anchor_mid: None,
             history_identity_runs: Vec::new(),
             deferred_coverage_cut: None,
+            declared_boundary: None,
             reconcile_pending: false,
             frozen_set: Default::default(),
         };

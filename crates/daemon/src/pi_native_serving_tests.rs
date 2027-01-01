@@ -2801,8 +2801,9 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     }
 }
 
-/// A session under Eidnara's own folds that begins with no message.
-struct OwnSession(NativeMemory);
+/// A session under Eidnara's own folds that begins with no message, and the boundary that the last answer to its
+/// consumer named.
+struct OwnSession(NativeMemory, std::cell::RefCell<Value>);
 
 impl OwnSession {
     async fn new() -> Self {
@@ -2822,7 +2823,7 @@ impl OwnSession {
         memory.rows.clear();
         // Where a test is on the time of a look, it sets one.
         canonical_memory::untime_looks_for_test(&memory.bound.kernel_project);
-        Self(memory)
+        Self(memory, Default::default())
     }
 
     /// Gives each later look for the session's own statements `time`, or no end.
@@ -2934,8 +2935,18 @@ impl OwnSession {
         self.publish(sequence, range, last, &Self::summary());
     }
 
+    /// The pass of a consumer that applied each answer, as both plugins do: it declares the boundary that the last
+    /// answer named, and its window begins at that one's message. Where a step back took that message out of its
+    /// array, it declares none and sends the whole array.
     async fn pass(&self) -> Value {
-        self.0.pass().await
+        let applied = self.1.borrow().clone();
+        let begins = |row: &Value| codec::pi::row_id(row) == applied["mid"].as_str();
+        let from = self.0.rows.iter().position(begins);
+        let window = from.unwrap_or(0)..self.0.rows.len();
+        let declared = from.map_or(Value::Null, |_| applied);
+        let pass = self.pass_of(window, json!({ "boundary": declared })).await;
+        self.1.replace(pass["boundary"].clone());
+        pass
     }
 
     /// The memory that a pass reads for the session, without its own statements.
@@ -3237,8 +3248,17 @@ async fn a_statement_whose_message_was_cut_from_the_window_joins_with_the_next_f
     s.state(9, OwnSession::said_in(9));
     s.summarize(3, (7, 8));
     s.flush().await;
-    let fields = json!({ "boundary": older, "suffix_follows": true });
-    let capped = s.pass_of(3..10, fields).await;
+    // The request declares the older summary, so the answer that named the newer one was not applied: the daemon names
+    // that one again, folds nothing behind it and leaves the block as it stands.
+    let fields = || json!({ "boundary": older, "suffix_follows": true });
+    let held = s.pass_of(3..10, fields()).await;
+    assert_eq!(held["boundary"]["mid"], "00000006", "{held}");
+    assert_eq!(OwnSession::shown(&held, 3), NOWHERE);
+    // The third such request in a row is served from its own summary on, and the one behind it gets the later folds.
+    s.pass_of(3..10, fields()).await;
+    let withdrawn = s.pass_of(3..10, fields()).await;
+    assert_eq!(withdrawn["boundary"], older, "{withdrawn}");
+    let capped = s.pass_of(3..10, fields()).await;
     assert_eq!(capped["boundary"]["mid"], "00000008", "{capped}");
     assert_eq!(OwnSession::shown(&capped, 3), IN_BLOCK);
     assert_eq!(OwnSession::shown(&capped, 9), NOWHERE);
@@ -3481,11 +3501,13 @@ async fn a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statemen
             m0.unwrap().frozen_payload.clone()
         };
         s.publish(1, (1, 4), "00000004", &told);
-        s.pass_of(0..12, fields()).await;
+        let first = s.pass_of(0..12, fields()).await;
         let before = m0(&s);
         s.summarize(2, (5, 8));
         s.flush().await;
-        let pass = s.pass_of(0..12, fields()).await;
+        // The consumer applied the first summary, so it declares it, and its window begins at that one's message.
+        let declared = json!({ "history_budget_tokens": 1e9, "boundary": first["boundary"] });
+        let pass = s.pass_of(3..12, declared).await;
         assert_eq!(pass["boundary"]["mid"], "00000008", "{length}");
         (pass, m0(&s) == before, before.len())
     };
@@ -3928,7 +3950,7 @@ async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
         memory_budget_tokens: 200.0,
         ..native_config_with_a_live_chain()
     };
-    let mut s = OwnSession(NativeMemory::new(config).await);
+    let mut s = OwnSession(NativeMemory::new(config).await, Default::default());
     s.0.rows.clear();
     let another = || json!({ "session": "another", "message": "m1" });
     s.state(201, another());

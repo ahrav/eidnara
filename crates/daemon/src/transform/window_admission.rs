@@ -12,6 +12,9 @@ use crate::window_coverage::Resolution;
 #[path = "fold_cells.rs"]
 mod fold_cells;
 
+#[path = "confirmed_roads.rs"]
+mod confirmed_roads;
+
 thread_local! {
     /// The session this test thread drives; the interrupted-revert tests take their own, since
     /// the transform attempt hook is keyed by session across the whole test binary.
@@ -1137,8 +1140,10 @@ async fn a_panic_plus_reopen_after_the_unanchored_revert_removal_converges() {
 }
 
 /// A publish during a null-boundary pass cannot move its cut: only rows the rendered boundary
-/// covers are stale-slice candidates, so the newer row is folded rather than cut at, and m3 is
-/// not dropped. The ready snapshot holds the resolved window the pass folded (its input).
+/// covers are stale-slice candidates. The request has not declared that boundary, so its pass is
+/// held: the newer row is neither cut at nor folded, and m3 is served. The request that declares
+/// the rendered boundary folds it. The ready snapshot holds the resolved window the pass served
+/// (its input).
 #[tokio::test(flavor = "current_thread")]
 async fn a_publish_during_a_null_boundary_pass_keeps_the_cut_at_the_rendered_boundary() {
     let (handler, store, _dir) = handler_for("admit-cut");
@@ -1167,15 +1172,19 @@ async fn a_publish_during_a_null_boundary_pass_keeps_the_cut_at_the_rendered_bou
     let served = call(&handler, window).await;
     assert_eq!(served["status"], "ok", "{served}");
     assert!(published.load(std::sync::atomic::Ordering::SeqCst));
-    assert_eq!(served_mids(&served), ["m5", "m6", "m7"]);
-    assert_eq!(served["boundary"], anchor("m4", 2));
-    // The fold rendered segment 2 (m3..m4), so m3 is covered rather than dropped.
+    assert_eq!(served_mids(&served), ["m3", "m4", "m5", "m6", "m7"]);
+    assert_eq!(served["boundary"], anchor("m2", 1));
     let core = store.load("admit-cut").unwrap().core;
-    assert!(core.boundary_id.starts_with("m4#"), "{}", core.boundary_id);
+    assert!(core.boundary_id.starts_with("m2#"), "{}", core.boundary_id);
     assert_eq!(
         ready_snapshot_mids(&handler),
         ["m2", "m3", "m4", "m5", "m6", "m7"]
     );
+    // Segment 2 (m3..m4) is rendered for the request that declares segment 1, once a refresh is owed again.
+    store.arm_soft_refresh("admit-cut").unwrap();
+    let declared = call(&handler, body(&host[1..], anchor("m2", 1))).await;
+    assert_eq!(served_mids(&declared), ["m5", "m6", "m7"]);
+    assert_eq!(declared["boundary"], anchor("m4", 2));
 }
 
 /// A recomp reset after the handler's resolution moves the cut (the retry resolves a first
@@ -1367,6 +1376,9 @@ async fn interrupted_revert(
         plugin_pass(&handler, &names).await["boundary"],
         anchor("m4", 2)
     );
+    // The plugin applied that answer and declares its boundary, so a walk lists it from here on.
+    let declared = call(&handler, body(&names[3..], anchor("m4", 2))).await;
+    assert_eq!(declared["boundary"], anchor("m4", 2), "{declared}");
     let epoch = store.load(session()).unwrap().meta.revert_epoch;
     // The host reverts past m4 and appends n3. The hook fires ahead of the truncate as well.
     let hook_store = Arc::clone(&store);
@@ -2047,7 +2059,12 @@ async fn a_session_numbered_without_the_summary_keeps_its_fold_until_a_null_pass
         native_user("t3"),
         native_user("t4"),
     ];
-    let declared = native_plugin_pass(&handler, &host).await;
+    // The consumer applied the answer that named the fold, so it declares that boundary.
+    let declared = call(
+        &handler,
+        native_rows(&host[3..], seeded["boundary"].clone()),
+    )
+    .await;
     assert_eq!(declared["boundary"], anchor("t2", 1), "{declared}");
     assert_eq!(native_served(&declared), ["t3", "t4"]);
 
@@ -2205,7 +2222,12 @@ async fn a_second_compaction_that_moves_an_unrendered_end_serves_each_message_on
         behind.extend((4..=6).map(|n| native_user(&format!("m{n}"))));
         let last = if undone { "n7" } else { "m7" };
         behind.push(native_user(last));
-        let served = native_plugin_pass(&handler, &behind).await;
+        // The consumer applied the answer that named m2, so its window begins there.
+        let served = call(
+            &handler,
+            native_rows(&behind[2..], rendered["boundary"].clone()),
+        )
+        .await;
         assert_eq!(native_served(&served), ["m3", "c1", "m4", "m5", "m6", last]);
         assert_eq!(served["boundary"], anchor("m2", 1), "{served}");
         assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);

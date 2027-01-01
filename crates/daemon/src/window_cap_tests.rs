@@ -296,7 +296,9 @@ async fn a_wrapup_begins_no_round_behind_a_removal_that_waits() {
 }
 
 /// An edit can take the last block out of the message that the newest summary ends on, and leave the message. The summary
-/// covers it by its number as before, so no pass marks a removal that never comes, and the session folds on.
+/// covers it by its number as before, so no pass marks a removal that never comes, and the session folds on. A request
+/// that declares an older summary shows the message again: there the summary goes, and the session folds on
+/// from the one ahead of it.
 #[tokio::test(flavor = "current_thread")]
 async fn an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding() {
     let anchors = [
@@ -353,9 +355,12 @@ async fn an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding() {
             );
         }
         let case = format!("{boundary}, {suffix_follows}");
-        assert_eq!(answers, vec![json!([false, "m4"]); 3], "{case}");
+        // A request that begins ahead of the message shows it again with its other content, and the summary that
+        // covers it goes: the next run reads the message as it is now.
+        let (names, from) = if first == 2 { ("m2", 3) } else { ("m4", 5) };
+        assert_eq!(answers, vec![json!([false, names]); 3], "{case}");
         wait_for_phase(&store, HistorySummarizerPhase::AwaitingProducer).await;
-        assert_eq!(chunk_range(&store).from_ordinal, 5, "{case}");
+        assert_eq!(chunk_range(&store).from_ordinal, from, "{case}");
         producer.block_output.store(false, Ordering::SeqCst);
         producer.notify.notify_waiters();
     }

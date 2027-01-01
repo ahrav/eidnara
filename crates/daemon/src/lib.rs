@@ -7094,8 +7094,9 @@ impl HandlerCore {
         // The pass left folds in use that its window disproves, as it does for a session that was switched or whose
         // lineage anchor fails its check. A run or an archive of this pass would stand behind those folds and count from
         // their end, over messages that are in no fold once they go. A pass that removes them has cleared the mark by
-        // now, so it can begin the run itself.
-        if loaded.core.reconcile_pending {
+        // now, so it can begin the run itself. The pass that ends a hold begins none either: the folds that it withdrew
+        // stand behind its boundary until a request declares that one.
+        if loaded.core.reconcile_pending || transform::withdrew_folds(&loaded.meta) {
             blocked("reconcile_pending");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 no_fire: Some("reconcile_pending".to_string()),
@@ -11857,13 +11858,14 @@ impl HandlerCore {
     }
 
     /// One attempt of the transform against `pass_state`; the transform commits when the pass
-    /// writes.
+    /// writes. A later run of one pass has in `earlier_run` what the run ahead of it saw edited, and whether that run was
+    /// held.
     fn run_transform(
         &self,
         env: &PassEnv,
         pass_state: PassState<'_>,
         derived: Option<&DerivedLease>,
-        edited_before: Option<&BTreeSet<String>>,
+        earlier_run: Option<(&BTreeSet<String>, bool)>,
     ) -> Result<TransformWithProjection, crate::transform::TransformError> {
         let PassEnv {
             store,
@@ -11957,7 +11959,8 @@ impl HandlerCore {
             ),
             wrapup_active: self.wrapup_active(&parsed.session_id),
             derived: derived.map(|lease| lease.state.as_ref()),
-            edited_before,
+            edited_before: earlier_run.map(|(edited, _)| edited),
+            held_before: earlier_run.map(|(_, held)| held),
             #[cfg(test)]
             injected_reductions: self
                 .reduction_injection
@@ -12162,9 +12165,17 @@ impl HandlerCore {
             .expect("transform snapshots mutex")
             .lease_derived(&env.parsed.session_id);
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
-        let edited = std::mem::take(&mut pass.result.edited_mids);
+        let (edited, held) = (
+            std::mem::take(&mut pass.result.edited_mids),
+            pass.result.unconfirmed,
+        );
         pass.result = self
-            .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
+            .run_transform(
+                env,
+                PassState::Reload,
+                derived.as_ref(),
+                Some((&edited, held)),
+            )
             .map_err(|error| {
                 // The run before it committed the block that the next pass replays.
                 self.record_use_outcome(env);
@@ -43111,6 +43122,9 @@ mod tests {
         let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
         let folded = call_transform_request(&handler, request(shown.collect())).await;
         assert_eq!(folded["committed"], json!(true), "{folded}");
+        // The consumer applied the fold and declares its boundary, so a walk lists it.
+        let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
+        call_transform_request(&handler, request(shown.collect())).await;
         let rows = rows_of(&store, "ses");
         let first = canonical_root(&roots[0]);
         assert_eq!(
@@ -44511,7 +44525,8 @@ mod tests {
         passed
     }
 
-    /// A session that the route `made_by` made by two accepted passes, with two history segments that the second folds.
+    /// A session that the route `made_by` made by three accepted passes, with two history segments that the second
+    /// folds. The third declares the boundary that the second named, so `transform.boundary` lists both.
     async fn session_made_by(
         made_by: u16,
         config: DaemonConfig,
@@ -44527,6 +44542,8 @@ mod tests {
         store.append_history_segments("ses", &segments).unwrap();
         let folded = accepted_pass(&handler, made_by, stored_window()).await;
         assert_eq!(folded["committed"], json!(true), "{folded}");
+        let declared = accepted_pass(&handler, made_by, stored_window()).await;
+        assert_eq!(declared["boundary"], folded["boundary"], "{declared}");
         (handler, store, dir, root)
     }
 
@@ -61476,6 +61493,99 @@ mod tests {
         }
     }
 
+    /// A later run of one pass is held as its first run was, and not by what that run did. The first run of a pass that
+    /// was not held renders what is stored, so its request no longer declares the rendered segment: its later run
+    /// folds the summary that the pass waited for all the same. The first run that ends a hold withdrew the segments
+    /// behind the declared one: its later run renders none of them, and not the one that landed either.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_emergency_rerun_is_held_as_its_first_run_was() {
+        const AT_EASE: (u64, u64) = (1_000, 2_000_000);
+        const CHANNEL: u16 = 8;
+        let segment = |sequence: i64| StoredHistorySegment {
+            sequence,
+            start_message: sequence,
+            end_message: sequence,
+            start_message_id: format!("m{sequence}#0"),
+            end_message_id: format!("m{sequence}#0"),
+            title: format!("C{sequence}"),
+            content: format!("summary {sequence}"),
+            p1: Some(format!("summary {sequence}")),
+            importance: 50,
+            ..Default::default()
+        };
+        // The hook stands under the session's name for the whole process.
+        for (session, ends_a_hold) in [("ses-rerun-not-held", false), ("ses-rerun-held", true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            handler.bind_route(
+                test_route(CHANNEL),
+                binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+            );
+            // A request that declares `boundary`, at so many of so many tokens.
+            let pass = |boundary: Value, (used, limit): (u64, u64)| {
+                let mut request = request_with_usage(big_messages(), used, limit);
+                request["session_id"] = json!(session);
+                request["boundary"] = boundary;
+                call_transform_request_on_channel(&handler, CHANNEL, request)
+            };
+            let rendered = || {
+                let meta = store.load(session).unwrap().meta;
+                meta.rendered_history_segment_seq()
+            };
+            let s1 = json!({ "mid": "m1", "sequence": 1 });
+            store
+                .replace_history_segments(session, &[segment(1)])
+                .unwrap();
+            assert_eq!(pass(Value::Null, AT_EASE).await["boundary"], s1);
+            store
+                .append_history_segments(session, &[segment(2)])
+                .unwrap();
+            if !ends_a_hold {
+                // The first run renders the second segment and starts the run whose summary lands.
+                let answer = pass(s1.clone(), (48_000, 50_000)).await;
+                assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+                assert_eq!(store.load_history_segments(session).unwrap().len(), 3);
+                assert_eq!(answer["boundary"]["sequence"], 3, "{answer}");
+                assert_eq!(rendered(), 3);
+                continue;
+            }
+            store.arm_soft_refresh(session).unwrap();
+            let lost = pass(s1.clone(), AT_EASE).await;
+            assert_eq!(lost["boundary"]["sequence"], 2, "{lost}");
+            store
+                .append_history_segments(session, &[segment(3)])
+                .unwrap();
+            let held = pass(s1.clone(), AT_EASE).await;
+            assert_eq!(held["boundary"]["sequence"], 2, "{held}");
+            // The second held pass starts a run. Its summary lands behind the commit of the pass that ends the hold,
+            // which begins no run and waits for none, so that pass runs again for the summary.
+            producer.block_output.store(true, Ordering::SeqCst);
+            let held = pass(s1.clone(), (45_000, 50_000)).await;
+            assert_eq!(held["boundary"]["sequence"], 2, "{held}");
+            assert_eq!(held["history_summarizer"]["fired"], true, "{held}");
+            wait_for_count(&producer.starts, 1).await;
+            let (lands, published) = (Arc::clone(&producer), Arc::clone(&store));
+            *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                lands.block_output.store(false, Ordering::SeqCst);
+                lands.notify.notify_waiters();
+                let until = Instant::now() + TEST_WAIT_BUDGET;
+                while published.load_history_segments(session).unwrap().len() < 4 {
+                    assert!(Instant::now() < until, "the summary lands");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }));
+            let end = pass(s1.clone(), (48_000, 50_000)).await;
+            assert_eq!(end["history_summarizer"]["fired"], false, "{end}");
+            assert_eq!(store.load_history_segments(session).unwrap().len(), 4);
+            assert_eq!(end["boundary"], s1, "{end}");
+            assert_eq!(rendered(), 1);
+            store.arm_soft_refresh(session).unwrap();
+            let next = pass(s1.clone(), AT_EASE).await;
+            assert_eq!(next["boundary"]["sequence"], 4, "{next}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn handler_emergency_busy_waits_for_the_active_run_and_then_refolds() {
         let producer = Arc::new(ProducerState::default());
@@ -61692,6 +61802,7 @@ mod tests {
                 wrapup_active: false,
                 derived: None,
                 edited_before: None,
+                held_before: None,
                 injected_reductions: Vec::new(),
             },
         )

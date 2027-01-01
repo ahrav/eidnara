@@ -692,6 +692,8 @@ fn a_deferred_pass_leaves_an_unmasked_stored_note_as_it_is() {
     ] {
         let s = Roots::new(profile, folds);
         s.pass(&s.a, DEFER);
+        // The request behind the fold declares its boundary, which the session records once.
+        s.pass(&s.a, DEFER);
         let unmasked = ["password=", "hunter-two"].concat();
         s.sql(&format!(
             "UPDATE cache_state SET core_state = replace(core_state, 'alpha-only', '{unmasked}')"

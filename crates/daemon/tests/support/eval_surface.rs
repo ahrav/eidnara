@@ -31,6 +31,9 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 pub struct World {
     pub session: String,
     pub messages: Vec<RenderedMessage>,
+    /// The boundary that the last answer of a fixture, by its process id, named to the session's consumer. The
+    /// consumer applied that answer, so its next request to that fixture declares the boundary.
+    pub applied: std::sync::Mutex<Option<(u32, Value)>>,
 }
 
 pub fn mid(message: &RenderedMessage) -> &str {
@@ -126,9 +129,38 @@ impl Default for Knobs {
 
 /// The transform request one harness turn sends: the world's first `upto`
 /// messages as its native window, `tail` as a new user message after them
-/// when given, and the pass's knobs.
+/// when given, and the pass's knobs. It is the request of a consumer that
+/// holds no answer: it declares `null` and sends the array from its first
+/// message.
 pub fn transform_request(world: &World, upto: usize, tail: Option<&str>, knobs: &Knobs) -> Value {
-    let mut native: Vec<Value> = world.messages[..upto]
+    request_declaring(world, upto, tail, knobs, &Value::Null)
+}
+
+/// What the last answer of `fixture` named as the boundary of the world's
+/// session, and `null` ahead of one.
+fn applied(world: &World, fixture: &FixtureProcess) -> Value {
+    let applied = world.applied.lock().unwrap();
+    let of_fixture = applied.as_ref().filter(|(pid, _)| *pid == fixture.pid());
+    of_fixture.map_or(Value::Null, |(_, boundary)| boundary.clone())
+}
+
+fn apply(world: &World, fixture: &FixtureProcess, response: &Value) {
+    *world.applied.lock().unwrap() = Some((fixture.pid(), response["boundary"].clone()));
+}
+
+/// [`transform_request`] of a consumer that applied the answer which named
+/// `applied`: it declares that boundary, and its window begins at that one's
+/// message. Where its array does not hold the message, it declares `null`.
+fn request_declaring(
+    world: &World,
+    upto: usize,
+    tail: Option<&str>,
+    knobs: &Knobs,
+    applied: &Value,
+) -> Value {
+    let end = applied["mid"].as_str();
+    let from = end.and_then(|end| world.messages[..upto].iter().position(|m| mid(m) == end));
+    let mut native: Vec<Value> = world.messages[from.unwrap_or(0)..upto]
         .iter()
         .map(|m| m.message.clone())
         .collect();
@@ -137,7 +169,7 @@ pub fn transform_request(world: &World, upto: usize, tail: Option<&str>, knobs: 
     }
     let mut request = json!({
             "kind": "transform",
-            "boundary": null,
+            "boundary": from.map_or(&Value::Null, |_| applied),
             "base_revision": "surface-base-1",
             "session_id": world.session,
             "serializer_profile": "opencode-aisdk",
@@ -196,12 +228,14 @@ pub async fn try_pass(
         .open_route(&client, "context", TargetKind::ToolProvider, &world.session)
         .await;
     wait_for_store(&client, route, &world.session).await;
-    let request = transform_request(world, world.messages.len(), Some(prompt), knobs);
+    let declared = applied(world, fixture);
+    let request = request_declaring(world, world.messages.len(), Some(prompt), knobs, &declared);
     let native = request["native_messages"].as_array().unwrap().clone();
     let response = try_request_json(&client, route, request)
         .await
         .map_err(|error| TurnRefused::new(world.messages.len() + 1, &error))?;
     assert_eq!(response["status"], "ok", "{response}");
+    apply(world, fixture, &response);
     assert!(
         response.get("user_hint").is_none(),
         "the outcome stays off the wire"
@@ -273,12 +307,13 @@ pub async fn lifecycle(
             usage: usage(upto),
             ..Knobs::default()
         };
-        let request = transform_request(world, upto, None, &knobs);
+        let request = request_declaring(world, upto, None, &knobs, &applied(world, fixture));
         let response = match try_request_json(&client, route, request).await {
             Ok(response) => response,
             Err(error) => return (turns, Some(TurnRefused::new(upto, &error))),
         };
         assert_eq!(response["status"], "ok", "turn {upto}: {response}");
+        apply(world, fixture, &response);
         drain(fixture);
         turns.push(response);
     }

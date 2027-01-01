@@ -63,6 +63,7 @@ fn world(messages: u32) -> World {
     World {
         session,
         messages: rendering.messages,
+        applied: Default::default(),
     }
 }
 

@@ -488,6 +488,7 @@ fn world(log: &EventLog) -> World {
     World {
         session: SESSION.to_string(),
         messages,
+        applied: Default::default(),
     }
 }
 
