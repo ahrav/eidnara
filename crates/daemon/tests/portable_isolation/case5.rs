@@ -439,7 +439,7 @@ fn connected<D: Daemon<Route: 'static> + Send + 'static>(
     let (requests, to_gateway) = pipe().expect("a pipe");
     let (from_gateway, answers) = pipe().expect("a pipe");
     let beside = to_gateway.try_clone().expect("a second handle");
-    // A copy of an answer passes ahead of its write, so a test can drop its client while the answer is on its way.
+    // Each copy passes ahead of its write. A reader that stays open lets the last write end behind a test's drop of its client.
     let open = from_gateway.try_clone().expect("a second reader");
     let requests = Copied("read", requests, passed.clone());
     let answers = Copied("wrote", answers, passed.clone());
