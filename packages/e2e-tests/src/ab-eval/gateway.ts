@@ -212,7 +212,7 @@ export interface ToolExchange {
     output: string;
 }
 
-/** The index of the user's last text, which a turn starts with, or -1; tool results are user messages too. */
+/** The index of the user's last text, or -1; tool results are user messages too. A harness can send such a text inside a turn. */
 export function turnStart(messages: Messages): number {
     let at = messages.length - 1;
     for (; at >= 0; at--) {
@@ -744,8 +744,10 @@ export class BedrockGateway {
 
     private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
         const messages = body.messages ?? [];
-        // Behind a turn that was stopped at a tool's result, the prompt stands in one message with that result.
-        const anchor = Math.max(turnStart(messages), promptAt(messages, turn.user));
+        // A turn starts at its prompt: behind a compaction of its own, the harness asks on with a message of its own.
+        // The user's last text is read only where no user message holds the prompt whole.
+        const prompted = promptAt(messages, turn.user);
+        const anchor = prompted < 0 ? turnStart(messages) : prompted;
         if (anchor < 0) return null;
         // A block of memory can stand in the same message, ahead of the prompt's own text.
         const prompt = messages[anchor]?.content
@@ -753,7 +755,9 @@ export class BedrockGateway {
             .filter((text) => text.includes(turn.user.slice(0, 80)))
             .at(-1);
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
-        const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
+        // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
+        // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
+        const done = turnExchanges(messages, anchor).length;
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(

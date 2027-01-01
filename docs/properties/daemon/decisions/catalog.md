@@ -381,16 +381,17 @@ registered keys (`config.rs:560-586`). Nine display rows describe a shape or key
 this reader does not parse. That is a parser census, not a product-wide defect
 count. The snapshot columns count the census at `74044960e`; the last column
 counts `tier_class()` and `privileged()` in the current tree, where
-`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` are
-project-raise-only and privileged, and `terse_text_compression.enabled` and
+`memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and
+`memory_reviewer.enabled` are project-raise-only and privileged, and
+`terse_text_compression.enabled` and
 `terse_text_compression.min_chars` are project-raise-only and not privileged.
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
 | User-only | 14 | `config.rs:659-672` | 26 (`crates/daemon/src/config.rs#tier_class`) |
 | Project-allowed | 9 | `config.rs:673-681` | 5 (`crates/daemon/src/config.rs#tier_class`) |
-| Project-raise-only | 2 | `config.rs:682-692` | 6 (`crates/daemon/src/config.rs#tier_class`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 37 (`crates/daemon/src/config.rs#pointer`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 7 (`crates/daemon/src/config.rs#tier_class`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 38 (`crates/daemon/src/config.rs#pointer`) |
 | Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 26 (`crates/daemon/src/config.rs#privileged`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
@@ -617,7 +618,7 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 37 registered keys with
+(`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 38 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
 (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
@@ -627,14 +628,19 @@ project false, and no user tier with project true and with project false.
 (`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) and
 `a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
 (`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
-assert the two keys of the compression with literal expectations. No
+assert the two keys of the compression with literal expectations, and
+`the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
+(`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
+asserts the switch of the review with literal expectations. No
 single independent per-key oracle covers this whole contract.
 Guarantee: A project may override only `memory.auto_search.enabled`,
 `memory.auto_search.score_threshold`, `memory.auto_search.min_prompt_chars`,
 `smart_drops`, and `temporal_awareness`, raise `execute_threshold_percentage`
 or `terse_text_compression.min_chars`, and turn `memory.enabled`,
-`memory.auto_promote`, `memory.auto_capture` or
+`memory.auto_promote`, `memory.auto_capture`, `memory_reviewer.enabled` or
 `terse_text_compression.enabled` off; all other consumed keys are user-tier only.
+Turning the review off also takes back the two consents that the review alone
+had turned on.
 Check: `always` - compare user-only and user-plus-project resolutions against
 the fixed permissions above, not against `tier_class()` or `privileged()`.
 For valid project values, assert the five allowed leaves take the parsed
@@ -647,16 +653,22 @@ true applies with no warning. For `memory.enabled`, `memory.auto_promote` and
 `memory.auto_capture`, which all default to true, assert that a project true over a user false keeps
 false and emits one warning, a project false over a user true applies with no
 warning, a project value equal to the user's emits none, and an unset user tier
-with a project true reads the default true. Assert that these 26 keys keep their
+with a project true reads the default true. For `memory_reviewer.enabled`, which
+defaults to false, assert that a project true over a user false or over no user
+value keeps false and emits one warning, that a project false over a user true
+applies with no warning and takes back `source_capture.enabled` and
+`contradiction_candidates.enabled` unless the user's file turns them on, and that an
+equal value or one that is no boolean changes nothing and emits none. Assert that
+these 26 keys keep their
 user-only effects: `history_summarizer.module_model`,
 `history_summarizer.module_fallback_models`, `history_summarizer.model`,
 `history_summarizer.fallback_models`, `history_summarizer.disable`,
-`compaction.enabled`,
+`compaction.enabled`, `compaction.edits`,
 `memory.auto_inject.enabled`, `memory.injection_budget_tokens`,
 `history_summarizer.context_limit_tokens`,
 `project_docs.files`, `memory.pasted_text.enabled`,
 `source_capture.enabled`, `contradiction_candidates.enabled`,
-`retention.transient_tools`, `verifier.enabled`, `memory_reviewer.enabled`, `memory_reviewer.model`,
+`retention.transient_tools`, `verifier.enabled`, `memory_reviewer.model`,
 `memory_reviewer.stage1_model`, `memory_reviewer.apply`,
 `memory_reviewer.classifier`, `memory_reviewer.review`,
 `memory.statement_reading.enabled`, `memory.statement_reading.model`,
@@ -673,7 +685,8 @@ Fault/timing angle: none.
 Required faults and enabling state: distinct valid user and project values for
 each consumed key, a lower project threshold, a lower project
 `terse_text_compression.min_chars`, and for each of `memory.enabled`,
-`memory.auto_promote`, `memory.auto_capture` and `terse_text_compression.enabled`
+`memory.auto_promote`, `memory.auto_capture`, `memory_reviewer.enabled` and
+`terse_text_compression.enabled`
 a user `false` against a project `true` and a user `true` against a project
 `false`. The production path reads project values from
 `.eidnara/eidnara.jsonc`; no injected fault is required.
@@ -684,7 +697,8 @@ Verified against the working tree based on
 applies the tiers through them. The build-time assertion at `:696-708` rejects
 privileged keys classified as project-allowed; it does not pin the exact
 permissions of every key. In the current reader the five allowed leaves are
-`ProjectAllowed`, the threshold, the three memory switches and the two keys of
+`ProjectAllowed`, the threshold, the three memory switches, the switch of the review
+and the two keys of
 `terse_text_compression` are `ProjectRaiseOnly`, and the other consumed keys are
 `UserOnly`. `user_memories.enabled` is not a key.
 The evidence separates these implementation facts from the independent contract and retains the discovery
@@ -710,7 +724,10 @@ key and the file; `a_wrong_form_names_its_key_and_its_file` asserts it for the d
 in `crates/daemon/src/config.rs` and for both loaders in
 `packages/pi-plugin/src/config/index.test.ts`. The tests of both files whose names hold "the
 compression of older text" and "the length for that compression" assert the rule
-for `terse_text_compression`.
+for `terse_text_compression`. For `memory_reviewer.enabled`,
+`the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
+(`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
+asserts the rows above; the plugins merge no project value of it.
 For `memory.enabled`,
 `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the
 daemon's value and each warning that names `/memory/enabled`.

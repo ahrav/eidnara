@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{
-    NOW, behind, cite, evidence_of, kept_rows, live, materialize_within, others, put_back, traces,
+    NOW, behind, cite, erased_record, evidence_of, kept_rows, live, materialize_within, others,
+    put_back, traces,
 };
 use super::command::{SOON, Scripted, printed};
 use super::files::{commit, send, send_as, start};
@@ -852,6 +853,45 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!(rows_holding(&memory, later), []);
 }
 
+/// An erase of one memory takes no message that waits, also not one that holds the memory's words: behind its `done` the
+/// message still counts and its text still stands in its row and in the store's files. The project's delete takes both.
+/// Rejects an erase that takes the queue, or the messages with the erased words or their text, and a delete that leaves
+/// them.
+#[tokio::test]
+async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let stored = payload(root, "note");
+    let said = stored["summary"].as_str().unwrap();
+    let job = capture(&daemon, "m-1", said).await;
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+
+    erased_record(&daemon, "note").await;
+    assert_eq!(payload(root, "note"), marker());
+    let waiting = daemon.call(status.clone()).await;
+    assert_eq!(waiting["pending"], 1, "{waiting}");
+    let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let text = "SELECT text FROM memory_capture_jobs WHERE job_id=?1";
+    let text: String = memory.query_row(text, [&job], |row| row.get(0)).unwrap();
+    assert_eq!(text, said);
+    assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    let waiting = daemon.call(status).await;
+    assert_eq!(waiting["pending"], 0, "{waiting}");
+    assert_eq!(holding(root, &[said]), [Vec::<String>::new()]);
+}
+
 /// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though
 /// every row is taken; it clears no claim. A repeat takes the message.
 #[tokio::test]
@@ -1354,7 +1394,7 @@ const PENDING: &str = "the memories that the delete took have their text replace
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
     let args = [args, &["--operator", OPERATOR]].concat();
-    let (status, stdout, stderr) = ended(delete_command(root, &args));
+    let (status, stdout, stderr) = ended_under(root, delete_command(root, &args));
     (status, printed(&stdout), stderr)
 }
 
@@ -1622,7 +1662,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             let reason = reason.replace("delete-memory", act);
             let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
             assert!(stderr.starts_with(&said), "{act} {args:?}: {stderr}");
-            assert!(!stderr.contains("zebrine"), "{stderr}");
+            assert!(
+                !stderr.contains("zebrine") && !stderr.contains("data root: "),
+                "{stderr}"
+            );
         }
     }
 }
@@ -1642,7 +1685,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         "zebrine-op\u{e9}rator",
     ];
     let check = |line: &str| {
-        let (status, stdout, stderr) = ended(delete_command(&root, &args));
+        let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &args));
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
     };
@@ -1653,11 +1696,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let refused = "eidnara-host workspace: no data directory; nothing was written\n";
     assert_eq!((status, stderr.as_str()), (1, refused));
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     let config = HostConfig {
@@ -1736,11 +1775,11 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     // An operator in the form of a reason's word is withheld as the workspace's id is.
     *host.answer.lock().unwrap() = state("conflict", "zebrine-operator");
     let worded = ["--workspace", "zebrine", "--operator", "zebrine-operator"];
-    let (status, stdout, stderr) = ended(delete_command(&root, &worded));
+    let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &worded));
     let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
     assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
     *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
-    let (status, stdout, stderr) = ended(delete_command(&root, &args));
+    let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &args));
     let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
     let printed = (status, printed(&stdout), stderr);
     assert_eq!(printed, (1, pending("claim_artifacts"), line));
@@ -1755,7 +1794,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let output = unread.stdout(writer).output().unwrap();
     let line =
         "eidnara-host workspace: the delete has begun, and its line was not printed: broken pipe\n";
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
@@ -1824,7 +1863,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         ] {
             *host.answer.lock().unwrap() = given;
             let line = format!("eidnara-host workspace: {line}\n");
-            let ended = ended(workspace_command(&root, act, &args));
+            let ended = ended_under(&root, workspace_command(&root, act, &args));
             assert_eq!(ended, (1, String::new(), line));
         }
     }

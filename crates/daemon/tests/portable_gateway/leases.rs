@@ -705,6 +705,32 @@ async fn a_restore_leaves_the_users_no_that_came_under_the_archive_standing() {
     assert_eq!(queued(&root), [waits(KITE)]);
 }
 
+/// A binding is made ahead of an archive, on a daemon that runs with no user's file. A part that is dated while the
+/// workspace was archived and handed in behind the restore is `accepted`, and the queue's rows stand as they stood: no file
+/// shows a change and capture was never off, so the restore's time alone leaves the part out. Handed in again with a date
+/// behind the restore, the same part is `accepted` and waits once. Rejects a build that holds a part's date to the user's
+/// file and to the time capture came on again alone: its first `offer` queues the part.
+#[tokio::test]
+async fn a_part_dated_under_an_archive_is_accepted_and_left_out_behind_the_restore() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    order(&daemon, MemoryAct::Archive).await;
+    let under_the_archive = Received::now().unix_ms;
+    order(&daemon, MemoryAct::Restore).await;
+    let kite = offer_of(&[("a-kite", "user", KITE)]);
+    let before = rows(&root);
+    let received = Received {
+        unix_ms: under_the_archive,
+        ..Received::now()
+    };
+    let answer = host.answer_at(kite.clone(), received).await;
+    assert_eq!(answer, json!({"outcome": "accepted"}));
+    assert_eq!(rows(&root), before);
+    assert_eq!(host.word(kite).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE)]);
+}
+
 /// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
 /// capture was never off: one of an hour ago, as by a clock that was set back behind the change, and one that was handed in
 /// ahead of a change of another key. Handed in again behind the change, each is queued once. The other part's date is the

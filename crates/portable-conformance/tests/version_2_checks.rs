@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use portable_conformance::{
-    Case, CaseResult, DERIVED_SOURCE, Needed, Provider as _, ScriptedProvider, Sent, Step,
+    Case, CaseResult, DERIVED_SOURCE, Lacked, Needed, Provider as _, ScriptedProvider, Sent, Step,
     ThroughClient, run,
 };
 use portable_contract::{
@@ -465,7 +465,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (
             ("mapped", with_candidate),
-            Some("asks aliases alone, is refused"),
+            Some("asks these alone, is refused"),
         ),
         (
             ("undecided, shown", vec![reach("north b", "reached")]),
@@ -544,7 +544,7 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     };
     refused(
         joined("mapped", "north", lost, "north"),
-        "behind the loss of the store",
+        "to which the store is lost",
     );
     refused(
         joined("mapped", "north", correct.clone(), "north"),
@@ -1302,7 +1302,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
     let mut nobody = write("missing");
     nobody["write"]["name"] = "nobody".into();
     let equals_it = again_on("g", json!({"missing": {"equal_to": "nobody"}}));
-    let unnamed = Some("names no earlier `write` that was written");
+    let unnamed = Some("names no earlier `write` of `memory` that was written");
     let mut under_its_name = named_w(other());
     under_its_name["write"]["write_id"] = "another-write".into();
     let unmet = Some("no answer to the `write` \"w\" sent again");
@@ -1618,20 +1618,31 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
 }
 
 /// What an `offer` may expect follows from its binding and the sources of its parts alone, behind the loss of the store
-/// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` is refused. Each case that loads
-/// passes on the scripted provider, and a build that lists no `host_records` is not served the one that expects the refusal.
+/// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` or `host_references` is refused.
+/// Each case that loads passes on the scripted provider, and a build that lists no such source is not served the one that
+/// expects the refusal.
 #[test]
 fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     let refused = json!({"refused": "unsupported_use"});
     let lost = json!({"store": "unavailable"});
     let [accepted, denied, unavailable] = ["accepted", "denied", "unavailable"].map(Value::from);
-    let every = "memory host_records north";
+    let every = "memory host_records north host_references";
     for (listed, words, sources, is_lost, answer) in [
         (every, "capture infer", "", false, &accepted),
         (every, "capture infer", "memory", false, &accepted),
         (every, "capture infer", "memory", true, &unavailable),
         (every, "capture infer", "host_records", false, &refused),
         (every, "capture infer", "host_records", true, &refused),
+        (every, "capture infer", "host_references", false, &refused),
+        (every, "capture infer", "host_references", true, &refused),
+        (
+            every,
+            "capture infer",
+            "host_references north",
+            false,
+            &denied,
+        ),
+        ("memory", "capture infer", "host_references", false, &denied),
         (
             every,
             "capture infer",
@@ -1668,17 +1679,20 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
             if word != answer {
                 continue;
             }
-            assert!(
-                passes(ScriptedProvider::optional_operations(), case.clone()),
-                "{at}"
-            );
+            let provider = ScriptedProvider::optional_operations().with_write();
+            assert!(passes(provider, case.clone()), "{at}");
             if *word == refused {
                 let mut without = ScriptedProvider::memory_only().with_capture();
                 let report = run(&mut without, &[case], "without");
-                let source = "host_records".to_owned();
+                let source = sources.split(' ').find(|source| *source != "memory");
+                let source = source.expect("one is refused").to_owned();
                 let operation = Operation::Find;
-                let capability = Needed { source, operation };
-                assert_eq!(report.cases[0].result, CaseResult::NotServed { capability });
+                let capability = Lacked::Capability(Needed { source, operation });
+                assert_eq!(
+                    report.cases[0].result,
+                    CaseResult::NotServed { capability },
+                    "{at}"
+                );
             }
         }
     }

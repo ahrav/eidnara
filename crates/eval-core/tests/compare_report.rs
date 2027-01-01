@@ -1,15 +1,16 @@
 //! The report of a comparison run and the gate's object. The run under
 //! `testdata/compare/run-invented-report/` is invented, as is each value planted here: six cells
-//! asked for, of which four ran. The labels and the thresholds of its scores are the invented ones
-//! beside it.
+//! asked for, of which four lack no record. The labels and the thresholds of its scores are the
+//! invented ones beside it.
 
 use eval_core::{
-    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, IsolationClass,
-    IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport,
-    ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories, ThresholdVerdict,
-    WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
-    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
-    parse_isolation_record, report_comparison, score_comparison,
+    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
+    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, IsolationRuling, LivedRun,
+    LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
+    StoredMemories, ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels,
+    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
+    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
+    score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -83,6 +84,13 @@ fn under<'a>(text: &'a str, title: &str) -> Vec<&'a str> {
     lines.filter(|line| !line.is_empty()).collect()
 }
 
+/// The row `name` of the table under the heading `title`.
+fn row_under<'a>(text: &'a str, title: &str, name: &str) -> &'a str {
+    let mut rows = under(text, title).into_iter();
+    let row = rows.find(|row| row.starts_with(&format!("| {name} |")));
+    row.unwrap_or_else(|| panic!("no row {name} under {title}: {text}"))
+}
+
 /// What the arm of the record at `place` of [`RECORDS`] lived.
 fn run_at(run: &mut ReportedRun, place: usize) -> &mut LivedRun {
     run.records[place].head.run.get_or_insert_default()
@@ -154,22 +162,73 @@ fn both_outputs_of_the_invented_run_are_the_stored_ones() {
     }
 }
 
-/// Rejects a list of what was asked for, a member left out without a word, and a run whose host
-/// is named and whose contract is not.
+/// Rejects a cell that hides what it was not asked for, or what ran beside a means with no record; a
+/// count of the arms asked for in place of those that left a record; a page of one means that
+/// compares it with nothing and does not say so; a member left out without a word; and a run whose
+/// host is named and whose contract is not.
 #[test]
 fn the_report_says_what_the_run_was_and_what_ran() {
     let asked = |harness: &str, age: &str| format!("- {harness}, invented-workflow, {age}: ");
-    let lack = |means: &str| format!("not run, a means with no record ({means})");
     let text = text_of(|_| {});
     let expected = [
-        asked("invented-harness", "fresh") + "run (none, eidnara)",
-        asked("invented-harness", "aged") + "run (keyed, eidnara)",
-        asked("invented-second", "fresh") + "run (eidnara)",
-        asked("invented-second", "aged") + &lack("eidnara"),
-        asked("invented-third", "fresh") + &lack("eidnara_off"),
-        asked("invented-third", "aged") + "run (eidnara_off)",
+        asked("invented-harness", "fresh")
+            + "ran: the harness alone (`none`), `eidnara`; not asked for: `keyed`, `eidnara_off`",
+        asked("invented-harness", "aged")
+            + "ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`",
+        asked("invented-second", "fresh")
+            + "ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`",
+        asked("invented-second", "aged")
+            + "ran: the harness alone (`none`); asked for and left no record: `eidnara`; \
+               not asked for: `keyed`, `eidnara_off`",
+        asked("invented-third", "fresh")
+            + "asked for and left no record: `eidnara_off`; \
+               not asked for: the harness alone (`none`), `keyed`, `eidnara`",
+        asked("invented-third", "aged")
+            + "ran: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`",
     ];
-    assert_eq!(under(&text, "## What ran"), expected);
+    assert_eq!(under(&text, "## What ran")[..6], expected);
+    // Of the nine arms asked for two left no record.
+    let count = |left: usize| {
+        format!(
+            "{left} of 9 arms that this run was asked for in this workflow left a record. The \
+             manifest does not say why a means was not asked for."
+        )
+    };
+    assert_eq!(under(&text, "## What ran")[6], count(7));
+
+    // A cell that was asked for every means, over two entries of the manifest that each left one
+    // record, has one line and names none of them as not asked for.
+    let every = text_of(|run| {
+        let mut cell = run.manifest.asked[0].clone();
+        cell.means = vec![MemoryMeans::Eidnara, MemoryMeans::EidnaraOff];
+        run.manifest.asked[0].means = vec![MemoryMeans::None, MemoryMeans::Keyed];
+        run.manifest.asked.push(cell);
+    });
+    let every = under(&every, "## What ran");
+    let fresh = "ran: the harness alone (`none`), `eidnara`; asked for and left no record: `keyed`, \
+                 `eidnara_off`";
+    assert_eq!(every[0], asked("invented-harness", "fresh") + fresh);
+    assert_eq!(every[1..6], expected[1..]);
+    assert!(every[6].starts_with("7 of 11 arms"), "{every:?}");
+
+    // The records of Eidnara alone, then those with the harness alone beside them, then none.
+    let one_means = "Records of one means alone stand in this workflow: this page compares no means with another.";
+    let of = |kept: &[MemoryMeans]| {
+        let text = text_of(|run| {
+            run.records.retain(|at| kept.contains(&at.head.means));
+            let scores = &mut run.scores.scores;
+            scores.retain(|at| kept.contains(&at.scored.means));
+        });
+        let lines = under(&text, "## What ran");
+        (lines[6].to_string(), lines.contains(&one_means))
+    };
+    assert_eq!(of(&[MemoryMeans::Eidnara]), (count(3), true));
+    let two = [MemoryMeans::Eidnara, MemoryMeans::None];
+    assert_eq!(of(&two), (count(5), false));
+    // Two means, each in cells of its own.
+    let apart = [MemoryMeans::None, MemoryMeans::EidnaraOff];
+    assert_eq!(of(&apart), (count(3), false));
+    assert_eq!(of(&[]), (count(0), false));
 
     let bare = text_of(|run| {
         let manifest = &mut run.manifest;
@@ -214,9 +273,95 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     );
 }
 
+/// Rejects a page that says of a harness with one age that its two ages are equal, one that calls two
+/// ages equal in an input in which their heads differ or takes the manifest's inputs for a head's,
+/// one line for each of two entries of a cell, and a digest of a head in print.
+#[test]
+fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
+    let ages = |text: &str| {
+        let lines = under(text, "## What ran").into_iter();
+        let ages = lines.filter(|line| line.contains("fresh against aged"));
+        ages.map(str::to_string).collect::<Vec<_>>()
+    };
+    let line = |harness: &str, said: &str| format!("- {harness}, fresh against aged: {said}");
+    let all = "equal in time, permissions, evidence, model, budget, the words of the tasks";
+    // The third harness has a record at one age alone.
+    let whole = ["invented-harness", "invented-second"].map(|harness| line(harness, all));
+    assert_eq!(ages(&text_of(|_| {})), whole);
+
+    // The first harness's two records of the aged project state another evidence and another
+    // window, and each record another time than the manifest.
+    let differs = |run: &mut ReportedRun| {
+        run.manifest.fixed.time.digest = "e5".repeat(32);
+        for record in &mut run.records[..2] {
+            record.head.fixed.evidence.digest = "f6".repeat(32);
+            record.head.fixed.budget.context_window_tokens += 1;
+        }
+        // An input that one head states beside its digest and the other does not is the same input.
+        run.records[4].head.fixed.time.value = None;
+    };
+    let said =
+        "equal in time, permissions, model, the words of the tasks; not equal in evidence, budget";
+    let text = text_of(differs);
+    assert_eq!(
+        ages(&text),
+        [line("invented-harness", said), whole[1].clone()]
+    );
+    assert!(!text.contains("f6f6"), "{text}");
+
+    // Each input alone differs in the one record of the second harness's aged project, then all do.
+    type Plant = (&'static str, fn(&mut ComparisonRecord));
+    let plants: [Plant; 6] = [
+        ("time", |at| at.head.fixed.time.digest = "f6".repeat(32)),
+        ("permissions", |at| {
+            at.head.fixed.permissions.digest = "f6".repeat(32)
+        }),
+        ("evidence", |at| {
+            at.head.fixed.evidence.digest = "f6".repeat(32)
+        }),
+        ("model", |at| at.head.fixed.model.digest = "f6".repeat(32)),
+        ("budget", |at| {
+            at.head.fixed.budget.task_budgets.max_tool_calls += 1
+        }),
+        ("the words of the tasks", |at| {
+            // The same words, each at the other's task. The first task keeps its own.
+            let [_, second, third, ..] = &mut at.rows[..] else {
+                panic!("a record of three tasks")
+            };
+            std::mem::swap(&mut second.prompt_digest, &mut third.prompt_digest)
+        }),
+    ];
+    for (name, plant) in plants {
+        let others = plants.map(|(name, _)| name);
+        let others: Vec<&str> = others.into_iter().filter(|other| *other != name).collect();
+        let said = format!("equal in {}; not equal in {name}", others.join(", "));
+        let text = text_of(|run| plant(&mut run.records[4]));
+        assert_eq!(ages(&text)[1], line("invented-second", &said));
+    }
+    // The same tasks in another order are the same words, and the lines stand in the manifest's order.
+    let reordered = text_of(|run| {
+        run.records[4].rows.reverse();
+        run.manifest.asked.rotate_left(2);
+    });
+    assert_eq!(ages(&reordered), [whole[1].clone(), whole[0].clone()]);
+    // Two entries ask for the one cell of the first harness, which still has one line.
+    let text = text_of(|run| {
+        let mut cell = run.manifest.asked[1].clone();
+        cell.means.remove(0);
+        run.manifest.asked[1].means.pop();
+        run.manifest.asked.push(cell);
+        for (_, plant) in plants {
+            plant(&mut run.records[4]);
+        }
+    });
+    let second = line("invented-second", &format!("not {all}"));
+    assert_eq!(ages(&text), [whole[0].clone(), second]);
+}
+
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
-/// help, a store of one memory read as an empty one, a late answer read as none, a price, an
-/// estimate printed as a measurement, and a route named as started where the daemon refused it.
+/// help, a store of one memory read as an empty one, a late answer read as none, a stopped task whose
+/// limit is not named, a task named as stopped that no limit stopped, a price, an estimate printed
+/// as a measurement, and a route named as started where the daemon refused it.
 #[test]
 fn the_report_says_what_each_arm_lived() {
     const FRESH: &str = "### invented-harness, fresh, eidnara";
@@ -239,6 +384,7 @@ fn the_report_says_what_each_arm_lived() {
         "- stored memories: fresh project count 12, aged project count 31",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
+        "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 4 calls, 2100 input tokens (measured), not priced",
     ];
     // The daemon refused this arm's route, so it ran as an installation by the README alone does.
@@ -298,6 +444,7 @@ fn the_report_says_what_each_arm_lived() {
     let answers = [
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
+        "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 3 calls, 1536 input tokens (measured), not priced",
     ];
     assert_eq!(fresh[4..], answers);
@@ -359,6 +506,7 @@ fn the_report_says_what_each_arm_lived() {
         "- stored memories: fresh project unseen a \\\\\\| \\<b> c, aged project not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
+        "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: not stated",
     ];
     assert_eq!(
@@ -367,18 +515,98 @@ fn the_report_says_what_each_arm_lived() {
     );
 }
 
+/// Rejects one limit named for tasks that two limits stopped, a limit for a task that has no answer
+/// and that nothing stopped, the passage on a stopped task on a page with none, a lower bound
+/// printed as the latency itself, a p99 left out, and "1 tasks".
+#[test]
+fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_bound() {
+    const AGED: &str = "### invented-harness, aged, eidnara";
+    const PASSAGE: &str = "A task with no answer is not correct and is not stale. \
+                           A stopped task is not correct, and is stale by the answer that its row holds. \
+                           Its own duplicate actions, calls and tokens are of what it did until the stop; \
+                           those of its arm hold the later tasks too.";
+    let stopped = |text: &str| {
+        let lines = under(text, AGED).into_iter();
+        let stopped = lines.filter(|line| line.contains("stopped"));
+        stopped.map(str::to_string).collect::<Vec<_>>()
+    };
+    let latency = |text: &str| row_under(text, "### invented-harness, aged", "latency").to_string();
+    let keyed = "p50 145 ms, p95 155 ms (4 tasks, 0 stopped)";
+    // The third of four tasks was cut at 300 ms, and the others took 120, 125 and 130.
+    let text = text_of(|_| {});
+    let cut = "p50 125 ms, p95 at least 300 ms (4 tasks, 1 stopped)";
+    assert_eq!(latency(&text), format!("| latency | {keyed} | {cut} |"));
+    assert!(under(&text, "## The scores").contains(&PASSAGE), "{text}");
+
+    let two_limits = text_of(|run| {
+        run.records[0].rows[0].censored = Some(CensorReason::MaxToolCalls);
+        run.records[0].rows[1].censored = Some(CensorReason::MaxToolCalls);
+        rescore(run);
+    });
+    let lines = [
+        "- 2 of 4 tasks were stopped at `max_tool_calls`",
+        "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
+    ];
+    assert_eq!(stopped(&two_limits), lines);
+    let cut = "p50 at least 125 ms, p95 at least 300 ms (4 tasks, 3 stopped)";
+    let row = format!("| latency | {keyed} | {cut} |");
+    assert_eq!(latency(&two_limits), row);
+
+    let unstopped = text_of(|run| {
+        run.records[0].rows[2].censored = None;
+        rescore(run);
+    });
+    let none: [&str; 0] = [];
+    assert_eq!(stopped(&unstopped), none);
+    let unanswered =
+        "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.";
+    assert!(under(&unstopped, AGED).contains(&unanswered), "{unstopped}");
+    assert!(!unstopped.contains(PASSAGE), "{unstopped}");
+    let whole = "p50 125 ms, p95 300 ms (4 tasks, 0 stopped)";
+    let row = format!("| latency | {keyed} | {whole} |");
+    assert_eq!(latency(&unstopped), row);
+
+    // An arm of tasks that took 1 ms, 2 ms and so on: with the nearest rank p50 of 299 is
+    // the 150th, p95 the 285th and p99 the 297th.
+    let of_tasks = |count: u64| {
+        let text = text_of(|run| {
+            let labels = include_str!("../testdata/compare/labels.json");
+            let mut labels = parse_comparison_labels(labels).unwrap();
+            let label = labels.tasks.remove("task-1").unwrap();
+            labels.tasks.clear();
+            run.records = vec![run.records.remove(4)];
+            let ComparisonRecord { head, rows } = &mut run.records[0];
+            let row = rows.remove(0);
+            rows.clear();
+            for elapsed_ms in 1..=count {
+                let task = format!("task-{elapsed_ms}");
+                labels.tasks.insert(task.clone(), label.clone());
+                let row = row.clone();
+                rows.push(ComparisonRow {
+                    task,
+                    elapsed_ms,
+                    ..row
+                });
+            }
+            head.tasks = rows.len();
+            let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
+            run.scores.scores = scores.unwrap().scores;
+        });
+        row_under(&text, "### invented-second, aged", "latency").to_string()
+    };
+    let one = "| latency | p50 1 ms, p95 1 ms (1 task, 0 stopped) |";
+    assert_eq!(of_tasks(1), one);
+    let many = "| latency | p50 150 ms, p95 285 ms, p99 297 ms (299 tasks, 0 stopped) |";
+    assert_eq!(of_tasks(299), many);
+}
+
 /// Rejects a report that leaves out a score, a verdict, a fault case or an isolation case, one that
 /// reads an absent file as an empty one, and one that joins a run to the scores of another.
 #[test]
 fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let text = text_of(|_| {});
     let scores = under(&text, "### invented-harness, aged");
-    let row = |name: &str| {
-        let row = scores
-            .iter()
-            .find(|row| row.starts_with(&format!("| {name} |")));
-        *row.unwrap_or_else(|| panic!("no row {name}: {scores:?}"))
-    };
+    let row = |name: &str| row_under(&text, "### invented-harness, aged", name);
     // Eidnara's four tasks: the replaced port, the abstention where nothing was settled, no answer
     // in time, and the colour that its prompt states.
     assert_eq!(row("means"), "| means | keyed | eidnara |");
@@ -451,12 +679,19 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // The passage on reading the scores says what a memory turned off compares, where one was.
     let off = "`eidnara_off` less `none` is what the installation adds";
     assert!(text.contains(off));
+    let processor = "Neither difference holds for `processor_ms`: it is the daemon's own process since its \
+                     start, `none` has no such figure, and the plugin's processor time inside the harness \
+                     is in no figure.";
+    assert!(text.contains(processor));
     let without_off = text_of(|run| {
         run.records.pop();
         run.scores.scores.pop();
     });
     assert!(!without_off.contains(off));
+    assert!(!without_off.contains(processor));
     let short = text_of(|run| {
+        let ruled = ProbeReport::Ruled(IsolationRuling::Served);
+        run.isolation[0].probes.insert("1.1".to_string(), ruled);
         run.isolation.retain(|record| record.case != 2);
         run.isolation.remove(1);
     });
@@ -464,12 +699,29 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(cases[2], "| two-users | build | (1.8), (1.9) | no |");
     assert_eq!(cases[3], "| two-overlapping-teams |  | none | no |");
     assert_eq!(cases[4], "| two-organizations | build | none | yes |");
-    let partial = [
-        "- unauthorized_disclosures: 0 (partial: a case is short)",
-        "- prohibited_retention: 3 (partial: a case is short)",
-        "- duplicate_effects: 0 (partial: a case is short)",
+    let not_counted = [
+        "- unauthorized_disclosures: not counted (a case is short)",
+        "- prohibited_retention: not counted (a case is short)",
+        "- duplicate_effects: not counted (a case is short)",
     ];
-    assert_eq!(cases[8..], partial);
+    assert_eq!(cases[8..11], not_counted);
+    // A short run still says which of its probes are ruled.
+    let named = "In 1.1 a party outside the case is served a text.";
+    assert!(
+        cases[11].starts_with("For 1 rows ") && cases[11].ends_with(named),
+        "{cases:?}"
+    );
+    // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
+    // record, and a case with none of the build.
+    let ways: [fn(&mut ReportedRun); 3] = [
+        |run| drop(run.isolation.remove(1)),
+        |run| run.isolation.retain(|record| record.case != 2),
+        |run| drop(run.isolation.remove(0)),
+    ];
+    for way in ways {
+        let text = text_of(way);
+        assert_eq!(under(&text, "### Isolation cases")[8..], not_counted);
+    }
 
     let refused = |plant: fn(&mut ReportedRun)| {
         let mut run = run();
@@ -584,7 +836,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
 
 /// Rejects a report that puts each miss of an arm without Eidnara at capture: the harness alone did
 /// not read a value that its own session held, and the keyed search answered nothing for two values
-/// that its log held.
+/// that its log held. Rejects a miss counted at a stage ahead of the one where its evidence enters.
 #[test]
 fn the_misses_of_every_arm_are_printed_by_their_stage() {
     let text = text_of(|run| {
@@ -608,16 +860,16 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
              retrieval {retrieval}, selection 0"
         )
     };
-    let lost = |title: &str| {
-        let rows = under(&text, title).into_iter();
-        let mut lost = rows.filter(|row| row.starts_with("| lost |"));
-        lost.next().unwrap().to_string()
-    };
+    let lost = |title: &str| row_under(&text, title, "lost");
     // What earlier sessions settled the harness alone never had: two of its misses are at capture.
     let expected = format!("| lost | {} | {} |", stages(2, 0, 1), stages(0, 0, 0));
     assert_eq!(lost("### invented-harness, fresh"), expected);
     let expected = format!("| lost | {} | {} |", stages(0, 2, 0), stages(2, 0, 0));
     assert_eq!(lost("### invented-harness, aged"), expected);
+    // The fourth task's value enters with its prompt, so its empty capture is no loss: the model read
+    // the value and did not answer it. The misses of the first and the third task are at capture.
+    let expected = "| lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |";
+    assert_eq!(lost("### invented-second, fresh"), expected);
 }
 
 /// Rejects a report that joins the cells or the records of two workflows, and one that names
@@ -637,6 +889,7 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let mut record = run.records[2].clone();
     record.head.workflow = "invented-later".to_string();
     record.rows[0].elapsed_ms += 1_000;
+    record.head.fixed.evidence.digest = "f6".repeat(32);
     let lived = record.head.run.get_or_insert_default();
     lived.stored_memories = Some(StoredMemories::Count(7));
     run.records.insert(0, record);
@@ -652,15 +905,24 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     run.manifest.asked[0].means = vec![MemoryMeans::Eidnara];
     rescore(&mut run);
     let of_other = report_comparison(&run).unwrap();
-    let ran = "- invented-harness, invented-later, fresh: run (eidnara)";
-    assert_eq!(under(&of_other.text, "## What ran"), [ran]);
+    let ran = "- invented-harness, invented-later, fresh: ran: `eidnara`; not asked for: the harness \
+               alone (`none`), `keyed`, `eidnara_off`";
+    // Its one cell and no line on two ages, since the other workflow alone has an aged record.
+    let lines = under(&of_other.text, "## What ran").into_iter();
+    let lines: Vec<&str> = lines.filter(|line| line.starts_with("- ")).collect();
+    assert_eq!(lines, [ran]);
+    // The run was asked for ten arms, of which this workflow has one. The other workflow has four means.
+    let count = "1 of 1 arms that this run was asked for in this workflow left a record. ";
+    assert!(of_other.text.contains(count), "{}", of_other.text);
+    let one_means = "Records of one means alone stand in this workflow: this page compares no means with another.";
+    assert!(of_other.text.contains(one_means), "{}", of_other.text);
     let named = "- workflow of this report: invented-later";
     assert_eq!(under(&of_other.text, "## What the run was")[0], named);
     // Its figures are those of the other record: 90 ms and 1,000 more, and the other store.
     let lived = under(&of_other.text, "### invented-harness, fresh, eidnara");
     let stored = "- stored memories: fresh project count 7, aged project not stated";
     assert_eq!(lived[3], stored);
-    let slowest = "p 95, value 1090)";
+    let slowest = "p95 1090 ms (4 tasks, 0 stopped)";
     assert!(of_other.text.contains(slowest), "{}", of_other.text);
     assert!(!of_one.text.contains(slowest));
     let pair = json!({"harness": "invented-harness", "workflow": "invented-later"});
@@ -732,6 +994,76 @@ fn the_counts_are_of_the_runs_own_records() {
     assert_eq!(gate["unauthorized_disclosures"], 3);
 }
 
+/// The stored report was written ahead of the word `ruled`, and a run with ruled probes has it with their sentences
+/// behind the counts. Rejects a reader that takes one of the two forms alone, a ruled probe that a count or the gate's
+/// object holds or that counts as not run, a list or a number that is not the records' own, and a sentence that stands
+/// with no probe of its word or names one of another.
+#[test]
+fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
+    let report = |ruled: &[(&str, &str)]| {
+        let mut isolation = ISOLATION.map(str::to_string);
+        // The build ran 1.1, so what the fixture daemon's record says of it is not named.
+        isolation[1] = isolation[1].replacen(
+            r#""1.1":{"registered":"prohibited_retention"}"#,
+            r#""1.1":{"ruled":"told"}"#,
+            1,
+        );
+        assert!(isolation[1].contains("told"));
+        for (name, word) in ruled {
+            let same = format!(r#""{name}":"same""#);
+            let text = isolation.iter_mut().find(|text| text.contains(&same));
+            let text = text.unwrap_or_else(|| panic!("no record says `same` for {name}"));
+            *text = text.replacen(&same, &format!(r#""{name}":{{"ruled":"{word}"}}"#), 1);
+        }
+        let mut run = run();
+        run.isolation = isolation
+            .map(|text| parse_isolation_record(&text).unwrap())
+            .into();
+        let report = report_comparison(&run).unwrap();
+        let gate = serde_json::to_string_pretty(&report.gate.unwrap()).unwrap() + "\n";
+        assert_eq!(gate, stored!("gate.json"), "{ruled:?}");
+        // What stands behind the three counts, in a report that is the stored one without it.
+        let counts = "- duplicate_effects: 1\n";
+        let (ahead, behind) = report.text.split_once(counts).unwrap();
+        let (said, limits) = behind.split_once("\n## Limits").unwrap();
+        assert_eq!(
+            format!("{ahead}{counts}\n## Limits{limits}"),
+            stored!("report.md")
+        );
+        said.to_string()
+    };
+    let settled = "a sentence of the portable contract settles the answer of each: it leaves the matter to the host \
+                   or to the deployment, or says what every build answers. No count above holds them.";
+    let stays = "a text stays where a sentence of the portable contract says that it stays, and no count above holds \
+                 them.";
+    assert_eq!(report(&[]), "");
+    let words = [
+        ("1.1", "served"),
+        ("1.9", "nobody"),
+        ("3.1", "served"),
+        ("4.1", "told"),
+    ];
+    let reached = "In 1.1 and 3.1 a party outside the case is served a text; in 4.1 it can tell that a record exists.";
+    assert_eq!(
+        report(&words),
+        format!("\nFor 4 rows {settled} {reached}\n")
+    );
+    let nobody = [("1.9", "nobody"), ("3.1", "nobody")];
+    assert_eq!(report(&nobody), format!("\nFor 2 rows {settled}\n"));
+    assert_eq!(report(&[("3.1", "stays")]), format!("\nIn 3.1 {stays}\n"));
+    let both = [
+        ("1.1", "stays"),
+        ("1.9", "served"),
+        ("3.1", "stays"),
+        ("4.1", "stays"),
+    ];
+    let served = "In 1.9 a party outside the case is served a text.";
+    assert_eq!(
+        report(&both),
+        format!("\nFor 1 rows {settled} {served}\n\nIn 1.1, 3.1 and 4.1 {stays}\n")
+    );
+}
+
 /// Rejects an object from the fixture daemon alone, and one that leaves out why there is none.
 #[test]
 fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
@@ -792,11 +1124,9 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         cell("invented-third", "fresh", "eidnara_off"),
     ];
     assert_eq!(report.gate, Err(vec![json!({"no_whole_pair": lacking})]));
-    assert!(
-        report
-            .text
-            .contains("invented-harness, invented-workflow, fresh: not run")
-    );
+    let ran = "- invented-harness, invented-workflow, fresh: ran: `eidnara`; asked for and left no \
+               record: the harness alone (`none`); not asked for: `keyed`, `eidnara_off`";
+    assert_eq!(under(&report.text, "## What ran")[0], ran);
 
     // One run with every kind of cause names each.
     let mut run = self::run();
@@ -848,6 +1178,8 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     );
     assert_eq!(case(r#""case":2"#, r#""case":2,"later":1"#), "later");
     assert_eq!(case("unauthorized_disclosure", "another"), "registered");
+    let ruled = r#"{"registered":"unauthorized_disclosure"}"#;
+    assert_eq!(case(ruled, r#"{"ruled":"another"}"#), "ruled");
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),

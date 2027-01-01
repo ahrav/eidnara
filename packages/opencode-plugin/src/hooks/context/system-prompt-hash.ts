@@ -88,7 +88,7 @@ export function isEidnaraInternalAgent(systemSegments: readonly string[] | strin
 
 export function createSystemPromptHashHandler(deps: {
     promptSurface?: PromptSurfaceConfig;
-    /** Whether this instance leaves compaction to OpenCode, so that it registers no `eidnara_reduce`. */
+    /** Whether this instance registers no `eidnara_reduce`. */
     compactionOff?: boolean;
     /** `resolveModel` recovers the session's latest model when the transform input omits it. */
     resolveModel?: (sessionId: string) => { providerID: string; modelID: string } | undefined;

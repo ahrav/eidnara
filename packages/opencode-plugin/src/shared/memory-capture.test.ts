@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
+import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
+import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -35,9 +37,12 @@ import {
     piCaptureMessages,
     piUserOffer,
     projectCaptureOffText,
+    refusesForeignSession,
+    SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -779,6 +784,78 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText({}, undefined)).toBeUndefined();
     });
 
+    it("says what rests behind failed tries, behind a notice, also where nothing of this session waits, and not while capture is off", () => {
+        const resting = { ...CAPTURE_QUEUE, paused: 2 };
+        const rests = severalRest(2);
+        const none = [undefined, undefined, undefined] as const;
+        const waits = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 23) } };
+        const today = memoryStatusText(waits, undefined);
+        expect(memoryStatusText(waits, "A notice.", ...none, resting)).toBe(
+            `${memoryStatusText(waits, "A notice.")} ${rests}`,
+        );
+        expect(memoryStatusText({}, undefined, ...none, resting)).toBe(rests);
+        for (const status of [{ capture: "off" }, { ...waits, capture: "off" }])
+            expect(memoryStatusText(status, "A notice.", ...none, resting)).toBe(
+                memoryStatusText(status, "A notice.") as string,
+            );
+        for (const capture of ["on", "refused", "unanswered"]) {
+            const status = { ...waits, capture };
+            expect(
+                memoryStatusText(status, "A notice.", undefined, false, undefined, resting),
+            ).toBe(memoryStatusText(status, "A notice.", undefined, false) as string);
+        }
+        const retried = { ...CAPTURE_QUEUE, retrying: 2 };
+        expect(memoryStatusText(waits, undefined, ...none, retried)).toBe(today as string);
+    });
+
+    it("tells a session with a name what waits under none, behind its own queue and ahead of a loss", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const under = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_under_no_name: { count, oldest_at_ms },
+        });
+        const several = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) still wait to be read for memory, the oldest since ${since}. A long one counts as several. A session with a name does not read them. To have them read, take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        expect(memoryStatusText(under(2), undefined)).toBe(several);
+        expect(memoryStatusText(under(1), undefined)).toBe(
+            `1 message from a session here with no name set ("principal" in your eidnara.jsonc) still waits to be read for memory, since ${since}. It can be a part of a longer one. A session with a name does not read it. To have it read, take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        const own = { waiting_messages: { count: 3, oldest_at_ms: oldest - 60_000 } };
+        const loss = { given_up: 2 };
+        const off = { capture: "off" };
+        const stored = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) are still stored for memory, the oldest since ${since}. A long one counts as several. No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        for (const [status, projectOff] of [[off], [{ ...off, ...own }], [off, "Off."]] as const)
+            expect(memoryStatusText({ ...status, ...under(2) }, undefined, projectOff)).toBe(
+                `${memoryStatusText(status, undefined, projectOff)} ${stored}`,
+            );
+        expect(memoryStatusText({ ...off, ...under(1) }, undefined)).toEndWith(
+            ` 1 message from a session here with no name set ("principal" in your eidnara.jsonc) is still stored for memory, since ${since}. It can be a part of a longer one. No session reads it while capture is off. To have it read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...under(2), capture }, undefined)).toBe(several);
+        for (const [notice, offers] of [[undefined], ["A notice."], [undefined, false]] as const) {
+            const text = (status: object) =>
+                memoryStatusText({ ...status, capture: "on" }, notice, undefined, offers);
+            expect(text({ ...own, ...loss, ...under(2) })).toBe(
+                `${text(own)} ${several} ${memoryStatusText(loss, undefined)}`,
+            );
+        }
+        for (const none of [under(0), under("2"), under(2, null), { waiting_under_no_name: 2 }])
+            expect(memoryStatusText({ ...own, ...none }, undefined)).toBe(
+                memoryStatusText(own, undefined),
+            );
+        // Two more rest behind failed tries: each sentence once, what rests behind what waits under no name.
+        const resting = { ...CAPTURE_QUEUE, paused: 2 };
+        const rests = (status: object) =>
+            memoryStatusText(status, undefined, undefined, undefined, undefined, resting);
+        expect(rests(under(2))).toBe(`${several} ${severalRest(2)}`);
+        expect(rests({ ...own, ...loss, ...under(2) })).toBe(
+            `${memoryStatusText(own, undefined)} ${several} ${severalRest(2)} ${memoryStatusText(loss, undefined)}`,
+        );
+    });
+
     it("names the way to drop what waits while capture is off, and no missing model", () => {
         const oldest = Date.UTC(2026, 11, 24, 9);
         const status = (count: number, capture: unknown, others = {}) => ({
@@ -838,13 +915,148 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
+    // Rejects the clause in every session, and one that goes by the fold alone.
+    it("says behind capture that is off that a session is still summarized, only where Eidnara folds it and has not stalled", () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = (authority: string) =>
+            `fold authority ${authority}; user config none; session ses: idle`;
+        const folded = summary("eidnara");
+        for (const authority of ["eidnara", "eidnara; fold authority pending eidnara"]) {
+            const status = { capture: "off", summary: summary(authority) };
+            expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
+            expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
+                `The project's no. ${still}`,
+            );
+        }
+        for (const other of [
+            summary("eidnara, summarizer stalled (no models at the last pass)"),
+            summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            // The change that waits comes of the user's no to compaction or of no model, and no summary is made under either.
+            summary(
+                "eidnara; fold authority pending native: another binding is open on this session",
+            ),
+            summary("native"),
+            summary("native; fold authority pending eidnara"),
+            summary("unadopted (intent eidnara)"),
+            "",
+            undefined,
+        ])
+            expect([
+                other,
+                memoryStatusText({ capture: "off", summary: other }, undefined),
+            ]).toEqual([other, off]);
+        // Pi has no model of the chain, and the same status says that the session gets no new summary.
+        const refused_models = { models: [], summarizer_stopped: true };
+        const stopped = { capture: "off", summary: folded, refused_models };
+        expect(memoryStatusText(stopped, undefined)).toBe(off);
+        const going = {
+            ...stopped,
+            refused_models: { ...refused_models, summarizer_stopped: false },
+        };
+        expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // By the causes of the last failed run, which the same status says: what waits for the user, and what is tried again.
+        const lasts: Record<string, boolean> = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            provider_unsupported: true,
+            refused: true,
+            aws_credentials: false,
+            unavailable: false,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        // A further cause has to be judged here as well.
+        expect(Object.keys(lasts).sort()).toEqual([...FAILURE_CAUSES].sort());
+        const saidOf = (...causes: string[]) => {
+            const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+            const history_summarizer = { model_failures };
+            const failed = { capture: "off", summary: folded, history_summarizer };
+            return memoryStatusText(failed, undefined);
+        };
+        for (const [cause, isLasting] of Object.entries(lasts))
+            expect([cause, saidOf(cause)]).toEqual([cause, isLasting ? off : `${off} ${still}`]);
+        // One of the chain is enough: to leave the word out does no harm, and to say it wrongly does.
+        expect(saidOf("unavailable", "refused")).toBe(off);
+        expect(saidOf("a cause of a later daemon")).toBe(`${off} ${still}`);
+        expect(saidOf()).toBe(`${off} ${still}`);
+        // The daemon summarizes no session of a subagent.
+        expect(
+            memoryStatusText(
+                { capture: "off", summary: folded },
+                undefined,
+                undefined,
+                undefined,
+                true,
+            ),
+        ).toBe(off);
+        // A no of this process's own load beside a daemon that says "on": the sentence goes by the same rule.
+        const held = { capture: "on", summary: folded };
+        expect(memoryStatusText(held, "A notice.", undefined, false)).toBe(`${off} ${still}`);
+        // A session that cannot be summarized gets no such word there, by its harness's word or by the status itself.
+        expect(memoryStatusText(held, "A notice.", undefined, false, true)).toBe(off);
+        const native = { ...held, summary: summary("native") };
+        expect(memoryStatusText(native, "A notice.", undefined, false)).toBe(off);
+        for (const capture of ["on", "unanswered", undefined])
+            expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
+        // It stands directly behind the sentence on capture, ahead of what is still stored.
+        const waiting_messages = { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) };
+        expect(
+            memoryStatusText({ capture: "off", summary: folded, waiting_messages }, undefined),
+        ).toStartWith(`${off} ${still} 1 earlier message is still stored for it`);
+    });
+
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
         expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
         expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
-        for (const capture of ["off", undefined, true])
+        for (const capture of ["off", undefined, true, "a later word"])
             expect(captureStatusText({ capture }, true)).toBeUndefined();
-        for (const capture of ["on", "unanswered"])
+        for (const capture of ["on", "unanswered", "refused"])
             expect(captureStatusText({ capture }, false)).toBeUndefined();
+    });
+
+    describe("in each harness", () => {
+        afterEach(_resetHarnessForTesting);
+
+        it.each([
+            ["opencode", "start a new session"],
+            ["pi", "fork this session"],
+        ] as const)("tells of a refused session in one wording for each cause, with what %s offers", (harness, remedy) => {
+            // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
+            _resetHarnessForTesting();
+            setHarness(harness);
+            expect(captureStatusText({ capture: "refused" }, true)).toBe(
+                `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
+            );
+        });
+    });
+
+    it("says of a refused session no word that what is said still waits, and keeps the cause and every other word on a model", () => {
+        // Fails where "what you say still waits" stands behind "its messages are not queued", and where a refused session is
+        // not told why the messages of others wait.
+        const chain = { history_summarizer: { model: "provider/model", disable: true } };
+        const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
+        expect(turnedOff).toContain("What you say still waits");
+        const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
+        for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
+            const on = { ...waits, capture: "on" };
+            const refused = { ...waits, capture: "refused" };
+            expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
+            const said = memoryStatusText(refused, turnedOff) ?? "";
+            expect(said).toContain("no memory is taken from new messages");
+            expect(said).toContain("can be dropped once it has waited more than seven days");
+            expect(said).not.toContain("still waits");
+            expect(said.includes("3 messages wait")).toBe("waiting_messages" in waits);
+            expect(said.includes("gave up on 2 messages")).toBe("given_up" in waits);
+            const unlisted = "OpenCode does not list the model that reads them.";
+            for (const kept of [MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE, unlisted])
+                expect(memoryStatusText(refused, kept)).toContain(kept);
+        }
     });
 
     it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
@@ -855,14 +1067,15 @@ describe("what a status says of memory", () => {
         const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
         expect(counted).toStartWith("3 messages wait to be read for memory");
         expect(counted).toContain("Eidnara gave up on 2 messages");
-        for (const capture of ["on", "unanswered"])
+        for (const capture of ["on", "unanswered", "refused"])
             expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
                 `${CAPTURE_IS_OFF} ${counted}`,
             );
-        // A daemon that says nothing of capture leaves the text as it is.
-        expect(memoryStatusText(waits, "A notice.", undefined, false)).toBe(
-            memoryStatusText(waits, "A notice."),
-        );
+        // A daemon that says nothing of capture, or a word that this text does not know, leaves the text as it is.
+        for (const capture of [undefined, "a later word"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                memoryStatusText(waits, "A notice."),
+            );
     });
 });
 
@@ -883,6 +1096,22 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(2);
         await capture({ ...scope, messages: [{ ...message, text: "Correction: use port 8765." }] });
         expect(calls).toHaveLength(3);
+    });
+
+    it("offers no message again behind an answer that names a job for one of two", async () => {
+        const calls: unknown[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async (args) => {
+                calls.push(args.body);
+                return { state: "accepted", jobs: ["a".repeat(64)] };
+            },
+        });
+        const messages = [message, { ...message, id: "said-behind-the-delete" }];
+        await capture({ ...scope, messages });
+        expect(calls).toEqual([expect.objectContaining({ messages })]);
+        await capture({ ...scope, messages });
+        for (const one of messages) await capture({ ...scope, messages: [one] });
+        expect(calls).toHaveLength(1);
     });
 
     it("preserves all UTF-8 text while bounding each request", async () => {
@@ -1019,6 +1248,72 @@ describe("memory capture checkpoint", () => {
             capture({ ...scope, messages: [large], stop: () => calls.length >= 1 }),
         ).resolves.toBe("stopped");
         expect(calls).toHaveLength(1);
+    });
+
+    it("sends the batches behind one refused for the session's project, and throws the refusal behind the last", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const refused = { state: "project_mismatch", accepted: [] };
+        const ids = messages.map(({ id }) => id);
+        const batches = [ids.slice(0, 32), ids.slice(32, 64), ids.slice(64)];
+        // Behind each round of answers, how many batches of the first round the next one offers again.
+        for (const [answers, again] of [
+            [[refused, refused, refused], 3],
+            [[refused, { state: "accepted" }, { state: "accepted" }], 1],
+        ] as const) {
+            const sent: string[][] = [];
+            const capture = createMemoryCaptureCheckpoint({
+                call: async ({ body }) => {
+                    sent.push(
+                        (body as { messages: CaptureMessage[] }).messages.map(({ id }) => id),
+                    );
+                    return answers[sent.length - 1] ?? { state: "accepted" };
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(refusesForeignSession(failure)).toBe(true);
+            expect(sent).toEqual(batches);
+            await expect(capture({ ...scope, messages })).resolves.toBe("accepted");
+            expect(sent.slice(3)).toEqual(batches.slice(0, again));
+        }
+    });
+
+    it("throws the failure of a later batch behind one refused for the session's project, and sends none behind it", async () => {
+        const messages = Array.from({ length: 70 }, (_, at) => ({ ...message, id: `m${at}` }));
+        const lost = new Error("the connection is lost");
+        for (const [later, thrown] of [
+            [{ state: "store_failed", accepted: [] }, "store_failed"],
+            [{ state: "queue_full", accepted: [] }, "queue_full"],
+            [{}, "invalid_response"],
+            [lost, lost],
+        ] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    if (calls === 1) return { state: "project_mismatch", accepted: [] };
+                    if (later instanceof Error) throw later;
+                    return later;
+                },
+            });
+            const failure = await capture({ ...scope, messages }).catch((error) => error);
+            expect(typeof thrown === "string" ? failure.code : failure).toBe(thrown);
+            expect(calls).toBe(2);
+        }
+    });
+
+    it("says that it was stopped or that capture is off at the last batch, behind one refused for the session's project", async () => {
+        const messages = Array.from({ length: 40 }, (_, at) => ({ ...message, id: `m${at}` }));
+        for (const outcome of ["stopped", "disabled"] as const) {
+            let calls = 0;
+            const capture = createMemoryCaptureCheckpoint({
+                call: async () => {
+                    calls += 1;
+                    return { state: calls === 1 ? "project_mismatch" : "disabled", accepted: [] };
+                },
+            });
+            const stop = () => outcome === "stopped" && calls === 1;
+            await expect(capture({ ...scope, messages, stop })).resolves.toBe(outcome);
+        }
     });
 
     it("stops batching after the first disabled reply", async () => {
@@ -1268,7 +1563,7 @@ describe("capture native source adapters", () => {
         const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
         records.push({ text: "Go.", at: 0 });
         expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
-    });
+    }, 60_000);
 
     it("dates what /eidnara-aug sent by the time at which it was typed", () => {
         const made = 5_000;

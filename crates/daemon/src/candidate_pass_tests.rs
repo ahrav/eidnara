@@ -184,7 +184,12 @@ async fn settle(handler: &Handler) {
 /// Runs a transform of the user's `text` on route 7 as the transport does, its capture behind the response, and waits
 /// until the publication and its pass are over.
 async fn transform_and_settle(handler: &Handler, text: &str) {
-    let native = window(0, text);
+    let captured = transform_on_and_settle(handler, 7, window(0, text)).await;
+    assert!(captured, "capture runs after the response");
+}
+
+/// The same of the window `native` on the route `channel`. Returns whether the response had a capture behind it.
+async fn transform_on_and_settle(handler: &Handler, channel: u16, native: Vec<Value>) -> bool {
     let messages: Vec<IngressMessage> = codec::decode_opencode(&native)
         .messages
         .into_iter()
@@ -199,13 +204,22 @@ async fn transform_and_settle(handler: &Handler, text: &str) {
     request["base_revision"] = json!("base-0");
     let request = handler.test_client_prepare_request(request);
     let mut outcome = handler
-        .handle_transform_for_test(test_route(7), request)
+        .handle_transform_for_test(test_route(channel), request)
         .await;
-    outcome
-        .take_after_response()
-        .expect("capture runs after the response")
-        .run();
+    let capture = outcome.take_after_response();
+    let PreparedOutcome::Response(output) = outcome else {
+        panic!("the transform gave no response");
+    };
+    let mut bytes = Vec::new();
+    output.measure().unwrap().write_to(&mut bytes).unwrap();
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(answer["status"], "ok", "{answer}");
+    let captured = capture.is_some();
+    if let Some(capture) = capture {
+        capture.run();
+    }
     settle(handler).await;
+    captured
 }
 
 async fn until(handler: &Handler, name: &str, value: u64) {
@@ -1199,6 +1213,73 @@ async fn a_rerun_from_the_retained_bytes_at_one_tip_rebuilds_the_rows_and_the_ke
     );
 }
 
+/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates, its classifier work and its capture of source text, and one that binds behind it has none of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it() {
+    let (mut handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::new(ProducerState::default()), default_test_config())
+            .await;
+    let home = dir.path().join("home");
+    for above in [&home.join("eidnara"), &project.join(".eidnara")] {
+        std::fs::create_dir_all(above).unwrap();
+    }
+    let own = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" } }"#;
+    std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    core.fixed_config = None;
+    core.tier_reader = crate::config::tiers_with_the_users_in(&home);
+    let kernel = kernel_of(&handler);
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    seed(&kernel, &binding, &[("one", TOPIC, EventKind::Other)]);
+    activate_memories_authority(&store, &project);
+
+    let (ahead, behind) = (7, 8);
+    for channel in [ahead, behind] {
+        if channel == behind {
+            let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+            std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
+        }
+        let identity = kernel_route_fixtures::route_identity(&project, "opencode", SESSION);
+        let bound = handler.bind(test_route(channel), identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+    }
+
+    let ask = candidates_request(&project, json!({ "decision_object_id": "object-one" }));
+    let page = route_call_on(&handler, ahead, ask.clone()).await.unwrap();
+    assert_eq!(page["kind"], "page", "{page}");
+    assert_eq!(
+        route_call_on(&handler, behind, ask).await,
+        Ok(json!({ "kind": "terminal", "terminal": "disabled" }))
+    );
+    assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await);
+    assert!(live_messages(&kernel).is_empty());
+    assert!(transform_on_and_settle(&handler, ahead, window(1, "said ahead of it")).await);
+    assert_eq!(live_messages(&kernel).len(), 1);
+
+    let next = json!({
+        "method": crate::memory_reviewer::classifier_wire::NEXT,
+        "session_id": SESSION, "classifier": "test/classifier",
+    });
+    for (channel, state) in [(ahead, "ready"), (behind, "disabled")] {
+        assert_eq!(
+            route_call_on(&handler, channel, next.clone()).await,
+            Ok(json!({ "state": state }))
+        );
+    }
+    let malformed = json!({
+        "method": crate::memory_reviewer::classifier_wire::SUBMIT,
+        "session_id": SESSION, "classifier": "test/classifier", "lease": 7, "error": "cancelled",
+    });
+    assert_eq!(
+        route_call_on(&handler, ahead, malformed.clone()).await,
+        Err("invalid_params".to_owned())
+    );
+    assert_eq!(
+        route_call_on(&handler, behind, malformed).await,
+        Ok(json!({ "state": "disabled" }))
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_route_consent_reaches_the_pass_through_a_transform() {
     for consent in [false, true] {
@@ -1652,10 +1733,12 @@ async fn a_job_whose_document_capture_ends_in_deadline_still_offers_its_publishe
     let path = admit_document_paths(&["ARCHITECTURE.md"])
         .unwrap()
         .remove(0);
-    let reads = Arc::new(std::sync::Mutex::new(Some(vec![(
-        path,
-        DocumentRead::Text("# Architecture\n".to_owned()),
-    )])));
+    let reads = Arc::new(crate::project_docs::DocumentReads::default());
+    let mut docs = crate::project_docs::ProjectDocs {
+        reads: vec![(path, DocumentRead::Text("# Architecture\n".to_owned()))],
+        ..Default::default()
+    };
+    crate::project_docs::leave_reads(Some(&reads), &mut docs);
     let offer = source_capture::Offer {
         profile: SerializerProfile::OpencodeAiSdk,
         session_id: SESSION.to_owned(),
@@ -1788,8 +1871,12 @@ fn candidates_request(project: &Path, body: Value) -> Value {
 }
 
 async fn route_call(handler: &Handler, request: Value) -> Result<Value, String> {
+    route_call_on(handler, 7, request).await
+}
+
+async fn route_call_on(handler: &Handler, channel: u16, request: Value) -> Result<Value, String> {
     match handler
-        .dispatch_value_for_test(test_route(7), request)
+        .dispatch_value_for_test(test_route(channel), request)
         .await
     {
         PreparedOutcome::Response(output) => {
@@ -3140,4 +3227,41 @@ async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
     settle(&handler).await;
     let scored = scored();
     assert!(scored.contains(&"object-hers".to_owned()), "{scored:?}");
+}
+
+/// What the memory review takes for a project stays when the review is turned off, so
+/// `contradiction_candidates.enabled` alone then answers a page, and for a project that the review never took up it
+/// answers none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_candidate_switch_alone_serves_a_project_that_the_review_once_took_up() {
+    const REVIEW: &str = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer" } }"#;
+    const SWITCH: &str = r#"{ "contradiction_candidates": { "enabled": true } }"#;
+    let (handler, store, dir, project) = candidate_handler(candidate_config(false, false)).await;
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    seed(
+        &kernel_of(&handler),
+        &binding,
+        &[("one", TOPIC, EventKind::Other)],
+    );
+    let user = dir.path().join("eidnara.jsonc");
+    for (step, text, kind) in [
+        ("the switch alone, ahead of the review", SWITCH, "terminal"),
+        ("the review with a model", REVIEW, "page"),
+        ("both off again", "{}", "terminal"),
+        ("the switch alone, behind the review", SWITCH, "page"),
+    ] {
+        std::fs::write(&user, text).unwrap();
+        let config = crate::config::ConfigCache::default().effective_for_paths(&user, &project);
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = config.clone();
+        handler.bind_route(test_route(7), bound);
+        // The listing of a pass, which takes the project up where the review is on.
+        memory_reviewer::worker::module_projects(&store, &handler.bindings, Some(&config));
+        let request = candidates_request(&project, json!({ "decision_object_id": "object-one" }));
+        let answer = route_call(&handler, request).await.unwrap();
+        assert_eq!(answer["kind"], kind, "{step}: {answer}");
+        if kind == "terminal" {
+            assert_eq!(answer["terminal"], "disabled", "{step}");
+        }
+    }
 }

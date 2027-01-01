@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
 import {
+    armPlace,
     type Comparison,
     checkModel,
     compare,
@@ -11,6 +12,7 @@ import {
     type Heard,
     livedRun,
     type Means,
+    marksOf,
     productBehind,
     type RecordHead,
     type RecordRow,
@@ -56,6 +58,7 @@ describe("recordText", () => {
             searchAdmission: { waiting: 0, state: "invented" },
             fusedSearches: [true, false],
             workTurns: [turn("0:0", 2, 2048, 512), turn("1:4", 1, 4096, 1024)],
+            marks: [{ task: "task-1", cutAttempts: 1 }],
         };
         const arm = (memory: Means, sandboxDir: string) =>
             ({ spec: { memory }, ctx: { sandboxDir } }) as Pick<Arm, "spec" | "ctx">;
@@ -71,6 +74,17 @@ describe("recordText", () => {
             sandbox: "off",
             work_turns: lived.work_turns,
         });
+    });
+
+    it("marks a task and a turn of history by what its turn met, with no text of it, and a plain turn by nothing", () => {
+        const met = [{}, { cutAttempts: 1 }, { lateEvents: 2 }, { refusedSends: 1, lateEvents: 3 }];
+        const marks = met.flatMap((met, i) => {
+            const lived = { answer: "An invented answer.", ms: 1, ...met };
+            return marksOf(i < 3 ? { task: `task-${i}` } : { turn: "0:3" }, lived);
+        });
+        expect(JSON.stringify(marks)).toBe(
+            '[{"task":"task-1","cutAttempts":1},{"task":"task-2","lateEvents":2},{"turn":"0:3","lateEvents":3,"refusedSends":1}]',
+        );
     });
 
     it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {
@@ -150,6 +164,23 @@ const RECORD: Comparison["stated"] = {
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
 const OPENCODE = readHarness(join(HARNESSES, "opencode.json"));
+
+describe("armPlace", () => {
+    // A harness prints its working directory into its requests, so a place of `<age>-<means>` hands the model the name
+    // of its row and charges each arm for the length of that name.
+    it("names neither the age nor the means of an arm, and is as long for each arm of a harness", () => {
+        const names = ["fresh", "aged"].flatMap((age) =>
+            ["none", "keyed", "eidnara", "eidnara_off"].map((means) => `opencode-${age}-${means}`),
+        );
+        const places = names.map((name) => armPlace(0, name));
+        expect(new Set(places).size).toBe(8);
+        // The bound on `--out` counts on this length.
+        expect(new Set(places.map((place) => place.length))).toEqual(new Set([10]));
+        expect(places.filter((place) => /fresh|aged|none|keyed|eidnara|off/.test(place))).toEqual(
+            [],
+        );
+    });
+});
 
 describe("compare", () => {
     const comparison = (dir: string, upstream: Comparison["upstream"]): Comparison => ({
@@ -280,22 +311,39 @@ describe("compare", () => {
         const { inputs } = sound;
         const tools = readHarness(join(HARNESSES, "claude-code.json"));
         const outside = { ...PROJECT, files: { "../outside": "" } };
+        // Ten harnesses alone and an eleventh with Eidnara.
+        const eleven = Array.from({ length: 11 }, (_, at) => ({
+            ...OPENCODE,
+            name: `h${at}`,
+            memory: [at < 10 ? "none" : "eidnara_off"] as Means[],
+        }));
+        const each = eleven.map(({ name, memory: [kind = "none"] }) => [name, { [kind]: [] }]);
+        const crowded = {
+            harnesses: eleven,
+            means: ["none", "eidnara_off"] as Means[],
+            inputs: { ...inputs, permissions: { tools: Object.fromEntries(each) } },
+        };
         const refused: [Partial<Comparison>, string][] = [
             [{ means: ["none", "none"] }, "distinct"],
             [{ means: ["../none" as "none"] }, "distinct"],
             [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
             [{ harnesses: [] }, "one or more"],
-            // The longest data root of an arm with Eidnara stands 35 bytes below the run's directory, and takes 82.
+            // The data root of an arm with Eidnara stands 26 bytes below the run's directory, and takes 82.
             [
                 {
-                    dir: `/nonexistent/${"x".repeat(35)}`,
+                    dir: `/nonexistent/${"x".repeat(44)}`,
                     means: ["eidnara_off"],
                     inputs: {
                         ...inputs,
                         permissions: { tools: { opencode: { eidnara_off: [] } } },
                     },
                 },
-                "--out is 48 bytes long, and an arm with Eidnara has room for 47. Nothing was started.",
+                "--out is 57 bytes long, and an arm with Eidnara has room for 56. Nothing was started.",
+            ],
+            // The arms of the eleventh harness stand at `10-`, a byte further below the run's directory.
+            [
+                { ...crowded, dir: `/nonexistent/${"x".repeat(43)}` },
+                "--out is 56 bytes long, and an arm with Eidnara has room for 55. Nothing was started.",
             ],
             // A caller of the driver makes no run of record without its sandbox or its route.
             [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
@@ -328,13 +376,17 @@ describe("compare", () => {
         for (const [change, named] of refused)
             await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
         expect(asked).toEqual([]);
-        // A directory of 47 bytes has room for each arm, so the model is asked.
+        // A directory of 56 bytes has room for each arm, so the model is asked.
         const longest = {
-            dir: `/nonexistent/${"x".repeat(34)}`,
+            dir: `/nonexistent/${"x".repeat(43)}`,
             means: ["eidnara_off" as const],
             inputs: { ...inputs, permissions: { tools: { opencode: { eidnara_off: [] } } } },
         };
         await expect(compare({ ...sound, ...longest })).rejects.toThrow();
         expect(asked.length).toBe(1);
+        // And one of 55 bytes for the arms of an eleventh harness.
+        const shorter = { ...crowded, dir: `/nonexistent/${"x".repeat(42)}` };
+        await expect(compare({ ...sound, ...shorter })).rejects.toThrow();
+        expect(asked.length).toBe(2);
     });
 });

@@ -99,9 +99,13 @@ export interface Guidance {
 
 /**
  * The switch, with each file in which the plugin's own load read its `false`. Of a file that it could not read it says that
- * instead, since nobody wrote the switch there.
+ * instead, since nobody wrote the switch there. `sources` are the files that turned the switch at `key` off. With none it
+ * names the switch alone, so it is asked only where that one is known to be off.
  */
-export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
+export function memoryOffCause(
+    sources: readonly MemoryOffSource[] = [],
+    key: "memory.enabled" | "memory.auto_capture" = "memory.enabled",
+): string {
     const files = (isUnread: boolean) =>
         sources
             .filter(({ unread = false }) => unread === isUnread)
@@ -115,7 +119,7 @@ export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string
             ? [`Eidnara cannot read ${unread.join(" and ")}; \`eidnara doctor\` says why`]
             : [];
     if (off.length > 0 || causes.length === 0)
-        causes.push(`memory.enabled = false${off.map((file) => ` in ${file}`).join(" and")}`);
+        causes.push(`${key} = false${off.map((file) => ` in ${file}`).join(" and")}`);
     return causes.join(", and ");
 }
 

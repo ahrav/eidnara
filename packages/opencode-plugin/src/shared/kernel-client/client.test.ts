@@ -5,6 +5,7 @@ import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
+    type DispositionOperation,
     deriveObjectId,
     deriveOperationKey,
     deriveRequestDigest,
@@ -21,7 +22,12 @@ import {
 import { renderToolStateText } from "./render";
 import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 import { stateKey } from "./state";
-import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
+import {
+    type DispositionEvent,
+    MAX_COMMIT_OPERATIONS,
+    MAX_COMMIT_TOKENS,
+    MAX_READ_OBJECT_IDS,
+} from "./wire";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -170,6 +176,128 @@ const intent = {
 };
 
 describe("KernelClient gating", () => {
+    test("where memory is off, the user's list and marks go out and every other call ends at the gate", async () => {
+        const transport = new FakeTransport();
+        const off = client(transport, false);
+        const mark = (event: DispositionEvent, more: Partial<DispositionOperation> = {}) =>
+            ({ op: "disposition", object_id: "mem_a", event, ...more }) as const;
+        const events = ["mark_stale", "explicit_reject", "quarantine"] as const;
+        const cited = { evidence_id: "evidence-1" };
+        const read = { surface: "explicit_search", objectIds: ["mem_a"] } as const;
+        const gated = [
+            off.read(read),
+            ...[off, off.forUserList()].flatMap((asked) => [
+                asked.create(spec, intent),
+                asked.revise("mem_a", spec, intent),
+                asked.archive("mem_a", intent),
+                asked.commit({ ...intent, operations: [] }),
+                asked.query({ query: "clippy", destination: "local" }),
+                asked.candidates({ decisionObjectId: "mem_a" }),
+                asked.chainHeads({ objectIds: ["mem_a"] }),
+                asked.staleMarks({ objectIds: ["mem_a"] }),
+                asked.contestMarks({ objectIds: ["mem_a"] }),
+            ]),
+            ...[
+                [mark("mark_disputed", cited)],
+                [mark("contradict", cited)],
+                ...events.map((event) => [mark(event, { approval_object_id: "approval-1" })]),
+                Array(1) as DispositionOperation[],
+                [mark("mark_stale"), mark("mark_disputed", cited)],
+                [mark("mark_disputed", cited), mark("mark_stale")],
+            ].flatMap((operations) => [
+                off.commit({ ...intent, operations }),
+                off.previewDispositions({ ...intent, operations }),
+            ]),
+            off.commit({
+                ...intent,
+                operations: [mark("mark_stale"), { op: "insert_decision", spec }],
+            }),
+        ];
+        for (const { state } of await Promise.all(gated)) {
+            expect(state).toEqual({ kind: "disabled" });
+        }
+        expect(off.connectionIdentity()).toBeUndefined();
+        expect(transport.calls).toEqual([]);
+
+        for (const event of events) {
+            const operations = [mark(event, { approval_object_id: null as never })];
+            transport.queue(previewReply(4, "mem_a"), commitReply(5, false, "mem_a"));
+            await off.previewDispositions({ ...intent, operations });
+            const { state } = await off.commit({ ...intent, operations });
+            expect(state).toEqual({ kind: "available" });
+        }
+        // A mark replaces no memory, so its commit reads no target ahead of it, also with no token held.
+        expect(transport.calls.map(({ method }) => method)).toEqual(Array(6).fill("kernel.commit"));
+        expect(
+            transport.bodies("kernel.commit").map(({ preview, tokens, operations }) => ({
+                preview,
+                tokens,
+                event: (operations as DispositionOperation[])[0]?.event,
+            })),
+        ).toEqual(
+            events.flatMap((event) => [
+                { preview: true, tokens: [], event },
+                { preview: undefined, tokens: [], event },
+            ]),
+        );
+
+        transport.queue(...[1, 2, 3].map(() => readReply(4, "mem_a")));
+        expect((await off.forUserList().read(read)).state).toEqual({ kind: "available" });
+        const on = client(transport);
+        await on.forUserList().read(read);
+        await on.read(read);
+        expect(transport.bodies("kernel.read").map((body) => body.user_list)).toEqual([
+            true,
+            undefined,
+            undefined,
+        ]);
+        expect([off.tokens.get(PROJECT, "mem_a"), on.tokens.size(PROJECT)]).toEqual([undefined, 1]);
+    });
+
+    test("a batch with a hole in it is refused by the daemon's word, and not by a throw", async () => {
+        const refusal = new HostCallError("terminal", "invalid type: null", "invalid_params");
+        const transport = new FakeTransport().queue(refusal, refusal, refusal);
+        const on = client(transport);
+        const batch = { ...intent, operations: Array(1) as DispositionOperation[] };
+        for (const { state } of [
+            await on.previewDispositions(batch),
+            await on.commit(batch),
+            await on.commit({ ...batch, tokens: [] }),
+        ]) {
+            expect(state).toEqual({ kind: "invalid", reason: "invalid_input" });
+        }
+    });
+
+    test("the client of the user's list keeps what its client was made with", async () => {
+        const transport = new FakeTransport().queue(readReply(4, "mem_a"));
+        const options: KernelClientOptions = {
+            transport,
+            enabled: false,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+        };
+        const off = new KernelClient(options);
+        Object.assign(options, {
+            transport: new FakeTransport(),
+            enabled: true,
+            sessionId: "another",
+            projectRoot: "/repo/another",
+            userList: true,
+        });
+        const read = { surface: "explicit_search" } as const;
+        expect((await off.read(read)).state).toEqual({ kind: "disabled" });
+        const asked = off.forUserList();
+        expect(asked.tokens).toBe(off.tokens);
+        expect((await asked.read(read)).state).toEqual({ kind: "available" });
+        expect(transport.bodies("kernel.read")).toEqual([
+            expect.objectContaining({
+                session_id: SESSION,
+                project_root: PROJECT,
+                user_list: true,
+            }),
+        ]);
+    });
+
     test("disabled returns before any transport work", async () => {
         const transport = new FakeTransport();
         transport.fileExists = false;
@@ -916,9 +1044,16 @@ describe("KernelClient transport mapping", () => {
             new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
             new ConnectionIdentityChangedError(),
         );
-        const result = await client(transport).create(spec, intent);
+        const operations = [{ op: "insert_decision" as const, spec }];
+        const expectedPerson = { name: "alice" };
+        const sending = client(transport).commit({ ...intent, operations, expectedPerson });
+        // As with the operations, what the caller makes of it behind the call has no effect.
+        expectedPerson.name = "bob";
+        const result = await sending;
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
-        expect(transport.calls).toHaveLength(2);
+        // The second send is held to the name of the first.
+        const expected = transport.calls.map((call) => call.expectedPerson);
+        expect(expected).toEqual([{ name: "alice" }, { name: "alice" }]);
     });
 
     test("a connection identity refusal that races a cancellation still drops the stale tokens", async () => {

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use super::cas::{ArtifactDestination, ArtifactEgressFacts};
+pub(crate) use super::cas::{ArtifactDestination, ArtifactEgressFacts, ArtifactFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
     SnapshotReader, load_object_states, object_row_from,
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "53af1b4f58125805d2b4ff5116ab938907f5618ef9f4f980788ace817d64f0a3";
+    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -1301,7 +1301,7 @@ impl Envelope<'_> {
 
     /// Most subjects are not decision objects, and the chain walk cannot make one an
     /// authority. Settling the object kind first keeps the recursive query off the
-    /// path of every ordinary admission.
+    /// path of every ordinary admission. The answer is of the stored rows alone, for the cascade.
     pub(super) fn subject_grants_authority(
         &self,
         subject_object_id: Option<&str>,
@@ -1312,12 +1312,12 @@ impl Envelope<'_> {
         if !subject_is_accepted_decision(self, Some(subject))? {
             return Ok(false);
         }
-        validate_approval(self, Some(subject), None)
+        chain_rows_valid(self, subject, None)
     }
 
     /// Quarantine, contradiction, rejection, and supersession break an approval's
     /// authority exactly as revocation does, so dependents still citing it follow.
-    /// Returns how many dependents were demoted and how many were deferred, both zero when the subject still grants authority.
+    /// Returns how many dependents were demoted and how many were deferred, both zero while [`chain_rows_valid`] holds.
     pub(super) fn demote_dependents_if_authority_lost(
         &mut self,
         subject_object_id: Option<&str>,
@@ -1326,7 +1326,7 @@ impl Envelope<'_> {
         let Some(subject) = subject_object_id else {
             return Ok((0, 0));
         };
-        if validate_approval(self, Some(subject), None)? {
+        if chain_rows_valid(self, subject, None)? {
             return Ok((0, 0));
         }
         let subject = subject.to_string();
@@ -2845,6 +2845,20 @@ fn validate_approval(
         return Ok(false);
     };
     let approval_object_id = identity(approval_object_id)?;
+    Ok(
+        chain_rows_valid(envelope, &approval_object_id, subject_object_id)?
+            && chain_cites_normal(envelope.tx, &approval_object_id, i64::MAX)?,
+    )
+}
+
+/// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone. A gate that asked
+/// for the class too would pass over the dependents of an approval that is withdrawn while a class has ended its support,
+/// and they could regain it once a later decision made the rows valid again and the class had ended.
+fn chain_rows_valid(
+    envelope: &Envelope<'_>,
+    approval_object_id: &str,
+    subject_object_id: Option<&str>,
+) -> Result<bool, KernelError> {
     // Authority is transitive: an approval promoted by another approval holds no
     // authority once that ancestor loses its own. Deriving this from the chain makes
     // validity intrinsic, so revocation's demotion fan-out only has to restore
@@ -2870,6 +2884,48 @@ fn validate_approval(
             |row| row.get::<_, bool>(0),
         )
         .map_err(map_sqlite)
+}
+
+/// Whether no member of a valid `approval`'s chain cites bytes that the project of its scope, or one of the scope's set,
+/// has given a class stricter than normal. Only a member that cites evidence and whose scope names a project, by an exact
+/// value or a set, is asked: one that cites nothing, that has no scope, or whose scope has no such term gives no row and
+/// stands. The predicate reads the class of the cited row alone, and an ingest by the project leaves that row as it is
+/// where its holder cannot be told. The chain is the one at the commit `at`, which is today's at `i64::MAX`; a class is
+/// always today's. For a member that is asked, the answer is no as well where the address of its cited row has been
+/// overwritten, which a read at an earlier commit can meet and where nothing tells what class the project gave the bytes,
+/// and where the scope's stored set is JSON of another shape than an array of strings, which names no project to ask
+/// about; its set that is no JSON is an error.
+fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
+        let chain = authority_chain_cte(":approval", as_of);
+        format!(
+            "WITH RECURSIVE {chain}
+             SELECT DISTINCT iif(p.operator='exact',p.exact_value,iif(m.type='text'
+                AND json_type(CAST(p.set_values AS TEXT))='array',m.value,NULL)),e.artifact_digest
+             FROM chain CROSS JOIN decisions d ON d.object_id=chain.object_id
+             CROSS JOIN evidence_meta e ON e.evidence_id=d.evidence_id
+             CROSS JOIN scope_term p ON p.scope_id=d.scope_id
+                AND p.dimension='project' AND p.operator IN ('exact','set')
+             LEFT JOIN json_each(CAST(p.set_values AS TEXT)) m ON p.operator='set'"
+        )
+    });
+    let mut statement = tx.prepare_cached(&SQL).map_err(map_sqlite)?;
+    let bound = rusqlite::named_params! { ":governing_as_of": at, ":approval": approval };
+    let cited = statement.query_map(bound, |row| row.try_into());
+    for row in cited.map_err(map_sqlite)? {
+        let (project, digest): (Option<String>, String) = row.map_err(map_sqlite)?;
+        let Some(project) = project else {
+            return Ok(false);
+        };
+        let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
+        if crate::cas::is_forgotten_address(&digest)
+            || crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The recursive table `chain(object_id,depth)` of approvals reachable from
@@ -2945,6 +3001,8 @@ fn approval_chain_valid_at_snapshot_sql(approval_column: &str) -> String {
 
 /// The snapshot-bound authority check as SQL for readers outside this module.
 /// Binds `:governing_as_of`; the policy digest covers the definition it wraps.
+/// It judges the stored rows alone: the serving read also asks
+/// [`chain_cites_normal`], so it can take an approval that this one calls valid as none.
 pub(crate) fn supporting_approval_valid_sql(approval_column: &str) -> String {
     approval_chain_valid_at_snapshot_sql(approval_column)
 }
@@ -2986,11 +3044,19 @@ fn validate_trigger(
             // The trigger's class is the stricter of the observation's own and
             // its backing evidence's: an observation recorded as normal over
             // secret evidence cannot admit content below the material that
-            // supports it.
-            let classes: Option<(String, Option<String>)> = envelope
+            // supports it. That is the class, too, that the subject's own
+            // project has given the evidence's bytes, whose row it may not be.
+            let subject = match &facts.subject {
+                AdmissionKey::Object(object_id) => Some(object_id),
+                AdmissionKey::Candidate(_) | AdmissionKey::Lineage { .. } => None,
+            };
+            let classes: Option<[Option<String>; 4]> = envelope
                 .tx
                 .query_row_cached(
-                    "SELECT observed.sensitivity_class,backing.sensitivity_class
+                    "SELECT observed.sensitivity_class,backing.sensitivity_class,
+                            backing.artifact_digest,(
+                                SELECT p.exact_value FROM decisions s JOIN scope_term p USING(scope_id)
+                                WHERE s.object_id=?6 AND p.dimension='project')
                      FROM object_registry o
                      JOIN observations observed ON observed.object_id=o.object_id
                      LEFT JOIN evidence_meta backing
@@ -3014,21 +3080,28 @@ fn validate_trigger(
                         expected,
                         facts.source_kind,
                         facts.source_id,
-                        facts.source_revision
+                        facts.source_revision,
+                        subject
                     ],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?]),
                 )
                 .optional()
                 .map_err(map_sqlite)?;
             match classes {
-                Some((observed, backing)) => {
+                Some([Some(observed), backing, digest, project]) => {
                     let mut sensitivity = sensitivity_from_ledger(&observed)?;
+                    if let (Some(digest), Some(project)) = (digest, project) {
+                        let (tx, class) =
+                            (envelope.tx, (sensitivity, crate::ProviderEgress::LocalOnly));
+                        (sensitivity, _) =
+                            crate::cas::class_given_by(tx, &project, &digest, class)?;
+                    }
                     if let Some(backing) = backing {
                         sensitivity = sensitivity.restrictive(sensitivity_from_ledger(&backing)?);
                     }
                     Ok(Some(Some(sensitivity)))
                 }
-                None => Ok(None),
+                _ => Ok(None),
             }
         }
         // No writer records a passing artifact for an enforcement event, and a
@@ -3847,8 +3920,8 @@ impl KernelStore {
     /// Everything a dispatch decision for `candidates` needs, read in one
     /// snapshot at the tip: each object's state, the sensitivity the serving
     /// view folds onto it from its admission history, and the egress facts of
-    /// the artifact the candidate names. The tip is returned so the caller can
-    /// key its answer to the snapshot every part of it came from.
+    /// the artifact the candidate names, over every holder's evidence. The tip is returned so the caller can key its
+    /// answer to the snapshot every part of it came from.
     pub fn egress_candidates(
         &self,
         candidates: &[(String, Option<String>)],
@@ -3859,7 +3932,7 @@ impl KernelStore {
             .map(|(object_id, digest)| (object_id.as_str(), digest.as_deref()))
             .collect();
         self.egress_read(|tx, tip| {
-            egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)
+            egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::OfEveryHolder)
         })
     }
 
@@ -4293,18 +4366,19 @@ fn walk_commits(
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArtifactFacts {
-    Always,
-    WhenServed,
-}
-
+/// The state, the served class and the artifact's facts of each of
+/// `candidates`, in their order, as `tx` sees them at `tip`. `artifact_facts`
+/// says whose evidence the facts are read from. Under
+/// [`ArtifactFacts::Judged`] an object that no surface serves gets none, since
+/// its verdict is settled ahead of them.
+///
+/// Returns `InvalidInput` where any candidate names a malformed digest.
 pub(crate) fn egress_candidates_tx(
     tx: &Transaction<'_>,
     tip: i64,
     candidates: &[(&str, Option<&str>)],
     destination: ArtifactDestination,
-    artifact_facts: ArtifactFacts,
+    artifact_facts: ArtifactFacts<'_>,
 ) -> Result<Vec<EgressCandidate>, KernelError> {
     let ids: Vec<&str> = candidates.iter().map(|(id, _)| *id).collect();
     let ids = serde_json::to_string(&ids).map_err(|_| KernelError::InvalidInput)?;
@@ -4339,7 +4413,7 @@ pub(crate) fn egress_candidates_tx(
                     return Err(KernelError::InvalidInput);
                 }
                 Some(_)
-                    if artifact_facts == ArtifactFacts::WhenServed
+                    if matches!(artifact_facts, ArtifactFacts::Judged(_))
                         && served.is_none_or(|served| {
                             served.visibility == SurfaceVisibility::Hidden
                         }) =>
@@ -4349,8 +4423,7 @@ pub(crate) fn egress_candidates_tx(
                 Some(digest) => Some(match artifacts.get(digest) {
                     Some(facts) => *facts,
                     None => {
-                        let facts = crate::cas::egress_facts_tx(tx, digest, destination)
-                            .map_err(map_sqlite)?;
+                        let facts = artifact_facts.read(tx, digest, destination)?;
                         artifacts.insert(digest, facts);
                         facts
                     }
@@ -4372,7 +4445,7 @@ pub(crate) fn stable_generation(before: u64, after: u64) -> Option<u64> {
     (before == after && before.is_multiple_of(2)).then_some(before)
 }
 
-/// Identifies the state [`KernelStore::egress_candidates`] read. Every write that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
+/// Identifies the state [`KernelStore::egress_candidates`] read. Every write through the store that holds the writer lease and that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, the holder and the address of an evidence row, live or retired, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EgressSnapshot {
     /// The commit-log tip the snapshot observed.
@@ -4536,6 +4609,7 @@ fn served_chunk(
     let finish = |drafts: &mut Vec<Draft>,
                   decisions: &mut Vec<(u64, Option<ChunkDecision>)>,
                   visible: &mut Vec<ChunkRow>| {
+        fold_given(tx, requested, drafts)?;
         let approvals = draft_approvals(tx, requested, drafts)?;
         let finished = visible.len();
         visible.extend(
@@ -5296,13 +5370,14 @@ pub(crate) fn served_classes_selected(
     scope: Option<ScopeTermFilter<'_>>,
     visible_on: Option<Surface>,
 ) -> Result<Vec<ServedRow>, KernelError> {
-    let drafts = served_query(tx, requested, selection, scope, |rows| {
+    let mut drafts = served_query(tx, requested, selection, scope, |rows| {
         let mut drafts: Vec<Draft> = Vec::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {
             fold_history_row(&mut drafts, row, visible_on)?;
         }
         Ok(drafts)
     })?;
+    fold_given(tx, requested, &mut drafts)?;
     let approvals = draft_approvals(tx, requested, &drafts)?;
     Ok(drafts
         .into_iter()
@@ -5423,6 +5498,81 @@ fn fold_history_row(
     Ok(())
 }
 
+/// Folds onto each draft the class that its own project has given the bytes behind it, where the evidence it rests on is
+/// no row that the project's own key wrote: a build of an earlier release let a record cite another project's evidence, and
+/// evidence whose holder cannot be told is cited still. The served statement has read the class of the cited row alone,
+/// onto which the project's ingest writes nothing. A class goes where that statement's own goes: the bytes behind the
+/// object's own trigger restrict its latest row alone.
+fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(), KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        // A store in which no observation admitted anything skips the look for each object.
+        let trigger_of = |decision: String| {
+            format!(
+                "SELECT t.evidence_id FROM admission_decisions r JOIN observations t ON t.object_id=r.trigger_object_id
+                 WHERE r.admission_decision_id=CASE WHEN EXISTS(SELECT 1 FROM admission_decisions WHERE trigger_object_id IS NOT NULL) THEN {decision} END"
+            )
+        };
+        let own = trigger_of(latest_own_decision_sql("a", "AND a.commit_seq<=?2"));
+        let lineage = trigger_of(latest_lineage_decision_sql("a", "AND a.commit_seq<=?2"));
+        let shared = format!(
+            "SELECT COALESCE(d.evidence_id,b.evidence_id)
+             UNION ALL SELECT v.evidence_id FROM decision_events v
+             WHERE v.decision_id=d.decision_id AND v.commit_seq<=?2 AND v.event_kind='{SUPPORT_EVENT_KIND}'
+             UNION ALL {lineage}"
+        );
+        format!(
+            "SELECT i.key,COALESCE(p.exact_value,m.value),e.artifact_digest,e.evidence_id IN ({shared}) IS TRUE,
+                    iif(r.object_id IS NULL,NULL,c.operation_key)
+             FROM json_each(?1) i CROSS JOIN object_registry o ON o.object_id=i.value
+             LEFT JOIN decisions d ON d.object_id=i.value
+             LEFT JOIN observations b ON b.object_id=i.value
+             CROSS JOIN scope_term p ON p.scope_id=COALESCE(d.scope_id,b.scope_id)
+                AND p.dimension='project' AND p.operator IN ('exact','set')
+             LEFT JOIN json_each(CAST(p.set_values AS TEXT)) m ON p.operator='set'
+             CROSS JOIN evidence_meta e ON e.evidence_id IN ({shared} UNION ALL {own})
+             LEFT JOIN commit_log c ON c.commit_seq=e.created_commit_seq
+             LEFT JOIN object_registry r
+                ON r.object_id=e.object_id AND r.created_commit_seq=e.created_commit_seq
+             WHERE r.object_id IS NULL OR substr(c.operation_key,1,65) IS NOT p.exact_value||':'"
+        )
+    });
+    // One entry for each draft, empty where it rests on nothing or is served nowhere.
+    let named = Vec::from_iter(drafts.iter().map(|draft| match &draft.latest.object {
+        Some(object) if draft.latest.rests_on_another_row => object.object_id.as_str(),
+        _ => "",
+    }));
+    if named.iter().all(|id| id.is_empty()) {
+        return Ok(());
+    }
+    let named = serde_json::to_string(&named).map_err(|_| KernelError::InvalidInput)?;
+    let mut statement = tx.prepare_cached(&SQL).map_err(map_sqlite)?;
+    let cited = statement.query_map(params![named, at], |row| row.try_into());
+    let mut given = HashMap::new();
+    for row in cited.map_err(map_sqlite)? {
+        let (draft, project, digest, shared, key): (u32, String, String, bool, Option<String>) =
+            row.map_err(map_sqlite)?;
+        let Ok(holder) = crate::ProjectScope::new(&project) else {
+            continue;
+        };
+        // The statement has passed over the rows of a route of the project, and this does over the reviewer's.
+        if key.is_some_and(|key| crate::evidence_holder::key_names(&key, &holder) == Some(true)) {
+            continue;
+        }
+        let bytes = (project, digest);
+        if !given.contains_key(&bytes) {
+            let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
+            let (class, _) = super::cas::class_given_by(tx, &bytes.0, &bytes.1, open)?;
+            given.insert(bytes.clone(), class);
+        }
+        let latest = &mut drafts[draft as usize].latest;
+        latest.own_fold = latest.own_fold.restrictive(given[&bytes]);
+        if shared {
+            latest.shared = latest.shared.restrictive(given[&bytes]);
+        }
+    }
+    Ok(())
+}
+
 /// Whether each approval `drafts` name is valid at `requested`.
 fn draft_approvals(
     tx: &Transaction<'_>,
@@ -5498,6 +5648,8 @@ impl<'r> HistoryRow<'r> {
 /// Everything a served row takes from the object's latest own decision and the rows joined to it. `object` and
 /// `scope_id` are `None` when the caller's surface cannot serve the row whatever the approval check says.
 struct LatestRow {
+    /// The class of evidence that the object cites, or of an observation that admitted it, is among those read.
+    rests_on_another_row: bool,
     object: Option<ObjectRow>,
     scope_id: Option<String>,
     own: DecidedVisibility,
@@ -5537,12 +5689,15 @@ impl LatestRow {
         if let Some(evidence_class) = text_column(row, EVIDENCE_SENSITIVITY_COLUMN)? {
             shared = shared.restrictive(Sensitivity::from_stored(evidence_class));
         }
+        let mut rests_on_another_row = false;
         // A decision or observation serves no lower than the evidence it
         // cites reads today, however it was classified when written.
         if let Some(cited_class) = text_column(row, CITED_EVIDENCE_SENSITIVITY_COLUMN)? {
+            rests_on_another_row = true;
             shared = shared.restrictive(Sensitivity::from_stored(cited_class));
         }
         if let Some(support_class) = text_column(row, SUPPORT_EVIDENCE_SENSITIVITY_COLUMN)? {
+            rests_on_another_row = true;
             shared = shared.restrictive(Sensitivity::from_stored(support_class));
         }
         // Nor lower than the observation that admitted it and the evidence
@@ -5551,12 +5706,14 @@ impl LatestRow {
         // The lineage trigger restricts every own row; the own trigger restricts only its own row.
         for &column in lineage_trigger {
             if let Some(trigger_class) = text_column(row, column)? {
+                rests_on_another_row = true;
                 shared = shared.restrictive(Sensitivity::from_stored(trigger_class));
             }
         }
         let mut own_fold = own_sensitivity;
         for &column in own_trigger {
             if let Some(trigger_class) = text_column(row, column)? {
+                rests_on_another_row = true;
                 own_fold = own_fold.restrictive(Sensitivity::from_stored(trigger_class));
             }
         }
@@ -5582,6 +5739,7 @@ impl LatestRow {
             (None, None)
         };
         Ok(Self {
+            rests_on_another_row,
             object,
             scope_id,
             own,
@@ -5702,6 +5860,7 @@ impl Draft {
             lineage,
             mut shared,
             own_fold,
+            ..
         } = latest;
         let mut object = object?;
         // An uninterpretable or inconsistent own row forces `AuditOnly` and a `Secret` shared class: the history rows that make it so stay under any row that replaces it.
@@ -5732,7 +5891,8 @@ fn approval_validity<'a>(
         return Ok(HashMap::new());
     }
     let ids = serde_json::to_string(&distinct).map_err(|_| KernelError::InvalidInput)?;
-    tx.prepare_cached(&SQL)
+    let mut judged = tx
+        .prepare_cached(&SQL)
         .map_err(map_sqlite)?
         .query_map(
             rusqlite::named_params! { ":governing_as_of": requested, ":ids": ids },
@@ -5740,7 +5900,11 @@ fn approval_validity<'a>(
         )
         .map_err(map_sqlite)?
         .collect::<rusqlite::Result<HashMap<_, _>>>()
-        .map_err(map_sqlite)
+        .map_err(map_sqlite)?;
+    for (approval, valid) in &mut judged {
+        *valid = *valid && chain_cites_normal(tx, approval, requested)?;
+    }
+    Ok(judged)
 }
 // policy-digest:serving-end
 
@@ -7754,6 +7918,7 @@ mod tests {
             "fn served_query<",
             "fn fold_history_row(",
             "fn draft_approvals(",
+            "fn fold_given(",
             "fn visible_row(",
             "fn served_chunk(",
             "fn chunk_decision(",
@@ -7853,12 +8018,20 @@ mod tests {
         ));
         // How persisted rows are interpreted for serving decides what a binary
         // claiming this revision will show for the same ledger.
-        for serving in sections(
-            source,
-            "// policy-digest:serving-start",
-            "// policy-digest:serving-end",
-        ) {
-            policy.push_str(serving);
+        // So is which rows of evidence give a served record its project's class.
+        let [holders, folds] = [
+            include_str!("evidence_holder.rs"),
+            include_str!("cas/ingest.rs"),
+        ]
+        .map(|source| source.replace("\r\n", "\n"));
+        for source in [source, &holders, &folds] {
+            for serving in sections(
+                source,
+                "// policy-digest:serving-start",
+                "// policy-digest:serving-end",
+            ) {
+                policy.push_str(serving);
+            }
         }
         let digest = format!("{:x}", Sha256::digest(policy));
         assert_eq!(POLICY_REVISION, 1);

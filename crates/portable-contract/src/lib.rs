@@ -63,8 +63,8 @@ pub use rank::{
 pub use request::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
     FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
-    ReadRequest, Request, ResultForm, RetireForm, Rule, WorkForm, WorkOutcome, WorkResult,
-    WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm, WorkOutcome,
+    WorkResult, WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
 };
 
 /// The contract version that release 1 states and serves.
@@ -81,6 +81,18 @@ pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
 /// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
 /// only where its capabilities list it.
 pub const HOST_RECORDS_SOURCE: &str = "host_records";
+
+/// The source of the references that a host hands in to records of its own, by a `write` of the form `refer`, one fixed
+/// name for every host. Version 2 defines it, and a build serves it only where its capabilities list it.
+pub const HOST_REFERENCES_SOURCE: &str = "host_references";
+
+/// Whether the source name begins `host_`. Under version 2 the contract alone defines such a name: it is never an alias, and
+/// a build serves it only where its capabilities list it. A `reach` that names one is denied, but for `host_records`, which
+/// is out of an entry's range.
+#[must_use]
+pub fn has_host_prefix(source: &str) -> bool {
+    source.starts_with("host_")
+}
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
@@ -122,11 +134,14 @@ pub const MAX_REVISION: u64 = (1 << 53) - 1;
 /// The most candidates one Find carries.
 pub const MAX_CANDIDATES: usize = 1024;
 
-/// The most search fields of one candidate.
+/// The most search fields of one candidate and of one reference.
 pub const MAX_CANDIDATE_FIELDS: usize = 16;
 
 /// The most bytes of one candidate's search fields together.
 pub const MAX_CANDIDATE_FIELDS_TOTAL_BYTES: usize = 4096;
+
+/// The most bytes of one reference's fields together.
+pub const MAX_REFERENCE_FIELDS_TOTAL_BYTES: usize = 512;
 
 /// The most bytes of one text field of a memory's content.
 pub const MAX_TEXT_FIELD_BYTES: usize = 512 * 1024;

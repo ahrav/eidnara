@@ -323,7 +323,7 @@ process.exitCode = await main(process.argv.slice(2), {
                 );
                 const out = join(root, "a-directory-with-a-name-that-is-too-long");
                 expect(asked(path, { means: "eidnara", out })).toBe(
-                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 47. Nothing was started.`,
+                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 56. Nothing was started.`,
                 );
                 expect(existsSync(marks)).toBe(false);
                 expect(existsSync(join(cache, "eidnara"))).toBe(false);
@@ -452,7 +452,12 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         spec: armOf(pi, "eidnara", "pi"),
                         ctx: { productionSearchManifest },
                     };
-                    const told = { searchAdmission: null, fusedSearches: [], workTurns: [] };
+                    const told = {
+                        searchAdmission: null,
+                        fusedSearches: [],
+                        workTurns: [],
+                        marks: [],
+                    };
                     return livedRun(arm as Arm, { storedCount: 0, told }).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");

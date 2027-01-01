@@ -60,8 +60,11 @@ validate-mode-manifest` passes `--mode rust` and prints the retained set
 instead, the manifest's own list, one file a line, with no quarantine.
 `run-test-selection.ts --part payload` runs the files that name
 `PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
-every other one, so a new file belongs to exactly one part. CI gives each part
-a runner of its own.
+every other one, so a new file belongs to exactly one part. `--part fixture-1` takes
+the first file in start order and every other file after it. `--part fixture-2`
+takes the rest. `--jobs 3`, which `test:rust` passes, runs three files at
+once, each in a process of its own. So a test writes to directories and ports
+of its own alone, and changes no build that other files load.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
@@ -209,6 +212,16 @@ Three more sentences are typed after the same words came in the model's answer, 
 somebody else, and each has to stand in the block and be found as the user's. The shared part is
 `src/statement-roads.ts`. It scripts the Anthropic mock, since the Bedrock peer makes no tool call.
 
+`two-people-pi` and `two-people-opencode` check that a named person's words stay that person's. Two homes name a person
+each in the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name.
+The first person types a preference, and her agent notes a second one and a fact of the project; the second person types
+a rule too. A later session of each has to be given that person's own and the project's, which are the first sentence and
+the fact, by its search, in its list and by a `get` of each id; what was typed of them, in its block; and nothing of the
+other's. The second person's first session, ahead of its own rule, and a later session of the home that names nobody are
+read the same way and have to be given the project's alone. Each list is read ahead of the session's first message, and
+each search and `get` behind a route that the run opened last in the first person's name. No request of the second
+person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
+
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
 `src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
@@ -218,7 +231,10 @@ manifest and a record for each harness, age and means in the form of `docs/evalu
 the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
 each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
 Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
-product's calls behind it, with their tokens. A task's turn is stopped at its deadline and recorded as censored. Of the
+product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
+its working directory into its requests, so that directory's name states neither the arm's age nor its means.
+An OpenCode arm runs with npm offline for its whole life: its first start fetches nothing from the registry and can install only what npm's cache already holds, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
+A task's turn is stopped at its deadline and recorded as censored. Of the
 other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
 
@@ -251,7 +267,7 @@ at or above the floor `packages/pi-plugin/package.json` declares in
 `engines.node` (Pi's CLI runs under Node and loads the extension into it),
 and the built Pi extension. With
 `EIDNARA_E2E_REQUIRE_PI=1` an unmet prerequisite fails the file instead of
-skipping it; the `fixture` part of the `native-addon` job sets it because it provides
+skipping it; both fixture runners of the `native-addon` job set it because they provide
 all three, so a skip there would mean a resolution or layout regression.
 
 The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
@@ -330,8 +346,11 @@ Environment:
   `target/debug/examples/eval_runner`, built on demand with the
   `direct-host-fixture` and `eval-runner` features). A set variable must name
   an executable file; a stale path fails the prerequisite check and the build
-  step rather than falling back to a build. `scripts/check-rust-prerequisites.ts
-  --build` builds whichever examples are not yet resolved.
+  step rather than falling back to a build. A runner built before
+  a change of the isolation record's form refuses the record at the report's
+  step: build it anew with
+  `cargo build -p daemon --example eval_runner --features eval-runner --locked`.
+  `scripts/check-rust-prerequisites.ts --build` builds whichever examples are not yet resolved.
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
 - `EIDNARA_E2E_PAYLOAD_DIR` names a built payload package, such as
@@ -465,14 +484,15 @@ until the runtime can start the shared-memory channel.
 
 The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi, the same 1.10.0, for model execution. It runs twice, once for each part of the
-suite, builds the daemon examples the part needs, exports their paths through the variables
-above, and sets `EIDNARA_E2E_PAYLOAD_DIR` in both. The
-`payload` part runs `test:rust --part payload` and the mutation drills after its payload
-smoke built that directory. The `fixture` part builds no payload, so a file that dials one
-without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
-`EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `validate-mode-manifest` and
-`test:rust --part fixture`.
+closure's Pi, the same 1.10.0, for model execution. Each of the three runners builds the
+daemon examples it needs, exports their paths through the variables above and sets
+`EIDNARA_E2E_PAYLOAD_DIR`. The `payload` runner runs `test:rust --part payload` and
+the mutation drills after its payload smoke builds that directory.
+
+The other two run `test:rust --part fixture-1` and `test:rust --part fixture-2`.
+Both set `EIDNARA_E2E_REQUIRE_PI=1` and `EIDNARA_E2E_REQUIRE_FIDELITY=1`.
+Neither builds a payload, so a file that dials one without `PAYLOAD_DIR_ENV` fails.
+The first also runs `test:fixture-contract` and `validate-mode-manifest`.
 
 ## Eidnara on/off evaluation
 
@@ -587,7 +607,9 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
-which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. The form of
+which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
+The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
+The form of
 the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
 turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a

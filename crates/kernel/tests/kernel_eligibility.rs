@@ -14,9 +14,10 @@ use eligibility_fixture::{
     decision, fixture, intent, project_term, with_artifact,
 };
 use kernel::{
-    ArtifactDestination, EligibilityCandidate, EligibilityVerdict, EventKind, KernelError,
-    MAX_ELIGIBILITY_CANDIDATES, MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, ScopeTermSpec,
-    Sensitivity,
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
+    ArtifactEgressFacts, ArtifactEligibility, EligibilityCandidate, EligibilityDeniedReason,
+    EligibilityVerdict, EventKind, KernelError, MAX_ELIGIBILITY_CANDIDATES,
+    MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, ProviderEgress, ScopeTermSpec, Sensitivity,
 };
 
 fn expected(
@@ -289,6 +290,126 @@ fn a_tightened_classification_changes_the_verdict_and_the_snapshot_identity() {
         "the old identity cannot authorize the new classification"
     );
     assert!(after.snapshot.classification_generation.is_some());
+}
+
+/// The facts of each candidate over every holder's rows, and the batch's verdict for one project, over a store with a
+/// digest a row, two holders of one digest, a row that names no holder, and purged digests: one that the project held,
+/// one that another held and one of which no row is left. Every cell is written by hand. It rejects a purge that is read
+/// from the rows alone, one that is told to a project that never held the bytes, and a verdict read over every holder.
+#[test]
+fn each_candidates_facts_and_verdict_are_those_of_its_digests_rows() {
+    use ArtifactEligibility::{Allowed, Denied};
+    use EligibilityDeniedReason::{Secret, SensitiveRemote, Tombstoned, UnknownSensitive};
+    use EligibilityVerdict::{Ok, ProviderSensitive};
+    use ProviderEgress::{LocalOnly, RemoteAllowed};
+    use Sensitivity::{Normal, Secret as SecretClass, Sensitive};
+    let fixture = fixture();
+    let store = &fixture.store;
+    let [ours, theirs] = [PROJECT_A, PROJECT_B].map(|digest| ProjectScope::new(digest).unwrap());
+    let ingest = |digest_of: &str, holder: Option<&ProjectScope>, class, egress| {
+        let key = format!(
+            "{digest_of}-{}",
+            holder.map_or("nobody", ProjectScope::digest)
+        );
+        let mut request = artifact(
+            &key,
+            format!("made-up bytes, {digest_of}").as_bytes(),
+            class,
+        );
+        request.provider_egress = egress;
+        let stored = match holder {
+            Some(holder) => {
+                request.intent.operation_key = format!("{}:{key}", holder.digest());
+                store.ingest_artifact_held_by(request, holder)
+            }
+            None => store.ingest_artifact(request),
+        };
+        stored.unwrap().digest
+    };
+    let purge = |digest: &str| {
+        let purged = store.delete_artifact(ArtifactDeletionRequest {
+            intent: intent(&format!("purge-{digest}")),
+            identity: ArtifactDeletionIdentity::Digest(digest.to_owned()),
+            kind: ArtifactDeletionKind::Purge,
+            operator_id: Some("operator".to_owned()),
+            target_locator: Some("incident://made-up".to_owned()),
+            reason: Some("purged".to_owned()),
+            deleted_at: 1,
+        });
+        purged.unwrap();
+    };
+    let own = ingest("own", Some(&ours), Normal, RemoteAllowed);
+    let own_secret = ingest("own secret", Some(&ours), SecretClass, RemoteAllowed);
+    let elsewhere = ingest("elsewhere", Some(&theirs), SecretClass, RemoteAllowed);
+    let shared = ingest("shared", Some(&theirs), SecretClass, LocalOnly);
+    ingest("shared", Some(&ours), Normal, RemoteAllowed);
+    let unnamed = ingest("unnamed", None, Sensitive, RemoteAllowed);
+    let purged_own = ingest("purged own", Some(&ours), Normal, RemoteAllowed);
+    let purged_elsewhere = ingest("purged elsewhere", Some(&theirs), Normal, RemoteAllowed);
+    purge(&purged_own);
+    purge(&purged_elsewhere);
+    let (no_row_left, never) = ("d".repeat(64), "e".repeat(64));
+    rusqlite::Connection::open(store.db_path_for_test())
+        .unwrap()
+        .execute(
+            "INSERT INTO artifact_purge_tombstones
+             SELECT ?1,'objects/dd/'||substr(?1,3),operator_id,reason,purged_at,commit_seq
+             FROM artifact_purge_tombstones LIMIT 1",
+            [&no_row_left],
+        )
+        .unwrap();
+
+    let of_nobody = [Ok, ProviderSensitive];
+    let gone = [Denied(Tombstoned); 2];
+    // The class over every holder's rows, the verdicts by it for `local` and `remote`, and the project's two.
+    let table = [
+        (&own, Some((Normal, RemoteAllowed)), [Allowed; 2], [Ok; 2]),
+        (
+            &own_secret,
+            Some((SecretClass, RemoteAllowed)),
+            [Denied(Secret); 2],
+            [ProviderSensitive; 2],
+        ),
+        (
+            &elsewhere,
+            Some((SecretClass, RemoteAllowed)),
+            [Denied(Secret); 2],
+            of_nobody,
+        ),
+        (
+            &shared,
+            Some((SecretClass, LocalOnly)),
+            [Denied(Secret); 2],
+            [Ok; 2],
+        ),
+        (
+            &unnamed,
+            Some((Sensitive, RemoteAllowed)),
+            [Allowed, Denied(SensitiveRemote)],
+            [Ok, ProviderSensitive],
+        ),
+        (&purged_own, None, gone, [ProviderSensitive; 2]),
+        (&purged_elsewhere, None, gone, of_nobody),
+        (&no_row_left, None, gone, of_nobody),
+        (&never, None, [Allowed, Denied(UnknownSensitive)], of_nobody),
+    ];
+    let named = table.map(|(digest, ..)| ("ok".to_owned(), Some(digest.clone())));
+    let candidates = table.map(|(digest, ..)| with_artifact(candidate("ok", 1), digest));
+    let destinations = [ArtifactDestination::Local, ArtifactDestination::Remote];
+    for (to, destination) in destinations.into_iter().enumerate() {
+        let (_, facts) = store.egress_candidates(&named, destination).unwrap();
+        let judged = store.judge_eligibility(&ours, destination, &candidates);
+        let judged = judged.unwrap().verdicts;
+        for (row, (digest, class, every, ours)) in table.iter().enumerate() {
+            let case = format!("row {row}, {digest}, {destination:?}");
+            let expected = ArtifactEgressFacts {
+                eligibility: every[to],
+                stored_class: *class,
+            };
+            assert_eq!(facts[row].artifact, Some(expected), "{case}");
+            assert_eq!(judged[row], ours[to], "{case}");
+        }
+    }
 }
 
 #[test]
