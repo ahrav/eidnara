@@ -149,18 +149,23 @@ const PIPED_FILE_KEPT =
 // no closing behind it, one in a session with an interface, where nothing is piped, a second one in a session, a mark of the
 // runtime in the place of the session's or one set ahead of a write that failed, a word on standard output, which carries
 // the run's answer, a handler that takes the prompt, and a word or a log line that quotes the message or what was thrown.
-for (const [when, transient_tools, told, isHome] of [
+for (const [when, transient_tools, told, home] of [
     ["a tool is listed", ["vault"], 1, false],
     ["the list cannot be read", "vault", 1, false],
     ["none is listed", [], 0, false],
-    // Rejects a word where no project stands, as in the home directory unless the user's file allows it: nothing is kept there.
-    ["a tool is listed and no project stands", ["vault"], 0, true],
+    // The home directory is no project unless the user's file allows it. While Eidnara folds, a pass goes to the daemon there
+    // all the same, and the file is kept in that session's store: rejects silence there. With folding and edits off nothing goes.
+    ["a tool is listed, no project stands and Eidnara folds", ["vault"], 1, { enabled: true }],
+    ["a tool is listed, no project stands and nothing folds", ["vault"], 0, { enabled: false }],
 ] as const) {
     it(`a run of Pi is told once in a session of a file beside piped input while ${when}`, async () => {
         const file = join(root, "config", "eidnara", "eidnara.jsonc");
-        const model = { history_summarizer: { model: "fixture/made" } };
+        const model = {
+            history_summarizer: { model: "fixture/made" },
+            compaction: home || undefined,
+        };
         writeFileSync(file, JSON.stringify({ ...model, retention: { transient_tools } }));
-        if (isHome) __setProjectIdentityTestHooks({ homeDirectory: () => process.cwd() });
+        if (home) __setProjectIdentityTestHooks({ homeDirectory: () => process.cwd() });
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';

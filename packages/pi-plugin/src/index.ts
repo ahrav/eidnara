@@ -1349,8 +1349,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx) ?? "";
             if (!isBeside || pipedFileNoticed.has(sessionId)) return;
             const deps = resolveProjectDepsOrRefusal(ctx);
-            // Where no project stands, as in the home directory, Eidnara keeps nothing.
-            if (typeof deps === "string" || !deps.projectIdentity || !deps.withholdsResults) return;
+            if (typeof deps === "string" || !deps.withholdsResults) return;
+            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
+            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
             console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
             pipedFileNoticed.add(sessionId);
         } catch {
