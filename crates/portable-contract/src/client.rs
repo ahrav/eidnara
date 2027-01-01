@@ -170,6 +170,15 @@ pub struct Client {
     /// client empties it when it ends the gateway, to free the text: at its next request or
     /// [`Client::take_end`], where the end comes between two.
     held: Held,
+    /// Seat h495's prototype: the `terms` that the latest answer this client paired named, where it named them.
+    named_terms: Option<Vec<String>>,
+}
+
+/// Seat h495's prototype: the one member of an answer's line that the client reads beside the answer's type.
+#[derive(serde::Deserialize)]
+struct NamedTerms {
+    #[serde(default)]
+    terms: Option<Vec<String>>,
 }
 
 /// How a request ended inside the client.
@@ -228,6 +237,7 @@ impl Client {
             child: None,
             end_reported: false,
             held: Held::default(),
+            named_terms: None,
         })
     }
 
@@ -305,6 +315,13 @@ impl Client {
         let reply = reply(self.exchange(&Request::Find(request), wait));
         self.held.name(&reply);
         reply
+    }
+
+    /// Seat h495's prototype: the terms that the latest answer this client paired named in a member `terms`, which
+    /// the prototype's gateway writes beside a found answer of version 2; `None` where that answer named none.
+    #[must_use]
+    pub fn named_terms(&self) -> Option<&[String]> {
+        self.named_terms.as_deref()
     }
 
     /// Sends a Read under a request id of the client's own and waits for its answer until its deadline and the
@@ -591,10 +608,13 @@ impl Client {
                 if offer.is_some_and(|offer| unoffered(&answer, request_id, offer)) {
                     return Outcome::Unoffered;
                 }
+                // Seat h495's prototype: the member `terms` of the line, which no answer type of the contract holds.
+                let named = serde_json::from_slice::<NamedTerms>(&answer).ok();
                 if let Some((answer, unsearched)) = decode_noted::<T>(&answer)
                     && answer.request_id() == Some(request_id)
                     && answer.fits(request, unsearched)
                 {
+                    self.named_terms = named.and_then(|named| named.terms);
                     return Outcome::Answer(answer);
                 }
             }
@@ -1104,6 +1124,7 @@ mod tests {
             child: None,
             end_reported: false,
             held: Held::default(),
+            named_terms: None,
         };
         (client, wake, queue)
     }

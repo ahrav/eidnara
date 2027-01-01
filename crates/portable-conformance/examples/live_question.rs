@@ -34,6 +34,16 @@
 //! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
 //! holds what that Find gave, which a memory written in between can change.
 //!
+//! Seat h495's prototype, for measurement and not for landing: where the service's answer to `records` is over the
+//! bound and the gateway names the terms of an answer (the prototype's gateway, with its variable, in a member
+//! `terms`), the example asks the service for her best records by those terms instead: a request of `best`, with
+//! `terms` and `most`, which is 32. The service answers, in the form of `records`, the records of hers that hold a
+//! term, those that hold the most distinct terms first, inside a longer word too and without regard to ASCII letter
+//! case, and of two that hold equally many the one of the lower key in byte order, at most `most` of them; its `all`
+//! then says that it ranked all of her records so. Those alone are sent, and the gateway, which keeps the best 32 of
+//! the records it is sent, answers what all of her records would give. The terms come from a Find of `host_records`
+//! alone with no record, which sends the daemon nothing. Where the answer names no terms, the example does as above.
+//!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
 //! and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells of each Find. It
@@ -140,12 +150,35 @@ impl<'a> Question<'a> {
     fn run(&self) -> Result<(), Fault> {
         let access = self.ask::<()>("access", None);
         let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        let fetched_at_ms = since.ok().map(|since| since.as_millis() as u64);
-        let mut given = access.and_then(|()| self.ask::<Records>("records", None));
+        let mut fetched_at_ms = since.ok().map(|since| since.as_millis() as u64);
+        // `Err(None)` is an answer over the bound of a Find, which the prototype below takes another way.
+        let mut given = match access {
+            Ok(()) => self.ask_within::<Records>("records", None, None),
+            Err(word) => Err(Some(word)),
+        };
         if matches!(&given, Ok(given) if given.records.len() > MAX_CANDIDATES) {
-            say(OVER_BOUND);
-            given = Err(Coverage::Unavailable);
+            given = Err(None);
         }
+        let (mut client, handle) = self.bound(given.is_ok())?;
+        let mut given = match given {
+            Ok(given) => Ok(given),
+            Err(Some(word)) => Err(word),
+            // Seat h495's prototype: where the gateway names the terms of an answer, the service is asked for her
+            // best records by them, at most as many as a Find answers, and those alone are sent.
+            Err(None) => match self.terms(&mut client, &handle) {
+                Some(terms) => {
+                    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+                    fetched_at_ms = since.ok().map(|since| since.as_millis() as u64);
+                    let best = self.ask_within::<Records>("best", None, Some(&terms));
+                    let fits = |best: &Records| best.records.len() <= LIMIT.1 as usize;
+                    best.ok().filter(fits).ok_or(Coverage::Unavailable)
+                }
+                None => {
+                    say(OVER_BOUND);
+                    Err(Coverage::Unavailable)
+                }
+            },
+        };
         if let Ok(Records { records, all }) = &mut given {
             let count = records.len();
             let mut keys = HashSet::new();
@@ -157,7 +190,6 @@ impl<'a> Question<'a> {
             });
             *all &= records.len() == count;
         }
-        let (mut client, handle) = self.bound(given.is_ok())?;
         let line = self.answered(&mut client, &handle, given, fetched_at_ms);
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
@@ -165,17 +197,58 @@ impl<'a> Question<'a> {
         printed
     }
 
+    /// Seat h495's prototype: the terms of the question as the gateway names them in the answer to a Find of
+    /// `host_records` alone with no record, which sends the daemon nothing; `None` where the answer names none.
+    fn terms(&self, client: &mut Client, handle: &str) -> Option<Vec<String>> {
+        let probe = FindRequest {
+            request_id: String::new(),
+            handle: handle.to_owned(),
+            query: self.query.to_owned(),
+            sources: vec![HOST_RECORDS_SOURCE.to_owned()],
+            limit: LIMIT.0,
+            deadline_ms: DEADLINE_MS.1,
+            candidates: Some(Vec::new()),
+        };
+        let Reply::Answer(FindAnswer {
+            body: FindBody::Found { .. },
+            ..
+        }) = client.find(probe)
+        else {
+            return None;
+        };
+        client.named_terms().map(<[String]>::to_vec)
+    }
+
     fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Given<T> {
-        let request = json!({"ask": ask, "person": self.person, "key": key});
+        self.ask_within(ask, key, None).map_err(|ended| {
+            ended.unwrap_or_else(|| {
+                say(OVER_BOUND);
+                Coverage::Unavailable
+            })
+        })
+    }
+
+    /// What the service gave, the outcome word where it gave nothing, or `None` for an answer over the longest one
+    /// that is read. A request of `best` carries the `terms` and the most records to answer.
+    fn ask_within<T: DeserializeOwned>(
+        &self,
+        ask: &str,
+        key: Option<&str>,
+        terms: Option<&[String]>,
+    ) -> Result<T, Option<Coverage>> {
+        let mut request = json!({"ask": ask, "person": self.person, "key": key});
+        if let Some(terms) = terms {
+            request["terms"] = json!(terms);
+            request["most"] = json!(LIMIT.1);
+        }
         let line = self.exchange(&format!("{request}\n")).unwrap_or_default();
         if line.len() > MAX_ANSWER_BYTES {
-            say(OVER_BOUND);
-            return Err(Coverage::Unavailable);
+            return Err(None);
         }
         match serde_json::from_slice(&line) {
             Ok(Answer::Given(given)) => Ok(given),
-            Ok(Answer::Denied) => Err(Coverage::Denied),
-            Err(_) => Err(Coverage::Unavailable),
+            Ok(Answer::Denied) => Err(Some(Coverage::Denied)),
+            Err(_) => Err(Some(Coverage::Unavailable)),
         }
     }
 
