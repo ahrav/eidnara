@@ -374,7 +374,12 @@ An exact proof records egress
 eligibility only. Surface
 permission and claim state come from claim classification at use, so a
 quarantined or stale claim object can hold an exact proof and still be hidden
-or stale on every surface.
+or stale on every surface. `retrieval.query` leaves a rejected approach out in
+the same way once the portable contract's rule calls it expired at the instant
+the request arrived: its row stays in the index and takes no place in the
+answer. The Kernel reads the approach's stored text for this under a bound of its
+own, 16 MiB, which is more than a commit stores: a longer one, as one that does
+not decode, is a damaged row, and the search answers `lane_unavailable`.
 
 ## Exact routing on `retrieval.query`
 
@@ -487,6 +492,12 @@ envelope. `SearchLifecycleOwner::request` with `Transition::AuthorizedRecovery`
 and an authorization reference reopens a Disabled record. Restart and elapsed
 time grant no authorization.
 
+The authorization reference is the operator's own label for the recovery; no
+authority verifies it, and its form is 1 to 128 ASCII letters, digits, `-`, `_`,
+`.` or `:`. Repeat a recovery whose answer was lost under the same label: while
+that recovery is still in work it answers `replayed`, and another label answers
+`not_disabled`.
+
 The operator drives these through `eidnara-host search`, which sends the
 `search.lifecycle.*` methods of context application protocol 4 (Section 7.8 of
 `docs/host-wire-protocol.md`) over a route bound with harness `cli`:
@@ -498,6 +509,16 @@ The operator drives these through `eidnara-host search`, which sends the
 | `eidnara-host search disable` | Closes admission and reconciles the consumer. |
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
 | `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
+
+A rebuild answers `not_current` over every record but a current one and an
+operator's rebuild that is already recorded; a disabled one is reopened by
+`search recover`.
+
+A disable keeps the selected family's file, with its text, until a recovery has
+replaced it and removed it. While it stands, an erase made since it was built
+stays `pending`, but for the delete of a project of which the store holds nothing
+(Section 7.17 of `docs/host-wire-protocol.md`). Repeat the erase behind the
+recovery; its own answer says whether it is `done`.
 
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.
