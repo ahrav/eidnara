@@ -39,7 +39,8 @@ function added(session: unknown[], held: unknown[] = [], more: object = {}, id =
 }
 
 // Rejects a price for a model that Pi does not list, an entry for the project's rows, a provider that Pi's name for the
-// model replaced, and a note without the session or with another form of the time.
+// model replaced, a note without the session or with another form of the time, a name that is cut at another `/` than
+// its first, and a model without usable rates that spoils the cost or holds up the rows beside it.
 it("adds two summaries by two models with their counts, and the price where Pi lists the model", () => {
     const project = ["sorting", "review", "extraction"].map((kind) => ({
         ...row(undefined, 3, [9, 9, 9, 9]),
@@ -65,6 +66,21 @@ it("adds two summaries by two models with their counts, and the price where Pi l
         "0.019500000",
     ]);
     expect(unbookedSummaries(status, "ses-1", [{ type: "usage", ...first }], listed)).toEqual([]);
+    const nested = {
+        since_ms: SINCE,
+        session: [row("openrouter/anthropic/opus", 1, [10, 5, 0, 0])],
+    };
+    const [deep] = unbookedSummaries(nested, "ses-1", [], listed);
+    expect([deep?.provider, deep?.model]).toEqual(["openrouter", "anthropic/opus"]);
+    expect(unbookedSummaries(nested, "ses-1", [{ type: "usage", ...deep }], listed)).toEqual([]);
+    // An extension can list a model with no rates, with one that is no number, or with rates below zero.
+    const below = { input: -3, output: -15, cacheRead: 0, cacheWrite: 0 };
+    for (const cost of [undefined, { ...base, input: Number.NaN }, below]) {
+        const odd = (name: string) =>
+            name === "openai/gpt" ? ({ ...opus, cost } as Model<Api>) : listed(name);
+        const records = unbookedSummaries({ since_ms: SINCE, session }, "ses-1", [], odd);
+        expect(records.map((record) => +record.usage.cost.total.toFixed(9))).toEqual([0.3795, 0]);
+    }
 });
 
 // Rejects a second entry for a row that stands as it was, the whole row where it grew, a count below zero where the file
@@ -115,14 +131,14 @@ it("prices a difference of several calls at the model's base price and one long 
     // One request of 240,000: 240,000 x 6 + 1,000 x 30. Two of 120,000 each: 240,000 x 3 + 1,000 x 15.
     expect(added([row("anthropic/opus", 1, sum)])).toEqual([["anthropic/opus", NOTE, sum, 1.47]]);
     expect(added([row("anthropic/opus", 2, sum)])).toEqual([["anthropic/opus", NOTE, sum, 0.735]]);
-    // The third call alone is behind two that were added in one step, and a call without a report is none.
+    // The third call alone is behind two that were added one by one, and a call without a report is none.
     const third = row("anthropic/opus", 4, [490_000, 1_000, 0, 0], { unreported: 1 });
     const held = [
         entry("anthropic/opus", [120_000, 500, 0, 0]),
         entry("anthropic/opus", [120_000, 500, 0, 0]),
     ];
     expect(added([third], held)).toEqual([["anthropic/opus", NOTE, [250_000, 0, 0, 0], 1.5]]);
-    // With one entry the difference can hold two calls: 370,000 x 3 + 500 x 15.
+    // With one entry the difference can hold two calls, as can one call behind an entry of two: 370,000 x 3 + 500 x 15.
     expect(added([third], held.slice(0, 1))).toEqual([
         ["anthropic/opus", NOTE, [370_000, 500, 0, 0], 1.1175],
     ]);

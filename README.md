@@ -2688,7 +2688,8 @@ that Pi lists for the model; where Pi lists none, the tokens are added and no co
 arrives, to the session that is open in the Pi that made it, also where the message is from another session. Summaries
 are added at the end of the agent's turn and when the session opens, so one that ends after you quit is added when you
 open the session again. What was not yet added when the daemon stops or restarts stays out. So do calls that reported no
-tokens, as a cancelled one, the sorting of memories and hosted reviews, which belong to the project and not to one
+tokens, as a cancelled one, summaries by a model past the eighth of a session or by one whose name looks like a secret
+or is longer than 512 bytes, the sorting of memories and hosted reviews, which belong to the project and not to one
 session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls
 counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
 reported after reading messages for memory. There is no row for a kind with no counted call.

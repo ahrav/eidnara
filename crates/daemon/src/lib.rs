@@ -55563,13 +55563,18 @@ mod tests {
 
     /// A summary that fell back counts in two rows: the chain's first model, whose answer the parser refused, and its
     /// second, whose answer was kept, each with the report of its own run. Fails for a firing that counts each attempt
-    /// under the chain's first model, which gives one row with two calls.
+    /// under the chain's first model, which gives one row with two calls, and for one that counts a run's report in the
+    /// row of the other model.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_summary_that_fell_back_counts_in_the_row_of_each_model_that_was_asked() {
         use crate::history_summarizer_producer::host_tests::TestHost;
+        use host_runtime::model_execution::{backend::BackendRequest, usage::TokenUsage};
 
-        let report = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
-        let host = TestHost::answering(&report, |request| match request.model.as_str() {
+        let first = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+        let second = json!({"input": 43, "output": 19, "cache_read": 7, "cache_write": 3});
+        let reports = [first.clone(), second.clone()].map(|report| TokenUsage::from_wire(&report));
+        let report = move |request: &BackendRequest| reports[usize::from(request.model != "first")];
+        let host = TestHost::reporting(report, |request| match request.model.as_str() {
             "first" => "no summary".to_owned(),
             _ => history_summarizer_output_for_prompt(&request.prompt),
         })
@@ -55598,7 +55603,7 @@ mod tests {
         let wrapup = ask(json!({"method": "session.wrapup", "session_id": "ses", "keep": 5})).await;
         assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
         let shown = ask(json!({"method": "session.status", "session_id": "ses"})).await;
-        let row = |model: &str, refused: u64| {
+        let row = |model: &str, refused: u64, report: &Value| {
             let mut row = json!({"kind": "summary", "model": model, "calls": 1, "unreported": 0, "refused": refused});
             row.as_object_mut()
                 .unwrap()
@@ -55607,7 +55612,7 @@ mod tests {
         };
         assert_eq!(
             shown["model_usage"]["session"],
-            json!([row("test/first", 1), row("test/model", 0)])
+            json!([row("test/first", 1, &first), row("test/model", 0, &second)])
         );
         host.end().await;
     }

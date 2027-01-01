@@ -20,6 +20,7 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { isTokenCount } from "@eidnara/opencode/shared/model-usage";
 import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
+import { withCost } from "./summary-usage";
 
 /**
  * The `rawStopReason`s of a stream's `error` event that are no failure of the model's, as the adapters of
@@ -210,14 +211,16 @@ async function leasedModel(
 
 /**
  * What Pi says a call took that wrote `text`, in the wire's four counts. Its output count has the reasoning in it, and
- * reasoning alone does not tell what was written. An extension's stream can end with a message without counts.
+ * reasoning alone does not tell what was written. An extension's stream can end with a message without counts. The
+ * daemon takes a report whose whole input is positive and an exact integer, so another one is none here either.
  */
 function usageOf(usage: AssistantMessage["usage"] | undefined, text: string) {
     if (!usage || text === "") return undefined;
     const { input, output, cacheRead, cacheWrite } = usage;
     const reasoning = usage.reasoning ?? 0;
-    const isCounted = [input, output, cacheRead, cacheWrite, reasoning].every(isTokenCount);
-    if (!isCounted || output <= reasoning) return undefined;
+    const read = input + cacheRead + cacheWrite;
+    const isCounted = [input, output, cacheRead, cacheWrite, reasoning, read].every(isTokenCount);
+    if (!isCounted || output <= reasoning || read === 0) return undefined;
     return { input, output, cache_read: cacheRead, cache_write: cacheWrite };
 }
 
@@ -235,9 +238,10 @@ function usageOf(usage: AssistantMessage["usage"] | undefined, text: string) {
  * breaks, also behind a cut answer, stalls or is no event stream, a thrown error, and the time limit, which this
  * executor holds from the stream's start. The pump bounds the waits ahead of it.
  *
- * `book` gets what Pi says a call took, with its cost, once for each call that reports its counts to the daemon: also
- * one whose answer was cut at the output cap or was of no use, and none that was cancelled or told no counts. It is
- * Pi's `appendUsage`, which adds the call to the totals of the session that is open, whichever session's message was read.
+ * `book` gets what Pi says a call took, with its cost or else the price that Pi lists for the model, once for each call
+ * that reports its counts to the daemon: also one whose answer was cut at the output cap or was of no use, and none
+ * that was cancelled or told no counts. It leads to Pi's `appendUsage`, which adds the call to the totals of the session
+ * that is open, whichever session's message was read.
  */
 export function piMemoryCaptureExecutor(
     ctx: ExtensionContext,
@@ -317,17 +321,19 @@ export function piMemoryCaptureExecutor(
                       );
             // An extension's stream can go on behind the abort. Ended, it wakes a waiting reader and keeps no later event.
             controller.signal.addEventListener("abort", () => stream.end(), { once: true });
-            // A message of a broken or unfinished stream can carry the counts of its opening.
+            // A message of a broken or unfinished stream can carry the counts of its opening, and a call that is
+            // cancelled by now is neither reported nor added.
             const report = (answer: AssistantMessage | undefined, text: string) => {
+                if (controller.signal.aborted) return;
                 if (answer?.provider !== model.provider || answer.model !== model.id) return;
                 if (!["stop", "length", "toolUse"].includes(answer.stopReason)) return;
                 const usage = usageOf(answer.usage, text);
                 if (!usage) return;
                 reportUsage?.(usage);
-                const spent = { provider: model.provider, model: model.id, usage: answer.usage };
+                const { provider, id } = model;
                 try {
-                    if (Number.isFinite(spent.usage.cost?.total))
-                        book?.({ kind: "eidnara_extraction", ...spent });
+                    const spent = withCost(answer.usage, model);
+                    book?.({ kind: "eidnara_extraction", provider, model: id, usage: spent });
                 } catch {
                     // Pi has replaced the session: its totals take nothing, and the answer stands.
                 }
@@ -359,6 +365,7 @@ export function piMemoryCaptureExecutor(
                 }
                 if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
                 const result = await stream.result();
+                if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
                 if (result.provider !== model.provider || result.model !== model.id)
                     throw new NativeCaptureError("model_failed");
                 report(result, text);

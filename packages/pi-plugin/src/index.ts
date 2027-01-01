@@ -8,7 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { existsSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -18,6 +18,7 @@ import type {
     SessionBeforeCompactEvent,
     SessionEntry,
     SessionMessageEntry,
+    UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import {
     contextResearcherOffText,
@@ -2284,7 +2285,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const drain = createMemoryCaptureDrain(
             captureClient,
             async (...asked) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx, bookUsage)(...asked);
+                const answer = await piMemoryCaptureExecutor(latest.ctx, (record) =>
+                    bookUsage(latest.ctx.sessionManager, record),
+                )(...asked);
                 obstacle = undefined;
                 return answer;
             },
@@ -2437,7 +2440,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const timer = setTimeout(() => {
                 drain();
                 // What a summary took that ended while no Pi had the session open is added with the first look.
-                if (at === 0) void bookSummaries(ctx);
+                if (at === 0) void bookSummaries(ctx, true);
             }, delay);
             timer.unref?.();
             openingDrains.push(timer);
@@ -2607,7 +2610,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
     let stopWait: { began: number; ended: number } | undefined;
     /** Waits for `checkpoint`, once the run is stopped for `endWait.forMs` at most. The checkpoint goes on by itself. */
-    async function untilOverdue(checkpoint: Promise<void>, run?: AbortSignal): Promise<void> {
+    async function untilOverdue(checkpoint: Promise<unknown>, run?: AbortSignal): Promise<void> {
         const wait = { began: 0, ended: 0 };
         const overdue = Promise.withResolvers<void>();
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -2627,18 +2630,61 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
 
-    /** Pi's door for what a call took that its own messages do not carry. A host without it, as a Pi before 1.8, gets nothing added. */
-    const bookUsage = typeof pi.appendUsage === "function" ? pi.appendUsage.bind(pi) : undefined;
+    /**
+     * Whether the session's file ends in the last entry that `manager` holds, as a whole line. The look reads the file's
+     * end alone: that entry's length as Pi writes it, and 64 KiB more for the start of its line.
+     */
+    function endsInOwnEntry(manager: ExtensionContext["sessionManager"], file: string): boolean {
+        const own = manager.getEntries().at(-1);
+        let fd: number | undefined;
+        try {
+            fd = openSync(file, "r");
+            const { size } = fstatSync(fd);
+            const span = Buffer.byteLength(JSON.stringify(own)) + 65_536;
+            const tail = Buffer.alloc(Math.min(size, span));
+            readSync(fd, tail, 0, tail.length, size - tail.length);
+            const lines = tail.toString("utf8").split("\n");
+            return lines.pop() === "" && JSON.parse(lines.pop() ?? "").id === own?.id;
+        } catch {
+            return false;
+        } finally {
+            if (fd !== undefined) closeSync(fd);
+        }
+    }
+    /**
+     * Adds to Pi's totals what a call took that its own messages do not carry, by Pi's door for it. A host without the
+     * door, as a Pi before 1.8, gets nothing. Nor does a session that has an answer, and so a file, where the file does
+     * not end in the last entry that this Pi holds. Either the file is gone, and Pi's append would make it anew with
+     * the entry alone; or another Pi has written behind this one, whose entry at its older leaf would be where a resume
+     * goes on; or the last line was cut, and the entry would join it. A file that changes between this look and Pi's
+     * append is not seen.
+     */
+    function bookUsage(manager: ExtensionContext["sessionManager"], record: UsageRecord): void {
+        const file = manager.getSessionFile?.();
+        const isAnswer = (entry: SessionEntry) =>
+            entry.type === "message" && entry.message.role === "assistant";
+        const isWritten = file !== undefined && manager.getEntries().some(isAnswer);
+        if (isWritten && !endsInOwnEntry(manager, file)) return;
+        if (typeof pi.appendUsage === "function") pi.appendUsage(record);
+    }
     /**
      * Adds to Pi's totals what the daemon's summaries of the session took, by {@link unbookedSummaries}, where Eidnara
-     * folds here. It asks the daemon once and never rejects: a daemon that does not answer in time is asked at the next
-     * turn's end or opening. The session's file on disk is the record, since another Pi can have the session open, and
-     * it is read only where the entries in memory lack something. Read and append follow with no wait between them.
+     * folds here; an opening asks for a session that has a file alone, since one without has no summary yet. It asks the
+     * daemon once and never rejects: a daemon that does not answer in time is asked at the next turn's end or opening.
+     * The session's file on disk is the record, since another Pi can have the session open. It is read only where the
+     * entries in memory lack something, and where it is within the reader's bound: past it memory decides, which a
+     * second Pi on such a file can add to twice. What another Pi has added shows in this one's totals when the session
+     * opens again. The read waits in the session's lane, as {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow
+     * with no wait between them.
      */
-    async function bookSummaries(ctx: ExtensionContext): Promise<void> {
+    async function bookSummaries(ctx: ExtensionContext, isOpening = false): Promise<void> {
         const sessionId = readableSessionId(ctx);
         try {
-            if (!bookUsage || !sessionId || isEnding || !foldsIn(ctx)) return;
+            const manager = ctx.sessionManager;
+            const named = manager.getSessionFile?.();
+            const file = named !== undefined && existsSync(named) ? named : undefined;
+            if (typeof pi.appendUsage !== "function" || !sessionId || isEnding) return;
+            if (!foldsIn(ctx) || (isOpening && !file)) return;
             const { model_usage: usage } = await callDaemonSession(
                 daemonSessionDeps,
                 // A turn that the user stopped has taken its summaries as well.
@@ -2647,13 +2693,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 { method: "session.status", session_id: sessionId },
                 FLUSH_STATUS_TIMEOUT_MS,
             );
-            const manager = ctx.sessionManager;
+            // The daemon runs a `google-antigravity` name under Pi's `google`, and an `openai` one under its Codex login first.
             const lacking = (held: readonly unknown[]) =>
-                unbookedSummaries(usage, sessionId, held, (model) => listedModels(ctx, model)[0]);
-            if (lacking(manager.getEntries()).length === 0) return;
-            const file = manager.getSessionFile?.();
-            const onDisk = file && existsSync(file) ? [...parentEntries(file)] : undefined;
-            for (const record of lacking(onDisk ?? manager.getEntries())) bookUsage(record);
+                unbookedSummaries(usage, sessionId, held, (model) =>
+                    listedModels(ctx, piModelRefToCanonical(model)).at(0),
+                );
+            let records = lacking(manager.getEntries());
+            if (records.length > 0 && file && statSync(file).size <= MAX_PARENT_BYTES)
+                records = lacking([...parentEntries(file)]);
+            for (const record of records) bookUsage(manager, record);
         } catch (error) {
             warnFailed(sessionId, "summaries not added to Pi's totals:", error);
         }
@@ -2677,10 +2725,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // While no daemon serves the session its status would take the call's whole time, so the next end asks.
         const isServed = moduleClient.hasSessionRoute?.(ended) !== false;
         const turnsEnd = Promise.all([checkpointTurn(ended, ctx), isServed && bookSummaries(ctx)]);
-        await untilOverdue(
-            turnsEnd.then(() => undefined),
-            ctx.signal,
-        );
+        await untilOverdue(turnsEnd, ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.
         const last = (event as { messages?: unknown[] }).messages?.at(-1);
