@@ -84,8 +84,11 @@ function isTaskRoutingCaller(agentId: string, config: Record<string, unknown>): 
     return agentId === "build" || agentId === "plan";
 }
 
+/** OpenCode reads a key as a pattern, so another one with a wildcard can give the tool, and is taken for one that does. */
 function isWithoutTask(permission: unknown): boolean {
-    return isPermissionMap(permission) && (permission.task ?? permission["*"]) === "deny";
+    if (!isPermissionMap(permission)) return false;
+    if (Object.keys(permission).some((key) => key !== "*" && /[*?]/.test(key))) return false;
+    return (permission.task ?? permission["*"]) === "deny";
 }
 
 /** A top-level `permission.task` rule suppresses the Task tool's default deny for ordinary subagents. */

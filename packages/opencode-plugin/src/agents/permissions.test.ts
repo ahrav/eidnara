@@ -129,6 +129,7 @@ describe("denyTaskRoutingToCallerAgents on a primary agent that is denied every 
     it.each([
         [{ task: "allow" }, { "*": "deny", task: { "*": "allow", ...own } }],
         [{ "*": "allow" }, { "*": "allow", task: own }],
+        [{ "t*": "allow" }, { "*": "deny", "t*": "allow", task: own }],
     ])("keeps the internal agent that the user gave that tool from starting itself: %j", (given, expected) => {
         expect(routed("context-researcher", given)).toEqual(expected);
     });
