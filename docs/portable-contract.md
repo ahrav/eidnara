@@ -184,7 +184,11 @@ client's clock and not the provider's budget, and a client that needs its whole 
 time. A provider that can tell how long a line waited may answer it `unavailable` with no work where it waited
 longer than its deadline and the client's grace: a client that keeps the client rules has given that line up. The
 provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
-suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
+suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. One
+case differs: where the provider's process did not run for a time that ends at that read, as a process that a signal
+stopped, it may count the wait of the first line that it then reads from the start of that time, since the line can
+have stood in its input from then on. A line that was written only at that time's end is then answered `unavailable`
+though its client had not given it up, and the client sends it again. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
 move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
 
@@ -1968,6 +1972,11 @@ says so.
   candidates that hold equally many, the one whose key is lower in byte order. Under version 1 the order of the
   request's `sources` and `candidates` plays no part.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
+- The first line that the gateway reads at the end of a time of more than 250 ms in which its process did not run, as
+  one that a signal stopped or that was frozen with its container, counts its wait from the start of that time, so the
+  gateway sheds it where that time was longer than the line's deadline and 250 ms. A `retire` of `host_references`
+  that such a gateway would have taken up behind its client's cutoff therefore takes no later hand-in out. A second
+  line that stood in the input through that time is taken up as before.
 - A Find of `host_references` that searched a term reports `stale`, with `complete` as with `partial`. It counts toward
   the scan bound each reference whose key, revision or fields hold a term, the newest hand-in first, and where it meets
   one past the bound it sets the gap `scan_bound` and vouches for no cut. For this source the two replace what the

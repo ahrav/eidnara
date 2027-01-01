@@ -124,7 +124,9 @@ pub async fn serve<D: Daemon>(
 /// are dated by its line's arrival. A Find, a Read, a
 /// `write` or a `capture` that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
-/// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
+/// is no later than the arrival, so it has given that line up. An arrival that an [`Ingress`] dated to the start of a
+/// stop of this process can be earlier than the handoff: such a line is shed too, and its client sends it again. A shed
+/// line is decoded and checked as every line is,
 /// so a malformed one, and one that the binding or the form alone denies, answers as it would; it then reads no record,
 /// calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A shed `write` therefore asks nothing of the memory switch or of
@@ -233,6 +235,15 @@ const INGRESS_BYTES: usize = 1 << 20;
 /// process's clock, which is the gateway's unless a test replaced it. On Linux that clock leaves out time the host
 /// spent suspended, so a suspension counts toward no line's wait and errs toward working the line.
 ///
+/// A line that the thread reads at the end of a time in which this process did not run, as one stopped by a signal
+/// or frozen with its container, is stamped with that time's start, which a second thread's beats tell, as `Pulse`
+/// states: the line can have stood in the input since then, and its client counts its wait from the handoff. So a
+/// line that a stopped gateway would take up behind its client's cutoff is shed as one that waited inside the gateway
+/// is, and a `retire` that the host has settled elsewhere meanwhile takes no later hand-in out. The first line read
+/// at a stop's end alone is stamped so: one that was written only at that end is then shed where the stop was longer
+/// than its deadline and the grace, its client is answered `unavailable` at once, and the line that it sends again is
+/// stamped at its read. A second line that stood in the input through the stop is stamped at its read too.
+///
 /// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line with no other line that
 /// counts bytes, and one line more that it has read and waits to hand over, which it copies only once the byte bound
 /// has room for it; while they are held it reads no further, so the input's writer waits. A line still in the input
@@ -254,8 +265,29 @@ pub struct Ingress {
 }
 
 impl Ingress {
-    /// Starts the thread that reads `input`; an error is the thread's failure to start.
-    pub fn start(mut input: impl BufRead + Send + 'static) -> io::Result<Self> {
+    /// Starts the thread that reads `input` and the thread whose beats tell a stop of this process; an error is the
+    /// failure of either to start.
+    pub fn start(input: impl BufRead + Send + 'static) -> io::Result<Self> {
+        let pulse = Arc::new(Mutex::new(Pulse::at(Instant::now())));
+        let ingress = Self::reading(input, Arc::clone(&pulse))?;
+        std::thread::Builder::new()
+            .name("gateway-pulse".to_owned())
+            .spawn(move || {
+                // The reading thread holds the other handle: the beats end with it.
+                while Arc::strong_count(&pulse) > 1 {
+                    std::thread::sleep(BEAT);
+                    let mut pulse = pulse.lock().unwrap_or_else(PoisonError::into_inner);
+                    pulse.beat(Instant::now());
+                }
+            })?;
+        Ok(ingress)
+    }
+
+    /// Starts the thread that reads `input` and dates each line by `pulse`, which the caller beats.
+    fn reading(
+        mut input: impl BufRead + Send + 'static,
+        pulse: Arc<Mutex<Pulse>>,
+    ) -> io::Result<Self> {
         let (lines, arrivals) = sync_channel(INGRESS_LINES);
         let room = Arc::new(Room::default());
         let shared = Arc::clone(&room);
@@ -263,6 +295,8 @@ impl Ingress {
             .name("gateway-ingress".to_owned())
             .spawn(move || {
                 let mut buffer = Vec::new();
+                // The start of the stop that the thread dated a line to last.
+                let mut dated = None;
                 loop {
                     let read = match next_line(&mut input, &mut buffer) {
                         Ok(Some(read)) => read,
@@ -272,7 +306,15 @@ impl Ingress {
                             return;
                         }
                     };
-                    let at = Instant::now();
+                    // One stop dates one line, the first that is read at its end: a line behind it is dated at its
+                    // read, so a client that is answered `unavailable` for the first and sends it again at once is
+                    // served.
+                    let now = Instant::now();
+                    let stop = (pulse.lock().unwrap_or_else(PoisonError::into_inner))
+                        .stop_at(now)
+                        .filter(|since| dated != Some(*since));
+                    dated = stop.or(dated);
+                    let at = stop.unwrap_or(now);
                     #[cfg(test)]
                     shared
                         .stamped
@@ -329,6 +371,48 @@ struct Room {
     freed: Condvar,
     #[cfg(test)]
     stamped: std::sync::atomic::AtomicUsize,
+}
+
+/// The time between two beats of an [`Ingress`]'s pulse.
+const BEAT: Duration = Duration::from_millis(50);
+
+/// The longest time between two beats in which the process still counts as running: the client's grace, below which
+/// no stop carries a line past its deadline and the grace by itself.
+const STOPPED: Duration = Duration::from_millis(250);
+const _: () = assert!(CLIENT_GRACE_MS == 250);
+
+/// When the process of an [`Ingress`] was last seen to run, by beats [`BEAT`] apart, and the latest time in which it
+/// did not: a time between two beats that is longer than [`STOPPED`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Pulse {
+    beat: Instant,
+    /// The first and the last instant of the latest stop.
+    stop: Option<(Instant, Instant)>,
+}
+
+impl Pulse {
+    fn at(beat: Instant) -> Self {
+        Self { beat, stop: None }
+    }
+
+    /// Records a beat at `now`, and the stop that it ends where the beat before it is longer ago than [`STOPPED`].
+    fn beat(&mut self, now: Instant) {
+        if now.saturating_duration_since(self.beat) > STOPPED {
+            self.stop = Some((self.beat, now));
+        }
+        self.beat = now;
+    }
+
+    /// The start of the stop that a line read at `now` ends, where there is one: the line is read ahead of the beat
+    /// that ends the stop, or within [`BEAT`] behind it. Such a line can have stood in the input since the stop began.
+    fn stop_at(&self, now: Instant) -> Option<Instant> {
+        if now.saturating_duration_since(self.beat) > STOPPED {
+            return Some(self.beat);
+        }
+        self.stop
+            .filter(|(_, until)| now.saturating_duration_since(*until) <= BEAT)
+            .map(|(since, _)| since)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -670,15 +754,15 @@ mod tests {
     use std::future::Future;
     use std::io::{self, BufReader, BufWriter, Read, Write};
     use std::pin::pin;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::task::{Context, Poll, Waker};
     use std::time::{Duration, Instant};
 
     use portable_contract::{CLIENT_GRACE_MS, MAX_LINE_BYTES};
     use serde_json::{Value, json};
 
-    use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
+    use super::{Arrival, Ingress, Line, Pulse, Served, next_line, serve, serve_arrivals};
     use crate::{Gateway, GatewayConfig};
 
     /// The lines `next_line` reads from `input` through a buffer of 4,096 bytes, each as its length and whether it
@@ -789,6 +873,47 @@ mod tests {
         assert_eq!(arrivals.len(), 1024);
         assert!(arrivals[..256].iter().all(|arrival| arrival.at <= taken));
         assert_eq!(read.load(Ordering::SeqCst), 1024 * 4113);
+    }
+
+    /// A line that the thread reads behind a time with no beat arrived when that time began: here the pulse beat last
+    /// two seconds ago and no thread beats it, as in a process that was stopped for those two seconds and reads the
+    /// lines that stood in its input as it runs again. A stamp of the read's own instant, which held before the pulse,
+    /// would be two seconds later, and the gateway would work a line that its client gave up. The second line is
+    /// stamped at its read: a stop that dated every line read at its end would shed a line sent again at once.
+    #[test]
+    fn the_first_line_read_behind_a_time_with_no_beat_arrived_at_the_last_beat() {
+        let started = Instant::now();
+        let last_beat =
+            (started.checked_sub(Duration::from_secs(2))).expect("the clock is two seconds old");
+        let pulse = Arc::new(Mutex::new(Pulse::at(last_beat)));
+        let input = std::io::Cursor::new(b"waited\nsent again\n".to_vec());
+        let arrivals = drained(Ingress::reading(input, pulse).unwrap());
+        assert_eq!(arrivals.len(), 2);
+        assert_eq!(arrivals[0].at, last_beat);
+        assert!(arrivals[1].at >= started);
+    }
+
+    /// The instants are worked by hand, in milliseconds from `origin`. Beats 50 ms apart name no stop. Behind 1,300 ms
+    /// with no beat, a line read ahead of the next beat, or within one beat behind it, ends the stop that began with
+    /// the beat at 50 ms; a line read later than that ends none. A time of exactly 250 ms between two beats is no
+    /// stop. A pulse that took the later beat for the stop's start, or that kept a stop for every later line, fails
+    /// here.
+    #[test]
+    fn a_pulse_names_the_stop_that_a_read_ends_by_its_start() {
+        let origin = Instant::now();
+        let ms = |millis| origin + Duration::from_millis(millis);
+        let mut pulse = Pulse::at(ms(0));
+        pulse.beat(ms(50));
+        assert_eq!(pulse.stop_at(ms(60)), None);
+        assert_eq!(pulse.stop_at(ms(1350)), Some(ms(50)));
+        pulse.beat(ms(1350));
+        assert_eq!(pulse.stop_at(ms(1351)), Some(ms(50)));
+        assert_eq!(pulse.stop_at(ms(1400)), Some(ms(50)));
+        assert_eq!(pulse.stop_at(ms(1401)), None);
+        pulse.beat(ms(1401));
+        assert_eq!(pulse.stop_at(ms(1651)), None);
+        pulse.beat(ms(1651));
+        assert_eq!(pulse.stop_at(ms(1652)), None);
     }
 
     /// The line bound applies to empty lines.
