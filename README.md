@@ -135,9 +135,10 @@ sessions, and a long session keeps working inside its context window where the h
   under a title that says that sending failed, and puts the command back into the input if nothing was typed there
   since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
   and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
-  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
-  exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
-  `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
+  returns no text when it succeeds: it sends your prompt with what a second model found in the project's memory behind
+  it, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure, and where it would have to
+  ask which of two harnesses you mean: add `--harness opencode` or `--harness pi`. `/eidnara-recomp`, which had the
+  summaries of a session written anew, is off for now: it could take
   the early part of a long session away from the model. It says so and changes nothing. `/eidnara-wrapup` has Eidnara
   summarize the older part of the session now, with effect from your next message, and leaves at least the newest 20
   messages as they are; a number behind it says another number to leave at least. It runs in a session of your own and
@@ -1969,8 +1970,9 @@ Pi removes its own file of a session that you delete and tells no extension of i
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
 messages that still wait read for memory before you type. A Pi that opens with an interface in the project of a
 deleted session that `/eidnara-forget` can show does not, until you have sent a message behind its notice: it says
-that Pi has no file of a session any more, reads nothing that waits, and reads it with that message, so the command
-typed first takes the waiting messages too. If nothing of them is to be kept at any opening, set `memory.auto_capture`
+that Pi has no file of a session any more, reads nothing that waits, and reads what waits under your name, or under none
+where you have none, with that message, so the command typed first takes the waiting messages too, but for what waits
+under another `principal`. If nothing of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
@@ -1980,13 +1982,17 @@ Pi that still has the session open, and open another session of the same project
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
 
-- What it lists: each session of this project whose file is gone from every place where Eidnara has seen it. A file that
-  you moved looks the same as one that you deleted, and so does one on a disk that is not mounted. So look at the names.
-  The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
-  before you delete it: it shows the file.
+- What it lists: each session of this project that you worked in under the name you have now, or under none, whose file
+  is gone from every place where Eidnara has seen it under such a name, with no file of its id left that another name
+  used in another project. With no `principal` set, it lists those of every name. A file that you moved looks the same
+  as one that you deleted, and so does one on a disk that is not mounted. So look at the names. The name of Pi's file
+  begins with the time, in UTC, when the session began. To be sure, type `/session` in the session before you delete
+  it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
-  for memory goes as well, and no memory comes of it. One that was read already, as when you opened Pi, can be a memory by
+  for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
+  Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name, or
+  the yes was given under none, the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
@@ -1999,14 +2005,16 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   least 30 days, in a note of the delete that holds no text. [Erasing one
   memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by `/fork` or
   `/clone` has the messages up to that point as its own: delete it in the same way.
-- What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
+- What it leaves out: a session that you used in two projects, and it says how many those are; with a `principal` set,
+  one that another name noted in this project too, unless yours noted it as well; one whose folder is
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
   before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
   command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
   An opening tells of none of these, and reads what waits.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
   data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there,
-  and reads what waits.
+  and reads what waits. It deletes and lists nothing either where your user file could not be read when Pi started:
+  correct it and type `/reload`.
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
@@ -2564,7 +2572,10 @@ and no new summary is made, as with `compaction.enabled`. The session keeps the 
 names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
-models that `context_researcher` names. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
+models that `context_researcher` names. In OpenCode, where your settings have that block without a `model`, it goes
+to OpenCode's default model first. The answer is added to your message for the agent, under a line that says you did not
+type it. In OpenCode's terminal you do not see it. It can hold memories that the memory block leaves out, such as a
+stale rule. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
 
 `memory.auto_capture` takes what you type as your words. In OpenCode it leaves out text that another plugin marks as
 its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
@@ -2680,7 +2691,7 @@ session. Where OpenCode's entry for the model also states a limit on the input a
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
-| `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
+| `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names, or in OpenCode first its default model where that block has no `model` |
 
 The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
 available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
