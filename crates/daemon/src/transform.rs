@@ -5144,7 +5144,11 @@ fn apply_once(
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
         req.terse_text_compression_enabled && !req.is_subagent;
-    if (tagging_active || terse_text_compression_tagging_requested)
+    // OpenCode's own configuration can take the tool from the user's session. Its rows are still minted, so that the
+    // message typed last is carried behind a summary that ends past it; no tag is rendered without `tagging_active`.
+    let opencode_mints = serializer_profile == Some(SerializerProfile::OpencodeAiSdk)
+        && !(req.is_subagent || req.tool_present);
+    if (tagging_active || terse_text_compression_tagging_requested || opencode_mints)
         && !loaded.core.reconcile_pending
         && (loaded.meta.pending_rewrite.is_none() || clear_pending_rewrite_on_present)
     {
@@ -5156,7 +5160,8 @@ fn apply_once(
             tag_rows: &tag_rows,
             temporal_rows: &mut temporal_marks,
             overlay_frontier,
-            tag_mint_enabled: tagging_active || terse_text_compression_tagging_requested,
+            // Each way into this block mints.
+            tag_mint_enabled: true,
             temporal_enabled: temporal_active,
             mutation_exempt_mid,
             lineage_anchor_mid,
@@ -16418,6 +16423,38 @@ pub(crate) mod tests {
         assert_eq!(tail_bytes(&replay, "image-user"), "");
     }
 
+    /// OpenCode's rows are minted without the tool as well, so an answered image has its tag number there and stays as
+    /// long as with the tool. Rejects a build whose rows change nothing for the image, and one that mints them for Pi,
+    /// where the image leaves at the bust as before.
+    #[test]
+    fn an_answered_image_stays_in_opencode_without_the_tool_as_with_it() {
+        let is_stripped = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let media = wire::MediaBlock {
+                kind: wire::MediaKind::Image,
+                media_type: "image/png".to_string(),
+                filename: None,
+                source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+            };
+            let mut image = wire_item("user", "image-user", 1, &["Look."]);
+            let picture = WireBlock::bare(wire::BlockKind::Media(media));
+            image.ck.content_mut().push(picture);
+            let answer = wire_item("assistant", "image-answer", 2, &["processed"]);
+            let mut request = req("image", "cfg0", vec![image, answer]);
+            request.provider_id = Some("anthropic".to_string());
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            run(&store, &request, &spine());
+            let units = store.load("image").unwrap().core.frozen_units;
+            (units.iter()).any(|unit| unit.key == "strip:processed_image:image-user")
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        assert!(!is_stripped(opencode, true));
+        assert!(!is_stripped(opencode, false));
+        assert!(is_stripped(SerializerProfile::Pi, false));
+    }
+
     /// On ACTIVE passes, the overlay strips imitation prefixes at every assistant-text line start but preserves mid-prose references; on false passes, ingress bytes remain unchanged.
     #[test]
     fn assistant_tag_imitation_prefixes_strip_on_active_passes_only() {
@@ -24615,6 +24652,8 @@ pub(crate) mod tests {
         request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
         request.provider_id = Some("anthropic".to_string());
         request.clear_reasoning_age = 5;
+        // A subagent's: the user's own session has rows in OpenCode without the tool as well.
+        request.is_subagent = true;
 
         let first = transform(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0)).unwrap();
         assert_eq!(
@@ -30043,7 +30082,7 @@ pub(crate) mod tests {
     }
 
     /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
-    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, Pi stores no such row.
     /// This reads those rows and no other table.
     #[test]
     fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
@@ -30061,7 +30100,8 @@ pub(crate) mod tests {
                     .iter()
                     .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
                     .collect();
-                let expected: &[_] = match tool_present {
+                let is_stored = tool_present || profile == SerializerProfile::OpencodeAiSdk;
+                let expected: &[_] = match is_stored {
                     true => &[("m1#0", typed.as_bytes())],
                     false => &[],
                 };
@@ -30203,11 +30243,9 @@ pub(crate) mod tests {
                 .unwrap()
                 .contains("§1§")
         );
-        assert!(
-            s.load_tags_for_session("opencode-inactive")
-                .unwrap()
-                .is_empty()
-        );
+        // The row is minted for what is carried behind a summary, and no tag is rendered of it.
+        let rows = s.load_tags_for_session("opencode-inactive").unwrap();
+        assert_eq!(rows.len(), 1);
     }
 
     #[test]
@@ -30232,10 +30270,10 @@ pub(crate) mod tests {
             let transitioned_config = s.load(session).unwrap().meta.last_render_config;
             assert_eq!(transition.action, "HARD", "{session}");
             assert_eq!(tail_bytes(&transition, "m1"), "hello", "{session}");
-            assert!(
-                s.load_tags_for_session(session).unwrap().is_empty(),
-                "{session}"
-            );
+            // OpenCode has minted the row without the tool, and renders no tag of it in this pass.
+            let minted = usize::from(session == "opencode-flip");
+            let rows = s.load_tags_for_session(session).unwrap();
+            assert_eq!(rows.len(), minted, "{session}");
             assert_ne!(transitioned_config, before_config, "{session}");
             assert!(transitioned_config.contains("tfe:4:tfe3"), "{session}");
 

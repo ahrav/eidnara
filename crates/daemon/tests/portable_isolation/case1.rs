@@ -476,6 +476,8 @@ async fn deleted_session(table: &mut Table) {
     // The places of a scan where the words themselves stand, and no digest of them.
     let words = |found: Vec<String>| -> Vec<String> {
         let found = found.into_iter();
+        // The pair is one store, its file and its log: SQLite moves a page from the log into the file.
+        let found = found.map(|place| place.replace("store.db-wal", "store.db"));
         found.filter(|place| place.ends_with(": value")).collect()
     };
     let ahead = words(assert_found(UNCITED));

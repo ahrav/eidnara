@@ -212,7 +212,7 @@ sessions, and a long session keeps working inside its context window where the h
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
   a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the
   text of a command or a template that you send in a session at a terminal, and in Pi the prompt of a run without a
-  terminal. Where the agent has no `eidnara_reduce`, they stay only until a summary ends behind that message. The output
+  terminal. Where the agent has no `eidnara_reduce` in Pi, they stay only until a summary ends behind that message. The output
   of a step in which the model wrote nothing but reasoning and tool calls stays until a summary covers it, whoever asks
   for the drop, since a provider can refuse reasoning that stands alone. With a model that reasons, that can be most of
   the output.
@@ -227,7 +227,7 @@ sessions, and a long session keeps working inside its context window where the h
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
-  `§12§`, into the request. It still makes its own cuts of old tool output. With a model of provider `anthropic` it
+  `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it
   then also takes a large image of yours out of the request once the model has answered it, at the next rewrite of
   the request's front, where with the tool such an image stays far longer. In OpenCode turn the tool off in its own
   configuration (`"tools": { "eidnara_reduce": false }`), which a `permission` of yours that allows every tool undoes:

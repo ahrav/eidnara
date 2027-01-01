@@ -745,7 +745,8 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     for (has_reduce, loses_a_text) in [(true, false), (true, true), (false, false)] {
         let session = Session {
             has_reduce,
-            ..Session::new(SerializerProfile::OpencodeAiSdk)
+            // OpenCode mints the rows without the tool as well, so the row without them is Pi's.
+            ..Session::new(NATIVE[usize::from(!has_reduce)])
         };
         session.pass(&messages);
         if loses_a_text {
@@ -799,6 +800,63 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     session.pass(&messages);
     session.summarize(&messages[2]);
     assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+}
+
+/// The rows of the typed message, and the answer of the pass that renders a summary which ends past it with the answer
+/// of the next pass.
+fn behind_a_summary(
+    profile: SerializerProfile,
+    has_reduce: bool,
+    is_subagent: bool,
+) -> (Vec<String>, [TransformResponse; 2]) {
+    let session = Session {
+        has_reduce,
+        ..Session::new(profile)
+    };
+    let mut messages = window(WORDS);
+    messages.extend(step(6));
+    let pass = || {
+        let mut request = session.request(&messages);
+        request.is_subagent = is_subagent;
+        session.serve(&request)
+    };
+    pass();
+    session.summarize(&messages[4]);
+    let answers = [pass(), pass()];
+    (session.stored_texts("u3"), answers)
+}
+
+/// OpenCode's own configuration can take the tool from the user's session, and its plugin then reports it absent. The
+/// rows are minted there as with the tool, so the words are carried, and no tag is rendered. Rejects a build that mints
+/// no rows in OpenCode without the tool, one that renders a tag there, and one that mints them for Pi or for a
+/// subagent, whose answers stay as they were.
+#[test]
+fn opencode_carries_the_words_where_its_configuration_took_the_tool() {
+    let opencode = SerializerProfile::OpencodeAiSdk;
+    let (with_the_tool, tagged) = behind_a_summary(opencode, true, false);
+    assert!(json_of(tagged[0].messages()).contains('\u{a7}'));
+    let (rows, answers) = behind_a_summary(opencode, false, false);
+    assert_eq!(rows, [WORDS]);
+    assert_eq!(
+        rows, with_the_tool,
+        "the store holds what it holds with the tool"
+    );
+    for answer in &answers {
+        assert_eq!(place_of(answer, WORDS), Some(2));
+        assert!(answer.messages()[2].meta.synthetic);
+        assert!(!json_of(answer.messages()).contains('\u{a7}'));
+    }
+    // Pi and a subagent stay as they were, with no rows: Pi's words go under the summary, and a subagent's window is
+    // served as it came, with the message that the harness sent.
+    for (profile, is_subagent) in [(SerializerProfile::Pi, false), (opencode, true)] {
+        let (rows, answers) = behind_a_summary(profile, false, is_subagent);
+        assert_eq!(rows, [""; 0], "{profile:?} {is_subagent}");
+        for answer in &answers {
+            let own = place_of(answer, WORDS).map(|place| &answer.messages()[place].meta);
+            let sent = own.and_then(|meta| meta.harness_id.as_deref());
+            assert_eq!(sent, is_subagent.then_some("u3"), "{profile:?}");
+        }
+    }
 }
 
 /// The first text tells that the second one is a secret. Rejects texts that are masked each by itself alone.
