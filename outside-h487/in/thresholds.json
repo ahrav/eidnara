@@ -1,0 +1,2 @@
+{"quality": {"eidnara_answers": {"score":"correctness","means":"eidnara","age":"fresh","direction":"at_least","value":{"numerator":1,"denominator":2}}, "eidnara_stale": {"score":"stale_answers","means":"eidnara","age":"aged","direction":"at_most","value":{"numerator":0,"denominator":1}}},
+ "cost": {"eidnara_tokens_beside_none": {"score":"tokens","means":"eidnara","age":"fresh","against":"none","direction":"at_most","value":{"numerator":100000,"denominator":1}}}}

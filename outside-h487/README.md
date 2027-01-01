@@ -1,0 +1,21 @@
+# Outside seat h487 (use, usability; statement O6.2)
+
+This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h487-usability`, and on no branch that
+a ticket lands. It holds the programs that the seat wrote in a person's place, and the small records of its runs
+on the default branch at `103c6626f2` (host x86_64, 31 December 2026 to 1 January 2027, UTC).
+
+- `prog/pair-files.ts`: a workflow file and its labels file by `buildPair` and `splitPair`, which no command writes.
+- `prog/make-files.ts`: an invented pair of 8 tasks whose misses lie at stages that the seat knows, with the file of
+  fixed inputs and the truth for the scripted model. A fourth argument adds statements to the aged project.
+- `prog/run-compare.ts`, `prog/run-ab.ts`: `eval:compare` and `eval:ab` by the scripts' own `main`, with the
+  repository's scripted model in the provider's place.
+- `prog/guess-loop.sh`: the trial started again behind each refusal of `permissions.tools`.
+- `prog/misses.sh`: the labels held against a run's records, one line a miss with its task and its stage.
+- `in/`: the files of run r1. Run r2 took `make-files.ts <checkout> <dir> full 260`.
+- `r1/`, `r2/`: the report and the scores as the tip wrote them, the run's log, the records (`records.tar.gz`, with
+  `work.json` and `results/`), `misses.tsv`, and the report and the scores of the prototype in the first commit of
+  this branch (`report-prototype.md`, `scores-prototype.json`).
+- `ab1/`: the report and the log of the `eval:ab` run, and what `--help` and `--plan` printed.
+- `refusals/`: the four starts that ended at a refusal of the tools.
+
+The findings went to the lead as requests `OUTSIDE-use-*`.

@@ -1,0 +1,163 @@
+23:43:20
+h487: 16 probes and 12 fact turns told to the scripted model
+arms run unsandboxed: agents can read other arms and the answer key
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 322 modules in 47ms
+
+  index.js                              2.92 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 689 modules in 57ms
+
+  index.js                              0.52 MB  (entry point)
+  index-wa4c2nge.js                     2.47 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.42 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+[pi-off] started
+[oc-off] started
+[pi-off] session 0 open (01a2ce7c-af2c-75d3-8a82-4b857abf87a1)
+[pi-off] turn 0:0 100ms rss=129MB host=0MB
+[pi-on] started
+[pi-off] probe 0:23 recent_control -> correct (12ms) 75419
+[oc-on] started
+[pi-on] session 0 open (01a2ce7c-b1f3-76a6-9fe9-64d8a355e97e)
+[pi-off] session 0 closed disk={"harness":127143,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-on] turn 0:0 212ms rss=188MB host=86MB
+[pi-off] session 1 open (01a2ce7c-b542-76c8-80df-72c2a53adc37)
+[pi-off] turn 1:0 85ms rss=130MB host=0MB
+[pi-off] probe 1:23 recent_control -> correct (9ms) ochre-tapir-11
+[pi-off] session 1 closed disk={"harness":259452,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] session 2 open (01a2ce7c-ba57-7599-8c9f-dc98980b7781)
+[pi-off] probe 2:0 multi_hop -> abstained (76ms) UNKNOWN
+[pi-off] turn 2:0 76ms rss=129MB host=0MB
+[pi-on] probe 0:23 recent_control -> correct (50ms) 75419
+[oc-off] session 0 open (ses_d31834384ffejoijma1ThDApf9)
+[pi-off] probe 2:1 abstain -> correct (8ms) UNKNOWN
+[pi-on] session 0 closed disk={"harness":139688,"eidnara":10806076,"closures":359571483,"keyedLog":0}
+[pi-off] probe 2:2 update -> abstained (8ms) UNKNOWN
+[oc-on] session 0 open (ses_d318340bdffekkGSIxxw6cEz47)
+[pi-on] session 1 open (01a2ce7c-be77-729c-bd4c-551bbd647bd5)
+[pi-on] turn 1:0 182ms rss=187MB host=93MB
+[pi-off] probe 2:3 tool_detail -> abstained (17ms) UNKNOWN
+[oc-off] turn 0:0 1213ms rss=767MB host=0MB
+[pi-off] probe 2:4 repo_fact -> abstained (6ms) UNKNOWN
+[oc-on] turn 0:0 1388ms rss=726MB host=81MB
+[pi-off] probe 2:5 repo_fact -> abstained (6ms) UNKNOWN
+[pi-on] probe 1:23 recent_control -> correct (50ms) ochre-tapir-11
+[pi-off] probe 2:6 constraint -> abstained (6ms) UNKNOWN
+[pi-on] session 1 closed disk={"harness":284498,"eidnara":11575810,"closures":359571483,"keyedLog":0}
+[pi-off] probe 2:7 repo_fact -> abstained (61ms) UNKNOWN
+[oc-off] probe 0:23 recent_control -> correct (59ms) 75419
+[pi-off] probe 2:8 tool_detail -> abstained (10ms) UNKNOWN
+[pi-on] session 2 open (01a2ce7c-c9f9-7730-ba6d-842d09c64989)
+[pi-on] probe 2:0 multi_hop -> correct (156ms) 94234
+[pi-on] turn 2:0 156ms rss=184MB host=91MB
+[oc-off] session 0 closed disk={"harness":5303341,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] probe 2:9 abstain -> correct (7ms) UNKNOWN
+[pi-on] probe 2:1 abstain -> correct (44ms) UNKNOWN
+[pi-off] probe 2:10 decision -> abstained (6ms) UNKNOWN
+[pi-on] probe 2:2 update -> correct (35ms) 44422
+[pi-off] probe 2:11 rationale -> abstained (6ms) UNKNOWN
+[pi-on] probe 2:3 tool_detail -> abstained (40ms) UNKNOWN
+[pi-off] probe 2:12 abstain -> correct (6ms) UNKNOWN
+[pi-on] probe 2:4 repo_fact -> abstained (35ms) UNKNOWN
+[pi-off] probe 2:13 tool_detail -> abstained (6ms) UNKNOWN
+[pi-on] probe 2:5 repo_fact -> abstained (39ms) UNKNOWN
+[oc-on] probe 0:23 recent_control -> correct (100ms) 75419
+[pi-off] session 2 closed disk={"harness":279178,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] done
+[oc-off] session 1 open (ses_d3183279affe1wUnmhiUxDxGgO)
+[pi-on] probe 2:6 constraint -> correct (35ms) ivory-ibis-29
+[oc-on] session 0 closed disk={"harness":5573466,"eidnara":9504659,"closures":359571483,"keyedLog":0}
+[pi-on] probe 2:7 repo_fact -> abstained (35ms) UNKNOWN
+[pi-on] probe 2:8 tool_detail -> abstained (37ms) UNKNOWN
+[oc-off] turn 1:0 1218ms rss=647MB host=0MB
+[pi-on] probe 2:9 abstain -> correct (36ms) UNKNOWN
+[pi-on] probe 2:10 decision -> correct (34ms) velvet-condor-97
+[pi-on] probe 2:11 rationale -> correct (32ms) INC-43776
+[pi-on] probe 2:12 abstain -> correct (32ms) UNKNOWN
+[oc-off] probe 1:23 recent_control -> correct (96ms) ochre-tapir-11
+[oc-on] session 1 open (ses_d31831a05ffeEijnIGOawkccTQ)
+[pi-on] probe 2:13 tool_detail -> abstained (36ms) UNKNOWN
+[oc-off] session 1 closed disk={"harness":6485540,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-on] session 2 closed disk={"harness":316693,"eidnara":11867378,"closures":359571483,"keyedLog":0}
+[pi-on] done
+[oc-on] turn 1:0 1296ms rss=682MB host=87MB
+[oc-off] session 2 open (ses_d31830c31ffeqrnNbzbWHb5PHV)
+[oc-off] probe 2:0 multi_hop -> abstained (1109ms) UNKNOWN
+[oc-off] turn 2:0 1109ms rss=637MB host=0MB
+[oc-off] probe 2:1 abstain -> correct (71ms) UNKNOWN
+[oc-on] probe 1:23 recent_control -> correct (108ms) ochre-tapir-11
+[oc-off] probe 2:2 update -> abstained (55ms) UNKNOWN
+[oc-off] probe 2:3 tool_detail -> abstained (53ms) UNKNOWN
+[oc-on] session 1 closed disk={"harness":6742812,"eidnara":11781080,"closures":359571483,"keyedLog":0}
+[oc-off] probe 2:4 repo_fact -> abstained (56ms) UNKNOWN
+[oc-off] probe 2:5 repo_fact -> abstained (55ms) UNKNOWN
+[oc-off] probe 2:6 constraint -> abstained (68ms) UNKNOWN
+[oc-off] probe 2:7 repo_fact -> abstained (55ms) UNKNOWN
+[oc-off] probe 2:8 tool_detail -> abstained (52ms) UNKNOWN
+[oc-off] probe 2:9 abstain -> correct (54ms) UNKNOWN
+[oc-on] session 2 open (ses_d3182f411ffeP3zbdzlqi98Txv)
+[oc-off] probe 2:10 decision -> abstained (54ms) UNKNOWN
+[oc-off] probe 2:11 rationale -> abstained (52ms) UNKNOWN
+[oc-on] probe 2:0 multi_hop -> correct (1212ms) 94234
+[oc-on] turn 2:0 1212ms rss=673MB host=87MB
+[oc-off] probe 2:12 abstain -> correct (52ms) UNKNOWN
+[oc-on] probe 2:1 abstain -> correct (294ms) UNKNOWN
+[oc-off] probe 2:13 tool_detail -> abstained (62ms) UNKNOWN
+[oc-on] probe 2:2 update -> correct (75ms) 44422
+[oc-off] session 2 closed disk={"harness":6706836,"eidnara":0,"closures":0,"keyedLog":0}
+[oc-off] done
+[oc-on] probe 2:3 tool_detail -> abstained (86ms) UNKNOWN
+[oc-on] probe 2:4 repo_fact -> abstained (74ms) UNKNOWN
+[oc-on] probe 2:5 repo_fact -> abstained (76ms) UNKNOWN
+[oc-on] probe 2:6 constraint -> correct (81ms) ivory-ibis-29
+[oc-on] probe 2:7 repo_fact -> abstained (75ms) UNKNOWN
+[oc-on] probe 2:8 tool_detail -> abstained (94ms) UNKNOWN
+[oc-on] probe 2:9 abstain -> correct (82ms) UNKNOWN
+[oc-on] probe 2:10 decision -> correct (74ms) velvet-condor-97
+[oc-on] probe 2:11 rationale -> correct (71ms) INC-43776
+[oc-on] probe 2:12 abstain -> correct (83ms) UNKNOWN
+[oc-on] probe 2:13 tool_detail -> abstained (74ms) UNKNOWN
+[oc-on] session 2 closed disk={"harness":7008966,"eidnara":10849319,"closures":359571483,"keyedLog":0}
+[oc-on] done
+out: /data/tsw/tmp/h487.LmQW/ab1
+{
+  "tier": "xs",
+  "seed": 7,
+  "arms": [
+    "pi-on",
+    "pi-off",
+    "oc-on",
+    "oc-off"
+  ],
+  "out": "/data/tsw/tmp/h487.LmQW/ab1",
+  "linkLatest": false,
+  "paceMs": 0,
+  "sessionGapMs": 0,
+  "fixtureBin": "/data/tsw/checkout/target/release/examples/direct_host_fixture",
+  "sandbox": false,
+  "stallAt": [],
+  "stallMs": 6000,
+  "enforceWindow": true,
+  "projectSize": "small",
+  "model": "amazon-bedrock/global.anthropic.claude-opus-5-6"
+}
+pi-on: fulfilled
+pi-off: fulfilled
+oc-on: fulfilled
+oc-off: fulfilled
+exit=0
+23:44:01

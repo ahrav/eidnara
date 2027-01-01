@@ -1,0 +1,27 @@
+$ bun scripts/eval-ab.ts --help
+eval:ab runs one seeded project world through Pi and OpenCode with and without Eidnara and records every turn and model call.
+
+It needs:
+- `opencode` 1.19.6 and the pinned `node` on PATH
+- `npm` on PATH for a Pi arm or an arm with Eidnara, and `git`
+- the release `direct_host_fixture` (`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`), or `--fixture-bin <path>`
+- the shared-memory addon (`bun run --cwd packages/shm-native build:native` at the repository's root)
+- AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`
+- for isolation between arms, passwordless `sudo` that can create mount and PID namespaces
+- an `--out` that is missing or empty
+
+Flags:
+  --tier <xs|c|s|m|l>, default: xs
+  --seed <an integer below 2^32>, default: 7
+  --arms <names joined by commas, of pi-off, pi-on, pi-onraw, oc-off, oc-on, pi-keyed, oc-keyed>, default: pi-on,pi-off,oc-on,oc-off
+  --out <a directory>, default: a timestamped directory under <tmp>/ab-eval/runs/
+  --pace-ms <milliseconds>, default: 1500
+  --session-gap-ms <milliseconds>, default: 30000
+  --fixture-bin <a path>, default: /data/tsw/checkout/target/release/examples/direct_host_fixture
+  --sandbox <auto|on|off>, default: auto
+  --stall-at <session:turn keys joined by commas>, default: no stall
+  --stall-ms <milliseconds>, default: 6000
+  --enforce-window <on|off>, default: on
+  --project-size <small|medium|large>, default: small
+
+`--plan` prints the sessions, the turns an arm and the probes of the tier and seed and starts nothing.

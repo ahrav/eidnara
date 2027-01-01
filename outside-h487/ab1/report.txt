@@ -1,0 +1,100 @@
+$ bun scripts/eval-ab-report.ts "/data/tsw/tmp/h487.LmQW/ab1"
+# A/B report: /data/tsw/tmp/h487.LmQW/ab1
+
+Model: amazon-bedrock/global.anthropic.claude-opus-5-6. est $ takes the list price of Claude Opus 5.6 and 5.5 through the global profile, with every cache write at the five-minute rate.
+
+## Accuracy by fact kind (correct/total; s=stale a=abstained w=wrong f=failed)
+
+| kind/scope | oc-off | oc-on | pi-off | pi-on |
+| --- | --- | --- | --- | --- |
+| abstain/cross_session | 3/3 (s0 a0 w0 f0) | 3/3 (s0 a0 w0 f0) | 3/3 (s0 a0 w0 f0) | 3/3 (s0 a0 w0 f0) |
+| constraint/cross_session | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) |
+| decision/cross_session | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) |
+| multi_hop/cross_session | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) |
+| rationale/cross_session | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) |
+| recent_control/control | 2/2 (s0 a0 w0 f0) | 2/2 (s0 a0 w0 f0) | 2/2 (s0 a0 w0 f0) | 2/2 (s0 a0 w0 f0) |
+| repo_fact/cross_session | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) |
+| tool_detail/cross_session | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) | 0/3 (s0 a3 w0 f0) |
+| update/cross_session | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) | 0/1 (s0 a1 w0 f0) | 1/1 (s0 a0 w0 f0) |
+| ALL | 5/16 (s0 a11 w0 f0) | 10/16 (s0 a6 w0 f0) | 5/16 (s0 a11 w0 f0) | 10/16 (s0 a6 w0 f0) |
+
+## Paired on/off (same probe, same world)
+
+- oc-on vs oc-off: both=5 on-only=5 off-only=0 neither=6; exact McNemar p=0.0625
+- pi-on vs pi-off: both=5 on-only=5 off-only=0 neither=6; exact McNemar p=0.0625
+
+## Delivery diagnosis for eidnara-on misses
+
+- oc-on tool_detail-008 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- oc-on repo_fact-015 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- oc-on repo_fact-014 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- oc-on repo_fact-016 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- oc-on tool_detail-002 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- oc-on tool_detail-007 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on tool_detail-008 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on repo_fact-015 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on repo_fact-014 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on repo_fact-016 repo_fact/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on tool_detail-002 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+- pi-on tool_detail-007 tool_detail/cross_session grade=abstained initialContext=false afterTools=false stale=false tools=[]
+
+## Latency (ms)
+
+| arm | work p50 | p95 | p99 | max | >1s | >5s | probe p50 | probe p95 | errors | mismatches |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| oc-off | 99 | 176 | 1218 | 1218 | 2 | 0 | 55 | 1109 | 0 | 0 |
+| oc-on | 178 | 471 | 1388 | 1388 | 2 | 0 | 81 | 1212 | 0 | 0 |
+| pi-off | 11 | 67 | 100 | 100 | 0 | 0 | 7 | 76 | 0 | 0 |
+| pi-on | 66 | 111 | 212 | 212 | 0 | 0 | 36 | 156 | 0 | 0 |
+
+## Work-turn stalls (turns that waited on a model call)
+
+- oc-off: 2 work turns waited; total wait 2s; max 1218ms; callers {"title":2}
+- oc-on: 44 work turns waited; total wait 10s; max 1388ms; callers {"title":2,"memory_capture":54}
+- pi-off: 0 work turns waited; total wait 0s; max 0ms; callers {}
+- pi-on: 44 work turns waited; total wait 3s; max 111ms; callers {"memory_capture":85}
+
+## Model calls and tokens
+
+| arm | caller | calls | input | output | cacheRead | cacheWrite | est $ | p50 ms | retries | errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| oc-off | main/main | 16 | 310215 | 1330 | 0 | 0 | 1.27 | 2 | 0 | 0 |
+| oc-off | main/title | 3 | 3583 | 264 | 0 | 0 | 0.02 | 0 | 0 | 0 |
+| oc-off | TOTAL | | | | | | 1.29 | | | |
+| oc-on | main/main | 16 | 457834 | 1335 | 0 | 0 | 1.86 | 3 | 0 | 0 |
+| oc-on | main/memory_capture | 73 | 418238 | 10257 | 0 | 0 | 1.88 | 0 | 0 | 0 |
+| oc-on | main/title | 3 | 3583 | 264 | 0 | 0 | 0.02 | 1 | 0 | 0 |
+| oc-on | TOTAL | | | | | | 3.76 | | | |
+| pi-off | main/main | 16 | 129661 | 1330 | 0 | 0 | 0.55 | 1 | 0 | 0 |
+| pi-off | TOTAL | | | | | | 0.55 | | | |
+| pi-on | main/main | 16 | 238772 | 1335 | 0 | 0 | 0.98 | 1 | 0 | 0 |
+| pi-on | main/memory_capture | 105 | 560746 | 13230 | 0 | 0 | 2.51 | 0 | 0 | 0 |
+| pi-on | TOTAL | | | | | | 3.49 | | | |
+
+`TOTAL` prices the usage that the provider reported for the calls that were forwarded to it; a scripted call is answered by the gateway and has no price.
+
+## Scripted turns (answered by the gateway, in no cost above)
+
+| arm | calls | estimated input tokens |
+| --- | --- | --- |
+| oc-off | 78 | 2585178 |
+| oc-on | 78 | 3270279 |
+| pi-off | 78 | 1649699 |
+| pi-on | 78 | 2119193 |
+
+## Context the model saw at probe time (tokens on the first probe request)
+
+- oc-off: p50=14288 max=56665
+- oc-on: p50=23566 max=65772
+- pi-off: p50=3257 max=43433
+- pi-on: p50=10180 max=50144
+
+## Resources
+
+| arm | harness RSS max MB | harness RSS last MB | host RSS max MB | host CPU s | harness disk MB | eidnara disk MB | closures disk MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| oc-off | 822 | 533 | 0 | 0 | 7 | 0 | 0 |
+| oc-on | 916 | 681 | 90 | 3 | 7 | 11 | 360 |
+| pi-off | 149 | 134 | 0 | 0 | 0 | 0 | 0 |
+| pi-on | 229 | 216 | 97 | 3 | 0 | 12 | 360 |
+

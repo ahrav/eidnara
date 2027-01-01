@@ -1,0 +1,18 @@
+g1 start 23:48:07
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+eval:compare: the arm opencode-fresh-keyed: Error: turn 1:1 offered bash,edit,glob,grep,keyed_lookup,keyed_search,question,read,skill,task,todowrite,webfetch,write and the inputs state
+g1 exit 1 end 23:48:34
+manifest.json opencode-fresh-none.jsonl 
+g2 start 23:48:34
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+eval:compare: the arm opencode-fresh-eidnara: Error: turn 1:1 offered bash,edit,eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,glob,grep,question,read,skill,task,todowrite,webfetch,write and the inputs state
+g2 exit 1 end 23:49:22
+manifest.json opencode-fresh-keyed.jsonl opencode-fresh-none.jsonl 
+g3 start 23:49:22
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+eval:compare: the arm opencode-fresh-eidnara_off: Error: turn 1:1 offered bash,edit,eidnara_note,eidnara_reduce,eidnara_search,glob,grep,question,read,skill,task,todowrite,webfetch,write and the inputs state
+g3 exit 1 end 23:50:31
+manifest.json opencode-fresh-eidnara.jsonl opencode-fresh-keyed.jsonl opencode-fresh-none.jsonl 

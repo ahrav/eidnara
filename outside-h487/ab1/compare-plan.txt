@@ -1,0 +1,5 @@
+$ bun scripts/eval-compare.ts --harnesses harnesses/opencode.json --workflow "/data/tsw/tmp/h487.LmQW/in/workflow.json" --inputs "/data/tsw/tmp/h487.LmQW/in/inputs.json" --labels "/data/tsw/tmp/h487.LmQW/in/labels.json" --out "/data/tsw/tmp/h487.LmQW/r0" --plan
+cell opencode, fresh: none, keyed, eidnara, eidnara_off
+cell opencode, aged: none, keyed, eidnara, eidnara_off
+fresh: 2 sessions, 18 turns an arm, 8 of them probes
+aged: 4 sessions, 22 turns an arm, 8 of them probes
