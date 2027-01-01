@@ -709,11 +709,11 @@ fn a_stored_length_below_zero_is_no_size() {
             params![&handle.evidence_id, below_zero],
         );
         assert_eq!(edited.unwrap(), 1);
-        assert_eq!(
-            store.artifact_byte_length(&handle).unwrap_err().kind(),
-            ArtifactErrorKind::ReferenceUnavailable,
-            "a stored length of {below_zero}"
-        );
+        let kind = store
+            .artifact_byte_length(&handle)
+            .map_err(|error| error.kind());
+        let unavailable = Err(ArtifactErrorKind::ReferenceUnavailable);
+        assert_eq!(kind, unavailable, "a stored length of {below_zero}");
     }
     let empty = ingest(&store, "empty", b"");
     assert_eq!(store.artifact_byte_length(&empty).unwrap(), Some(0));

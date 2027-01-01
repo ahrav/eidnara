@@ -1047,8 +1047,9 @@ mod reclaim_ended_tests {
 
     /// A look that fails keeps the file and asks the collector for nothing, and the pass behind it takes the file,
     /// which an ended capture named and no live one holds. Each reader's statements are interrupted from where the
-    /// first pass comes to the file until it ends. It rejects a pass that takes a failed look for the answer that
-    /// none is live.
+    /// first pass comes to the file until it ends, as one that passed its deadline is, so the look fails where its
+    /// snapshot opens. It rejects a pass that takes a failed look for the answer that none is live, and one that
+    /// forgets the file behind a failed look.
     #[test]
     fn a_look_that_fails_keeps_the_file_for_the_next_pass() {
         let (_root, store) = store_of_one_reference();
