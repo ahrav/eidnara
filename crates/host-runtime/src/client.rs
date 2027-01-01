@@ -144,7 +144,35 @@ pub struct CallError {
     code: String,
     message: String,
     retry_after: Option<Duration>,
+    /// The message as the host sent it, for a test that keeps what a party was given.
+    #[cfg(feature = "test-support")]
+    raw: RawMessage,
 }
+
+/// The host's own message of a routed terminal error, kept under `test-support` alone: a client of a plugin gets
+/// that message whole, and [`CallError::message`] leaves it out. Two errors are equal whatever it holds, and no
+/// formatting of an error prints it.
+#[cfg(feature = "test-support")]
+#[derive(Clone, Default)]
+struct RawMessage(Option<String>);
+
+#[cfg(feature = "test-support")]
+impl RawMessage {
+    fn of(body: &[u8]) -> Self {
+        let body: Option<serde_json::Value> = serde_json::from_slice(body).ok();
+        Self(body.and_then(|body| body.get("message")?.as_str().map(str::to_owned)))
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl PartialEq for RawMessage {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl Eq for RawMessage {}
 
 impl CallError {
     fn new(outcome: SendOutcome, code: impl Into<String>, message: impl Into<String>) -> Self {
@@ -153,6 +181,8 @@ impl CallError {
             code: bounded_code(&code.into()),
             message: bounded_text(&message.into(), MAX_ERROR_MESSAGE_BYTES),
             retry_after: None,
+            #[cfg(feature = "test-support")]
+            raw: RawMessage::default(),
         }
     }
 
@@ -189,7 +219,15 @@ impl CallError {
                 MAX_ERROR_MESSAGE_BYTES,
             ),
             retry_after,
+            #[cfg(feature = "test-support")]
+            raw: RawMessage::of(body),
         })
+    }
+
+    /// The message of a routed terminal error as the host sent it, which [`Self::message`] leaves out.
+    #[cfg(feature = "test-support")]
+    pub fn raw_message_for_test(&self) -> Option<&str> {
+        self.raw.0.as_deref()
     }
 
     /// The error that the client's reader makes of `body`, a routed terminal one, for the tests of those who get it.
