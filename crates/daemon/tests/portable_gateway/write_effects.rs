@@ -585,6 +585,33 @@ async fn a_change_between_the_reading_of_a_basis_and_the_commit_is_told_or_passe
     assert_eq!(read["content"]["summary"], "a tin wharf");
 }
 
+/// The prototype of the outside seat h499: a record that one principal alone reads stands in a basis as it stands in a
+/// Read. Its principal's write over it takes effect, by the daemon's check of a token for a record of that scope, and
+/// another principal's write over it answers `missing`, as over a key never written, and commits nothing.
+#[tokio::test]
+async fn a_record_of_one_principal_stands_in_that_principals_basis_alone() {
+    let daemon = Daemon::start().await;
+    let bind = bind_request("s", &[1], WORKSPACE, "p-1");
+    let note = SeedStatement::Put {
+        name: "own",
+        memory: SeedMemory::tool("DECISION", "a silk kite"),
+        writer: "p-1",
+    };
+    let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
+    let own: Pair = (own.expect("the note is written").object_id, 1);
+    let hers = Writer::bound(&daemon, "p-1", "s-1").await;
+    let his = Writer::bound(&daemon, "p-2", "s-2").await;
+    assert_eq!(hers.read(&own).await["provenance"]["scope"], "principal");
+    assert_eq!(his.read(&own).await, said("missing"));
+
+    let made = pair_of(&hers.write("hers", over(&[&own], put("a tin kite"))).await);
+    assert_eq!(hers.found("tin").await, [&*made.0]);
+    let tip = daemon.tip().await;
+    let answer = his.write("his", over(&[&own], put("a zinc kite"))).await;
+    assert_eq!(answer, said("missing"));
+    assert_eq!(daemon.tip().await, tip);
+}
+
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
 /// and commits nothing.
 #[tokio::test]
