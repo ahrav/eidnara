@@ -956,7 +956,7 @@ impl Worker {
                 },
                 credential_id: HOST_CREDENTIAL_ID.to_string(),
                 permits: Arc::clone(&self.permits),
-                now_ms: Arc::new(crate::now_ms),
+                now_ms: Arc::new(super::host_execution::now_ms),
                 inspection_limit: MAX_ISSUED_INSPECTIONS,
                 stage_one: Some(stage_one),
                 admits: None,
